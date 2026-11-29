@@ -7,6 +7,7 @@ import {
   getPlayerWeek,
   type GameContext,
 } from '../src/modules/punch/punch-card-engine.js';
+import { extractCardInteractionsFromReceipt } from '../src/modules/punch/punch-title-engine.js';
 
 function makeContext(overrides: Partial<GameContext> = {}): GameContext {
   return {
@@ -189,5 +190,83 @@ describe('新增 6 张平衡卡牌（时间胶囊、团队光环、再来亿次�
     expect(() =>
       applyGameAction(state, 'u1', { action: 'use', cardId: 'sr-copy', copyCardId: 'sr-redking', targetId: 'u2' }, ctx),
     ).toThrow('只能复制本周已经结算过的主动卡');
+  });
+
+  it('回归 PR #23 Bot 评审：跨周团队光环补结算、复制控制卡不缩短已有时长、复制卡保留原卡称号交互', () => {
+    // 1. 跨周补结算团队光环：周日达标但周一才首次 advanceGameState，仍应补发到上周
+    const auraState = createGameState();
+    getPlayerWeek(auraState, 'u1', '2026-11-23');
+    getPlayerWeek(auraState, 'u2', '2026-11-23');
+    auraState.members.u1.inventory['r-aura'] = 1;
+    applyGameAction(
+      auraState,
+      'u1',
+      { action: 'use', cardId: 'r-aura' },
+      makeContext({ week: '2026-11-23', recordedSeconds: { u1: 10 * 3600, u2: 20 * 3600 } }),
+    );
+    advanceGameState(
+      auraState,
+      makeContext({
+        week: '2026-11-30',
+        now: Date.parse('2026-12-01T09:00:00+08:00'),
+        recordedSeconds: { u1: 0, u2: 0 },
+        recordedSecondsByWeek: {
+          '2026-11-23': { u1: 20 * 3600, u2: 26 * 3600 },
+          '2026-11-30': { u1: 0, u2: 0 },
+        },
+      }),
+    );
+    expect(auraState.members.u1.weeks['2026-11-23'].entertainmentSeconds).toBe(1800);
+    expect(auraState.members.u2.weeks['2026-11-23'].entertainmentSeconds).toBe(1800);
+    expect(auraState.teamAuras).toHaveLength(0);
+
+    // 2. 复制兵粮寸断（1.5h）不应覆盖并缩短原版兵粮寸断（3h）的截止时间
+    const ctrlState = createGameState();
+    getPlayerWeek(ctrlState, 'u1', '2026-11-23');
+    getPlayerWeek(ctrlState, 'u2', '2026-11-23');
+    ctrlState.members.u1.inventory['sr-famine'] = 1;
+    ctrlState.members.u1.inventory['sr-copy'] = 1;
+    const baseNow = Date.parse('2026-11-25T10:00:00+08:00');
+    applyGameAction(
+      ctrlState,
+      'u1',
+      { action: 'use', cardId: 'sr-famine', targetId: 'u2' },
+      makeContext({ now: baseNow }),
+    );
+    const fullEnd = ctrlState.members.u2.weeks['2026-11-23'].starvedUntil!;
+    applyGameAction(
+      ctrlState,
+      'u1',
+      { action: 'use', cardId: 'sr-copy', copyCardId: 'sr-famine', targetId: 'u2' },
+      makeContext({ now: baseNow + 60_000, copyableCardIds: ['sr-famine'] }),
+    );
+    expect(ctrlState.members.u2.weeks['2026-11-23'].starvedUntil).toBe(fullEnd);
+
+    // 3. 复制卡回执携带 copiedCard 时，称号引擎正确识别其正/负面交互
+    const negEvents = extractCardInteractionsFromReceipt({
+      actorId: 'u1',
+      at: '2026-11-25T10:05:00+08:00',
+      result: {
+        action: 'use',
+        actionCard: { name: '复制卡' },
+        copiedCard: { name: '兵粮寸断' },
+        effects: [{ target: { id: 'u2' }, kind: 'status', outcome: 'applied' }],
+      },
+    });
+    expect(negEvents).toHaveLength(1);
+    expect(negEvents[0].polarity).toBe('negative');
+
+    const posEvents = extractCardInteractionsFromReceipt({
+      actorId: 'u1',
+      at: '2026-11-25T10:06:00+08:00',
+      result: {
+        action: 'use',
+        actionCard: { name: '复制卡' },
+        copiedCard: { name: '五谷丰登' },
+        effects: [{ target: { id: 'u2' }, kind: 'status', outcome: 'applied' }],
+      },
+    });
+    expect(posEvents).toHaveLength(1);
+    expect(posEvents[0].polarity).toBe('positive');
   });
 });

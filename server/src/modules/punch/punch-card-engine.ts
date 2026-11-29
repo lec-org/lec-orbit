@@ -166,6 +166,8 @@ export interface GameContext {
   baseSeconds: Record<string, number>;
   /** 本周各成员纯真实有效打卡秒数（不含管理员调时与卡牌时长，供「团队光环」达标校验）。 */
   recordedSeconds?: Record<string, number>;
+  /** 按周归组的纯真实有效打卡秒数（weekKey -> userId -> 秒数，支持跨周补结算上周未结算的「团队光环」）。 */
+  recordedSecondsByWeek?: Record<string, Record<string, number>>;
   /** 本周团队已结算且允许被「复制卡」复制的内部 cardId 列表。 */
   copyableCardIds?: string[];
   /** 当前操作者可用统一乐币余额（仅 draw 扣费校验使用）。 */
@@ -450,7 +452,7 @@ function change(
   return { target: resolved, delta };
 }
 
-/** 检查并尝试结算本年级已激活的「团队光环」。 */
+/** 检查并尝试结算本年级已激活的「团队光环」（支持跨周后按光环所属周补结算）。 */
 function trySettleTeamAura(
   state: GameState,
   context: GameContext,
@@ -459,18 +461,19 @@ function trySettleTeamAura(
 ): { settledNow: boolean; realTotal: number; targetTotal: number } {
   const peers = context.players.filter((p) => p.enrollYear === aura.enrollYear);
   const targetTotal = Math.floor(peers.length * weeklyGoalSeconds(aura.enrollYear) * 0.8);
-  const realTotal = peers.reduce(
-    (sum, p) => sum + Math.max(0, context.recordedSeconds?.[p.id] ?? 0),
-    0,
-  );
+  const recMap =
+    context.recordedSecondsByWeek?.[aura.week] ??
+    (aura.week === context.week ? context.recordedSeconds : undefined);
+  const realTotal = peers.reduce((sum, p) => sum + Math.max(0, recMap?.[p.id] ?? 0), 0);
   if (aura.settled || peers.length === 0 || targetTotal <= 0 || realTotal < targetTotal) {
     return { settledNow: false, realTotal, targetTotal };
   }
   aura.settled = true;
   const auraCard = getCard('r-aura');
+  const settleCtx = aura.week === context.week ? context : { ...context, week: aura.week };
   for (const peer of peers) {
     touched?.add(peer.id);
-    change(state, context, peer.id, 1800, aura.createdBy, auraCard, false);
+    change(state, settleCtx, peer.id, 1800, aura.createdBy, auraCard, false);
   }
   return { settledNow: true, realTotal, targetTotal };
 }
@@ -548,13 +551,13 @@ export function advanceGameState(state: GameState, context: GameContext): void {
     }
   }
 
-  // 清理往周团队光环，并尝试结算本周已达标的团队光环
-  state.teamAuras = (state.teamAuras ?? []).filter((aura) => aura.week === context.week);
-  for (const aura of state.teamAuras) {
-    if (!aura.settled) {
+  // 先对所有未结算且所属周 <= 当前周的团队光环尝试按各自所属周补结算，再清理往周记录
+  for (const aura of state.teamAuras ?? []) {
+    if (!aura.settled && aura.week <= context.week) {
       trySettleTeamAura(state, context, aura);
     }
   }
+  state.teamAuras = (state.teamAuras ?? []).filter((aura) => aura.week === context.week);
 
   state.links = (state.links ?? []).filter((link) => link.week === context.week);
 }
@@ -912,8 +915,11 @@ export function applyGameAction(
           });
           if (resolved) {
             const targetWeek = getPlayerWeek(next, resolved, context.week);
-            if (activeCard.id === 'r-skip') targetWeek.lockedUntil = context.now + durationMs;
-            else targetWeek.starvedUntil = context.now + durationMs;
+            if (activeCard.id === 'r-skip') {
+              targetWeek.lockedUntil = Math.max(targetWeek.lockedUntil ?? 0, context.now + durationMs);
+            } else {
+              targetWeek.starvedUntil = Math.max(targetWeek.starvedUntil ?? 0, context.now + durationMs);
+            }
             touched.add(resolved);
           }
           break;

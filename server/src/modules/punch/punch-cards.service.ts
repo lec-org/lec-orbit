@@ -286,6 +286,9 @@ export class PunchCardsService {
         if (key <= week && value.accelerationAt !== undefined) sessionWeeks.add(key);
       }
     }
+    for (const aura of state.teamAuras ?? []) {
+      if (!aura.settled && aura.week <= week) sessionWeeks.add(aura.week);
+    }
 
     const weekStartIso = new Date(shanghaiDayStartMs(week, 0)).toISOString();
     const [activeMembers, allMembers, baseSeconds, rawSessions, weekUseReceipts] = await Promise.all([
@@ -334,13 +337,13 @@ export class PunchCardsService {
         durationSeconds: s.durationSeconds!,
       }));
 
-    // 统计本周各成员纯真实有效打卡秒数（供「团队光环」达标校验）
-    const recordedSeconds: Record<string, number> = {};
+    // 按周统计各成员纯真实有效打卡秒数（供本周与跨周补结算「团队光环」达标校验）
+    const recordedSecondsByWeek: Record<string, Record<string, number>> = {};
     for (const s of validSessions) {
-      if (s.weekKey === week) {
-        recordedSeconds[s.userId] = (recordedSeconds[s.userId] ?? 0) + s.durationSeconds;
-      }
+      const weekMap = (recordedSecondsByWeek[s.weekKey] ??= {});
+      weekMap[s.userId] = (weekMap[s.userId] ?? 0) + s.durationSeconds;
     }
+    const recordedSeconds: Record<string, number> = recordedSecondsByWeek[week] ?? {};
 
     // 汇总本周已结算且可被「复制卡」复刻的主动卡内部 ID
     const copyableSet = new Set<string>();
@@ -368,6 +371,7 @@ export class PunchCardsService {
       })),
       baseSeconds,
       recordedSeconds,
+      recordedSecondsByWeek,
       copyableCardIds: [...copyableSet],
       sessions: validSessions,
     };
@@ -824,7 +828,8 @@ export class PunchCardsService {
     const currentWeek = getShanghaiWeekKey(new Date());
     if (
       weekKey === currentWeek ||
-      Object.values(state.members).some((m) => m.weeks?.[weekKey]?.accelerationAt !== undefined)
+      Object.values(state.members).some((m) => m.weeks?.[weekKey]?.accelerationAt !== undefined) ||
+      (state.teamAuras ?? []).some((a) => !a.settled && a.week === weekKey)
     ) {
       game = (await this.refreshTeamState(teamId)).game;
     }
@@ -1080,6 +1085,7 @@ export class PunchCardsService {
             ? `${input.action === 'gift' ? '已赠送' : '已使用'}「${actionCard.name}」。${descriptions?.join('；') ?? ''}`
             : engineRes.message,
           ...(actionCard ? { actionCard } : {}),
+          ...(internalCopyCardId ? { copiedCard: noticeCard(internalCopyCardId) } : {}),
           ...(effects ? { effects } : {}),
           ...(engineRes.gainedCardId ? { gainedCardId: toPublicCardId(engineRes.gainedCardId) } : {}),
           ...(engineRes.gainedCardIds
@@ -1207,6 +1213,13 @@ export class PunchCardsService {
 
     // 失效称号缓存（实时更新吕洞宾、相思了等称号）
     this.titlesService.invalidateTeamCache(user.teamId);
+
+    // 若本次成功发动了可复制的主动卡，立刻并入返回视图的 copyableCardIds，避免前端需手动刷新才能复制
+    if (input.action === 'use' && internalCardId && isCardCopyable(internalCardId)) {
+      const nextCopyable = new Set(ctx.copyableCardIds ?? []);
+      nextCopyable.add(internalCardId);
+      ctx.copyableCardIds = [...nextCopyable];
+    }
 
     return {
       result: resultView,
