@@ -1,0 +1,160 @@
+import { useState } from 'react';
+import { Button, Dialog, Input, SegmentedControl, Select, Switch, Tag, TextArea } from '@lec-space/liquidglass';
+import type { EconomyAsset, EconomyCredential, EconomyCredentialInput, EconomyIssuedCredential, EconomyOrder, EconomyResolveInput } from '@shared/economy';
+import { EconomyTransferForm } from '@/components/EconomyTransferForm';
+import { orbitServerApi } from '@/services/orbitServerApi';
+import { AdminConfirm, AdminEmpty, AdminQueryState, useAdminAction, useAdminQuery } from './adminPanelShared';
+import styles from './CaptainAdmin.module.css';
+
+const sections = [
+  { value: 'credentials', label: '小应用凭证' }, { value: 'orders', label: '争议订单仲裁' }, { value: 'grant', label: '活动手动发奖' },
+];
+const assets = { coin: '乐币', punch_minutes: '打卡分钟' };
+const settleOptions = [{ value: 'win', label: '判定胜方' }, { value: 'draw', label: '平局' }, { value: 'refund', label: '退款' }];
+
+export function EconomyAdminPanel() {
+  const [section, setSection] = useState('credentials');
+  return <div className={styles.adminStack}>
+    <SegmentedControl items={sections} value={section} onValueChange={setSection} />
+    {section === 'credentials' && <Credentials />}
+    {section === 'orders' && <Disputes />}
+    {section === 'grant' && <EconomyTransferForm mode="grant" max={10000}
+      onSubmit={(userId, amount, title) => orbitServerApi.grantEconomyCoins({ userId, amount, title })} />}
+  </div>;
+}
+
+function Credentials() {
+  const credentials = useAdminQuery(orbitServerApi.listEconomyCredentials, '加载小应用凭证失败');
+  const [editor, setEditor] = useState<EconomyCredential | 'new' | null>(null);
+  const [revoking, setRevoking] = useState<EconomyCredential | null>(null);
+  const [issued, setIssued] = useState<EconomyIssuedCredential | null>(null);
+  const action = useAdminAction();
+  return <div className={styles.adminStack}>
+    <div><Button variant="filled" size="small" onClick={() => setEditor('new')}>签发 / 轮换凭证</Button></div>
+    <AdminQueryState {...credentials}>
+      {credentials.data?.length ? <table className={styles.adminTable} aria-label="工坊应用凭证">
+        <thead><tr><th>应用 ID</th><th>允许资产</th><th>单笔配额</th><th>每日订单</th><th>状态</th><th className={styles.adminActionsCol}>操作</th></tr></thead>
+        <tbody>{credentials.data.map((value) => <tr key={value.appId}>
+          <td data-label="应用 ID">{value.appId}</td><td data-label="允许资产">{value.allowedAssets.map((asset) => assets[asset]).join('、')}</td>
+          <td data-label="单笔配额">{value.maxCoinPerOrder} 乐币 / {value.maxPunchPerOrder} 分钟</td>
+          <td data-label="每日订单">{value.dailyOrderLimit}</td>
+          <td data-label="状态"><Tag tone={value.status === 'active' ? 'success' : 'neutral'}>{value.status === 'active' ? '有效' : value.status === 'revoked' ? '已吊销' : value.status}</Tag></td>
+          <td data-label="操作"><div className={styles.adminToolbar}>
+            <Button size="small" onClick={() => setEditor(value)}>轮换</Button>
+            {value.status !== 'revoked' && <Button size="small" destructive onClick={() => setRevoking(value)}>吊销</Button>}
+          </div></td>
+        </tr>)}</tbody>
+      </table> : <AdminEmpty title="暂无已签发凭证" />}
+    </AdminQueryState>
+    {editor && <CredentialEditor credential={editor === 'new' ? undefined : editor} busy={action.busy}
+      onClose={() => setEditor(null)} onSave={(appId, input) => void action.run(async () => {
+        const result = await orbitServerApi.issueOrRotateEconomyCredential(appId, input);
+        setEditor(null);
+        if (result.secret) setIssued(result);
+        credentials.reload();
+      }, '签发凭证失败', '应用凭证已更新')} />}
+    {revoking && <AdminConfirm title="确认吊销凭证" description={`吊销后，${revoking.appId} 的当前凭证将失效。`}
+      confirmLabel="确认吊销" busy={action.busy} onClose={() => setRevoking(null)}
+      onConfirm={() => void action.run(async () => {
+        await orbitServerApi.revokeEconomyCredential(revoking.appId);
+        setRevoking(null);
+        credentials.reload();
+      }, '吊销凭证失败', '凭证已吊销')} />}
+    {issued && <Dialog open title="复制新的应用密钥" description="密钥仅展示一次，关闭前请妥善保存。"
+      onOpenChange={(open) => { if (!open) setIssued(null); }}
+      footer={<><Button onClick={() => setIssued(null)}>关闭</Button>
+        <Button variant="filled" onClick={() => void action.run(async () => {
+          if (issued.secret) await navigator.clipboard.writeText(issued.secret);
+        }, '复制密钥失败', '密钥已复制')}>复制密钥</Button></>}>
+      <code className={styles.phase2Secret}>{issued.secret}</code>
+    </Dialog>}
+  </div>;
+}
+
+function CredentialEditor({ credential, busy, onClose, onSave }: {
+  credential?: EconomyCredential; busy: boolean; onClose: () => void;
+  onSave: (appId: string, input: EconomyCredentialInput) => void;
+}) {
+  const [appId, setAppId] = useState(credential?.appId ?? '');
+  const [allowed, setAllowed] = useState<EconomyAsset[]>(credential?.allowedAssets ?? ['coin']);
+  const [coin, setCoin] = useState(String(credential?.maxCoinPerOrder ?? 50));
+  const [minutes, setMinutes] = useState(String(credential?.maxPunchPerOrder ?? 30));
+  const [daily, setDaily] = useState(String(credential?.dailyOrderLimit ?? 200));
+  const apps = useAdminQuery(orbitServerApi.listMiniApps, '加载工坊应用失败', !credential);
+  const valid = appId.trim() && allowed.length > 0 && [[coin, 500], [minutes, 60], [daily, 2000]].every(([text, max]) =>
+    /^\d+$/.test(String(text)) && Number(text) >= 1 && Number(text) <= Number(max));
+  return <Dialog open title="签发 / 轮换凭证" description="为已有应用轮换密钥会使旧密钥失效。"
+    dismissible={!busy} onOpenChange={(open) => { if (!open) onClose(); }}
+    footer={<><Button disabled={busy} onClick={onClose}>取消</Button>
+      <Button variant="filled" disabled={!valid} loading={busy} onClick={() => onSave(appId.trim(), {
+        allowedAssets: allowed, maxCoinPerOrder: Number(coin), maxPunchPerOrder: Number(minutes), dailyOrderLimit: Number(daily),
+      })}>确认签发</Button></>}>
+    <div className={styles.adminStack}>
+      {!credential && Boolean(apps.data?.length) && <label>选择工坊应用<Select
+        value={apps.data?.some((item) => item.id === appId) ? appId : ''}
+        options={(apps.data ?? []).map((item) => ({ value: item.id, label: item.name }))}
+        onValueChange={setAppId} placeholder="从工坊选择" /></label>}
+      <label>应用 ID<Input value={appId} maxLength={64} onValueChange={setAppId} disabled={Boolean(credential) || busy} /></label>
+      <div className={styles.adminToolbar}>{(Object.keys(assets) as EconomyAsset[]).map((asset) =>
+        <label key={asset} className={styles.phase2Switch}>
+          <Switch checked={allowed.includes(asset)} onCheckedChange={(checked) =>
+            setAllowed((current) => checked ? [...current, asset] : current.filter((value) => value !== asset))} />{assets[asset]}
+        </label>)}</div>
+      <div className={styles.adminFields}>
+        <label>单笔乐币上限<Input type="number" min={1} max={500} value={coin} onValueChange={setCoin} /></label>
+        <label>单笔打卡分钟上限<Input type="number" min={1} max={60} value={minutes} onValueChange={setMinutes} /></label>
+        <label>每日订单上限<Input type="number" min={1} max={2000} value={daily} onValueChange={setDaily} /></label>
+      </div>
+    </div>
+  </Dialog>;
+}
+
+function Disputes() {
+  const orders = useAdminQuery(orbitServerApi.listDisputedEconomyOrders, '加载争议订单失败');
+  const [selection, setSelection] = useState<{ order: EconomyOrder; force: boolean } | null>(null);
+  return <div className={styles.adminStack}>
+    <AdminQueryState {...orders}>
+      {orders.data?.length ? <ul className={styles.adminDetailList}>{orders.data.map((order) => <li key={order.orderId}>
+        <div className={styles.adminStack}>
+          <strong>{order.title}</strong><span>{order.orderId} · {order.appId}</span>
+          <div className={styles.adminToolbar}><Tag tone="warning">{order.amount} {assets[order.asset]}</Tag>
+            <time>{new Date(order.createdAt).toLocaleString('zh-CN')}</time></div>
+          <span>参与方：{order.participants.map((participant) => participant.userId).join('、') || '—'}</span>
+          <span>争议原因：{order.summary || '—'}</span>
+          <div className={styles.adminToolbar}>
+            <Button size="small" onClick={() => setSelection({ order, force: false })}>裁决订单</Button>
+            <Button size="small" destructive onClick={() => setSelection({ order, force: true })}>强制退款</Button>
+          </div>
+        </div>
+      </li>)}</ul> : <AdminEmpty title="暂无争议订单" />}
+    </AdminQueryState>
+    {selection && <OrderDecision {...selection} onClose={() => setSelection(null)}
+      onSaved={() => { setSelection(null); orders.reload(); }} />}
+  </div>;
+}
+
+function OrderDecision({ order, force, onClose, onSaved }: { order: EconomyOrder; force: boolean; onClose: () => void; onSaved: () => void }) {
+  const [result, setResult] = useState<EconomyResolveInput['result']>('refund');
+  const [winner, setWinner] = useState('');
+  const [note, setNote] = useState('');
+  const action = useAdminAction();
+  return <Dialog open title={force ? '确认强制退款' : '确认裁决订单'} description={`${order.title} · ${order.amount} ${assets[order.asset]}`}
+    dismissible={!action.busy} onOpenChange={(open) => { if (!open) onClose(); }}
+    footer={<><Button onClick={onClose} disabled={action.busy}>取消</Button>
+      <Button destructive loading={action.busy} disabled={!force && result === 'win' && !winner}
+        onClick={() => void action.run(async () => {
+          if (force) await orbitServerApi.forceRefundEconomyOrder(order.orderId, note.trim());
+          else await orbitServerApi.resolveEconomyOrder(order.orderId, {
+            result, note: note.trim() || undefined, winnerUserId: result === 'win' ? winner : undefined,
+          });
+          onSaved();
+        }, '更新订单失败', '订单已处理')}>{force ? '确认退款' : '确认裁决'}</Button></>}>
+    <div className={styles.adminStack}>
+      {!force && <label>裁决结果<Select options={settleOptions} value={result}
+        onValueChange={(value) => setResult(value === 'win' || value === 'draw' ? value : 'refund')} /></label>}
+      {!force && result === 'win' && <label>胜方<Select value={winner} onValueChange={setWinner}
+        options={order.participants.map((participant) => ({ value: participant.userId, label: participant.userId }))} /></label>}
+      <label>说明<TextArea rows={3} maxLength={200} value={note} onValueChange={setNote} /></label>
+    </div>
+  </Dialog>;
+}

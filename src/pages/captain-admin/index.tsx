@@ -11,6 +11,9 @@ import {
   ArrowUpRight,
   CalendarClock,
   CalendarDays,
+  Coins,
+  MessageSquare,
+  Receipt,
   ClipboardList,
   Clock3,
   Gamepad2,
@@ -36,6 +39,9 @@ import { MembersAdminPanel } from './MembersAdminPanel';
 import { NetworkPolicyAdminPanel } from './NetworkPolicyAdminPanel';
 import { TeamEventsAdminPanel } from './TeamEventsAdminPanel';
 import { WeeklyReportsAdminPanel } from './WeeklyReportsAdminPanel';
+import { ReportsAdminPanel } from './ReportsAdminPanel';
+import { LedgerAdminPanel } from './LedgerAdminPanel';
+import { EconomyAdminPanel } from './EconomyAdminPanel';
 import { MailAdminPanel } from './MailAdminPanel';
 import styles from './CaptainAdmin.module.css';
 
@@ -62,6 +68,12 @@ interface AdminShortcutItem {
   inAppTab?: OrbitNavTab;
   externalUrl?: string;
 }
+
+const adminGroups = [
+  { title: '人员与考勤', ids: ['attendance', 'weekly-reports', 'members', 'duty', 'wifi'] },
+  { title: '团队运营', ids: ['events', 'reports', 'ledger', 'mail'] },
+  { title: '平台与经济', ids: ['economy'] },
+] satisfies { title: string; ids: CaptainAdminSection[] }[];
 
 export function CaptainAdminPage(): JSX.Element {
   const auth = useOrbitStore((s) => s.auth);
@@ -209,6 +221,36 @@ export function CaptainAdminPage(): JSX.Element {
       metaText: '按行分组 · 支持多设备并发版本核对',
     },
     mailModule,
+    {
+      id: 'reports',
+      title: '反馈处理',
+      navLabel: '反馈处理',
+      subtitle: '反馈分页 · 图片附件 · 处理结果',
+      description: '查阅成员提交的问题并记录处理结果。',
+      accent: 'var(--orbit-accent)',
+      icon: <MessageSquare size={20} />,
+      navIcon: <MessageSquare size={16} />,
+    },
+    {
+      id: 'ledger',
+      title: '财务账本',
+      navLabel: '财务账本',
+      subtitle: '明细 · 收支趋势 · CSV',
+      description: '登记团队收支、管理凭证和冲正流水。',
+      accent: 'var(--orbit-accent)',
+      icon: <Receipt size={20} />,
+      navIcon: <Receipt size={16} />,
+    },
+    {
+      id: 'economy',
+      title: '乐币与经济中枢',
+      navLabel: '乐币与经济中枢',
+      subtitle: '应用凭证 · 争议订单 · 活动发奖',
+      description: '管理工坊经济权限、处理争议订单和发放乐币。',
+      accent: 'var(--orbit-accent)',
+      icon: <Coins size={20} />,
+      navIcon: <Coins size={16} />,
+    },
   ];
 
   const shortcuts: AdminShortcutItem[] = [
@@ -261,20 +303,23 @@ export function CaptainAdminPage(): JSX.Element {
               <span>全部管理</span>
             </button>
 
-            <div className={styles.subGroup}>
-              <div className={styles.subGroupTitle}>管理工作区</div>
-              {modules.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  className={`${styles.subNavItem} ${section === item.id ? styles.subNavItemActive : ''}`}
-                  onClick={() => setSection(item.id)}
-                >
-                  <span className={styles.subNavItemIcon}>{item.navIcon}</span>
-                  <span className={styles.subNavItemLabel}>{item.navLabel}</span>
-                </button>
-              ))}
-            </div>
+            {adminGroups.map((group) => (
+              <div key={group.title} className={styles.subGroup}>
+                <div className={styles.subGroupTitle}>{group.title}</div>
+                {group.ids.map((id) => {
+                  const item = modules.find((module) => module.id === id);
+                  if (!item) return null;
+                  return (
+                    <button key={id} type="button" aria-current={section === id ? 'page' : undefined}
+                      className={`${styles.subNavItem} ${section === id ? styles.subNavItemActive : ''}`}
+                      onClick={() => setSection(id)}>
+                      <span className={styles.subNavItemIcon}>{item.navIcon}</span>
+                      <span className={styles.subNavItemLabel}>{item.navLabel}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            ))}
 
             <div className={styles.subNavDividerLine} />
 
@@ -326,6 +371,9 @@ export function CaptainAdminPage(): JSX.Element {
               {section === 'members' && <MembersAdminPanel />}
               {section === 'events' && <TeamEventsAdminPanel />}
               {section === 'wifi' && <NetworkPolicyAdminPanel />}
+              {section === 'reports' && <ReportsAdminPanel />}
+              {section === 'ledger' && <LedgerAdminPanel />}
+              {section === 'economy' && <EconomyAdminPanel />}
             </div>
           )}
           {section === 'duty' &&

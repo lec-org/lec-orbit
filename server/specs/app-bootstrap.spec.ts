@@ -1,6 +1,6 @@
 import 'reflect-metadata';
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
-import { Module, type INestApplication } from '@nestjs/common';
+import { Body, Controller, Module, Post, type INestApplication } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { NodeAdapter } from '@nestjs/platform-node';
 import { OrbitHttpExceptionFilter } from '../src/common/filters/http-exception.filter.js';
@@ -8,13 +8,23 @@ import { HealthController } from '../src/modules/health/health.controller.js';
 import { EconomyS2SController } from '../src/modules/economy/economy-s2s.controller.js';
 import { EconomyGatewayService } from '../src/modules/economy/economy-gateway.service.js';
 
+import { parseLedgerEntryBody } from '../src/modules/punch/punch-ledger-body.js';
+
 describe('NestJS 12 (@nestjs/platform-node) HTTP 与 rawBody 冒烟测试', () => {
   let app: INestApplication;
   let baseUrl = '';
   let capturedRawBody: Buffer | undefined;
 
+  @Controller()
+  class BodyLimitSmokeController {
+    @Post(['team-ledger/admin/entries', 'body-limit-smoke'])
+    echo(@Body() body: { proofFileBase64: string }) {
+      return { length: body.proofFileBase64.length };
+    }
+  }
+
   @Module({
-    controllers: [HealthController, EconomyS2SController],
+    controllers: [HealthController, EconomyS2SController, BodyLimitSmokeController],
     providers: [
       {
         provide: EconomyGatewayService,
@@ -34,6 +44,7 @@ describe('NestJS 12 (@nestjs/platform-node) HTTP 与 rawBody 冒烟测试', () =
       rawBody: true,
       logger: ['error'],
     });
+    app.use(parseLedgerEntryBody);
     app.useGlobalFilters(new OrbitHttpExceptionFilter());
     await app.listen(0, '127.0.0.1');
     baseUrl = await app.getUrl();
@@ -80,6 +91,22 @@ describe('NestJS 12 (@nestjs/platform-node) HTTP 与 rawBody 冒烟测试', () =
     );
     expect(okResp.status).toBe(200);
     expect(capturedRawBody?.toString('utf8')).toBe(rawStr);
+  });
+
+  it('允许账本端点接收 2 MiB 凭证编码，保持其他 JSON 请求体和账本自身上限', async () => {
+    const body = JSON.stringify({ proofFileBase64: Buffer.alloc(2 * 1024 * 1024).toString('base64') });
+    const post = (path: string, data: string) => fetch(`${baseUrl}${path}`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: data,
+    });
+    const ledger = await post('/team-ledger/admin/entries', body);
+    expect(ledger.status).toBe(201);
+    expect(await ledger.json()).toEqual({ length: Math.ceil(2 * 1024 * 1024 / 3) * 4 });
+    const other = await post('/body-limit-smoke', body);
+    expect(other.status).toBe(413);
+    await other.text();
+    const oversized = await post('/team-ledger/admin/entries', JSON.stringify({ proofFileBase64: 'A'.repeat(3 * 1024 * 1024) }));
+    expect(oversized.status).toBe(413);
+    await oversized.text();
   });
 
   it('OrbitHttpExceptionFilter 透出 BadRequestException 中文消息而非覆盖为 Bad Request', async () => {

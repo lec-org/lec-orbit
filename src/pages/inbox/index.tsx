@@ -1,4 +1,5 @@
 /** 统一通知与公告中心：左侧「应用图标 + 名称」竖向频道列表，右侧实时消息流 / 审批卡片 / 队长富文本公告与 IM 全员已读回执。 */
+import { SubmitReportDialog } from '@/components/SubmitReportDialog';
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type JSX, type ReactNode } from 'react';
 import {
   Avatar,
@@ -600,6 +601,7 @@ export function InboxPage(): JSX.Element {
           </div>
 
           <div className={styles.headerActions}>
+            {auth.authenticated && <SubmitReportDialog />}
             {activeChannel === 'announcements' ? (
               auth.isAdmin && (
                 <Button

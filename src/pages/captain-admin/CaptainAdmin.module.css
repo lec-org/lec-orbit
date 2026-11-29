@@ -3999,3 +3999,34 @@
     color: var(--orbit-text-muted);
   }
 }
+
+
+.phase2Metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 132px), 1fr));
+  gap: 10px;
+  margin: 0;
+}
+.phase2Metrics > div {
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--orbit-border);
+  border-radius: 12px;
+  background: var(--orbit-surface);
+}
+.phase2Metrics dt { color: var(--orbit-text-muted); font-size: 13px; }
+.phase2Metrics dd { margin: 5px 0 0; font-size: 19px; font-weight: 650; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.phase2Images { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px; }
+.phase2Thumbnail { height: auto; padding: 2px; }
+.phase2Thumbnail img,
+.phase2ThumbnailImage { display: block; width: 86px; height: 70px; object-fit: cover; border-radius: 8px; }
+.phase2LargeImage { display: block; max-width: 100%; max-height: min(48vh, 450px); object-fit: contain; }
+.phase2Income { color: #087447; font-variant-numeric: tabular-nums; }
+.phase2Expense { color: #b42638; font-variant-numeric: tabular-nums; }
+:global([data-theme='dark']) .phase2Income { color: #6bd9a7; }
+:global([data-theme='dark']) .phase2Expense { color: #ffa6ab; }
+.adminTable progress { display: block; width: 100%; max-width: 140px; height: 8px; accent-color: currentColor; }
+.phase2Secret { display: block; white-space: pre-wrap; user-select: text; overflow-wrap: anywhere; }
+.adminStack .phase2Switch { display: flex; align-items: center; }
+.phase2WalletRow { justify-content: space-between; }
+.phase2WalletRow > div { min-width: 0; }

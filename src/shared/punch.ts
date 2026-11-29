@@ -503,6 +503,61 @@ export type UpdateTeamEventInput = Partial<Omit<CreateTeamEventInput, 'descripti
   description?: string | null;
 };
 
+export type LedgerType = 'income' | 'expense';
+export type LedgerStatus = 'active' | 'voided';
+export interface LedgerDates { from?: string; to?: string }
+export interface AdminLedgerFilters extends LedgerDates { type?: LedgerType; status?: LedgerStatus; category?: string; limit?: number }
+export interface CreateAdminLedgerInput {
+  occurredAt: string;
+  type: LedgerType;
+  amountCents: number;
+  category: string;
+  counterparty?: string;
+  note?: string;
+  proofFileName?: string;
+  proofFileMimeType?: string;
+  proofFileBase64?: string;
+}
+export interface AdminLedgerEntry extends Omit<CreateAdminLedgerInput, 'counterparty' | 'note' | 'proofFileName' | 'proofFileMimeType' | 'proofFileBase64'> {
+  id: string;
+  status: LedgerStatus;
+  counterparty: string | null;
+  note: string | null;
+  proofFileName: string | null;
+  proofFileMimeType: string | null;
+  proofFileBase64: string | null;
+  reversalOfEntryId: string | null;
+  voidReason: string | null;
+}
+export interface AdminLedgerSummary {
+  incomeCents: number;
+  expenseCents: number;
+  netCents: number;
+  entryCount: number;
+}
+export interface AdminLedgerBucket extends AdminLedgerSummary { bucketKey: string }
+
+export interface SubmitPunchReportInput { description: string; images?: File[]; requestKey?: string }
+export interface AdminReportImage { id: string; filename: string; contentType: string; sizeBytes: number }
+export interface ProcessAdminReportInput { processingStatus: 'open' | 'processed'; processingNote?: string }
+export interface AdminReportItem {
+  id: string;
+  reporterUserId: string;
+  reporterUsername: string;
+  reporterDisplayName: string;
+  description: string;
+  images: AdminReportImage[];
+  imagesExpireAt: string | null;
+  imagesPurgedAt: string | null;
+  processingStatus: ProcessAdminReportInput['processingStatus'];
+  processingNote: string | null;
+  processedBy: string | null;
+  processedByDisplayName: string | null;
+  processedAt: string | null;
+  createdAt: string;
+}
+export interface AdminReportsResponse { items: AdminReportItem[]; total: number; page: number; pageSize: number }
+
 export type CardRarity = 'N' | 'R' | 'SR' | 'SSR';
 
 export interface CardCollectionItem {

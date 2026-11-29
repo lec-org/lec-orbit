@@ -11,6 +11,7 @@ import { AppModule } from './app.module.js';
 import { APP_CONFIG, type AppConfig } from './config/env.config.js';
 import { OrbitHttpExceptionFilter } from './common/filters/http-exception.filter.js';
 import { RealtimeHub } from './modules/realtime/realtime.hub.js';
+import { parseLedgerEntryBody } from './modules/punch/punch-ledger-body.js';
 
 async function bootstrap(): Promise<void> {
   const logger = new Logger('Bootstrap');
@@ -35,6 +36,7 @@ async function bootstrap(): Promise<void> {
     methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
   });
 
+  app.use(parseLedgerEntryBody);
   app.useGlobalFilters(new OrbitHttpExceptionFilter());
   app.enableShutdownHooks();
 

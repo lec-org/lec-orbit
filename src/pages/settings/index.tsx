@@ -1,4 +1,5 @@
 /** 偏好设置页：账号与身份管理（复用 Logto Account API 换头像与改密码）、外观主题、托盘与缓存更新。 */
+import { SubmitReportDialog } from '@/components/SubmitReportDialog';
 import { useEffect, useState, type FormEvent, type JSX } from 'react';
 import {
   Avatar,
@@ -310,6 +311,7 @@ export function SettingsPage(): JSX.Element {
           <h1 className={styles.heading}>设置</h1>
           <p className={styles.subheading}>账号与身份、外观主题、系统托盘行为与本地存储管理</p>
         </div>
+        {auth.authenticated && <SubmitReportDialog />}
         {auth.authenticated && auth.isAdmin && (
           <Button
             variant="glass"

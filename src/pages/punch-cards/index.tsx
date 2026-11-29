@@ -1,4 +1,5 @@
 /** 卡牌工坊：完整对接 LecPunch /cards/* 接口（单抽/十连、保底进度、卡池图鉴、背包使用与赠送、互动收件箱）。 */
+import { EconomyWalletDialog } from '@/components/EconomyWalletDialog';
 import { useEffect, useMemo, useState, type JSX } from 'react';
 import {
   Button,
@@ -358,6 +359,7 @@ export function PunchCardsPage(): JSX.Element {
                   可用{currency}
                 </span>
                 <strong className={styles.statValue}>{game.points.balance}</strong>
+                {auth.authenticated && <EconomyWalletDialog />}
                 <span className={styles.statHint}>
                   本周累计 {game.points.earned} · 已消费 {game.points.spent}
                 </span>

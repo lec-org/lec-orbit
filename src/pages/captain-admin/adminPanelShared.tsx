@@ -1,15 +1,17 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Button, Dialog, Empty, Input, Message } from '@lec-space/liquidglass';
 import { getCurrentIsoWeek, getCurrentPunchIsoWeek, isoWeekToMondayKey, formatReadableDuration } from '@shared/punch';
 import { notifyToast } from '@/services/orbitToast';
 import { PunchApiError } from '@/services/punchApi';
+import { OrbitHttpError } from '@/services/dutySync';
 import styles from './CaptainAdmin.module.css';
 
 export function notifyAdminError(title: string, error: unknown): string {
-  const description = error instanceof PunchApiError && error.status === 401
+  const status = error instanceof PunchApiError || error instanceof OrbitHttpError ? error.status : undefined;
+  const description = status === 401
     ? '登录已失效，请重新登录后再试。'
-    : error instanceof PunchApiError && error.status === 403
-      ? error.message || '当前账号没有权限执行此操作。'
+    : status === 403
+      ? (error instanceof Error && error.message) || '当前账号没有权限执行此操作。'
       : error instanceof Error ? error.message : '请稍后重试。';
   notifyToast({ tone: 'error', title, description });
   return description;
@@ -44,9 +46,11 @@ export function useAdminQuery<T>(load: () => Promise<T>, errorTitle: string, ena
 
 export function useAdminAction() {
   const [busy, setBusy] = useState(false);
+  const pending = useRef(false);
 
   const run = async (task: () => Promise<void>, errorTitle: string, successTitle?: string) => {
-    if (busy) return;
+    if (pending.current) return;
+    pending.current = true;
     setBusy(true);
     try {
       await task();
@@ -54,6 +58,7 @@ export function useAdminAction() {
     } catch (error) {
       notifyAdminError(errorTitle, error);
     } finally {
+      pending.current = false;
       setBusy(false);
     }
   };

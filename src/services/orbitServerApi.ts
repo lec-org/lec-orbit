@@ -1,5 +1,9 @@
 /** Orbit 后端接口与 WebSocket 实时推送客户端。 */
 import axios, { AxiosError } from 'axios';
+import type {
+  EconomyAsset, EconomyCredential, EconomyCredentialInput, EconomyGrantInput, EconomyIssuedCredential,
+  EconomyLedgerItem, EconomyOrder, EconomyResolveInput, EconomyTipInput, EconomyWallet,
+} from '@shared/economy';
 import { getOrbitEndpoints } from '@shared/env';
 import type { MiniAppCatalogItem, MiniAppDetail, OrbitAppManifest } from '@shared/miniapp';
 import type {
@@ -405,6 +409,57 @@ client.interceptors.response.use(
 );
 
 export const orbitServerApi = {
+  async listEconomyCredentials() {
+    const { data } = await client.get<{ items: EconomyCredential[] }>('/api/v1/admin/economy/credentials');
+    return data.items;
+  },
+
+  async issueOrRotateEconomyCredential(appId: string, input: EconomyCredentialInput) {
+    const { data } = await client.post<EconomyIssuedCredential>(`/api/v1/admin/economy/apps/${encodeURIComponent(appId)}/credential`, input);
+    return data;
+  },
+
+  async revokeEconomyCredential(appId: string) {
+    await client.delete(`/api/v1/admin/economy/apps/${encodeURIComponent(appId)}/credential`);
+  },
+
+  async listDisputedEconomyOrders() {
+    const { data } = await client.get<{ items: EconomyOrder[] }>('/api/v1/admin/economy/orders/disputed');
+    return data.items;
+  },
+
+  async resolveEconomyOrder(orderId: string, input: EconomyResolveInput) {
+    const { data } = await client.post<EconomyOrder>(`/api/v1/admin/economy/orders/${encodeURIComponent(orderId)}/resolve`, input);
+    return data;
+  },
+
+  async forceRefundEconomyOrder(orderId: string, note?: string) {
+    const { data } = await client.post<EconomyOrder>(`/api/v1/admin/economy/orders/${encodeURIComponent(orderId)}/refund`, { note });
+    return data;
+  },
+
+  async grantEconomyCoins(input: EconomyGrantInput) {
+    await client.post('/api/v1/admin/economy/grant', input);
+  },
+
+  async getMyEconomyWallet() {
+    const { data } = await client.get<EconomyWallet>('/api/v1/economy/wallet');
+    return data;
+  },
+
+  async listMyEconomyLedger(params?: { asset?: EconomyAsset; limit?: number }) {
+    const { data } = await client.get<{ items: EconomyLedgerItem[] }>('/api/v1/economy/ledger', { params });
+    return data.items;
+  },
+
+  async listMyEconomyOrders(limit = 50) {
+    const { data } = await client.get<{ items: EconomyOrder[] }>('/api/v1/economy/orders', { params: { limit } });
+    return data.items;
+  },
+
+  async tipEconomyCoin(input: EconomyTipInput) {
+    await client.post('/api/v1/economy/tip', input);
+  },
   async getDutySchedule() {
     return parseDutyResponse((await client.get<unknown>('/api/v1/duty-schedule')).data);
   },

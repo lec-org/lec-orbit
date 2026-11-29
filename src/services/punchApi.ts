@@ -40,6 +40,11 @@ import {
   type WeeklyReportItem,
   type WifiFingerprintConfig,
 } from '@shared/punch';
+import type {
+  AdminLedgerBucket, AdminLedgerEntry, AdminLedgerFilters, AdminLedgerSummary, AdminReportItem, AdminReportsResponse,
+  CreateAdminLedgerInput, LedgerDates, LedgerStatus, LedgerType, ProcessAdminReportInput, SubmitPunchReportInput,
+} from '@shared/punch';
+import { createPunchReportForm } from '@shared/punchAdminPhase2';
 import { getOrbitClient } from './orbitClient';
 
 export class PunchApiError extends Error {
@@ -95,6 +100,15 @@ function normalizePunchError(err: unknown): PunchApiError {
 
 /** 集中定义的 LecPunch 接口路径表。 */
 export const PUNCH_ENDPOINTS = {
+  adminLedgerEntries: '/team-ledger/admin/entries',
+  adminLedgerEntry: (id: string) => `/team-ledger/admin/entries/${encodeURIComponent(id)}`,
+  adminLedgerSummary: '/team-ledger/admin/summary',
+  adminLedgerTrend: '/team-ledger/admin/trend',
+  adminLedgerExport: '/team-ledger/admin/export',
+  submitReport: '/reports',
+  adminReports: '/reports/admin',
+  adminReport: (id: string) => `/reports/admin/${encodeURIComponent(id)}`,
+  adminReportImage: (id: string, imageId: string) => `/reports/admin/${encodeURIComponent(id)}/images/${encodeURIComponent(imageId)}`,
   me: '/auth/me',
   attendanceCurrent: '/attendance/current',
   checkIn: '/attendance/check-in',
@@ -258,6 +272,60 @@ async function fetchAdminAdjustmentContext(userId?: string): Promise<AdminAdjust
 }
 
 export const punchApi = {
+  async fetchAdminLedgerEntries(params?: AdminLedgerFilters) {
+    const { data } = await client.get<{ items: AdminLedgerEntry[] }>(PUNCH_ENDPOINTS.adminLedgerEntries, { params });
+    return data.items;
+  },
+
+  async createAdminLedgerEntry(input: CreateAdminLedgerInput) {
+    const { data } = await client.post<AdminLedgerEntry>(PUNCH_ENDPOINTS.adminLedgerEntries, input);
+    return data;
+  },
+
+  async voidAdminLedgerEntry(entryId: string, reason?: string) {
+    const { data } = await client.patch<AdminLedgerEntry>(PUNCH_ENDPOINTS.adminLedgerEntry(entryId) + '/void', { reason });
+    return data;
+  },
+
+  async reverseAdminLedgerEntry(entryId: string, note?: string) {
+    const { data } = await client.post<AdminLedgerEntry>(PUNCH_ENDPOINTS.adminLedgerEntry(entryId) + '/reversal', { note });
+    return data;
+  },
+
+  async fetchAdminLedgerSummary(params?: LedgerDates & { status?: LedgerStatus | 'all' }) {
+    const { data } = await client.get<AdminLedgerSummary>(PUNCH_ENDPOINTS.adminLedgerSummary, { params });
+    return data;
+  },
+
+  async fetchAdminLedgerTrend(params?: LedgerDates & { granularity?: 'day' | 'month'; type?: LedgerType; category?: string }) {
+    const { data } = await client.get<{ items: AdminLedgerBucket[] }>(PUNCH_ENDPOINTS.adminLedgerTrend, { params });
+    return data.items;
+  },
+
+  async exportAdminLedgerCsv() {
+    const { data } = await client.get<string>(PUNCH_ENDPOINTS.adminLedgerExport, { responseType: 'text', headers: { Accept: 'text/csv' } });
+    return data;
+  },
+
+  async submitPunchReport(input: SubmitPunchReportInput) {
+    const { data } = await client.post<AdminReportItem>(PUNCH_ENDPOINTS.submitReport, createPunchReportForm(input));
+    return data;
+  },
+
+  async fetchAdminReports(page = 1, pageSize = 20) {
+    const { data } = await client.get<AdminReportsResponse>(PUNCH_ENDPOINTS.adminReports, { params: { page, pageSize } });
+    return data;
+  },
+
+  async processAdminReport(reportId: string, input: ProcessAdminReportInput) {
+    const { data } = await client.patch<AdminReportItem>(PUNCH_ENDPOINTS.adminReport(reportId), input);
+    return data;
+  },
+
+  async fetchAdminReportImageBlob(reportId: string, imageId: string, signal?: AbortSignal) {
+    const { data } = await client.get<Blob>(PUNCH_ENDPOINTS.adminReportImage(reportId, imageId), { responseType: 'blob', signal });
+    return data;
+  },
   fetchAdminAdjustmentContext,
 
   async createAdminDurationAdjustment(input: AdminAdjustDurationInput): Promise<void> {
