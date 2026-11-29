@@ -73,25 +73,27 @@ describe('新增 6 张平衡卡牌（时间胶囊、团队光环、再来亿次�
     state.members.u1.inventory['ssr-snowcoal'] = 2;
     state.members.u3.inventory['ssr-snowcoal'] = 1;
 
-    // 25 级目标 28h：u2 当前 26h -> 补 +2h (7200s)
-    const ctx = makeContext({ baseSeconds: { u1: 26 * 3600, u2: 26 * 3600, u3: 36 * 3600, u4: 36 * 3600 } });
+    // 25 级目标 28h：正好 25.0h（下界闭区间 [goal - 3h, goal)）允许使用，补 +3h (10800s)
+    const ctxExactMin = makeContext({
+      baseSeconds: { u1: 26 * 3600, u2: 25 * 3600, u3: 36 * 3600, u4: 35 * 3600 },
+    });
     // 不能对自己用
     expect(() =>
-      applyGameAction(state, 'u1', { action: 'use', cardId: 'ssr-snowcoal', targetId: 'u1' }, ctx),
+      applyGameAction(state, 'u1', { action: 'use', cardId: 'ssr-snowcoal', targetId: 'u1' }, ctxExactMin),
     ).toThrow();
 
-    applyGameAction(state, 'u1', { action: 'use', cardId: 'ssr-snowcoal', targetId: 'u2' }, ctx);
-    expect(state.members.u2.weeks['2026-11-23'].entertainmentSeconds).toBe(2 * 3600);
+    applyGameAction(state, 'u1', { action: 'use', cardId: 'ssr-snowcoal', targetId: 'u2' }, ctxExactMin);
+    expect(state.members.u2.weeks['2026-11-23'].entertainmentSeconds).toBe(3 * 3600);
 
     // 同一周不能再次对 u2 使用
     state.members.u2.weeks['2026-11-23'].entertainmentSeconds = 0;
     expect(() =>
-      applyGameAction(state, 'u1', { action: 'use', cardId: 'ssr-snowcoal', targetId: 'u2' }, ctx),
+      applyGameAction(state, 'u1', { action: 'use', cardId: 'ssr-snowcoal', targetId: 'u2' }, ctxExactMin),
     ).toThrow('已受助过一次');
 
-    // 24 级目标 38h：u4 当前 36h -> 补 +2h (7200s)
-    applyGameAction(state, 'u3', { action: 'use', cardId: 'ssr-snowcoal', targetId: 'u4' }, ctx);
-    expect(state.members.u4.weeks['2026-11-23'].entertainmentSeconds).toBe(2 * 3600);
+    // 24 级目标 38h：正好 35.0h -> 补 +3h (10800s)
+    applyGameAction(state, 'u3', { action: 'use', cardId: 'ssr-snowcoal', targetId: 'u4' }, ctxExactMin);
+    expect(state.members.u4.weeks['2026-11-23'].entertainmentSeconds).toBe(3 * 3600);
   });
 
   it('再来亿次：严格按 40%/30%/20%/9%/1% 分布发放 1/2/3/5/10 抽，受兵粮寸断限制', () => {

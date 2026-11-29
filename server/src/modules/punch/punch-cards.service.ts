@@ -708,6 +708,7 @@ export class PunchCardsService {
                 ? ('assessment' as const)
                 : ('same-grade' as const),
               usable: !['n-shield', 'r-blade', 'sr-reflect'].includes(card.id),
+              ...(card.id === 'sr-copy' ? { requiresCopyCard: true } : {}),
             }
           : {}),
       };
@@ -881,7 +882,10 @@ export class PunchCardsService {
     if (input.copyCardId && !internalCopyCardId) {
       throw new BadRequestException('要复制的目标卡片不存在');
     }
-    if (input.action === 'draw' && (input.cardId || input.targetId || input.secondTargetId)) {
+    if (
+      input.action === 'draw' &&
+      (input.cardId || input.targetId || input.secondTargetId || input.copyCardId)
+    ) {
       throw new BadRequestException('抽卡不能指定卡片或目标');
     }
 

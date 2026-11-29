@@ -519,6 +519,8 @@ export interface CardCollectionItem {
   targetMode?: 'none' | 'self-or-other' | 'other' | 'two' | 'recipient';
   targetScope?: 'same-grade' | 'assessment';
   usable?: boolean;
+  /** 为 true 表示发动前需选择一张本周已结算的主动卡（如复制卡）。 */
+  requiresCopyCard?: boolean;
 }
 
 export interface CardGamePlayer {

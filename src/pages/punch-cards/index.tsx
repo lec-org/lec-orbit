@@ -223,7 +223,7 @@ export function PunchCardsPage(): JSX.Element {
     setCopyCardId('');
   };
 
-  const isCopyCardUse = actionMode === 'use' && selectedCard?.id === 'card-25';
+  const isCopyCardUse = actionMode === 'use' && Boolean(selectedCard?.requiresCopyCard);
   const selectedCopyCard = useMemo(
     () => (game?.copyableCards ?? []).find((c) => c.id === copyCardId) ?? null,
     [game?.copyableCards, copyCardId],

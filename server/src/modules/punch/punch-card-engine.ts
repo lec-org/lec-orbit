@@ -1167,7 +1167,7 @@ export function applyGameAction(
             throw new Error('该同学本周已受助过一次「雪中送炭」');
           }
           const minWindow = goal - 3 * 3600;
-          if (current <= minWindow || current >= goal) {
+          if (current < minWindow || current >= goal) {
             throw new Error(
               `目标当前综合时长需处于 ${Math.round(minWindow / 3600)}–${Math.round(goal / 3600)} 小时区间内才可使用`,
             );
