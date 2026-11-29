@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { Button, Dialog, Input, Message, SegmentedControl, Select, Tag, TextArea } from '@lec-space/liquidglass';
 import type { AdminLedgerEntry, CreateAdminLedgerInput, LedgerType } from '@shared/punch';
 import { formatLedgerYuan, yuanToCents } from '@shared/punchAdminPhase2';
@@ -69,7 +69,7 @@ export function LedgerAdminPanel() {
       <Button size="small" disabled={action.busy} onClick={() => void action.run(async () => {
         const csv = await punchApi.exportAdminLedgerCsv();
         downloadFile(new Blob(['\ufeff', csv], { type: 'text/csv;charset=utf-8' }), 'team-ledger.csv');
-      }, '导出账本失败')}>导出 CSV</Button>
+      }, '导出账本失败')}>导出全部流水 CSV</Button>
     </div>
     {validRange && <AdminQueryState {...summary}>{summary.data && <dl className={surfaceStyles.phase2Metrics}>
       <div><dt>总收入</dt><dd>¥{formatLedgerYuan(summary.data.incomeCents)}</dd></div>
@@ -153,24 +153,28 @@ function LedgerEditor({ busy, onClose, onSave }: { busy: boolean; onClose: () =>
   const [note, setNote] = useState('');
   const [proof, setProof] = useState<Pick<CreateAdminLedgerInput, 'proofFileName' | 'proofFileMimeType' | 'proofFileBase64'>>();
   const [reading, setReading] = useState(false);
+  const requestKey = useRef<string | undefined>(undefined);
   const cents = yuanToCents(amount);
   const date = new Date(time);
   return <Dialog open title="新增记账" dismissible={!busy} onOpenChange={(open) => { if (!open) onClose(); }}
     footer={<><Button disabled={busy} onClick={onClose}>取消</Button>
       <Button variant="filled" loading={busy} disabled={reading || !cents || cents > 2147483647 || !category.trim() || !Number.isFinite(date.getTime())}
-        onClick={() => { if (cents) void onSave({ type, amountCents: cents, occurredAt: date.toISOString(), category: category.trim(),
-          counterparty: counterparty.trim() || undefined, note: note.trim() || undefined, ...proof }); }}>确认记账</Button></>}>
+        onClick={() => { if (cents) {
+          requestKey.current ??= crypto.randomUUID();
+          void onSave({ type, amountCents: cents, occurredAt: date.toISOString(), category: category.trim(),
+            counterparty: counterparty.trim() || undefined, note: note.trim() || undefined, requestKey: requestKey.current, ...proof });
+        } }}>确认记账</Button></>}>
     <div className={surfaceStyles.adminStack}>
       <div className={surfaceStyles.adminFields}>
-        <label>收支类型<Select options={types} value={type} onValueChange={(value) => setType(value === 'income' ? 'income' : 'expense')} /></label>
-        <label>金额（元）<Input inputMode="decimal" value={amount} onValueChange={setAmount} placeholder="例如 12.50" /></label>
-        <label>发生时间<Input type="datetime-local" value={time} onValueChange={setTime} /></label>
-        <label>分类<Input list="ledger-categories" value={category} maxLength={64} onValueChange={setCategory} />
+        <label>收支类型<Select options={types} value={type} onValueChange={(value) => { requestKey.current = undefined; setType(value === 'income' ? 'income' : 'expense'); }} /></label>
+        <label>金额（元）<Input inputMode="decimal" value={amount} onValueChange={(value) => { requestKey.current = undefined; setAmount(value); }} placeholder="例如 12.50" /></label>
+        <label>发生时间<Input type="datetime-local" value={time} onValueChange={(value) => { requestKey.current = undefined; setTime(value); }} /></label>
+        <label>分类<Input list="ledger-categories" value={category} maxLength={64} onValueChange={(value) => { requestKey.current = undefined; setCategory(value); }} />
           <datalist id="ledger-categories">{categories.map((item) => <option key={item} value={item} />)}</datalist>
         </label>
       </div>
-      <label>往来对象<Input maxLength={120} value={counterparty} onValueChange={setCounterparty} /></label>
-      <label>备注<TextArea rows={3} maxLength={500} value={note} onValueChange={setNote} /></label>
+      <label>往来对象<Input maxLength={120} value={counterparty} onValueChange={(value) => { requestKey.current = undefined; setCounterparty(value); }} /></label>
+      <label>备注<TextArea rows={3} maxLength={500} value={note} onValueChange={(value) => { requestKey.current = undefined; setNote(value); }} /></label>
       <label>凭证（可选，最大 2 MB）<input type="file" disabled={busy || reading} onChange={(event) => {
         const file = event.currentTarget.files?.[0];
         event.currentTarget.value = '';
@@ -181,12 +185,15 @@ function LedgerEditor({ busy, onClose, onSave }: { busy: boolean; onClose: () =>
         }
         const reader = new FileReader();
         setReading(true);
-        reader.onload = () => setProof({ proofFileName: file.name, proofFileMimeType: file.type || 'application/octet-stream', proofFileBase64: String(reader.result).split(',')[1] });
+        reader.onload = () => {
+          requestKey.current = undefined;
+          setProof({ proofFileName: file.name, proofFileMimeType: file.type || 'application/octet-stream', proofFileBase64: String(reader.result).split(',')[1] });
+        };
         reader.onerror = () => notifyToast({ tone: 'error', title: '读取凭证失败' });
         reader.onloadend = () => setReading(false);
         reader.readAsDataURL(file);
       }} /></label>
-      {proof && <div className={surfaceStyles.adminToolbar}>{proof.proofFileName}<Button size="small" onClick={() => setProof(undefined)}>移除</Button></div>}
+      {proof && <div className={surfaceStyles.adminToolbar}>{proof.proofFileName}<Button size="small" onClick={() => { requestKey.current = undefined; setProof(undefined); }}>移除</Button></div>}
     </div>
   </Dialog>;
 }

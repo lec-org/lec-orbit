@@ -14,8 +14,8 @@ export interface EconomyCredential extends EconomyCredentialInput {
 }
 export interface EconomyIssuedCredential extends EconomyCredential { secret?: string }
 export interface EconomyResolveInput { result: 'win' | 'draw' | 'refund'; winnerUserId?: string; note?: string }
-export interface EconomyGrantInput { userId: string; amount: number; title: string }
-export interface EconomyTipInput { toUserId: string; amount: number; note: string }
+export interface EconomyGrantInput { userId: string; amount: number; title: string; idempotencyKey?: string }
+export interface EconomyTipInput { toUserId: string; amount: number; note: string; idempotencyKey?: string }
 export interface EconomyOrder {
   orderId: string;
   appId: string;

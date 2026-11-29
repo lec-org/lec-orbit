@@ -21,6 +21,7 @@ export const TipCoinSchema = z.object({
   toUserId: z.string().trim().min(1, '缺少收款成员 ID').max(64),
   amount: z.number().int().min(1, '打赏数额必须为正整数'),
   note: z.string().trim().min(1, '请填写打赏留言').max(120),
+  idempotencyKey: z.string().uuid('无效的幂等键').optional(),
 });
 export type TipCoinInput = z.infer<typeof TipCoinSchema>;
 

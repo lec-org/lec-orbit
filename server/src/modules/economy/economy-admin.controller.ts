@@ -32,6 +32,7 @@ const AdminGrantSchema = z.object({
   userId: z.string().trim().min(1, '缺少目标成员 userId').max(64),
   amount: z.number().int().min(1).max(10_000),
   title: z.string().trim().min(1, '请填写发奖理由（将记入公开审计账单）').max(120),
+  idempotencyKey: z.string().trim().min(1).max(128).optional(),
 });
 
 const AdminRefundSchema = z.object({
@@ -103,7 +104,7 @@ export class EconomyAdminController {
       amount: input.amount,
       reason: 'admin_grant',
       title: `${input.title}（发奖人：${captain.displayName || captain.username}）`,
-      idempotencyKey: `admin-grant:${randomUUID()}`,
+      idempotencyKey: `admin-grant:${input.idempotencyKey ?? randomUUID()}`,
       appId: 'orbit-admin',
     });
   }

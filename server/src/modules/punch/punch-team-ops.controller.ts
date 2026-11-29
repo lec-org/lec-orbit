@@ -76,6 +76,7 @@ const CreateLedgerSchema = z.object({
   proofFileName: z.string().max(200).optional(),
   proofFileMimeType: z.string().max(100).optional(),
   proofFileBase64: z.string().optional(),
+  requestKey: z.string().trim().min(1).max(128).optional(),
 });
 
 const CreateReportSchema = z.object({
@@ -338,11 +339,18 @@ export class PunchTeamOpsController implements OnModuleInit, OnModuleDestroy {
 
   @Post('team-ledger/admin/entries')
   @PunchAdminOnly()
-  createLedger(@PunchCurrentUser() user: PunchAuthUser, @Body() rawBody: unknown) {
+  async createLedger(@PunchCurrentUser() user: PunchAuthUser, @Body() rawBody: unknown) {
     const input = CreateLedgerSchema.parse(rawBody);
+    const id = input.requestKey
+      ? createHash('sha256').update(`${user.teamId}:${input.requestKey}`).digest('hex').slice(0, 24)
+      : newObjectIdHex();
+    if (input.requestKey) {
+      const existing = await this.ledgerRepo.findOne({ where: { id, teamId: user.teamId } });
+      if (existing) return existing;
+    }
     const now = new Date();
     const rec = this.ledgerRepo.create({
-      id: newObjectIdHex(),
+      id,
       teamId: user.teamId,
       occurredAt: new Date(input.occurredAt),
       type: input.type,

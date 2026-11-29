@@ -21,7 +21,7 @@ export function EconomyAdminPanel() {
     {section === 'credentials' && <Credentials />}
     {section === 'orders' && <Disputes />}
     {section === 'grant' && <EconomyTransferForm mode="grant" max={10000}
-      onSubmit={(userId, amount, title) => orbitServerApi.grantEconomyCoins({ userId, amount, title })} />}
+      onSubmit={(userId, amount, title, idempotencyKey) => orbitServerApi.grantEconomyCoins({ userId, amount, title, idempotencyKey })} />}
   </div>;
 }
 
@@ -98,7 +98,7 @@ function CredentialEditor({ credential, busy, onClose, onSave }: {
         onValueChange={setAppId} placeholder="从工坊选择" /></label>}
       <label>应用 ID<Input value={appId} maxLength={64} onValueChange={setAppId} disabled={Boolean(credential) || busy} /></label>
       <div className={surfaceStyles.adminToolbar}>{(Object.keys(assets) as EconomyAsset[]).map((asset) =>
-        <label key={asset} className={styles.phase2Switch}>
+        <label key={asset} className={surfaceStyles.phase2Switch}>
           <Switch checked={allowed.includes(asset)} onCheckedChange={(checked) =>
             setAllowed((current) => checked ? [...current, asset] : current.filter((value) => value !== asset))} />{assets[asset]}
         </label>)}</div>

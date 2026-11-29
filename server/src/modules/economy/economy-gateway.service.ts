@@ -505,7 +505,19 @@ export class EconomyGatewayService {
     const weekKey = getShanghaiWeekKey(now);
     const ec = this.cfg.economy;
 
-    const { order, participants } = await this.dataSource.transaction(async (manager) => {
+    const { order, participants, duplicated } = await this.dataSource.transaction(async (manager) => {
+      const orderId = input.idempotencyKey ?? randomUUID();
+      if (input.idempotencyKey) {
+        const existing = await manager.findOne(EconomyOrderEntity, { where: { id: orderId } });
+        if (existing) {
+          if (existing.creatorUserId !== user.userId || existing.appId !== appId || existing.orderType !== 'p2p_tip') {
+            throw new ConflictException('幂等键已被其他订单占用');
+          }
+          const existingParts = await manager.find(EconomyOrderParticipantEntity, { where: { orderId } });
+          return { order: existing, participants: existingParts, duplicated: true };
+        }
+      }
+
       let maxPerOrder = ec.maxCoinPerOrder;
       if (viaMiniApp) {
         const { credential } = await this.assertAppAuthorizedForEconomy(
@@ -536,7 +548,6 @@ export class EconomyGatewayService {
         throw new BadRequestException(risk.reason);
       }
 
-      const orderId = randomUUID();
       const transfer = await this.ledger.transferCoinTx(
         manager,
         {
@@ -595,13 +606,15 @@ export class EconomyGatewayService {
       ];
       await manager.save(EconomyOrderParticipantEntity, parts);
 
-      return { order: newOrder, participants: parts };
+      return { order: newOrder, participants: parts, duplicated: false };
     });
 
-    void this.hub.pushToUser(input.toUserId, {
-      type: 'economy.order.settled',
-      payload: this.toOrderDTO(order, participants),
-    });
+    if (!duplicated) {
+      void this.hub.pushToUser(input.toUserId, {
+        type: 'economy.order.settled',
+        payload: this.toOrderDTO(order, participants),
+      });
+    }
     return this.toOrderDTO(order, participants);
   }
 

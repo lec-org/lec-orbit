@@ -517,8 +517,9 @@ export interface CreateAdminLedgerInput {
   proofFileName?: string;
   proofFileMimeType?: string;
   proofFileBase64?: string;
+  requestKey?: string;
 }
-export interface AdminLedgerEntry extends Omit<CreateAdminLedgerInput, 'counterparty' | 'note' | 'proofFileName' | 'proofFileMimeType' | 'proofFileBase64'> {
+export interface AdminLedgerEntry extends Omit<CreateAdminLedgerInput, 'counterparty' | 'note' | 'proofFileName' | 'proofFileMimeType' | 'proofFileBase64' | 'requestKey'> {
   id: string;
   status: LedgerStatus;
   counterparty: string | null;

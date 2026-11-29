@@ -76,7 +76,7 @@ function NetworkPolicyForm({ initial }: { initial: NetworkPolicyAdminConfig }) {
         if (clearing) setConfirmClear(true);
         else void save();
       }}>
-        <label className={styles.adminSwitch}>
+        <label className={surfaceStyles.adminSwitch}>
           <Switch checked={allowAnyNetwork} onCheckedChange={setAllowAnyNetwork} disabled={action.busy} />允许在任意网络打卡
         </label>
         <div className={surfaceStyles.adminFields}>
@@ -90,7 +90,7 @@ function NetworkPolicyForm({ initial }: { initial: NetworkPolicyAdminConfig }) {
           </label>
         </div>
         {needsWhitelist && <Message tone="info">关闭任意网络打卡时，至少需要保留一条 IP 地址或 CIDR 网段。</Message>}
-        <label className={styles.adminSwitch}>
+        <label className={surfaceStyles.adminSwitch}>
           <Switch checked={trustProxy} onCheckedChange={setTrustProxy} disabled={action.busy} />信任反向代理转发的客户端 IP
         </label>
         <label>可信代理跳数<Input type="number" min={1} max={10} step={1} required value={hops}

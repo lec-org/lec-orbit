@@ -66,8 +66,8 @@ function WalletView({ onClose }: { onClose: () => void }) {
       </ul> : <AdminEmpty title="暂无托管订单" />}</AdminQueryState>}
       {section === 'tip' && <AdminQueryState {...wallet}>{info && <EconomyTransferForm mode="tip"
         max={Math.min(info.coinBalance, info.quotas.maxCoinPerOrder, info.quotas.dailyCoinRemaining)}
-        onSubmit={async (toUserId, amount, note) => {
-          await orbitServerApi.tipEconomyCoin({ toUserId, amount, note });
+        onSubmit={async (toUserId, amount, note, idempotencyKey) => {
+          await orbitServerApi.tipEconomyCoin({ toUserId, amount, note, idempotencyKey });
           wallet.reload();
           ledger.reload();
           orders.reload();
