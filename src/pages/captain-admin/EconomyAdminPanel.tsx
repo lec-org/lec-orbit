@@ -1,10 +1,12 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Button, Dialog, Input, SegmentedControl, Select, Switch, Tag, TextArea } from '@lec-space/liquidglass';
 import type { EconomyAsset, EconomyCredential, EconomyCredentialInput, EconomyIssuedCredential, EconomyOrder, EconomyResolveInput } from '@shared/economy';
 import { EconomyTransferForm } from '@/components/EconomyTransferForm';
 import { orbitServerApi } from '@/services/orbitServerApi';
+import { useOrbitStore } from '@/stores/useOrbitStore';
 import { AdminConfirm, AdminEmpty, AdminQueryState, useAdminAction, useAdminQuery } from './adminPanelShared';
 import styles from './CaptainAdmin.module.css';
+import surfaceStyles from '@/components/AdminSurface.module.css';
 
 const sections = [
   { value: 'credentials', label: '小应用凭证' }, { value: 'orders', label: '争议订单仲裁' }, { value: 'grant', label: '活动手动发奖' },
@@ -14,7 +16,7 @@ const settleOptions = [{ value: 'win', label: '判定胜方' }, { value: 'draw',
 
 export function EconomyAdminPanel() {
   const [section, setSection] = useState('credentials');
-  return <div className={styles.adminStack}>
+  return <div className={surfaceStyles.adminStack}>
     <SegmentedControl items={sections} value={section} onValueChange={setSection} />
     {section === 'credentials' && <Credentials />}
     {section === 'orders' && <Disputes />}
@@ -29,7 +31,7 @@ function Credentials() {
   const [revoking, setRevoking] = useState<EconomyCredential | null>(null);
   const [issued, setIssued] = useState<EconomyIssuedCredential | null>(null);
   const action = useAdminAction();
-  return <div className={styles.adminStack}>
+  return <div className={surfaceStyles.adminStack}>
     <div><Button variant="filled" size="small" onClick={() => setEditor('new')}>签发 / 轮换凭证</Button></div>
     <AdminQueryState {...credentials}>
       {credentials.data?.length ? <table className={styles.adminTable} aria-label="工坊应用凭证">
@@ -39,7 +41,7 @@ function Credentials() {
           <td data-label="单笔配额">{value.maxCoinPerOrder} 乐币 / {value.maxPunchPerOrder} 分钟</td>
           <td data-label="每日订单">{value.dailyOrderLimit}</td>
           <td data-label="状态"><Tag tone={value.status === 'active' ? 'success' : 'neutral'}>{value.status === 'active' ? '有效' : value.status === 'revoked' ? '已吊销' : value.status}</Tag></td>
-          <td data-label="操作"><div className={styles.adminToolbar}>
+          <td data-label="操作"><div className={surfaceStyles.adminToolbar}>
             <Button size="small" onClick={() => setEditor(value)}>轮换</Button>
             {value.status !== 'revoked' && <Button size="small" destructive onClick={() => setRevoking(value)}>吊销</Button>}
           </div></td>
@@ -89,18 +91,18 @@ function CredentialEditor({ credential, busy, onClose, onSave }: {
       <Button variant="filled" disabled={!valid} loading={busy} onClick={() => onSave(appId.trim(), {
         allowedAssets: allowed, maxCoinPerOrder: Number(coin), maxPunchPerOrder: Number(minutes), dailyOrderLimit: Number(daily),
       })}>确认签发</Button></>}>
-    <div className={styles.adminStack}>
+    <div className={surfaceStyles.adminStack}>
       {!credential && Boolean(apps.data?.length) && <label>选择工坊应用<Select
         value={apps.data?.some((item) => item.id === appId) ? appId : ''}
         options={(apps.data ?? []).map((item) => ({ value: item.id, label: item.name }))}
         onValueChange={setAppId} placeholder="从工坊选择" /></label>}
       <label>应用 ID<Input value={appId} maxLength={64} onValueChange={setAppId} disabled={Boolean(credential) || busy} /></label>
-      <div className={styles.adminToolbar}>{(Object.keys(assets) as EconomyAsset[]).map((asset) =>
+      <div className={surfaceStyles.adminToolbar}>{(Object.keys(assets) as EconomyAsset[]).map((asset) =>
         <label key={asset} className={styles.phase2Switch}>
           <Switch checked={allowed.includes(asset)} onCheckedChange={(checked) =>
             setAllowed((current) => checked ? [...current, asset] : current.filter((value) => value !== asset))} />{assets[asset]}
         </label>)}</div>
-      <div className={styles.adminFields}>
+      <div className={surfaceStyles.adminFields}>
         <label>单笔乐币上限<Input type="number" min={1} max={500} value={coin} onValueChange={setCoin} /></label>
         <label>单笔打卡分钟上限<Input type="number" min={1} max={60} value={minutes} onValueChange={setMinutes} /></label>
         <label>每日订单上限<Input type="number" min={1} max={2000} value={daily} onValueChange={setDaily} /></label>
@@ -110,30 +112,43 @@ function CredentialEditor({ credential, busy, onClose, onSave }: {
 }
 
 function Disputes() {
+  const members = useOrbitStore((state) => state.studioMembers);
+  const refreshMembers = useOrbitStore((state) => state.refreshStudioMembers);
+  useEffect(() => { void refreshMembers(); }, [refreshMembers]);
+  const memberById = new Map(members.map((member) => [member.id, member]));
+  const participantLabel = (userId: string) => {
+    const member = memberById.get(userId);
+    const name = member?.name?.trim();
+    const handle = member?.username?.trim();
+    if (name && handle) return name + ' (@' + handle + ')';
+    return name || (handle ? '@' + handle : userId);
+  };
   const orders = useAdminQuery(orbitServerApi.listDisputedEconomyOrders, '加载争议订单失败');
   const [selection, setSelection] = useState<{ order: EconomyOrder; force: boolean } | null>(null);
-  return <div className={styles.adminStack}>
+  return <div className={surfaceStyles.adminStack}>
     <AdminQueryState {...orders}>
-      {orders.data?.length ? <ul className={styles.adminDetailList}>{orders.data.map((order) => <li key={order.orderId}>
-        <div className={styles.adminStack}>
+      {orders.data?.length ? <ul className={surfaceStyles.adminDetailList}>{orders.data.map((order) => <li key={order.orderId}>
+        <div className={surfaceStyles.adminStack}>
           <strong>{order.title}</strong><span>{order.orderId} · {order.appId}</span>
-          <div className={styles.adminToolbar}><Tag tone="warning">{order.amount} {assets[order.asset]}</Tag>
+          <div className={surfaceStyles.adminToolbar}><Tag tone="warning">{order.amount} {assets[order.asset]}</Tag>
             <time>{new Date(order.createdAt).toLocaleString('zh-CN')}</time></div>
-          <span>参与方：{order.participants.map((participant) => participant.userId).join('、') || '—'}</span>
+          <span>参与方：{order.participants.map((participant) => participantLabel(participant.userId)).join('、') || '—'}</span>
           <span>争议原因：{order.summary || '—'}</span>
-          <div className={styles.adminToolbar}>
+          <div className={surfaceStyles.adminToolbar}>
             <Button size="small" onClick={() => setSelection({ order, force: false })}>裁决订单</Button>
             <Button size="small" destructive onClick={() => setSelection({ order, force: true })}>强制退款</Button>
           </div>
         </div>
       </li>)}</ul> : <AdminEmpty title="暂无争议订单" />}
     </AdminQueryState>
-    {selection && <OrderDecision {...selection} onClose={() => setSelection(null)}
+    {selection && <OrderDecision {...selection} participantLabel={participantLabel} onClose={() => setSelection(null)}
       onSaved={() => { setSelection(null); orders.reload(); }} />}
   </div>;
 }
 
-function OrderDecision({ order, force, onClose, onSaved }: { order: EconomyOrder; force: boolean; onClose: () => void; onSaved: () => void }) {
+function OrderDecision({ order, force, participantLabel, onClose, onSaved }: {
+  order: EconomyOrder; force: boolean; participantLabel: (userId: string) => string; onClose: () => void; onSaved: () => void;
+}) {
   const [result, setResult] = useState<EconomyResolveInput['result']>('refund');
   const [winner, setWinner] = useState('');
   const [note, setNote] = useState('');
@@ -149,11 +164,11 @@ function OrderDecision({ order, force, onClose, onSaved }: { order: EconomyOrder
           });
           onSaved();
         }, '更新订单失败', '订单已处理')}>{force ? '确认退款' : '确认裁决'}</Button></>}>
-    <div className={styles.adminStack}>
+    <div className={surfaceStyles.adminStack}>
       {!force && <label>裁决结果<Select options={settleOptions} value={result}
         onValueChange={(value) => setResult(value === 'win' || value === 'draw' ? value : 'refund')} /></label>}
       {!force && result === 'win' && <label>胜方<Select value={winner} onValueChange={setWinner}
-        options={order.participants.map((participant) => ({ value: participant.userId, label: participant.userId }))} /></label>}
+        options={order.participants.map((participant) => ({ value: participant.userId, label: participantLabel(participant.userId) }))} /></label>}
       <label>说明<TextArea rows={3} maxLength={200} value={note} onValueChange={setNote} /></label>
     </div>
   </Dialog>;

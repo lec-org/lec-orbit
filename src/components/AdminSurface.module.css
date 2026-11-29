@@ -1,0 +1,114 @@
+/* 队长工作区与成员弹窗共用的轻量布局。 */
+.adminStack,
+.adminSurface {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  flex: 0 0 auto;
+}
+
+.adminSurface {
+  padding: 16px;
+  border: 1px solid var(--orbit-border);
+  border-radius: 14px;
+  background: var(--orbit-surface);
+}
+
+.adminStack h2,
+.adminSurface h2 {
+  margin: 0;
+  color: var(--orbit-text);
+  font-size: 15px;
+}
+
+.adminToolbar {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.adminToolbar > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.adminToolbar :is(button, strong) {
+  overflow-wrap: anywhere;
+}
+
+.adminFields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  gap: 12px;
+}
+
+.adminStack label,
+.adminSurface label,
+.adminFields label {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  color: var(--orbit-text);
+  font-size: 13px;
+}
+
+.adminSurface .adminSwitch {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.adminHint {
+  margin: 0;
+  color: var(--orbit-text-muted);
+  font-size: 13px;
+}
+
+.adminDetailList time { color: var(--orbit-text-muted); }
+
+.adminDetailList {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.adminDetailList > li {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--orbit-border);
+  border-radius: 12px;
+  background: var(--orbit-surface);
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+
+.phase2Metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 132px), 1fr));
+  gap: 10px;
+  margin: 0;
+}
+.phase2Metrics > div {
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--orbit-border);
+  border-radius: 12px;
+  background: var(--orbit-surface);
+}
+.phase2Metrics dt { color: var(--orbit-text-muted); font-size: 13px; }
+.phase2Metrics dd { margin: 5px 0 0; font-size: 19px; font-weight: 650; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.phase2Images { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px; }
+.phase2Thumbnail { height: auto; padding: 2px; }
+.phase2Thumbnail img,
+.phase2ThumbnailImage { display: block; width: 86px; height: 70px; object-fit: cover; border-radius: 8px; }
+
+.adminStack .phase2Switch { display: flex; align-items: center; }
+.phase2WalletRow { justify-content: space-between; }
+.phase2WalletRow > div { min-width: 0; }

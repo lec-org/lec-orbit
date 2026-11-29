@@ -8,6 +8,7 @@ import {
   useAdminAction, useAdminQuery,
 } from './adminPanelShared';
 import styles from './CaptainAdmin.module.css';
+import surfaceStyles from '@/components/AdminSurface.module.css';
 
 const statuses = [
   { value: 'all', label: '全部状态' },
@@ -37,16 +38,16 @@ export function WeeklyReportsAdminPanel() {
   });
 
   return (
-    <div className={styles.adminStack}>
+    <div className={surfaceStyles.adminStack}>
       <AdminWeekPicker week={week} onChange={(value) => { setWeek(value); setGrade('all'); }} />
-      <div className={styles.adminToolbar}>
+      <div className={surfaceStyles.adminToolbar}>
         <Input type="search" value={search} onValueChange={setSearch} aria-label="搜索周报成员" placeholder="姓名、用户名或年级" />
         <Select aria-label="按年级筛选周报" value={grade} onValueChange={setGrade}
           options={[{ value: 'all', label: '全部年级' }, ...grades.map((year) => ({ value: String(year), label: year ? `${year} 级` : '未填写' }))]} />
         <Select aria-label="按提交状态筛选" options={statuses} value={status} onValueChange={setStatus} />
       </div>
       <AdminQueryState {...reports}>
-        <div className={styles.adminToolbar}>
+        <div className={surfaceStyles.adminToolbar}>
           <Tag tone="success">已交 {submitted} 人</Tag>
           <Tag tone="neutral">共 {rows.length} 人</Tag>
           <Tag tone="info">提交率 {rows.length ? Math.round(submitted / rows.length * 100) : 0}%</Tag>
@@ -74,7 +75,7 @@ export function WeeklyReportsAdminPanel() {
           onOpenChange={(open) => { if (!open) setSelected(null); }}
           footer={<Button onClick={() => setSelected(null)}>关闭</Button>}
         >
-          <div className={styles.adminStack}>
+          <div className={surfaceStyles.adminStack}>
             <dl className={styles.adminDetails}>
               <dt>提交状态</dt><dd>{reportStatus[selected.status]}</dd>
               <dt>GitHub 路径</dt><dd>{selected.githubPath || '—'}</dd>
@@ -86,7 +87,7 @@ export function WeeklyReportsAdminPanel() {
             }}>在浏览器查看原文</Button></div>}
             <h2>调时明细</h2>
             {selected.attendanceAdjustment.items.length ? (
-              <ul className={styles.adminDetailList}>
+              <ul className={surfaceStyles.adminDetailList}>
                 {selected.attendanceAdjustment.items.map((item) => (
                   <li key={item.adjustmentId}>
                     <strong>{formatAdminAdjustment(item.signedDurationSeconds)}</strong>

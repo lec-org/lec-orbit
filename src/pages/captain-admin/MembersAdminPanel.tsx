@@ -4,6 +4,7 @@ import type { AdminMemberItem, AdminUpdateMemberInput, MemberEligibilityEntry } 
 import { punchApi } from '@/services/punchApi';
 import { AdminConfirm, AdminEmpty, AdminQueryState, formatAdminTime, useAdminAction, useAdminQuery } from './adminPanelShared';
 import styles from './CaptainAdmin.module.css';
+import surfaceStyles from '@/components/AdminSurface.module.css';
 
 const sections = [
   { value: 'members', label: '正式成员' },
@@ -25,8 +26,8 @@ const eligibilityStatuses = [
 export function MembersAdminPanel() {
   const [section, setSection] = useState('members');
   return (
-    <div className={styles.adminStack}>
-      <div className={styles.adminToolbar}><SegmentedControl items={sections} value={section} onValueChange={setSection} /></div>
+    <div className={surfaceStyles.adminStack}>
+      <div className={surfaceStyles.adminToolbar}><SegmentedControl items={sections} value={section} onValueChange={setSection} /></div>
       {section === 'members' ? <FormalMembers /> : <EligibilityEntries />}
     </div>
   );
@@ -50,8 +51,8 @@ function FormalMembers() {
   ));
 
   return (
-    <div className={styles.adminStack}>
-      <div className={styles.adminToolbar}>
+    <div className={surfaceStyles.adminStack}>
+      <div className={surfaceStyles.adminToolbar}>
         <Input type="search" aria-label="搜索正式成员" value={search} onValueChange={setSearch} placeholder="昵称、姓名、用户名或学号" />
         <Select aria-label="筛选入学年级" value={grade} onValueChange={setGrade}
           options={[{ value: 'all', label: '全部年级' }, ...grades.map((year) => ({ value: String(year), label: year ? `${year} 级` : '未填写' }))]} />
@@ -76,7 +77,7 @@ function FormalMembers() {
                 <td data-label="年级">{member.enrollYear || '—'}</td>
                 <td data-label="角色"><Tag tone={member.role === 'admin' ? 'info' : 'neutral'}>{member.role === 'admin' ? '管理员' : '成员'}</Tag></td>
                 <td data-label="状态"><Tag tone={member.status === 'active' ? 'success' : 'neutral'}>{member.status === 'active' ? '正常' : '已停用'}</Tag></td>
-                <td data-label="操作"><div className={styles.adminToolbar}>
+                <td data-label="操作"><div className={surfaceStyles.adminToolbar}>
                   <Button size="small" onClick={() => setEditor(member)}>编辑</Button>
                   <Button size="small" destructive disabled={member.roleVerified} title={member.roleVerified ? '不能删除当前登录账号' : undefined}
                     onClick={() => setRemoving(member)}>删除</Button>
@@ -143,23 +144,23 @@ function MemberEditor({ member, busy, onClose, onSave }: {
         <Button type="submit" form="captain-member-form" variant="filled" loading={busy} disabled={!canSave}>保存成员</Button>
       </>}
     >
-      <form id="captain-member-form" className={styles.adminFields} onSubmit={(event) => {
+      <form id="captain-member-form" className={surfaceStyles.adminFields} onSubmit={(event) => {
         event.preventDefault();
         if (canSave) onSave(patch);
       }}>
         <label>昵称<Input required value={displayName} onValueChange={setDisplayName} disabled={busy} aria-invalid={!validDisplayName} />
-          {!validDisplayName && <span className={styles.adminHint}>昵称不能为空。</span>}
+          {!validDisplayName && <span className={surfaceStyles.adminHint}>昵称不能为空。</span>}
         </label>
         <label>真实姓名<Input value={realName} onValueChange={setRealName} disabled={busy} /></label>
         <label>学号<Input value={studentId} onValueChange={setStudentId} disabled={busy} /></label>
         <label>入学年级<Input type="number" step={1} value={year} onValueChange={setYear} disabled={busy} aria-invalid={!validYear} />
-          {!validYear && <span className={styles.adminHint}>请输入 2000 至 {new Date().getFullYear() + 1} 的整数年份。</span>}
+          {!validYear && <span className={surfaceStyles.adminHint}>请输入 2000 至 {new Date().getFullYear() + 1} 的整数年份。</span>}
         </label>
         <label>角色<Select options={memberRoles} value={role} onValueChange={(value) => setRole(value === 'admin' ? 'admin' : 'member')} disabled={busy || isSelf} />
-          {isSelf && <span className={styles.adminHint}>不能修改当前登录账号的角色。</span>}
+          {isSelf && <span className={surfaceStyles.adminHint}>不能修改当前登录账号的角色。</span>}
         </label>
         <label>状态<Select options={memberStatuses} value={status} onValueChange={(value) => setStatus(value === 'disabled' ? 'disabled' : 'active')} disabled={busy || isSelf} />
-          {isSelf && <span className={styles.adminHint}>不能停用当前登录账号。</span>}
+          {isSelf && <span className={surfaceStyles.adminHint}>不能停用当前登录账号。</span>}
         </label>
       </form>
     </Dialog>
@@ -173,7 +174,7 @@ function EligibilityEntries() {
   const action = useAdminAction();
 
   return (
-    <div className={styles.adminStack}>
+    <div className={surfaceStyles.adminStack}>
       <div><Button size="small" variant="filled" disabled={action.busy} onClick={() => setEditor('new')}>新增准入记录</Button></div>
       <AdminQueryState {...entries}>
         {entries.data?.length ? (
@@ -186,7 +187,7 @@ function EligibilityEntries() {
                 <td data-label="状态"><Tag tone={entry.status === 'allowed' ? 'success' : 'warning'}>{entry.status === 'allowed' ? '允许' : '禁用'}</Tag></td>
                 <td data-label="备注">{entry.note || '—'}</td>
                 <td data-label="更新时间">{formatAdminTime(entry.updatedAt)}</td>
-                <td data-label="操作"><div className={styles.adminToolbar}>
+                <td data-label="操作"><div className={surfaceStyles.adminToolbar}>
                   <Button size="small" disabled={action.busy} onClick={() => setEditor(entry)}>编辑</Button>
                   <Button size="small" disabled={action.busy} onClick={() => void action.run(async () => {
                     await punchApi.updateEligibilityEntry(entry.id, { status: entry.status === 'allowed' ? 'blocked' : 'allowed' });
@@ -239,11 +240,11 @@ function EligibilityEditor({ entry, busy, onClose, onSave }: {
         <Button type="submit" form="captain-eligibility-form" variant="filled" loading={busy} disabled={!valid}>保存记录</Button>
       </>}
     >
-      <form id="captain-eligibility-form" className={styles.adminStack} onSubmit={(event) => {
+      <form id="captain-eligibility-form" className={surfaceStyles.adminStack} onSubmit={(event) => {
         event.preventDefault();
         if (valid) onSave({ studentId: studentId.trim(), realName: realName.trim(), status, note: note.trim() });
       }}>
-        <div className={styles.adminFields}>
+        <div className={surfaceStyles.adminFields}>
           <label>学号<Input required value={studentId} onValueChange={setStudentId} maxLength={32} disabled={Boolean(entry) || busy} /></label>
           <label>真实姓名<Input required value={realName} onValueChange={setRealName} maxLength={48} disabled={busy} /></label>
         </div>

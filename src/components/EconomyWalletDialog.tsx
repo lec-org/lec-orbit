@@ -5,7 +5,7 @@ import { orbitServerApi } from '@/services/orbitServerApi';
 import { useOrbitStore } from '@/stores/useOrbitStore';
 import { AdminEmpty, AdminQueryState, formatAdminTime, useAdminQuery } from '@/pages/captain-admin/adminPanelShared';
 import { EconomyTransferForm } from './EconomyTransferForm';
-import styles from '@/pages/captain-admin/CaptainAdmin.module.css';
+import styles from '@/components/AdminSurface.module.css';
 
 const assets = { coin: '乐币', punch_minutes: '打卡分钟' };
 const sections = [

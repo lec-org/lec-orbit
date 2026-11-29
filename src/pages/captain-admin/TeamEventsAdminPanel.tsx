@@ -5,6 +5,7 @@ import { punchApi } from '@/services/punchApi';
 import { useOrbitStore } from '@/stores/useOrbitStore';
 import { AdminEmpty, AdminQueryState, formatAdminTime, useAdminAction, useAdminQuery } from './adminPanelShared';
 import styles from './CaptainAdmin.module.css';
+import surfaceStyles from '@/components/AdminSurface.module.css';
 
 const eventLabels = { planned: '计划中', done: '已结束', cancelled: '已取消' };
 const eventTones = { planned: 'info', done: 'success', cancelled: 'neutral' } as const;
@@ -19,8 +20,8 @@ export function TeamEventsAdminPanel() {
   const visible = events.data?.filter((event) => status === 'all' || event.status === status) ?? [];
 
   return (
-    <div className={styles.adminStack}>
-      <div className={styles.adminToolbar}>
+    <div className={surfaceStyles.adminStack}>
+      <div className={surfaceStyles.adminToolbar}>
         <Select aria-label="按活动状态筛选" value={status} onValueChange={setStatus}
           options={[{ value: 'all', label: '全部状态' }, ...statuses]} />
         <Button variant="filled" size="small" onClick={() => setEditor('new')}>新建活动</Button>
@@ -28,11 +29,11 @@ export function TeamEventsAdminPanel() {
       <AdminQueryState {...events}>
         {events.data?.length === 200 && <Message tone="info">接口最多返回按活动时间排序的最近 200 场活动。</Message>}
         {visible.length ? (
-          <ul className={styles.adminDetailList}>
+          <ul className={surfaceStyles.adminDetailList}>
             {visible.map((event) => (
               <li className={styles.adminEvent} key={event.id}>
                 <div>
-                  <div className={styles.adminToolbar}>
+                  <div className={surfaceStyles.adminToolbar}>
                     <strong>{event.title}</strong>
                     <Tag tone={eventTones[event.status]}>{eventLabels[event.status]}</Tag>
                     <time dateTime={event.eventAt}>{formatAdminTime(event.eventAt)}</time>
@@ -89,7 +90,7 @@ function TeamEventEditor({ event, busy, onClose, onSave }: {
         <Button type="submit" form="captain-event-form" variant="filled" loading={busy} disabled={!valid}>保存活动</Button>
       </>}
     >
-      <form id="captain-event-form" className={styles.adminStack} onSubmit={(submit) => {
+      <form id="captain-event-form" className={surfaceStyles.adminStack} onSubmit={(submit) => {
         submit.preventDefault();
         if (valid) onSave({
           title: title.trim(),
@@ -99,7 +100,7 @@ function TeamEventEditor({ event, busy, onClose, onSave }: {
         });
       }}>
         <label>标题<Input required value={title} onValueChange={setTitle} maxLength={120} disabled={busy} /></label>
-        <div className={styles.adminFields}>
+        <div className={surfaceStyles.adminFields}>
           <label>活动时间<Input required type="datetime-local" value={eventAt} onValueChange={setEventAt} disabled={busy} /></label>
           <label>状态<Select options={statuses} value={status} onValueChange={(value) => setStatus(value as typeof status)} disabled={busy} /></label>
         </div>

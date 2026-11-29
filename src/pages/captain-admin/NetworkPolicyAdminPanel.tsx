@@ -7,6 +7,7 @@ import { punchApi } from '@/services/punchApi';
 import { useOrbitStore } from '@/stores/useOrbitStore';
 import { AdminConfirm, AdminQueryState, useAdminAction, useAdminQuery } from './adminPanelShared';
 import styles from './CaptainAdmin.module.css';
+import surfaceStyles from '@/components/AdminSurface.module.css';
 
 const sections = [
   { value: 'wifi', label: 'Wi-Fi 环境指纹' },
@@ -19,8 +20,8 @@ const cidrSchema = z.string().cidr();
 export function NetworkPolicyAdminPanel() {
   const [section, setSection] = useState('wifi');
   return (
-    <div className={styles.adminStack}>
-      <div className={styles.adminToolbar}><SegmentedControl items={sections} value={section} onValueChange={setSection} /></div>
+    <div className={surfaceStyles.adminStack}>
+      <div className={surfaceStyles.adminToolbar}><SegmentedControl items={sections} value={section} onValueChange={setSection} /></div>
       {section === 'wifi' && <WifiFingerprintCard />}
       {section === 'policy' && <NetworkPolicySettings />}
       {section === 'diagnostics' && <NetworkDiagnostics />}
@@ -68,8 +69,8 @@ function NetworkPolicyForm({ initial }: { initial: NetworkPolicyAdminConfig }) {
   }, '保存网络策略失败', 'IP 白名单策略已保存');
 
   return (
-    <div className={styles.adminStack}>
-      <form className={styles.adminSurface} onSubmit={(event) => {
+    <div className={surfaceStyles.adminStack}>
+      <form className={surfaceStyles.adminSurface} onSubmit={(event) => {
         event.preventDefault();
         if (!canSave) return;
         if (clearing) setConfirmClear(true);
@@ -78,7 +79,7 @@ function NetworkPolicyForm({ initial }: { initial: NetworkPolicyAdminConfig }) {
         <label className={styles.adminSwitch}>
           <Switch checked={allowAnyNetwork} onCheckedChange={setAllowAnyNetwork} disabled={action.busy} />允许在任意网络打卡
         </label>
-        <div className={styles.adminFields}>
+        <div className={surfaceStyles.adminFields}>
           <label>允许的 IP 地址<TextArea rows={4} value={ips} onValueChange={setIps} disabled={action.busy}
             placeholder="每行一个 IP，或用逗号分隔" aria-invalid={Boolean(invalidIp)} />
             {invalidIp && <Message tone="error">无效的 IP 地址：{invalidIp}</Message>}
@@ -94,7 +95,7 @@ function NetworkPolicyForm({ initial }: { initial: NetworkPolicyAdminConfig }) {
         </label>
         <label>可信代理跳数<Input type="number" min={1} max={10} step={1} required value={hops}
           onValueChange={setHops} disabled={action.busy} aria-invalid={!validHops} />
-          {!validHops && <span className={styles.adminHint}>请输入 1 至 10 的整数。</span>}
+          {!validHops && <span className={surfaceStyles.adminHint}>请输入 1 至 10 的整数。</span>}
         </label>
         <div><Button type="submit" variant="filled" loading={action.busy} disabled={!canSave}>保存网络策略</Button></div>
       </form>
@@ -115,11 +116,11 @@ function NetworkDiagnostics() {
   const validIp = ipSchema.safeParse(current?.clientIp).success;
 
   return (
-    <div className={styles.adminStack}>
+    <div className={surfaceStyles.adminStack}>
       <div><Button size="small" disabled={debug.loading || action.busy} onClick={debug.reload}>刷新诊断</Button></div>
       <AdminQueryState {...debug}>
         {current && (
-          <div className={styles.adminSurface}>
+          <div className={surfaceStyles.adminSurface}>
             <dl className={styles.adminDetails}>
               <dt>检测到的客户端 IP</dt><dd>{current.clientIp || '—'}</dd>
               <dt>X-Forwarded-For</dt><dd>{Array.isArray(current.xForwardedFor) ? current.xForwardedFor.join(', ') : current.xForwardedFor || '—'}</dd>

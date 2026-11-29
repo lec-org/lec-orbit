@@ -6,6 +6,7 @@ import { punchApi } from '@/services/punchApi';
 import { notifyToast } from '@/services/orbitToast';
 import { AdminEmpty, AdminQueryState, formatAdminTime, useAdminAction, useAdminQuery } from './adminPanelShared';
 import styles from './CaptainAdmin.module.css';
+import surfaceStyles from '@/components/AdminSurface.module.css';
 
 const types = [{ value: 'income', label: '收入' }, { value: 'expense', label: '支出' }];
 const statuses = [{ value: 'active', label: '有效' }, { value: 'voided', label: '已作废' }, { value: 'all', label: '全部状态' }];
@@ -54,8 +55,8 @@ export function LedgerAdminPanel() {
   const rows = trend.data ?? [];
   const maximum = Math.max(1, ...rows.map((row) => Math.max(row.incomeCents, row.expenseCents)));
 
-  return <div className={styles.adminStack}>
-    <div className={styles.adminToolbar}>
+  return <div className={surfaceStyles.adminStack}>
+    <div className={surfaceStyles.adminToolbar}>
       <label>开始日期<Input type="date" value={from} onValueChange={setFrom} /></label>
       <label>结束日期<Input type="date" value={to} onValueChange={setTo} /></label>
       <label>收支类型<Select options={[{ value: 'all', label: '全部类型' }, ...types]} value={type} onValueChange={setType} /></label>
@@ -63,14 +64,14 @@ export function LedgerAdminPanel() {
       <label>分类<Input value={category} onValueChange={setCategory} maxLength={64} /></label>
     </div>
     {!validRange && <Message tone="error">结束日期须晚于或等于开始日期。</Message>}
-    <div className={styles.adminToolbar}>
+    <div className={surfaceStyles.adminToolbar}>
       <Button size="small" variant="filled" onClick={() => setEditor(true)}>新增记账</Button>
       <Button size="small" disabled={action.busy} onClick={() => void action.run(async () => {
         const csv = await punchApi.exportAdminLedgerCsv();
         downloadFile(new Blob(['\ufeff', csv], { type: 'text/csv;charset=utf-8' }), 'team-ledger.csv');
       }, '导出账本失败')}>导出 CSV</Button>
     </div>
-    {validRange && <AdminQueryState {...summary}>{summary.data && <dl className={styles.phase2Metrics}>
+    {validRange && <AdminQueryState {...summary}>{summary.data && <dl className={surfaceStyles.phase2Metrics}>
       <div><dt>总收入</dt><dd>¥{formatLedgerYuan(summary.data.incomeCents)}</dd></div>
       <div><dt>总支出</dt><dd>¥{formatLedgerYuan(summary.data.expenseCents)}</dd></div>
       <div><dt>净结余</dt><dd>¥{formatLedgerYuan(summary.data.netCents)}</dd></div>
@@ -90,10 +91,10 @@ export function LedgerAdminPanel() {
           <td data-label="分类">{entry.category}</td><td data-label="往来对象">{entry.counterparty || '—'}</td>
           <td data-label="备注">{entry.note || '—'}</td>
           <td data-label="状态">{entry.status === 'active' ? '有效' : '已作废'}
-            {entry.voidReason && <p className={styles.adminHint}>{entry.voidReason}</p>}
-            {entry.reversalOfEntryId && <p className={styles.adminHint}>冲正原流水 {entry.reversalOfEntryId}</p>}
+            {entry.voidReason && <p className={surfaceStyles.adminHint}>{entry.voidReason}</p>}
+            {entry.reversalOfEntryId && <p className={surfaceStyles.adminHint}>冲正原流水 {entry.reversalOfEntryId}</p>}
           </td>
-          <td data-label="操作"><div className={styles.adminToolbar}>
+          <td data-label="操作"><div className={surfaceStyles.adminToolbar}>
             {entry.proofFileBase64 && <Button size="small" onClick={() => setProof(entry)}>凭证</Button>}
             {entry.status === 'active' && <>
               <Button size="small" onClick={() => { setReason(''); setMutation({ entry, kind: 'reversal' }); }}>冲正</Button>
@@ -103,7 +104,7 @@ export function LedgerAdminPanel() {
         </tr>)}</tbody>
       </table> : <AdminEmpty title="没有符合条件的流水" />}
       {entries.data?.length === 500 && <Message tone="info">这里显示最近 500 笔匹配流水，可缩小日期范围查看历史记录。</Message>}
-    </AdminQueryState> : <div className={styles.adminStack}>
+    </AdminQueryState> : <div className={surfaceStyles.adminStack}>
       <SegmentedControl value={granularity} onValueChange={(value) => setGranularity(value === 'day' ? 'day' : 'month')}
         items={[{ value: 'month', label: '按月' }, { value: 'day', label: '按日' }]} />
       <AdminQueryState {...trend}>
@@ -159,8 +160,8 @@ function LedgerEditor({ busy, onClose, onSave }: { busy: boolean; onClose: () =>
       <Button variant="filled" loading={busy} disabled={reading || !cents || cents > 2147483647 || !category.trim() || !Number.isFinite(date.getTime())}
         onClick={() => { if (cents) void onSave({ type, amountCents: cents, occurredAt: date.toISOString(), category: category.trim(),
           counterparty: counterparty.trim() || undefined, note: note.trim() || undefined, ...proof }); }}>确认记账</Button></>}>
-    <div className={styles.adminStack}>
-      <div className={styles.adminFields}>
+    <div className={surfaceStyles.adminStack}>
+      <div className={surfaceStyles.adminFields}>
         <label>收支类型<Select options={types} value={type} onValueChange={(value) => setType(value === 'income' ? 'income' : 'expense')} /></label>
         <label>金额（元）<Input inputMode="decimal" value={amount} onValueChange={setAmount} placeholder="例如 12.50" /></label>
         <label>发生时间<Input type="datetime-local" value={time} onValueChange={setTime} /></label>
@@ -185,7 +186,7 @@ function LedgerEditor({ busy, onClose, onSave }: { busy: boolean; onClose: () =>
         reader.onloadend = () => setReading(false);
         reader.readAsDataURL(file);
       }} /></label>
-      {proof && <div className={styles.adminToolbar}>{proof.proofFileName}<Button size="small" onClick={() => setProof(undefined)}>移除</Button></div>}
+      {proof && <div className={surfaceStyles.adminToolbar}>{proof.proofFileName}<Button size="small" onClick={() => setProof(undefined)}>移除</Button></div>}
     </div>
   </Dialog>;
 }

@@ -4,7 +4,7 @@ import { getCurrentIsoWeek, getCurrentPunchIsoWeek, isoWeekToMondayKey, formatRe
 import { notifyToast } from '@/services/orbitToast';
 import { PunchApiError } from '@/services/punchApi';
 import { OrbitHttpError } from '@/services/dutySync';
-import styles from './CaptainAdmin.module.css';
+import styles from '@/components/AdminSurface.module.css';
 
 export function notifyAdminError(title: string, error: unknown): string {
   const status = error instanceof PunchApiError || error instanceof OrbitHttpError ? error.status : undefined;

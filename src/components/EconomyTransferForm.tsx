@@ -3,7 +3,7 @@ import { Button, Input, TextArea } from '@lec-space/liquidglass';
 import { MemberCombobox } from '@/components/MemberCombobox';
 import { useOrbitStore } from '@/stores/useOrbitStore';
 import { AdminConfirm, useAdminAction } from '@/pages/captain-admin/adminPanelShared';
-import styles from '@/pages/captain-admin/CaptainAdmin.module.css';
+import styles from '@/components/AdminSurface.module.css';
 
 export function EconomyTransferForm({ mode, max, onSubmit }: {
   mode: 'grant' | 'tip';

@@ -9,6 +9,7 @@ import {
   formatAdminAdjustment, formatAdminTime, useAdminAction, useAdminQuery,
 } from './adminPanelShared';
 import styles from './CaptainAdmin.module.css';
+import surfaceStyles from '@/components/AdminSurface.module.css';
 
 const sections = [
   { value: 'adjustments', label: '本周调时' },
@@ -55,8 +56,8 @@ export function AttendanceAdminPanel() {
   }, '导出打卡记录失败');
 
   return (
-    <div className={styles.adminStack}>
-      <div className={styles.adminToolbar}>
+    <div className={surfaceStyles.adminStack}>
+      <div className={surfaceStyles.adminToolbar}>
         <SegmentedControl value={section} onValueChange={setSection} items={sections} />
         <Button size="small" onClick={() => setExportOpen(true)}>导出 CSV</Button>
       </div>
@@ -84,7 +85,7 @@ export function AttendanceAdminPanel() {
           <Button variant="filled" loading={exporting.busy} onClick={() => void downloadCsv()}>下载 CSV</Button>
         </>}
       >
-        <div className={styles.adminStack}>
+        <div className={surfaceStyles.adminStack}>
           <SegmentedControl value={exportAll ? 'all' : 'week'} onValueChange={(value) => setExportAll(value === 'all')}
             items={[{ value: 'week', label: '指定周次' }, { value: 'all', label: '不限周次' }]} />
           {!exportAll && <AdminWeekPicker week={exportWeek} onChange={setExportWeek} />}
@@ -138,16 +139,16 @@ function Adjustments({ userId, members, onBusyChange }: { userId: string; member
   };
 
   return (
-    <div className={styles.adminStack}>
+    <div className={surfaceStyles.adminStack}>
       {userId && <AdminQueryState {...context}>
         {current && (
-          <form className={styles.adminSurface} onSubmit={(event) => { event.preventDefault(); submit(); }}>
-            <div className={styles.adminToolbar}>
+          <form className={surfaceStyles.adminSurface} onSubmit={(event) => { event.preventDefault(); submit(); }}>
+            <div className={surfaceStyles.adminToolbar}>
               <Tag tone="neutral">基础 {formatReadableDuration(current.recordedDurationSeconds)}</Tag>
               <Tag tone="neutral">调时 {formatAdminAdjustment(current.manualAdjustmentSeconds)}</Tag>
               <Tag tone="info">合计 {formatReadableDuration(current.totalDurationSeconds)}</Tag>
             </div>
-            <div className={styles.adminFields}>
+            <div className={surfaceStyles.adminFields}>
               <label>操作<Select options={operations} value={operation} disabled={action.busy}
                 onValueChange={(value) => setOperation(value === 'subtract' ? 'subtract' : 'add')} /></label>
               <label>分钟数<Input type="number" min={1} max={600} step={1} required value={minutes}
@@ -158,7 +159,7 @@ function Adjustments({ userId, members, onBusyChange }: { userId: string; member
           </form>
         )}
       </AdminQueryState>}
-      <div className={styles.adminToolbar}>
+      <div className={surfaceStyles.adminToolbar}>
         <h2>全员调时流水</h2>
         <AdminWeekPicker week={week} onChange={setWeek} label="调时流水周次" />
       </div>
@@ -218,12 +219,12 @@ function MemberRecords({ member }: { member: AdminMemberItem }) {
               <td data-label="签到至签退"><span>{formatAdminTime(record.checkInAt)}<br />{formatAdminTime(record.checkOutAt)}</span></td>
               <td data-label="时长">{record.durationSeconds == null ? '—' : formatReadableDuration(record.durationSeconds)}</td>
               <td data-label="状态">
-                <div className={styles.adminToolbar}>
+                <div className={surfaceStyles.adminToolbar}>
                   <Tag tone={record.status === 'active' ? 'info' : 'neutral'}>{recordStatuses[record.status]}</Tag>
                   {record.isMarked && <Tag tone="warning">异常</Tag>}
                 </div>
               </td>
-              <td data-label="操作"><div className={styles.adminToolbar}>
+              <td data-label="操作"><div className={surfaceStyles.adminToolbar}>
                 <Button size="small" disabled={action.busy} onClick={() => {
                   if (record.isMarked) void mark(record, false);
                   else setConfirm({ kind: 'mark', record });
@@ -236,7 +237,7 @@ function MemberRecords({ member }: { member: AdminMemberItem }) {
         </table>
       ) : <AdminEmpty title="暂无打卡记录" />}
       {data && (pages > 1 || page > 1) && (
-        <div className={styles.adminToolbar} aria-label="打卡记录分页">
+        <div className={surfaceStyles.adminToolbar} aria-label="打卡记录分页">
           <Button size="small" disabled={page <= 1 || action.busy} onClick={() => setPage(page - 1)}>上一页</Button>
           <span>第 {page} / {pages} 页，共 {data.total} 条</span>
           <Button size="small" disabled={page >= pages || action.busy} onClick={() => setPage(page + 1)}>下一页</Button>
