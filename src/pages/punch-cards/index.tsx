@@ -53,8 +53,10 @@ function CardArtwork({
   const [src, setSrc] = useState<string | null>(() =>
     unlocked ? punchApi.getCachedCardArtUrl(cardId) : null,
   );
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
+    setFailed(false);
     if (!unlocked) return;
     const cached = punchApi.getCachedCardArtUrl(cardId);
     if (cached) {
@@ -64,8 +66,11 @@ function CardArtwork({
     const controller = new AbortController();
     void punchApi
       .fetchCardArtUrl(cardId, controller.signal)
-      .then(setSrc)
-      .catch(() => undefined);
+      .then((url) => {
+        if (url) setSrc(url);
+        else setFailed(true);
+      })
+      .catch(() => setFailed(true));
     return () => controller.abort();
   }, [cardId, unlocked]);
 
@@ -81,7 +86,21 @@ function CardArtwork({
   return (
     <div className={`${styles.artFrame} ${styles[`rarityBg${rarity}`]}`}>
       {src ? (
-        <img src={src} alt={alt} className={styles.artImg} loading="lazy" />
+        <img
+          src={src}
+          alt={alt}
+          className={styles.artImg}
+          loading="lazy"
+          onError={() => {
+            setSrc(null);
+            setFailed(true);
+          }}
+        />
+      ) : failed ? (
+        <div className={styles.artPlaceholder}>
+          <Sparkles size={24} className={styles.lockedIcon} />
+          <span className={styles.lockedText}>{alt}</span>
+        </div>
       ) : (
         <div className={styles.artShimmer} />
       )}
@@ -107,6 +126,7 @@ export function PunchCardsPage(): JSX.Element {
   const [actionMode, setActionMode] = useState<'use' | 'gift'>('use');
   const [targetId, setTargetId] = useState('');
   const [secondTargetId, setSecondTargetId] = useState('');
+  const [copyCardId, setCopyCardId] = useState('');
 
   const [actionResult, setActionResult] = useState<CardGameActionResult | null>(null);
 
@@ -200,7 +220,17 @@ export function PunchCardsPage(): JSX.Element {
     setActionMode(card.usable !== false ? 'use' : 'gift');
     setTargetId('');
     setSecondTargetId('');
+    setCopyCardId('');
   };
+
+  const isCopyCardUse = actionMode === 'use' && selectedCard?.id === 'card-25';
+  const selectedCopyCard = useMemo(
+    () => (game?.copyableCards ?? []).find((c) => c.id === copyCardId) ?? null,
+    [game?.copyableCards, copyCardId],
+  );
+  const effectiveTargetMode = isCopyCardUse
+    ? (selectedCopyCard?.targetMode ?? 'none')
+    : selectedCard?.targetMode;
 
   const handleExecuteCardAction = async () => {
     if (!selectedCard || busyAction) return;
@@ -208,17 +238,21 @@ export function PunchCardsPage(): JSX.Element {
       notifyToast({ tone: 'error', title: '请选择受赠队友' });
       return;
     }
+    if (isCopyCardUse && !copyCardId) {
+      notifyToast({ tone: 'error', title: '请选择一张本周已结算的主动卡进行复制' });
+      return;
+    }
     if (
       actionMode === 'use' &&
-      (selectedCard.targetMode === 'other' ||
-        selectedCard.targetMode === 'self-or-other' ||
-        selectedCard.targetMode === 'recipient') &&
+      (effectiveTargetMode === 'other' ||
+        effectiveTargetMode === 'self-or-other' ||
+        effectiveTargetMode === 'recipient') &&
       !targetId
     ) {
       notifyToast({ tone: 'error', title: '请选择目标成员' });
       return;
     }
-    if (actionMode === 'use' && selectedCard.targetMode === 'two' && (!targetId || !secondTargetId)) {
+    if (actionMode === 'use' && effectiveTargetMode === 'two' && (!targetId || !secondTargetId)) {
       notifyToast({ tone: 'error', title: '请选择两名目标成员' });
       return;
     }
@@ -231,6 +265,7 @@ export function PunchCardsPage(): JSX.Element {
         cardId: selectedCard.id,
         targetId: targetId || undefined,
         secondTargetId: secondTargetId || undefined,
+        copyCardId: isCopyCardUse ? copyCardId : undefined,
       });
       setGame(res.state);
       setSelectedCard(null);
@@ -310,7 +345,7 @@ export function PunchCardsPage(): JSX.Element {
 
   const needsTarget =
     actionMode === 'gift' ||
-    (selectedCard?.targetMode !== undefined && selectedCard.targetMode !== 'none');
+    (effectiveTargetMode !== undefined && effectiveTargetMode !== 'none');
 
   const costPerDraw = game?.coinCostPerDraw ?? 6;
   const currency = game?.points.rule === 'unified-coin-v2' ? '乐币' : '积分';
@@ -419,12 +454,20 @@ export function PunchCardsPage(): JSX.Element {
           {(game.statuses.acceleration ||
             game.statuses.immuneUntil ||
             game.statuses.lockedUntil ||
-            game.statuses.starvedUntil) && (
+            game.statuses.starvedUntil ||
+            game.statuses.capsuleStored ||
+            game.statuses.teamAuraActive) && (
             <div className={styles.statusStrip}>
               {game.statuses.acceleration && <Tag tone="success">加速 Buff 生效中</Tag>}
               {game.statuses.immuneUntil && <Tag tone="info">免疫护盾至 {game.statuses.immuneUntil}</Tag>}
               {game.statuses.lockedUntil && <Tag tone="warning">锁定状态至 {game.statuses.lockedUntil}</Tag>}
               {game.statuses.starvedUntil && <Tag tone="danger">饥饿状态至 {game.statuses.starvedUntil}</Tag>}
+              {game.statuses.capsuleStored && <Tag tone="info">时间胶囊已封存（下周返还 +1.5h）</Tag>}
+              {game.statuses.teamAuraActive && (
+                <Tag tone={game.statuses.teamAuraSettled ? 'success' : 'info'}>
+                  {game.statuses.teamAuraSettled ? '本年级团队光环已结算（全员 +30m）' : '本年级团队光环生效中（达 80% 自动发放）'}
+                </Tag>
+              )}
             </div>
           )}
 
@@ -599,6 +642,7 @@ export function PunchCardsPage(): JSX.Element {
                     setActionMode(v as 'use' | 'gift');
                     setTargetId('');
                     setSecondTargetId('');
+                    setCopyCardId('');
                   }}
                   items={[
                     ...(selectedCard.usable !== false
@@ -607,6 +651,39 @@ export function PunchCardsPage(): JSX.Element {
                     { value: 'gift', label: '赠送给队友' },
                   ]}
                 />
+
+                {isCopyCardUse && (
+                  <div className={styles.selectRow}>
+                    {(game?.copyableCards ?? []).length === 0 ? (
+                      <Message tone="info">本周暂未有已结算的可复制主动卡，待团队发动其他主动卡后即可复刻。</Message>
+                    ) : (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 6, width: '100%' }}>
+                        <span style={{ fontSize: 12, fontWeight: 600, opacity: 0.8 }}>
+                          选择要复刻的本周已结算主动卡（效果减半，最多 +1h）
+                        </span>
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                          {(game?.copyableCards ?? []).map((c) => (
+                            <Button
+                              key={c.id}
+                              variant={copyCardId === c.id ? 'filled' : 'glass'}
+                              size="small"
+                              onClick={() => {
+                                setCopyCardId(c.id);
+                                setTargetId('');
+                                setSecondTargetId('');
+                              }}
+                            >
+                              [{c.rarity}] {c.name}
+                            </Button>
+                          ))}
+                        </div>
+                        {selectedCopyCard && (
+                          <span style={{ fontSize: 12, opacity: 0.72 }}>{selectedCopyCard.effect}</span>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 {needsTarget && (
                   <div className={styles.selectRow}>
@@ -617,7 +694,7 @@ export function PunchCardsPage(): JSX.Element {
                       options={memberOptions}
                       onChange={setTargetId}
                     />
-                    {actionMode === 'use' && selectedCard.targetMode === 'two' && (
+                    {actionMode === 'use' && effectiveTargetMode === 'two' && (
                       <MemberCombobox
                         label="第二目标成员"
                         placeholder="搜索第二目标成员…"

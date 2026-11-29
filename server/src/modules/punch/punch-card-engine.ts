@@ -5,7 +5,11 @@
  * - 付费抽卡原生对接新版统一 coin 乐币体系（6 乐币/抽，每周免费 2 抽 + 赠礼抽优先，每周最多付费 20 抽）。
  */
 import { createHmac } from 'node:crypto';
-import { assessmentEnrollYears, comprehensiveDurationSeconds } from './punch-shared.util.js';
+import {
+  assessmentEnrollYears,
+  comprehensiveDurationSeconds,
+  weeklyGoalSeconds,
+} from './punch-shared.util.js';
 import { addShanghaiDays, shanghaiDayStartMs } from './punch-title-engine.js';
 
 export type CardRarity = 'N' | 'R' | 'SR' | 'SSR';
@@ -35,6 +39,22 @@ export const COIN_COST_PER_DRAW = 6;
 
 export const ASSESSMENT_TARGET_CARDS = ['r-charity', 'sr-angel', 'ssr-harvest'] as const;
 
+/** 不可被「复制卡」复制的卡牌列表（被动防御、复制自身、随机换卡、跨周/光环/连环状态）。 */
+export const NON_COPYABLE_CARDS = new Set<string>([
+  'n-shield',
+  'r-blade',
+  'sr-reflect',
+  'sr-copy',
+  'r-mystery',
+  'r-capsule',
+  'r-aura',
+  'sr-chain',
+]);
+
+export function isCardCopyable(internalCardId: string): boolean {
+  return !NON_COPYABLE_CARDS.has(internalCardId);
+}
+
 export const CARD_CATALOG: CardDefinition[] = [
   { id: 'n-acceleration', name: '加速', rarity: 'N', type: '个人增益', stat: '+15%', summary: '让下一次认真，跑得更快一点。', effect: '下次有效签退获得该次有效时长 15% 的娱乐加成，最多 30 分钟。', detail: '作废打卡不触发、不消耗加速。' },
   { id: 'n-reduce', name: '减时长', rarity: 'N', type: '随机扣时', stat: '−30 MIN', summary: '偷偷拨动指针，时间就溜走了。', effect: '随机选择一名同年级其他玩家，扣除 30 分钟娱乐时长。', detail: '不改变真实考勤记录。' },
@@ -57,6 +77,12 @@ export const CARD_CATALOG: CardDefinition[] = [
   { id: 'ssr-harvest', name: '五谷丰登', rarity: 'SSR', type: '同年级赠卡', stat: 'ALL +2 DRAWS', summary: '丰收的喜悦，要一起分享。', effect: '同年级正式玩家各获得 2 次额外抽卡机会。', detail: '当周有效。' },
   { id: 'ssr-invincible', name: '无懈可击', rarity: 'SSR', type: '主动保护', stat: 'WARD 24H', summary: '此刻，光芒为你筑起结界。', effect: '保护自己 24 小时免疫负面卡牌效果。', detail: '跨周仍保留至到期。' },
   { id: 'ssr-arrows', name: '万箭穿心', rarity: 'SSR', type: '群体与指定攻击', stat: '10% + STRIKE', summary: '万千星芒，汇于决定的一击。', effect: '其他同年级玩家各扣 10%（上限 15 分钟），指定一人额外扣损失总额一半。', detail: '不修改真实考勤记录。' },
+  { id: 'r-capsule', name: '时间胶囊', rarity: 'R', type: '跨周储蓄', stat: '−1H → +1.5H', summary: '把今天的一小时，封存成下周的惊喜。', effect: '本周扣除 1 小时娱乐时长封存至下周，下周自动返还 1.5 小时娱乐时长。', detail: '需本周当前综合时长 ≥ 1 小时；每人每周限存 1 次，跨周自动返还。' },
+  { id: 'r-aura', name: '团队光环', rarity: 'R', type: '同年级协作', stat: '80% · ALL +30', summary: '一个人走得快，一群人走得远。', effect: '激活本年级团队光环：本周同年级纯真实打卡总时长达到目标的 80% 后，全年级每人 +30 分钟娱乐时长。', detail: '同年级每周限激活 1 次；达标时立即或随后续打卡自动全员发放。' },
+  { id: 'sr-again', name: '再来亿次', rarity: 'SR', type: '幸运加抽', stat: '1~10 DRAWS', summary: '再来亿次，下一发一定出金！', effect: '消耗本卡随机获得本周额外抽卡机会：40% 得 1 抽、30% 得 2 抽、20% 得 3 抽、9% 得 5 抽、1% 得 10 抽。', detail: '计入当周赠礼抽卡额度；兵粮寸断期间不可使用。' },
+  { id: 'sr-copy', name: '复制卡', rarity: 'SR', type: '效果复刻', stat: 'COPY ×50%', summary: '你刚才那一手，我也学会了。', effect: '复制本周任意一张已结算主动卡的效果，但效果减半（正向增益上限 +1 小时）。', detail: '仅可复制本周已发动的主动卡；不可复制被动防御卡、复制卡、?、时间胶囊、团队光环与铁索连环。' },
+  { id: 'ssr-explode', name: '跟你爆了', rarity: 'SSR', type: '破防自爆', stat: '−3% / −10%', summary: '别跑了，今天一起爆了！', effect: '指定一名同年级其他同学：自己扣综合时长 3%（保底 30 分钟、上限 60 分钟），对方扣 10%（上限 90 分钟）。', detail: '需自身当前综合时长 ≥ 2 小时；无视仁王盾、名刀司命与反弹，仅可被「无懈可击」免疫。' },
+  { id: 'ssr-snowcoal', name: '雪中送炭', rarity: 'SSR', type: '达标救急', stat: 'FILL → GOAL', summary: '差一点就达标了？这一把算我的。', effect: '指定一名同年级其他同学（当前综合时长距周目标差 3 小时以内），直接补齐娱乐时长至本年级周目标。', detail: '按年级目标自适应（25 级 25–28h、其余 35–38h）；不可对自己使用，同一成员每周限受助 1 次。' },
 ];
 
 export interface PlayerWeek {
@@ -68,10 +94,16 @@ export interface PlayerWeek {
   paidDrawsUsed?: number;
   spentCoins?: number;
   accelerationAt?: number;
+  /** 若由复制卡触发加速，则为 true（加成比例与上限减半：+7.5%，最多 15 分钟）。 */
+  accelerationHalf?: boolean;
   immuneUntil?: number;
   lockedUntil?: number;
   starvedUntil?: number;
   boostedSessionIds?: string[];
+  /** 本周是否已使用过「时间胶囊」（每人每周限存 1 次）。 */
+  capsuleStored?: boolean;
+  /** 本周是否已接受过一次「雪中送炭」（每人每周限受助 1 次）。 */
+  snowCoalReceived?: boolean;
 }
 
 export interface PlayerState {
@@ -81,6 +113,8 @@ export interface PlayerState {
   pitySSR: number;
   /** 24 小时无懈可击保护归属成员本人，跨周归档时继续保留。 */
   wardUntil?: number;
+  /** 跨周待返还的时间胶囊映射（targetWeekKey -> 待发放娱乐秒数）。 */
+  pendingCapsules?: Record<string, number>;
   weeks: Record<string, PlayerWeek>;
 }
 
@@ -91,10 +125,18 @@ export interface GameLink {
   createdBy: string;
 }
 
+export interface TeamAuraEntry {
+  week: string;
+  enrollYear: number;
+  createdBy: string;
+  settled: boolean;
+}
+
 export interface GameState {
   version: 1;
   members: Record<string, PlayerState>;
   links: GameLink[];
+  teamAuras?: TeamAuraEntry[];
 }
 
 export interface GameEffect {
@@ -122,6 +164,10 @@ export interface GameContext {
   now: number;
   players: { id: string; username: string; name: string; enrollYear: number }[];
   baseSeconds: Record<string, number>;
+  /** 本周各成员纯真实有效打卡秒数（不含管理员调时与卡牌时长，供「团队光环」达标校验）。 */
+  recordedSeconds?: Record<string, number>;
+  /** 本周团队已结算且允许被「复制卡」复制的内部 cardId 列表。 */
+  copyableCardIds?: string[];
   /** 当前操作者可用统一乐币余额（仅 draw 扣费校验使用）。 */
   actorCoinBalance?: number;
   sessions?: { id: string; userId: string; checkOutAt: number; durationSeconds: number; weekKey: string }[];
@@ -137,6 +183,8 @@ export interface GameAction {
   cardId?: string;
   targetId?: string;
   secondTargetId?: string;
+  /** 使用「复制卡」（sr-copy）时指定要复刻的本周已结算主动卡内部 ID。 */
+  copyCardId?: string;
 }
 
 export interface GameActionResult {
@@ -176,7 +224,13 @@ export function getCardTargetMode(id: string): 'none' | 'self-or-other' | 'other
   if (id === 'r-add') return 'self-or-other';
   if (id === 'sr-chain') return 'two';
   if (id === 'r-thief') return 'recipient';
-  if (['r-steal', 'r-skip', 'sr-famine', 'sr-redking', 'ssr-arrows'].includes(id)) return 'other';
+  if (
+    ['r-steal', 'r-skip', 'sr-famine', 'sr-redking', 'ssr-arrows', 'ssr-explode', 'ssr-snowcoal'].includes(
+      id,
+    )
+  ) {
+    return 'other';
+  }
   return 'none';
 }
 
@@ -196,7 +250,7 @@ const getCard = (id: string): CardDefinition => {
   return card;
 };
 
-export const createGameState = (): GameState => ({ version: 1, members: {}, links: [] });
+export const createGameState = (): GameState => ({ version: 1, members: {}, links: [], teamAuras: [] });
 
 export function normalizeGameState(raw: Record<string, unknown> | null | undefined): GameState {
   if (!raw || typeof raw !== 'object') return createGameState();
@@ -205,7 +259,8 @@ export function normalizeGameState(raw: Record<string, unknown> | null | undefin
       ? (raw.members as Record<string, PlayerState>)
       : {};
   const links = Array.isArray(raw.links) ? (raw.links as GameLink[]) : [];
-  return { version: 1, members, links };
+  const teamAuras = Array.isArray(raw.teamAuras) ? (raw.teamAuras as TeamAuraEntry[]) : [];
+  return { version: 1, members, links, teamAuras };
 }
 
 export function getPlayerWeek(state: GameState, id: string, week: string): PlayerWeek {
@@ -271,7 +326,7 @@ function drawCard(context: GameContext, minimum: CardRarity = 'N', excludeMyster
   );
 }
 
-/** 结算目标防御（无懈可击 > 仁王盾/名刀司命 > 反弹；反弹后不再二次反弹）。 */
+/** 结算目标防御（无懈可击 > 仁王盾/名刀司命 > 反弹；bypassBelowSsrDefense 为 true 时仅无懈可击可阻挡）。 */
 function resolveTarget(
   state: GameState,
   context: GameContext,
@@ -281,10 +336,12 @@ function resolveTarget(
   harmful: boolean,
   single: boolean,
   reflected = false,
+  bypassBelowSsrDefense = false,
 ): string | null {
   const week = getPlayerWeek(state, target, context.week);
   const inventory = state.members[target].inventory;
   if (harmful && actor !== target && (week.immuneUntil ?? 0) > context.now) return null;
+  if (bypassBelowSsrDefense) return target;
   if (harmful) {
     if (card.rarity === 'N' && (inventory['n-shield'] ?? 0) > 0) {
       take(state, target, 'n-shield');
@@ -335,6 +392,7 @@ function change(
   sync = true,
   directTransferDebit = false,
   randomTarget = false,
+  bypassBelowSsrDefense = false,
 ): { target: string | null; delta: number } {
   const selection = {
     ...(randomTarget ? { randomTarget: true } : {}),
@@ -353,7 +411,7 @@ function change(
   }
   const resolved = directTransferDebit
     ? target
-    : resolveTarget(state, context, source, target, card, delta < 0, single);
+    : resolveTarget(state, context, source, target, card, delta < 0, single, false, bypassBelowSsrDefense);
   if (!resolved) {
     context.effects?.push({
       ...selection,
@@ -392,10 +450,35 @@ function change(
   return { target: resolved, delta };
 }
 
-/** 推进卡牌状态：延续跨周无懈可击结界、结算待触发的加速卡签退加成并清理过期铁索连环。 */
+/** 检查并尝试结算本年级已激活的「团队光环」。 */
+function trySettleTeamAura(
+  state: GameState,
+  context: GameContext,
+  aura: TeamAuraEntry,
+  touched?: Set<string>,
+): { settledNow: boolean; realTotal: number; targetTotal: number } {
+  const peers = context.players.filter((p) => p.enrollYear === aura.enrollYear);
+  const targetTotal = Math.floor(peers.length * weeklyGoalSeconds(aura.enrollYear) * 0.8);
+  const realTotal = peers.reduce(
+    (sum, p) => sum + Math.max(0, context.recordedSeconds?.[p.id] ?? 0),
+    0,
+  );
+  if (aura.settled || peers.length === 0 || targetTotal <= 0 || realTotal < targetTotal) {
+    return { settledNow: false, realTotal, targetTotal };
+  }
+  aura.settled = true;
+  const auraCard = getCard('r-aura');
+  for (const peer of peers) {
+    touched?.add(peer.id);
+    change(state, context, peer.id, 1800, aura.createdBy, auraCard, false);
+  }
+  return { settledNow: true, realTotal, targetTotal };
+}
+
+/** 推进卡牌状态：延续跨周无懈可击结界、返还到期时间胶囊、结算加速卡签退加成、结算达标团队光环并清理过期连环。 */
 export function advanceGameState(state: GameState, context: GameContext): void {
   for (const player of context.players) getPlayerWeek(state, player.id, context.week);
-  for (const member of Object.values(state.members)) {
+  for (const [userId, member] of Object.entries(state.members)) {
     const until = Object.entries(member.weeks ?? {})
       .filter(([key]) => key <= context.week)
       .reduce((latest, [, value]) => Math.max(latest, value.immuneUntil ?? 0), member.wardUntil ?? 0);
@@ -404,6 +487,20 @@ export function advanceGameState(state: GameState, context: GameContext): void {
       if (member.weeks?.[context.week]) member.weeks[context.week].immuneUntil = until;
     } else {
       delete member.wardUntil;
+    }
+
+    // 结算已到期的时间胶囊跨周返还（+1.5h 娱乐时长）
+    if (member.pendingCapsules && typeof member.pendingCapsules === 'object') {
+      for (const [targetWeek, returnSec] of Object.entries(member.pendingCapsules)) {
+        if (targetWeek <= context.week && typeof returnSec === 'number' && returnSec > 0) {
+          const w = getPlayerWeek(state, userId, targetWeek);
+          w.entertainmentSeconds += Math.trunc(returnSec);
+          delete member.pendingCapsules[targetWeek];
+        }
+      }
+      if (Object.keys(member.pendingCapsules).length === 0) {
+        delete member.pendingCapsules;
+      }
     }
   }
 
@@ -429,22 +526,36 @@ export function advanceGameState(state: GameState, context: GameContext): void {
         )
         .sort((a, b) => a.checkOutAt - b.checkOutAt || a.id.localeCompare(b.id))[0];
       if (!session) {
-        if (historical) delete week.accelerationAt;
+        if (historical) {
+          delete week.accelerationAt;
+          delete week.accelerationHalf;
+        }
         continue;
       }
+      const isHalf = Boolean(week.accelerationHalf);
       week.boostedSessionIds = [...(week.boostedSessionIds ?? []), session.id];
       delete week.accelerationAt;
+      delete week.accelerationHalf;
       change(
         state,
         { ...context, week: weekKey, now: session.checkOutAt },
         userId,
-        Math.min(1800, Math.floor(session.durationSeconds * 0.15)),
+        Math.min(isHalf ? 900 : 1800, Math.floor(session.durationSeconds * (isHalf ? 0.075 : 0.15))),
         userId,
         getCard('n-acceleration'),
         true,
       );
     }
   }
+
+  // 清理往周团队光环，并尝试结算本周已达标的团队光环
+  state.teamAuras = (state.teamAuras ?? []).filter((aura) => aura.week === context.week);
+  for (const aura of state.teamAuras) {
+    if (!aura.settled) {
+      trySettleTeamAura(state, context, aura);
+    }
+  }
+
   state.links = (state.links ?? []).filter((link) => link.week === context.week);
 }
 
@@ -629,9 +740,28 @@ export function applyGameAction(
     }
     take(next, actorId, card.id);
 
-    const update = (target: string, delta: number, single = true, randomTarget = false) => {
+    const update = (
+      target: string,
+      delta: number,
+      single = true,
+      randomTarget = false,
+      activeCard: CardDefinition = card,
+      bypassBelowSsrDefense = false,
+    ) => {
       touched.add(target);
-      return change(next, context, target, delta, actorId, card, single, true, false, randomTarget);
+      return change(
+        next,
+        context,
+        target,
+        delta,
+        actorId,
+        activeCard,
+        single,
+        true,
+        false,
+        randomTarget,
+        bypassBelowSsrDefense,
+      );
     };
     const totalSeconds = (id: string) =>
       comprehensiveDurationSeconds(
@@ -640,237 +770,437 @@ export function applyGameAction(
         getPlayerWeek(next, id, context.week).entertainmentSeconds,
       );
 
-    switch (card.id) {
-      case 'n-acceleration':
-        week.accelerationAt = context.now;
-        effects.push({
-          targetId: actorId,
-          kind: 'status',
-          outcome: 'applied',
-          detail: '加速已就绪，等待下一次有效签退',
-        });
-        break;
-      case 'n-reduce':
-        update(pick(others, context).id, -1800, true, true);
-        break;
-      case 'n-gamble':
-        if (context.random() < 0.5) {
-          effects.push({
-            targetId: actorId,
-            randomTarget: true,
-            kind: 'judgement',
-            outcome: 'applied',
-            detail: '自身判定为不利结果，先结算适用防御，再决定是否扣除 30 分钟',
-          });
-          update(actorId, -1800, true, true);
-        } else {
-          effects.push({
-            targetId: actorId,
-            randomTarget: true,
-            kind: 'judgement',
-            outcome: 'applied',
-            detail: '自身判定幸运，获得 30 分钟加成',
-          });
-          update(actorId, 1800, true, true);
-        }
-        break;
-      case 'r-add':
-        update(chooseTarget(action.targetId ?? actorId, true), 1800);
-        break;
-      case 'r-steal': {
-        const victim = chooseTarget(action.targetId);
-        const stolen = update(victim, -1800);
-        if (stolen.delta < 0) {
-          update(stolen.target === actorId ? victim : actorId, -stolen.delta);
-        }
-        break;
-      }
-      case 'r-mystery': {
-        const replacement = drawCard(context, 'N', true);
-        receive(next, actorId, replacement.id);
-        effects.push({
-          targetId: actorId,
-          kind: 'cards',
-          outcome: 'applied',
-          detail: '随机换卡已加入库存',
-        });
-        gainedCardId = replacement.id;
-        break;
-      }
-      case 'r-charity': {
-        const recipients = targetOthers;
-        const available = Math.max(0, totalSeconds(actorId));
-        if (!recipients.length || !available) throw new Error('没有可接收成员或正综合时长');
-        const share = Math.floor(Math.floor(available * 0.1) / recipients.length);
-        if (!share) throw new Error('可分配时长不足一秒');
-        change(next, context, actorId, -share * recipients.length, actorId, card, false, true, true);
-        for (const recipient of targetOthers) update(recipient.id, share, false);
-        break;
-      }
-      case 'r-skip':
-      case 'sr-famine': {
-        const target = chooseTarget(action.targetId);
-        const resolved = resolveTarget(next, context, actorId, target, card, true, true);
-        effects.push({
-          targetId: target,
-          ...(resolved ? { actualTargetId: resolved } : {}),
-          kind: 'status',
-          outcome: !resolved ? 'blocked' : resolved === target ? 'applied' : 'reflected',
-          detail: card.id === 'r-skip' ? '暂停主动用卡 1 小时' : '暂停获得新卡 3 小时',
-        });
-        if (resolved) {
-          const targetWeek = getPlayerWeek(next, resolved, context.week);
-          if (card.id === 'r-skip') targetWeek.lockedUntil = context.now + 3_600_000;
-          else targetWeek.starvedUntil = context.now + 3 * 3_600_000;
-          touched.add(resolved);
-        }
-        break;
-      }
-      case 'r-thief': {
-        const receiver = chooseTarget(action.targetId);
-        const candidates = targetOthers.filter((player) => player.id !== receiver);
-        if (!candidates.length) throw new Error('没有可转移的供给方');
-        const donor = pick(candidates, context).id;
-        const stolen = update(donor, -1800, true, true);
-        if (stolen.delta < 0) update(receiver, -stolen.delta);
-        else {
-          effects.push({
-            targetId: receiver,
-            kind: 'time',
-            outcome: 'no-effect',
-            deltaSeconds: 0,
-            detail: '扣时被防御或免疫，本次没有可转赠的实际时长',
-          });
-        }
-        break;
-      }
-      case 'sr-angel':
-        for (const peer of peers) update(peer.id, 1800, false);
-        break;
-      case 'sr-chain': {
-        const a = chooseTarget(action.targetId, true);
-        const b = chooseTarget(action.secondTargetId, true);
-        if (a === b) throw new Error('连环需要两名不同成员');
-        if (
-          next.links.some(
-            (link) => link.week === context.week && [link.a, link.b].some((id) => id === a || id === b),
-          )
-        ) {
-          throw new Error('目标已有未触发连环');
-        }
-        const resolvedA = resolveTarget(next, context, actorId, a, card, false, true);
-        const resolvedB = resolvedA ? resolveTarget(next, context, actorId, b, card, false, true) : null;
-        const linked = Boolean(resolvedA && resolvedB);
-        effects.push(
-          {
-            targetId: a,
-            kind: 'status',
-            outcome: linked ? 'applied' : resolvedA ? 'no-effect' : 'blocked',
-            detail: linked ? '连环已建立' : '连环未建立',
-          },
-          {
-            targetId: b,
-            kind: 'status',
-            outcome: linked ? 'applied' : !resolvedA ? 'no-effect' : 'blocked',
-            detail: linked ? '连环已建立' : '连环未建立',
-          },
+    const rollAgainDraws = (): number => {
+      const roll = context.random() * 100;
+      if (roll < 40) return 1;
+      if (roll < 70) return 2;
+      if (roll < 90) return 3;
+      if (roll < 99) return 5;
+      return 10;
+    };
+
+    const executeActiveCard = (activeCard: CardDefinition, scale: 1 | 0.5) => {
+      const half = scale === 0.5;
+      const capPositive = (sec: number) => (half ? Math.min(3600, Math.floor(sec)) : Math.floor(sec));
+      const runTargetPeers = (ASSESSMENT_TARGET_CARDS as readonly string[]).includes(activeCard.id)
+        ? context.players.filter((player) => assessmentYears.includes(player.enrollYear))
+        : peers;
+      const runTargetOthers = runTargetPeers.filter((player) => player.id !== actorId);
+      const chooseForActive = (id: string | undefined, allowSelf = false) => {
+        const target = runTargetPeers.find(
+          (player) => player.id === id && (allowSelf || player.id !== actorId),
         );
-        if (linked) {
-          next.links.push({ a, b, week: context.week, createdBy: actorId });
-          touched.add(a);
-          touched.add(b);
+        if (!target) {
+          throw new Error(
+            (ASSESSMENT_TARGET_CARDS as readonly string[]).includes(activeCard.id)
+              ? '请选择当前应考成员中的有效目标'
+              : '请选择同年级的有效目标',
+          );
         }
-        break;
-      }
-      case 'sr-lightning':
-        for (const other of [...others].sort((a, b) =>
-          a.username < b.username ? -1 : a.username > b.username ? 1 : a.id.localeCompare(b.id),
-        )) {
+        return target.id;
+      };
+
+      switch (activeCard.id) {
+        case 'n-acceleration':
+          if (week.accelerationAt !== undefined) throw new Error('已有待生效加速');
+          week.accelerationAt = context.now;
+          if (half) week.accelerationHalf = true;
+          effects.push({
+            targetId: actorId,
+            kind: 'status',
+            outcome: 'applied',
+            detail: half
+              ? '复制加速已就绪，下次有效签退 +7.5%（上限 15 分钟）'
+              : '加速已就绪，等待下一次有效签退',
+          });
+          break;
+        case 'n-reduce':
+          update(pick(others, context).id, half ? -900 : -1800, true, true, activeCard);
+          break;
+        case 'n-gamble': {
+          const amt = half ? 900 : 1800;
           if (context.random() < 0.5) {
+            effects.push({
+              targetId: actorId,
+              randomTarget: true,
+              kind: 'judgement',
+              outcome: 'applied',
+              detail: `自身判定为不利结果，先结算适用防御，再决定是否扣除 ${amt / 60} 分钟`,
+            });
+            update(actorId, -amt, true, true, activeCard);
+          } else {
+            effects.push({
+              targetId: actorId,
+              randomTarget: true,
+              kind: 'judgement',
+              outcome: 'applied',
+              detail: `自身判定幸运，获得 ${amt / 60} 分钟加成`,
+            });
+            update(actorId, capPositive(amt), true, true, activeCard);
+          }
+          break;
+        }
+        case 'r-add':
+          update(
+            chooseForActive(action.targetId ?? actorId, true),
+            capPositive(half ? 900 : 1800),
+            true,
+            false,
+            activeCard,
+          );
+          break;
+        case 'r-steal': {
+          const amt = half ? 900 : 1800;
+          const victim = chooseForActive(action.targetId);
+          const stolen = update(victim, -amt, true, false, activeCard);
+          if (stolen.delta < 0) {
+            update(
+              stolen.target === actorId ? victim : actorId,
+              capPositive(-stolen.delta),
+              true,
+              false,
+              activeCard,
+            );
+          }
+          break;
+        }
+        case 'r-mystery': {
+          const replacement = drawCard(context, 'N', true);
+          receive(next, actorId, replacement.id);
+          effects.push({
+            targetId: actorId,
+            kind: 'cards',
+            outcome: 'applied',
+            detail: '随机换卡已加入库存',
+          });
+          gainedCardId = replacement.id;
+          break;
+        }
+        case 'r-charity': {
+          const recipients = runTargetOthers;
+          const available = Math.max(0, totalSeconds(actorId));
+          if (!recipients.length || !available) throw new Error('没有可接收成员或正综合时长');
+          const ratio = half ? 0.05 : 0.1;
+          const rawShare = Math.floor(Math.floor(available * ratio) / recipients.length);
+          const share = capPositive(rawShare);
+          if (!share) throw new Error('可分配时长不足一秒');
+          change(next, context, actorId, -share * recipients.length, actorId, activeCard, false, true, true);
+          for (const recipient of runTargetOthers) update(recipient.id, share, false, false, activeCard);
+          break;
+        }
+        case 'r-skip':
+        case 'sr-famine': {
+          const target = chooseForActive(action.targetId);
+          const resolved = resolveTarget(next, context, actorId, target, activeCard, true, true);
+          const durationMs =
+            activeCard.id === 'r-skip'
+              ? half
+                ? 1_800_000
+                : 3_600_000
+              : half
+                ? 5_400_000
+                : 3 * 3_600_000;
+          effects.push({
+            targetId: target,
+            ...(resolved ? { actualTargetId: resolved } : {}),
+            kind: 'status',
+            outcome: !resolved ? 'blocked' : resolved === target ? 'applied' : 'reflected',
+            detail:
+              activeCard.id === 'r-skip'
+                ? `暂停主动用卡 ${half ? '30 分钟' : '1 小时'}`
+                : `暂停获得新卡 ${half ? '1.5 小时' : '3 小时'}`,
+          });
+          if (resolved) {
+            const targetWeek = getPlayerWeek(next, resolved, context.week);
+            if (activeCard.id === 'r-skip') targetWeek.lockedUntil = context.now + durationMs;
+            else targetWeek.starvedUntil = context.now + durationMs;
+            touched.add(resolved);
+          }
+          break;
+        }
+        case 'r-thief': {
+          const amt = half ? 900 : 1800;
+          const receiver = chooseForActive(action.targetId);
+          const candidates = runTargetOthers.filter((player) => player.id !== receiver);
+          if (!candidates.length) throw new Error('没有可转移的供给方');
+          const donor = pick(candidates, context).id;
+          const stolen = update(donor, -amt, true, true, activeCard);
+          if (stolen.delta < 0) update(receiver, capPositive(-stolen.delta), true, false, activeCard);
+          else {
+            effects.push({
+              targetId: receiver,
+              kind: 'time',
+              outcome: 'no-effect',
+              deltaSeconds: 0,
+              detail: '扣时被防御或免疫，本次没有可转赠的实际时长',
+            });
+          }
+          break;
+        }
+        case 'sr-angel':
+          for (const peer of peers) update(peer.id, capPositive(half ? 900 : 1800), false, false, activeCard);
+          break;
+        case 'sr-chain': {
+          const a = chooseTarget(action.targetId, true);
+          const b = chooseTarget(action.secondTargetId, true);
+          if (a === b) throw new Error('连环需要两名不同成员');
+          if (
+            next.links.some(
+              (link) => link.week === context.week && [link.a, link.b].some((id) => id === a || id === b),
+            )
+          ) {
+            throw new Error('目标已有未触发连环');
+          }
+          const resolvedA = resolveTarget(next, context, actorId, a, activeCard, false, true);
+          const resolvedB = resolvedA ? resolveTarget(next, context, actorId, b, activeCard, false, true) : null;
+          const linked = Boolean(resolvedA && resolvedB);
+          effects.push(
+            {
+              targetId: a,
+              kind: 'status',
+              outcome: linked ? 'applied' : resolvedA ? 'no-effect' : 'blocked',
+              detail: linked ? '连环已建立' : '连环未建立',
+            },
+            {
+              targetId: b,
+              kind: 'status',
+              outcome: linked ? 'applied' : !resolvedA ? 'no-effect' : 'blocked',
+              detail: linked ? '连环已建立' : '连环未建立',
+            },
+          );
+          if (linked) {
+            next.links.push({ a, b, week: context.week, createdBy: actorId });
+            touched.add(a);
+            touched.add(b);
+          }
+          break;
+        }
+        case 'sr-lightning':
+          for (const other of [...others].sort((a, b) =>
+            a.username < b.username ? -1 : a.username > b.username ? 1 : a.id.localeCompare(b.id),
+          )) {
+            if (context.random() < 0.5) {
+              effects.push({
+                targetId: other.id,
+                randomTarget: true,
+                kind: 'judgement',
+                outcome: 'applied',
+                detail: '雷电判定命中（逐人独立 50% 判定）',
+              });
+              update(other.id, half ? -1800 : -3600, true, true, activeCard);
+              break;
+            }
             effects.push({
               targetId: other.id,
               randomTarget: true,
               kind: 'judgement',
-              outcome: 'applied',
-              detail: '雷电判定命中（逐人独立 50% 判定）',
+              outcome: 'no-effect',
+              detail: '雷电判定未命中（逐人独立 50% 判定），未扣除时长',
             });
-            update(other.id, -3600, true, true);
-            break;
           }
-          effects.push({
-            targetId: other.id,
-            randomTarget: true,
-            kind: 'judgement',
-            outcome: 'no-effect',
-            detail: '雷电判定未命中（逐人独立 50% 判定），未扣除时长',
-          });
-        }
-        break;
-      case 'sr-invasion':
-        for (const other of others) {
-          const inventory = next.members[other.id].inventory;
-          const nCards = CARD_CATALOG.filter((item) => item.rarity === 'N').flatMap((item) =>
-            Array.from({ length: inventory[item.id] ?? 0 }, () => item.id),
-          );
-          const resolved = resolveTarget(next, context, actorId, other.id, card, true, false);
-          if (!resolved) {
-            effects.push({ targetId: other.id, kind: 'cards', outcome: 'blocked' });
-            continue;
+          break;
+        case 'sr-invasion':
+          for (const other of others) {
+            const inventory = next.members[other.id].inventory;
+            const nCards = CARD_CATALOG.filter((item) => item.rarity === 'N').flatMap((item) =>
+              Array.from({ length: inventory[item.id] ?? 0 }, () => item.id),
+            );
+            const resolved = resolveTarget(next, context, actorId, other.id, activeCard, true, false);
+            if (!resolved) {
+              effects.push({ targetId: other.id, kind: 'cards', outcome: 'blocked' });
+              continue;
+            }
+            if (nCards.length > 0) {
+              take(next, other.id, pick(nCards, context));
+              effects.push({
+                targetId: other.id,
+                kind: 'cards',
+                outcome: 'applied',
+                detail: '随机弃置 1 张 N 级卡片',
+              });
+            } else {
+              update(other.id, half ? -450 : -900, false, false, activeCard);
+            }
+            touched.add(other.id);
           }
-          if (nCards.length > 0) {
-            take(next, other.id, pick(nCards, context));
+          break;
+        case 'sr-redking':
+          update(chooseForActive(action.targetId), half ? -900 : -1800, true, false, activeCard);
+          break;
+        case 'ssr-harvest': {
+          const bonus = half ? 1 : 2;
+          for (const peer of peers) {
+            const resolved = resolveTarget(next, context, actorId, peer.id, activeCard, false, false);
             effects.push({
-              targetId: other.id,
-              kind: 'cards',
-              outcome: 'applied',
-              detail: '随机弃置 1 张 N 级卡片',
+              targetId: peer.id,
+              kind: 'status',
+              outcome: resolved ? 'applied' : 'blocked',
+              detail: `获得 ${bonus} 次当周抽卡机会`,
             });
-          } else {
-            update(other.id, -900, false);
+            if (resolved) {
+              getPlayerWeek(next, peer.id, context.week).bonusDraws += bonus;
+              touched.add(peer.id);
+            }
           }
-          touched.add(other.id);
+          break;
         }
-        break;
-      case 'sr-redking':
-        update(chooseTarget(action.targetId), -1800);
-        break;
-      case 'ssr-harvest':
-        for (const peer of peers) {
-          const resolved = resolveTarget(next, context, actorId, peer.id, card, false, false);
+        case 'ssr-invincible': {
+          if ((week.immuneUntil ?? 0) > context.now) {
+            throw new Error('无懈可击仍在生效，不能叠加');
+          }
+          const hours = half ? 12 : 24;
+          member.wardUntil = week.immuneUntil = context.now + hours * 3_600_000;
           effects.push({
-            targetId: peer.id,
+            targetId: actorId,
             kind: 'status',
-            outcome: resolved ? 'applied' : 'blocked',
-            detail: '获得 2 次当周抽卡机会',
+            outcome: 'applied',
+            detail: `无懈可击已生效，最长持续 ${hours} 小时`,
           });
-          if (resolved) {
-            getPlayerWeek(next, peer.id, context.week).bonusDraws += 2;
-            touched.add(peer.id);
+          break;
+        }
+        case 'ssr-arrows': {
+          const target = chooseForActive(action.targetId);
+          let removed = 0;
+          const cap = half ? 450 : 900;
+          const rate = half ? 0.05 : 0.1;
+          for (const peer of others) {
+            const amount = Math.min(cap, Math.floor(Math.max(0, totalSeconds(peer.id)) * rate));
+            removed -= update(peer.id, -amount, false, false, activeCard).delta;
           }
+          update(target, -Math.min(half ? 1800 : 3600, Math.floor(removed / 2)), true, false, activeCard);
+          break;
         }
-        break;
-      case 'ssr-invincible':
-        member.wardUntil = week.immuneUntil = context.now + 24 * 3_600_000;
-        effects.push({
-          targetId: actorId,
-          kind: 'status',
-          outcome: 'applied',
-          detail: '无懈可击已生效，最长持续 24 小时',
-        });
-        break;
-      case 'ssr-arrows': {
-        const target = chooseTarget(action.targetId);
-        let removed = 0;
-        for (const peer of others) {
-          const amount = Math.min(900, Math.floor(Math.max(0, totalSeconds(peer.id)) * 0.1));
-          removed -= update(peer.id, -amount, false).delta;
+        case 'r-capsule': {
+          if (week.capsuleStored) {
+            throw new Error('本周已封存过时间胶囊，每人每周限存 1 次');
+          }
+          if (totalSeconds(actorId) < 3600) {
+            throw new Error('本周当前综合时长不足 1 小时，无法封存时间胶囊');
+          }
+          change(next, context, actorId, -3600, actorId, activeCard, true, true, true);
+          week.capsuleStored = true;
+          const nextWeekKey = addShanghaiDays(context.week, 7);
+          member.pendingCapsules = {
+            ...(member.pendingCapsules ?? {}),
+            [nextWeekKey]: (member.pendingCapsules?.[nextWeekKey] ?? 0) + 5400,
+          };
+          effects.push({
+            targetId: actorId,
+            kind: 'status',
+            outcome: 'applied',
+            detail: `已封存 1 小时娱乐时长，下周（${nextWeekKey}）将自动返还 1.5 小时`,
+          });
+          break;
         }
-        update(target, -Math.min(3600, Math.floor(removed / 2)));
-        break;
+        case 'r-aura': {
+          next.teamAuras ??= [];
+          const exists = next.teamAuras.some(
+            (a) => a.week === context.week && a.enrollYear === actor.enrollYear,
+          );
+          if (exists) {
+            throw new Error('本年级本周已激活过团队光环，每周限触发 1 次');
+          }
+          const aura: TeamAuraEntry = {
+            week: context.week,
+            enrollYear: actor.enrollYear,
+            createdBy: actorId,
+            settled: false,
+          };
+          next.teamAuras.push(aura);
+          const settleRes = trySettleTeamAura(next, context, aura, touched);
+          if (!settleRes.settledNow) {
+            effects.push({
+              targetId: actorId,
+              kind: 'status',
+              outcome: 'applied',
+              detail: `团队光环已激活（当前本年级真实打卡 ${(settleRes.realTotal / 3600).toFixed(1)}h / 目标 ${(settleRes.targetTotal / 3600).toFixed(1)}h），达标后自动全员 +30 分钟`,
+            });
+          }
+          break;
+        }
+        case 'sr-again': {
+          if ((week.starvedUntil ?? 0) > context.now) {
+            throw new Error('兵粮寸断期间不能获得新卡');
+          }
+          const rolled = rollAgainDraws();
+          const finalDraws = half ? Math.max(1, Math.floor(rolled / 2)) : rolled;
+          week.bonusDraws += finalDraws;
+          effects.push({
+            targetId: actorId,
+            kind: 'cards',
+            outcome: 'applied',
+            detail: half
+              ? `复制「再来亿次」减半结算，获得 ${finalDraws} 次本周免费抽卡机会`
+              : `手气爆棚！额外获得 ${finalDraws} 次本周免费抽卡机会`,
+          });
+          break;
+        }
+        case 'ssr-explode': {
+          const victim = chooseForActive(action.targetId);
+          const myTotal = totalSeconds(actorId);
+          if (myTotal < 7200) {
+            throw new Error('自身当前综合时长不足 2 小时，无法发动「跟你爆了」');
+          }
+          const victimTotal = totalSeconds(victim);
+          if (victimTotal <= 0) {
+            throw new Error('目标当前没有正综合时长，无法发动「跟你爆了」');
+          }
+          const selfLoss = half
+            ? Math.min(1800, Math.max(900, Math.floor(myTotal * 0.015)))
+            : Math.min(3600, Math.max(1800, Math.floor(myTotal * 0.03)));
+          const victimLoss = half
+            ? Math.min(2700, Math.floor(victimTotal * 0.05))
+            : Math.min(5400, Math.floor(victimTotal * 0.1));
+          // 自身代价直接扣除（不触发自身护盾）
+          change(next, context, actorId, -selfLoss, actorId, activeCard, true, true, true);
+          // 对目标造成穿防扣时（仅 SSR 无懈可击可免疫，无视仁王盾/名刀司命/反弹）
+          update(victim, -victimLoss, true, false, activeCard, true);
+          break;
+        }
+        case 'ssr-snowcoal': {
+          const target = chooseForActive(action.targetId);
+          const targetPlayer = context.players.find((p) => p.id === target)!;
+          const goal = weeklyGoalSeconds(targetPlayer.enrollYear);
+          const current = totalSeconds(target);
+          const targetWeek = getPlayerWeek(next, target, context.week);
+          if (targetWeek.snowCoalReceived) {
+            throw new Error('该同学本周已受助过一次「雪中送炭」');
+          }
+          const minWindow = goal - 3 * 3600;
+          if (current <= minWindow || current >= goal) {
+            throw new Error(
+              `目标当前综合时长需处于 ${Math.round(minWindow / 3600)}–${Math.round(goal / 3600)} 小时区间内才可使用`,
+            );
+          }
+          const rawBoost = goal - current;
+          const boost = half ? capPositive(Math.floor(rawBoost / 2)) : rawBoost;
+          targetWeek.snowCoalReceived = true;
+          update(target, boost, true, false, activeCard);
+          break;
+        }
+        case 'sr-copy': {
+          const targetCopyId = resolveInternalCardId(action.copyCardId);
+          if (!targetCopyId) {
+            throw new Error('请选择本周一张已结算的主动卡进行复制');
+          }
+          if (!isCardCopyable(targetCopyId)) {
+            throw new Error('该卡片不支持被「复制卡」复制');
+          }
+          if (
+            Array.isArray(context.copyableCardIds) &&
+            !context.copyableCardIds.includes(targetCopyId)
+          ) {
+            throw new Error('只能复制本周已经结算过的主动卡');
+          }
+          executeActiveCard(getCard(targetCopyId), 0.5);
+          break;
+        }
+        default:
+          throw new Error('卡片暂不支持主动使用');
       }
-      default:
-        throw new Error('卡片暂不支持主动使用');
-    }
+    };
+
+    executeActiveCard(card, 1);
   } else {
     throw new Error('不支持的卡牌操作');
   }

@@ -53,6 +53,7 @@ const NEGATIVE_CARD_NAMES = new Set([
   '南蛮入侵',
   '红桃 K',
   '万箭穿心',
+  '跟你爆了',
 ]);
 
 export interface TitleEngineMember {

@@ -26,7 +26,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, In, Not, Repository, type EntityManager } from 'typeorm';
+import { DataSource, In, MoreThanOrEqual, Not, Repository, type EntityManager } from 'typeorm';
 import { z } from 'zod';
 import { getShanghaiWeekKey } from '../../common/utils/week-key.js';
 import { APP_CONFIG, type AppConfig } from '../../config/env.config.js';
@@ -54,6 +54,7 @@ import {
   createGameState,
   getCardTargetMode,
   getPlayerWeek,
+  isCardCopyable,
   normalizeGameState,
   resolveInternalCardId,
   seededCardRandom,
@@ -85,6 +86,7 @@ const CardActionSchema = z.object({
   targetId: z.string().optional(),
   secondTargetId: z.string().optional(),
   targetMemberKey: z.string().optional(),
+  copyCardId: z.string().optional(),
   requestKey: z.string().trim().min(1).max(128).optional(),
 });
 
@@ -169,6 +171,7 @@ function cardActionHash(input: {
   cardId?: string;
   targetId?: string;
   secondTargetId?: string;
+  copyCardId?: string;
   count?: number;
 }): string {
   return sha256Hex(
@@ -177,6 +180,7 @@ function cardActionHash(input: {
       cardId: input.cardId ?? null,
       targetId: input.targetId ?? null,
       secondTargetId: input.secondTargetId ?? null,
+      ...(input.copyCardId ? { copyCardId: input.copyCardId } : {}),
       ...(input.count !== undefined && input.count !== 1 ? { count: input.count } : {}),
     }),
   );
@@ -283,7 +287,8 @@ export class PunchCardsService {
       }
     }
 
-    const [activeMembers, allMembers, baseSeconds, rawSessions] = await Promise.all([
+    const weekStartIso = new Date(shanghaiDayStartMs(week, 0)).toISOString();
+    const [activeMembers, allMembers, baseSeconds, rawSessions, weekUseReceipts] = await Promise.all([
       this.userRepo.find({ where: { teamId, status: 'active' } }),
       // 排除测试账号，避免测试号年份污染卡牌必考届别集合
       this.userRepo.find({
@@ -305,9 +310,48 @@ export class PunchCardsService {
           durationSeconds: true,
         },
       }),
+      this.receiptRepo.find({
+        where: { teamId, at: MoreThanOrEqual(weekStartIso) },
+        select: { result: true },
+      }),
     ]);
 
     const assessmentYears = await this.resolveAssessmentYears(teamId, allMembers, week);
+
+    const validSessions = rawSessions
+      .filter(
+        (s) =>
+          s.checkOutAt &&
+          typeof s.durationSeconds === 'number' &&
+          s.durationSeconds > 0 &&
+          s.durationSeconds < 18_000,
+      )
+      .map((s) => ({
+        id: s.id,
+        userId: s.userId,
+        weekKey: s.weekKey,
+        checkOutAt: s.checkOutAt!.getTime(),
+        durationSeconds: s.durationSeconds!,
+      }));
+
+    // 统计本周各成员纯真实有效打卡秒数（供「团队光环」达标校验）
+    const recordedSeconds: Record<string, number> = {};
+    for (const s of validSessions) {
+      if (s.weekKey === week) {
+        recordedSeconds[s.userId] = (recordedSeconds[s.userId] ?? 0) + s.durationSeconds;
+      }
+    }
+
+    // 汇总本周已结算且可被「复制卡」复刻的主动卡内部 ID
+    const copyableSet = new Set<string>();
+    for (const row of weekUseReceipts) {
+      const r = row.result as { action?: string; actionCard?: { id?: string } } | null;
+      if (r?.action !== 'use' || !r.actionCard?.id) continue;
+      const internal = resolveInternalCardId(r.actionCard.id);
+      if (internal && isCardCopyable(internal)) {
+        copyableSet.add(internal);
+      }
+    }
 
     return {
       now,
@@ -323,21 +367,9 @@ export class PunchCardsService {
         enrollYear: m.enrollYear,
       })),
       baseSeconds,
-      sessions: rawSessions
-        .filter(
-          (s) =>
-            s.checkOutAt &&
-            typeof s.durationSeconds === 'number' &&
-            s.durationSeconds > 0 &&
-            s.durationSeconds < 18_000,
-        )
-        .map((s) => ({
-          id: s.id,
-          userId: s.userId,
-          weekKey: s.weekKey,
-          checkOutAt: s.checkOutAt!.getTime(),
-          durationSeconds: s.durationSeconds!,
-        })),
+      recordedSeconds,
+      copyableCardIds: [...copyableSet],
+      sessions: validSessions,
     };
   }
 
@@ -721,7 +753,30 @@ export class PunchCardsService {
         immuneUntil: futureIso(week.immuneUntil, ctx.now),
         lockedUntil: futureIso(week.lockedUntil, ctx.now),
         starvedUntil: futureIso(week.starvedUntil, ctx.now),
+        capsuleStored: Boolean(week.capsuleStored),
+        pendingCapsuleSeconds: player.pendingCapsules?.[addShanghaiDays(ctx.week, 7)] ?? 0,
+        teamAuraActive: (state.teamAuras ?? []).some(
+          (a) =>
+            a.week === ctx.week &&
+            a.enrollYear === ctx.players.find((p) => p.id === user.userId)?.enrollYear,
+        ),
+        teamAuraSettled: (state.teamAuras ?? []).some(
+          (a) =>
+            a.week === ctx.week &&
+            a.enrollYear === ctx.players.find((p) => p.id === user.userId)?.enrollYear &&
+            a.settled,
+        ),
       },
+      copyableCards: (ctx.copyableCardIds ?? [])
+        .map((internalId) => CARD_CATALOG.find((c) => c.id === internalId))
+        .filter((c): c is CardDefinition => Boolean(c))
+        .map((c) => ({
+          id: toPublicCardId(c.id),
+          name: c.name,
+          rarity: c.rarity,
+          effect: c.effect,
+          targetMode: getCardTargetMode(c.id),
+        })),
       events,
       incomingGifts,
       incomingDefenses,
@@ -820,6 +875,12 @@ export class PunchCardsService {
     if (input.cardId && !internalCardId) {
       throw new BadRequestException('卡片不存在');
     }
+    const internalCopyCardId = input.copyCardId
+      ? resolveInternalCardId(input.copyCardId)
+      : undefined;
+    if (input.copyCardId && !internalCopyCardId) {
+      throw new BadRequestException('要复制的目标卡片不存在');
+    }
     if (input.action === 'draw' && (input.cardId || input.targetId || input.secondTargetId)) {
       throw new BadRequestException('抽卡不能指定卡片或目标');
     }
@@ -837,6 +898,7 @@ export class PunchCardsService {
       cardId: input.cardId,
       targetId: resolvedTargetId,
       secondTargetId: resolvedSecondTargetId,
+      copyCardId: input.copyCardId,
       count: input.count,
     });
 
@@ -905,6 +967,7 @@ export class PunchCardsService {
               cardId: internalCardId,
               targetId: resolvedTargetId,
               secondTargetId: resolvedSecondTargetId,
+              copyCardId: internalCopyCardId,
             },
             context,
           );
