@@ -3794,3 +3794,208 @@
 .colorAddStopBtn:hover {
   background: color-mix(in srgb, var(--orbit-accent) 10%, transparent);
 }
+
+/* 考勤、周报、成员、活动与风控共用工作区布局。 */
+.adminStack,
+.adminSurface {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  flex: 0 0 auto;
+}
+
+.adminSurface {
+  padding: 16px;
+  border: 1px solid var(--orbit-border);
+  border-radius: 14px;
+  background: var(--orbit-surface);
+}
+
+.adminStack h2,
+.adminSurface h2 {
+  margin: 0;
+  color: var(--orbit-text);
+  font-size: 15px;
+}
+
+.adminToolbar {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.adminToolbar > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.adminToolbar :is(button, strong) {
+  overflow-wrap: anywhere;
+}
+
+.adminFields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  gap: 12px;
+}
+
+.adminStack label,
+.adminSurface label,
+.adminFields label {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  color: var(--orbit-text);
+  font-size: 13px;
+}
+
+.adminSurface .adminSwitch {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.adminHint {
+  margin: 0;
+  color: var(--orbit-text-muted);
+  font-size: 13px;
+}
+
+.adminTable {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: 13px;
+  text-align: left;
+  color: var(--orbit-text);
+}
+
+.adminTable :is(th, td) {
+  padding: 9px 7px;
+  border-bottom: 1px solid var(--orbit-border);
+  overflow-wrap: anywhere;
+}
+
+.adminTable th {
+  color: var(--orbit-text-muted);
+  font-weight: 600;
+}
+
+.adminActionsCol {
+  width: 152px;
+}
+
+.adminClickableRow {
+  cursor: pointer;
+}
+
+.adminClickableRow:hover {
+  background: var(--orbit-surface);
+}
+
+.adminIdentity {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+}
+
+.adminDetails {
+  display: grid;
+  grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
+  gap: 8px 12px;
+  margin: 0;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.adminDetails dt,
+.adminDetailList time {
+  color: var(--orbit-text-muted);
+}
+
+.adminDetails dd {
+  margin: 0;
+}
+
+.adminDetailList {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.adminDetailList > li {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--orbit-border);
+  border-radius: 12px;
+  background: var(--orbit-surface);
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+
+.adminEvent {
+  justify-content: space-between;
+}
+
+.adminEvent > div {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.adminLongText {
+  margin: 6px 0 0;
+  color: var(--orbit-text-muted);
+  white-space: pre-wrap;
+}
+
+.adminViewport {
+  container-type: inline-size;
+  min-width: 0;
+}
+
+@container (max-width: 680px) {
+  .adminTable,
+  .adminTable tbody {
+    display: grid;
+    gap: 10px;
+  }
+
+  .adminTable thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .adminTable tr {
+    display: grid;
+    padding: 8px 10px;
+    border: 1px solid var(--orbit-border);
+    border-radius: 12px;
+    background: var(--orbit-surface);
+  }
+
+  .adminTable td {
+    display: grid;
+    grid-template-columns: 5.5em minmax(0, 1fr);
+    align-items: center;
+    gap: 8px;
+    padding: 5px 0;
+    border: 0;
+  }
+
+  .adminTable td::before {
+    content: attr(data-label);
+    color: var(--orbit-text-muted);
+  }
+}

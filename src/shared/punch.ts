@@ -321,6 +321,188 @@ export interface WeeklyReportItem {
   submittedAt?: string;
 }
 
+export interface AdminMemberItem {
+  id: string;
+  roleVerified: boolean;
+  username: string;
+  displayName: string;
+  realName?: string;
+  studentId?: string;
+  avatarUrl?: string;
+  avatarBase64?: string;
+  avatarEmoji?: string;
+  enrollYear: number;
+  role: 'member' | 'admin';
+  status: 'active' | 'disabled';
+  memberKey: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface AdminUpdateMemberInput {
+  displayName?: string;
+  realName?: string | null;
+  studentId?: string | null;
+  enrollYear?: number;
+  role?: AdminMemberItem['role'];
+  status?: AdminMemberItem['status'];
+}
+
+export interface MemberEligibilityEntry {
+  id: string;
+  studentId: string;
+  realName: string;
+  status: 'allowed' | 'blocked';
+  note: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateEligibilityEntryInput {
+  studentId: string;
+  realName: string;
+  status?: MemberEligibilityEntry['status'];
+  note?: string;
+}
+
+export interface UpdateEligibilityEntryInput {
+  realName?: string;
+  status?: MemberEligibilityEntry['status'];
+  note?: string | null;
+}
+
+export interface AdminAdjustDurationInput {
+  userId: string;
+  operation: 'add' | 'subtract';
+  durationSeconds: number;
+  reason?: string;
+  requestKey?: string;
+}
+
+export interface AdminAdjustmentContext {
+  userId: string;
+  weekKey: string;
+  isoWeek: string;
+  recordedDurationSeconds: number;
+  manualAdjustmentSeconds: number;
+  totalDurationSeconds: number;
+}
+
+export interface AdminWeeklyAdjustmentItem {
+  id: string;
+  userId: string;
+  username: string;
+  weekKey: string;
+  operation: AdminAdjustDurationInput['operation'];
+  durationSeconds: number;
+  signedDurationSeconds: number;
+  previousDurationSeconds: number;
+  resultingDurationSeconds: number;
+  reason: string | null;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AdminWeeklyAdjustmentsResponse {
+  weekKey: string;
+  items: AdminWeeklyAdjustmentItem[];
+}
+
+export interface AdminAttendanceRecord {
+  id: string;
+  checkInAt: string;
+  checkOutAt: string | null;
+  durationSeconds: number | null;
+  status: 'active' | 'completed' | 'invalidated';
+  isMarked: boolean;
+}
+
+export interface AdminMemberRecordsResponse {
+  items: AdminAttendanceRecord[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+interface AdminWeeklyReportRef {
+  id: string;
+  weekKey: string;
+  githubPath: string | null;
+  rawUrl: string | null;
+  commitSha: string | null;
+  dailyLogCount: number;
+  status: 'generated' | 'missing' | 'pending';
+  generatedAt: string | null;
+  updatedAt: string;
+}
+
+export interface AdminWeeklyReportRow extends Pick<
+  AdminWeeklyReportRef, 'githubPath' | 'rawUrl' | 'commitSha' | 'dailyLogCount' | 'status' | 'generatedAt'
+> {
+  userId: string;
+  username: string;
+  displayName: string;
+  enrollYear: number;
+  member: Pick<AdminMemberItem, 'username' | 'displayName' | 'role'> & {
+    userId: string;
+    status: 'active';
+  };
+  attendanceAdjustment: {
+    manualAdjustmentSeconds: number;
+    adjustmentsCount: number;
+    items: Array<Pick<
+      AdminWeeklyAdjustmentItem, 'operation' | 'durationSeconds' | 'signedDurationSeconds' | 'reason' | 'createdAt'
+    > & { adjustmentId: string }>;
+  };
+  report: AdminWeeklyReportRef | null;
+}
+
+export interface AdminWeeklyReportsResponse {
+  week: string;
+  weekKey: string;
+  items: AdminWeeklyReportRow[];
+}
+
+export interface NetworkPolicyAdminConfig {
+  allowAnyNetwork: boolean;
+  allowedPublicIps: string[];
+  allowedCidrs: string[];
+  trustProxy: boolean;
+  trustedProxyHops: number;
+}
+
+export type UpdateNetworkPolicyAdminInput = Pick<NetworkPolicyAdminConfig, 'allowAnyNetwork'>
+  & Partial<Omit<NetworkPolicyAdminConfig, 'allowAnyNetwork'>>;
+
+export interface NetworkPolicyDebugInfo {
+  clientIp: string;
+  xForwardedFor: string | string[] | null;
+  remoteAddress: string | null;
+  policy: NetworkPolicyAdminConfig;
+}
+
+export interface AdminTeamEventItem {
+  id: string;
+  title: string;
+  description: string | null;
+  eventAt: string;
+  status: 'planned' | 'done' | 'cancelled';
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateTeamEventInput {
+  title: string;
+  description?: string;
+  eventAt: string;
+  status?: AdminTeamEventItem['status'];
+}
+
+export type UpdateTeamEventInput = Partial<Omit<CreateTeamEventInput, 'description'>> & {
+  description?: string | null;
+};
+
 export type CardRarity = 'N' | 'R' | 'SR' | 'SSR';
 
 export interface CardCollectionItem {
@@ -472,6 +654,34 @@ export function getCurrentIsoWeek(date: Date = new Date()): string {
         7,
     );
   return `${thursday.getFullYear()}-W${String(week).padStart(2, '0')}`;
+}
+
+/** 考勤周以服务端使用的上海时区为准。 */
+export function getCurrentPunchIsoWeek(date: Date = new Date()): string {
+  const parts = new Intl.DateTimeFormat('en', {
+    timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).formatToParts(date);
+  const year = parts.find((part) => part.type === 'year')?.value;
+  const month = parts.find((part) => part.type === 'month')?.value;
+  const day = parts.find((part) => part.type === 'day')?.value;
+  return getCurrentIsoWeek(new Date(`${year}-${month}-${day}T12:00:00`));
+}
+
+/** ISO 周对应的周一日期键。无效周次返回 null。 */
+export function isoWeekToMondayKey(week: string): string | null {
+  const match = /^(\d{4})-W(\d{2})$/.exec(week);
+  if (!match) return null;
+  const year = Number(match[1]);
+  const number = Number(match[2]);
+  if (year < 100 || number < 1 || number > 53) return null;
+  const jan4 = new Date(Date.UTC(year, 0, 4));
+  jan4.setUTCDate(4 - ((jan4.getUTCDay() + 6) % 7) + (number - 1) * 7);
+  if (number === 53) {
+    const thursday = new Date(jan4);
+    thursday.setUTCDate(thursday.getUTCDate() + 3);
+    if (thursday.getUTCFullYear() !== year) return null;
+  }
+  return jan4.toISOString().slice(0, 10);
 }
 
 /** 将秒数格式化为等宽计时文本 HH:MM:SS。 */

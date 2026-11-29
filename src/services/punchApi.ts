@@ -3,6 +3,24 @@ import axios, { AxiosError } from 'axios';
 import { getOrbitEndpoints } from '@shared/env';
 import {
   formatMemberDisplayName,
+  isoWeekToMondayKey,
+  type AdminAdjustDurationInput,
+  type AdminAdjustmentContext,
+  type AdminAttendanceRecord,
+  type AdminMemberItem,
+  type AdminMemberRecordsResponse,
+  type AdminTeamEventItem,
+  type AdminUpdateMemberInput,
+  type AdminWeeklyAdjustmentsResponse,
+  type AdminWeeklyReportsResponse,
+  type CreateEligibilityEntryInput,
+  type CreateTeamEventInput,
+  type MemberEligibilityEntry,
+  type NetworkPolicyAdminConfig,
+  type NetworkPolicyDebugInfo,
+  type UpdateEligibilityEntryInput,
+  type UpdateNetworkPolicyAdminInput,
+  type UpdateTeamEventInput,
   type AttendanceRecordItem,
   type AttendanceSnapshot,
   type CardGameActionInput,
@@ -84,6 +102,22 @@ export const PUNCH_ENDPOINTS = {
   keepAlive: '/attendance/keepalive',
   teamActive: '/attendance/team-active',
   networkStatus: '/network-policy/current-status',
+  adminAdjustmentContext: '/attendance/admin/current-week-adjustment-context',
+  adminDurationAdjustments: '/attendance/admin/current-week-duration-adjustments',
+  adminWeeklyAdjustments: '/attendance/admin/weekly-adjustments',
+  memberRecords: (key: string) => `/records/member/${encodeURIComponent(key)}`,
+  adminRecord: (id: string) => `/records/admin/${encodeURIComponent(id)}`,
+  adminRecordMark: (id: string) => `/records/admin/${encodeURIComponent(id)}/mark`,
+  adminRecordsExport: '/records/admin/export',
+  adminWeeklyReports: '/weekly-reports/admin',
+  adminMembers: '/users/admin/members',
+  adminMember: (id: string) => `/users/admin/members/${encodeURIComponent(id)}`,
+  eligibilityEntries: '/member-eligibility/admin/entries',
+  eligibilityEntry: (id: string) => `/member-eligibility/admin/entries/${encodeURIComponent(id)}`,
+  adminNetworkPolicy: '/network-policy/admin/current',
+  adminNetworkDebug: '/network-policy/admin/debug',
+  adminTeamEvents: '/team-events/admin/events',
+  adminTeamEvent: (id: string) => `/team-events/admin/events/${encodeURIComponent(id)}`,
   adminWifiFingerprint: '/network-policy/admin/wifi-fingerprint',
   myWeeklyStats: '/stats/me/weekly',
   teamWeeklyStats: '/stats/team/current-week',
@@ -213,7 +247,122 @@ async function collectWifiScanForApi(force: boolean): Promise<{
   }
 }
 
+function fetchAdminAdjustmentContext(userId: string): Promise<AdminAdjustmentContext>;
+function fetchAdminAdjustmentContext(userId?: undefined): Promise<AdminWeeklyAdjustmentsResponse>;
+function fetchAdminAdjustmentContext(userId?: string): Promise<AdminAdjustmentContext | AdminWeeklyAdjustmentsResponse>;
+async function fetchAdminAdjustmentContext(userId?: string): Promise<AdminAdjustmentContext | AdminWeeklyAdjustmentsResponse> {
+  const { data } = await client.get<AdminAdjustmentContext | AdminWeeklyAdjustmentsResponse>(
+    PUNCH_ENDPOINTS.adminAdjustmentContext, { params: { userId } },
+  );
+  return data;
+}
+
 export const punchApi = {
+  fetchAdminAdjustmentContext,
+
+  async createAdminDurationAdjustment(input: AdminAdjustDurationInput): Promise<void> {
+    await client.post(PUNCH_ENDPOINTS.adminDurationAdjustments, {
+      ...input,
+      requestKey: input.requestKey ?? crypto.randomUUID(),
+    });
+  },
+
+  async fetchAdminWeeklyAdjustments(week?: string): Promise<AdminWeeklyAdjustmentsResponse> {
+    const { data } = await client.get<AdminWeeklyAdjustmentsResponse>(
+      PUNCH_ENDPOINTS.adminWeeklyAdjustments, { params: { week } },
+    );
+    return data;
+  },
+
+  async fetchMemberRecords(memberKey: string, page = 1, pageSize = 30): Promise<AdminMemberRecordsResponse> {
+    const { data } = await client.get<AdminMemberRecordsResponse>(PUNCH_ENDPOINTS.memberRecords(memberKey), {
+      params: { page, pageSize },
+    });
+    return data;
+  },
+
+  async markAdminRecord(recordId: string, isMarked: boolean): Promise<AdminAttendanceRecord> {
+    const { data } = await client.patch<AdminAttendanceRecord>(PUNCH_ENDPOINTS.adminRecordMark(recordId), { isMarked });
+    return data;
+  },
+
+  async deleteAdminRecord(recordId: string): Promise<void> {
+    await client.delete(PUNCH_ENDPOINTS.adminRecord(recordId));
+  },
+
+  async exportAdminRecordsCsv(week?: string): Promise<string> {
+    const weekKey = week ? isoWeekToMondayKey(week) : undefined;
+    if (weekKey === null) throw new PunchApiError('请输入有效的 ISO 周次。');
+    const { data } = await client.get<string>(PUNCH_ENDPOINTS.adminRecordsExport, {
+      params: { week: weekKey },
+      responseType: 'text',
+      headers: { Accept: 'text/csv' },
+    });
+    return data;
+  },
+
+  async fetchAdminWeeklyReports(week?: string): Promise<AdminWeeklyReportsResponse> {
+    const { data } = await client.get<AdminWeeklyReportsResponse>(PUNCH_ENDPOINTS.adminWeeklyReports, { params: { week } });
+    return data;
+  },
+
+  async fetchAdminMembers(): Promise<AdminMemberItem[]> {
+    const { data } = await client.get<{ items: AdminMemberItem[] }>(PUNCH_ENDPOINTS.adminMembers);
+    return data.items;
+  },
+
+  async updateAdminMember(userId: string, input: AdminUpdateMemberInput): Promise<void> {
+    await client.patch(PUNCH_ENDPOINTS.adminMember(userId), input);
+  },
+
+  async deleteAdminMember(userId: string): Promise<void> {
+    await client.delete(PUNCH_ENDPOINTS.adminMember(userId));
+  },
+
+  async fetchEligibilityEntries(): Promise<MemberEligibilityEntry[]> {
+    const { data } = await client.get<{ items: MemberEligibilityEntry[] }>(PUNCH_ENDPOINTS.eligibilityEntries);
+    return data.items;
+  },
+
+  async createEligibilityEntry(input: CreateEligibilityEntryInput): Promise<void> {
+    await client.post(PUNCH_ENDPOINTS.eligibilityEntries, input);
+  },
+
+  async updateEligibilityEntry(entryId: string, input: UpdateEligibilityEntryInput): Promise<void> {
+    await client.patch(PUNCH_ENDPOINTS.eligibilityEntry(entryId), input);
+  },
+
+  async deleteEligibilityEntry(entryId: string): Promise<void> {
+    await client.delete(PUNCH_ENDPOINTS.eligibilityEntry(entryId));
+  },
+
+  async fetchAdminNetworkPolicy(): Promise<NetworkPolicyAdminConfig> {
+    const { data } = await client.get<NetworkPolicyAdminConfig>(PUNCH_ENDPOINTS.adminNetworkPolicy);
+    return data;
+  },
+
+  async updateAdminNetworkPolicy(input: UpdateNetworkPolicyAdminInput): Promise<NetworkPolicyAdminConfig> {
+    const { data } = await client.patch<NetworkPolicyAdminConfig>(PUNCH_ENDPOINTS.adminNetworkPolicy, input);
+    return data;
+  },
+
+  async fetchAdminNetworkDebug(): Promise<NetworkPolicyDebugInfo> {
+    const { data } = await client.get<NetworkPolicyDebugInfo>(PUNCH_ENDPOINTS.adminNetworkDebug);
+    return data;
+  },
+
+  async fetchAdminTeamEvents(): Promise<AdminTeamEventItem[]> {
+    const { data } = await client.get<{ items: AdminTeamEventItem[] }>(PUNCH_ENDPOINTS.adminTeamEvents);
+    return data.items;
+  },
+
+  async createAdminTeamEvent(input: CreateTeamEventInput): Promise<void> {
+    await client.post(PUNCH_ENDPOINTS.adminTeamEvents, input);
+  },
+
+  async updateAdminTeamEvent(eventId: string, input: UpdateTeamEventInput): Promise<void> {
+    await client.patch(PUNCH_ENDPOINTS.adminTeamEvent(eventId), input);
+  },
   async fetchCurrentUser(): Promise<PunchUser> {
     const { data } = await client.get<PunchUser>(PUNCH_ENDPOINTS.me);
     return data;
@@ -674,8 +823,7 @@ export const punchApi = {
       id: String(item.id ?? item._id ?? ''),
       title: String(item.title ?? ''),
       description: typeof item.description === 'string' ? item.description : undefined,
-      startAt: String(item.eventAt ?? item.startAt ?? ''),
-      endAt: typeof item.endAt === 'string' ? item.endAt : undefined,
+      startTime: String(item.eventAt ?? item.startTime ?? item.startAt ?? ''),
       location: typeof item.location === 'string' ? item.location : undefined,
       status: typeof item.status === 'string' ? item.status : undefined,
     }));

@@ -68,7 +68,7 @@ export type OrbitNavTab =
   | 'products'
   | 'settings';
 
-export type CaptainAdminSection = 'mail' | 'wifi' | 'duty';
+export type CaptainAdminSection = 'attendance' | 'weekly-reports' | 'members' | 'events' | 'wifi' | 'duty' | 'mail';
 
 export type GrowthSegment = 'calendar' | 'titles' | 'assessment' | 'report';
 

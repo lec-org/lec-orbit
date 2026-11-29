@@ -10,12 +10,15 @@ import {
   ArrowLeft,
   ArrowUpRight,
   CalendarClock,
+  CalendarDays,
+  ClipboardList,
+  Clock3,
   Gamepad2,
   KeyRound,
   Mail,
   Rocket,
   ShieldCheck,
-  SlidersHorizontal,
+  Users,
   Wifi,
 } from 'lucide-react';
 import { getOrbitEndpoints } from '@shared/env';
@@ -28,7 +31,11 @@ import {
   type OrbitNavTab,
 } from '@/stores/useOrbitStore';
 import { DutyScheduleCard } from '@/pages/settings/DutyScheduleCard';
-import { WifiFingerprintCard } from '@/pages/settings/WifiFingerprintCard';
+import { AttendanceAdminPanel } from './AttendanceAdminPanel';
+import { MembersAdminPanel } from './MembersAdminPanel';
+import { NetworkPolicyAdminPanel } from './NetworkPolicyAdminPanel';
+import { TeamEventsAdminPanel } from './TeamEventsAdminPanel';
+import { WeeklyReportsAdminPanel } from './WeeklyReportsAdminPanel';
 import { MailAdminPanel } from './MailAdminPanel';
 import styles from './CaptainAdmin.module.css';
 
@@ -43,7 +50,7 @@ interface AdminModuleEntry {
   navIcon: ReactNode;
   badgeText?: string;
   badgeTone?: 'info' | 'success' | 'warning' | 'danger' | 'neutral';
-  metaText: string;
+  metaText?: string;
   disabled?: boolean;
 }
 
@@ -108,38 +115,78 @@ export function CaptainAdminPage(): JSX.Element {
     );
   }
 
+  const mailModule: AdminModuleEntry = {
+    id: 'mail',
+    title: '招新发信与邮件中心',
+    navLabel: '招新发信',
+    subtitle: '阿里云 DirectMail · 模板预览 · 批量队列',
+    description:
+      '向新生发送正式 Offer 函、笔面试通知与阶段结果；支持表格粘贴批量入队、幂等防重发、实时预览与死信重投。',
+    accent: '#2563eb',
+    icon: <Mail size={20} />,
+    navIcon: <Mail size={16} />,
+    badgeText: mailStatus
+      ? mailStatus.provider === 'dry-run'
+        ? '预演模式'
+        : '已连通'
+      : '新上线',
+    badgeTone: mailStatus
+      ? mailStatus.provider === 'dry-run'
+        ? 'warning'
+        : 'success'
+      : 'info',
+    metaText: mailStatus
+      ? `24h 已发 ${mailStatus.sentLast24Hours} 封 · 排队 ${mailStatus.counts.pending} · 死信 ${mailStatus.counts.dead}`
+      : '支持 Offer / 面试 / 结果 / 通知 4 套官方模板',
+  };
+
   const modules: AdminModuleEntry[] = [
     {
-      id: 'mail',
-      title: '招新发信与邮件中心',
-      navLabel: '招新发信',
-      subtitle: '阿里云 DirectMail · 模板预览 · 批量队列',
-      description:
-        '向新生发送正式 Offer 函、笔面试通知与阶段结果；支持表格粘贴批量入队、幂等防重发、实时预览与死信重投。',
+      id: 'attendance',
+      title: '考勤与调时',
+      navLabel: '考勤与调时',
+      subtitle: '调时流水 · 打卡记录 · CSV',
+      description: '调整本周打卡时长，核查成员记录并导出考勤数据。',
       accent: '#2563eb',
-      icon: <Mail size={20} />,
-      navIcon: <Mail size={16} />,
-      badgeText: mailStatus
-        ? mailStatus.provider === 'dry-run'
-          ? '预演模式'
-          : '已连通'
-        : '新上线',
-      badgeTone: mailStatus
-        ? mailStatus.provider === 'dry-run'
-          ? 'warning'
-          : 'success'
-        : 'info',
-      metaText: mailStatus
-        ? `24h 已发 ${mailStatus.sentLast24Hours} 封 · 排队 ${mailStatus.counts.pending} · 死信 ${mailStatus.counts.dead}`
-        : '支持 Offer / 面试 / 结果 / 通知 4 套官方模板',
+      icon: <Clock3 size={20} />,
+      navIcon: <Clock3 size={16} />,
+    },
+    {
+      id: 'weekly-reports',
+      title: '周报审阅',
+      navLabel: '周报审阅',
+      subtitle: '周次 · 提交状态 · 调时明细',
+      description: '查看全员周报提交情况、日报篇数和调时明细。',
+      accent: '#0f766e',
+      icon: <ClipboardList size={20} />,
+      navIcon: <ClipboardList size={16} />,
+    },
+    {
+      id: 'members',
+      title: '成员与准入',
+      navLabel: '成员与准入',
+      subtitle: '正式成员 · 学号准入名单',
+      description: '管理成员资料、角色与状态，维护按学号登记的准入名单。',
+      accent: '#6d28d9',
+      icon: <Users size={20} />,
+      navIcon: <Users size={16} />,
+    },
+    {
+      id: 'events',
+      title: '团队活动',
+      navLabel: '团队活动',
+      subtitle: '活动时间 · 状态管理',
+      description: '新建和编辑团队活动，同步到工作室动态。',
+      accent: '#b45309',
+      icon: <CalendarDays size={20} />,
+      navIcon: <CalendarDays size={16} />,
     },
     {
       id: 'wifi',
-      title: '工作室环境指纹',
-      navLabel: '环境指纹',
-      subtitle: 'Wi-Fi BSSID 锚点 · 上下卡现场校验',
-      description:
-        '在工作室多点采集周边固定 AP 信号锚点，配置最少命中数量与 RSSI 信号门限，确保成员打卡在岗真实性。',
+      title: '考勤网络风控',
+      navLabel: '考勤风控',
+      subtitle: 'IP 白名单 · Wi-Fi 指纹 · 诊断',
+      description: '配置考勤网络策略，采集工作室 Wi-Fi 指纹并诊断当前网络。',
       accent: '#0891b2',
       icon: <Wifi size={20} />,
       navIcon: <Wifi size={16} />,
@@ -161,6 +208,7 @@ export function CaptainAdminPage(): JSX.Element {
       badgeTone: canManageDuty ? 'success' : 'neutral',
       metaText: '按行分组 · 支持多设备并发版本核对',
     },
+    mailModule,
   ];
 
   const shortcuts: AdminShortcutItem[] = [
@@ -177,13 +225,6 @@ export function CaptainAdminPage(): JSX.Element {
       desc: '审核成员提交的小程序与小游戏构建包及云函数源码',
       icon: <Gamepad2 size={16} />,
       inAppTab: 'hub',
-    },
-    {
-      id: 'punch-admin',
-      title: 'LecPunch 考勤管理后台',
-      desc: '在浏览器打开考勤考核明细与历史记录管理页',
-      icon: <SlidersHorizontal size={16} />,
-      externalUrl: `${endpoints.punchWebUrl}/admin`,
     },
     {
       id: 'sso-admin',
@@ -278,7 +319,15 @@ export function CaptainAdminPage(): JSX.Element {
           )}
 
           {section === 'mail' && <MailAdminPanel onImmersiveChange={setMailImmersive} />}
-          {section === 'wifi' && <WifiFingerprintCard />}
+          {section !== 'mail' && section !== 'duty' && (
+            <div className={styles.adminViewport} key={auth.profile?.subject}>
+              {section === 'attendance' && <AttendanceAdminPanel />}
+              {section === 'weekly-reports' && <WeeklyReportsAdminPanel />}
+              {section === 'members' && <MembersAdminPanel />}
+              {section === 'events' && <TeamEventsAdminPanel />}
+              {section === 'wifi' && <NetworkPolicyAdminPanel />}
+            </div>
+          )}
           {section === 'duty' &&
             (canManageDuty && auth.profile ? (
               <DutyScheduleCard key={auth.profile.subject} />
@@ -305,7 +354,7 @@ export function CaptainAdminPage(): JSX.Element {
             </Tag>
           </div>
           <p className={styles.subheading}>
-            聚合工作室招新发信、考勤现场风控、值日排班与常用管理入口，点击卡片进入对应二级工作区
+            在 Orbit 内管理考勤、周报、成员、团队活动、值日与招新发信。
           </p>
         </div>
       </header>
@@ -348,9 +397,7 @@ export function CaptainAdminPage(): JSX.Element {
 
               <p className={styles.hubCardDesc}>{item.description}</p>
 
-              <div className={styles.hubCardMeta}>
-                <span>{item.metaText}</span>
-              </div>
+              {item.metaText && <div className={styles.hubCardMeta}><span>{item.metaText}</span></div>}
             </div>
           ))}
         </div>

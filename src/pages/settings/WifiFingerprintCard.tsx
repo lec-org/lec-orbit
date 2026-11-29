@@ -51,7 +51,11 @@ export function WifiFingerprintCard(): JSX.Element {
       if (err instanceof PunchApiError && err.status === 404) {
         setLoadError('LecPunch 服务端正在更新，暂未开放环境指纹接口，请稍后点击刷新。');
       } else {
-        setLoadError(err instanceof Error ? err.message : '加载工作室环境指纹配置失败。');
+        const message = err instanceof Error ? err.message : '加载工作室环境指纹配置失败。';
+        setLoadError(message);
+        if (err instanceof PunchApiError && (err.status === 401 || err.status === 403)) {
+          notifyToast({ tone: 'error', title: '加载工作室环境指纹失败', description: message });
+        }
       }
     } finally {
       setLoading(false);

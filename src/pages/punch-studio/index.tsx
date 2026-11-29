@@ -12,9 +12,8 @@ import {
   Message,
   SegmentedControl,
 } from '@lec-space/liquidglass';
-import { CalendarDays, ExternalLink, RefreshCw, Trophy } from '@lec-space/icons';
-import { Award, CheckCircle2, ChevronDown, ChevronRight, Radio, Search, Users } from 'lucide-react';
-import { getOrbitEndpoints } from '@shared/env';
+import { CalendarDays, RefreshCw, Trophy } from '@lec-space/icons';
+import { Award, CheckCircle2, ChevronDown, ChevronRight, Radio, Search, ShieldCheck, Users } from 'lucide-react';
 import type { StudioMemberCard } from '@shared/ipc';
 import { formatReadableDuration, type TeamWeeklyRankingItem } from '@shared/punch';
 import { BlogSiteLogo } from '@/components/BlogSiteLogo';
@@ -26,7 +25,6 @@ import {
 import { SocialBrandGlyph } from '@/components/SocialBrandGlyph';
 import { TitleBadgeList } from '@/components/TitleBadge';
 import type { MemberBlogItem } from '@/services/blogApi';
-import { getOrbitClient } from '@/services/orbitClient';
 import { useOrbitStore } from '@/stores/useOrbitStore';
 import styles from './PunchStudio.module.css';
 
@@ -95,6 +93,7 @@ export function PunchStudioPage(): JSX.Element {
   const memberBlogs = useOrbitStore((s) => s.memberBlogs);
   const openBlogTarget = useOrbitStore((s) => s.openBlogTarget);
   const setActiveTab = useOrbitStore((s) => s.setActiveTab);
+  const setCaptainAdminSection = useOrbitStore((s) => s.setCaptainAdminSection);
   const openTitleCabinet = useOrbitStore((s) => s.openTitleCabinet);
 
   const [rankFilter, setRankFilter] = useState<'all' | 'qualified'>('all');
@@ -329,9 +328,9 @@ export function PunchStudioPage(): JSX.Element {
     setActiveTab('blogs');
   };
 
-  const openAdminInBrowser = () => {
-    const base = getOrbitEndpoints().punchWebUrl;
-    void getOrbitClient().system.openExternal(`${base}/admin-dashboard`);
+  const openCaptainWorkspace = (section: 'attendance' | 'events') => {
+    setCaptainAdminSection(section);
+    setActiveTab('captain-admin');
   };
 
   return (
@@ -398,8 +397,8 @@ export function PunchStudioPage(): JSX.Element {
             <Button
               variant="glass"
               size="small"
-              icon={<ExternalLink size={14} />}
-              onClick={openAdminInBrowser}
+              icon={<ShieldCheck size={14} />}
+              onClick={() => openCaptainWorkspace('attendance')}
             >
               管理后台
             </Button>
@@ -575,9 +574,9 @@ export function PunchStudioPage(): JSX.Element {
           )}
         </section>
 
-        {/* 右栏：近期活动（有则显示）+ 工作室成员名录 */}
+        {/* 右栏：近期活动与工作室成员名录 */}
         <div className={styles.rightColumn}>
-          {events.length > 0 && (
+          {(events.length > 0 || auth.isAdmin) && (
             <section className={styles.panel}>
               <div className={styles.panelHeadRow}>
                 <div className={styles.panelTitle}>
@@ -586,7 +585,9 @@ export function PunchStudioPage(): JSX.Element {
                   </span>
                   <span className={`${styles.litePill} ${styles.pillInfo}`}>{events.length}</span>
                 </div>
+                {auth.isAdmin && <Button size="small" onClick={() => openCaptainWorkspace('events')}>管理活动</Button>}
               </div>
+              {events.length === 0 && <p className={styles.eventDesc}>暂无团队活动</p>}
               <ul className={styles.eventList}>
                 {events.map((ev) => (
                   <li key={ev.id} className={styles.eventRow}>

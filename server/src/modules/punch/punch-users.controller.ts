@@ -58,6 +58,7 @@ export class PunchUsersController {
     return {
       items: members.map((m) => ({
         ...toPunchUserResponse(m, m.id === authUser.userId ? authUser.role : m.role),
+        memberKey: this.usersService.getMemberKey(m.id),
         roleVerified: m.id === authUser.userId,
       })),
     };
