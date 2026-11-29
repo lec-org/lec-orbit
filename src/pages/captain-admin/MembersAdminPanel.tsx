@@ -121,6 +121,7 @@ function MemberEditor({ member, busy, onClose, onSave }: {
   const [year, setYear] = useState(member.enrollYear ? String(member.enrollYear) : '');
   const [role, setRole] = useState(member.role);
   const [status, setStatus] = useState(member.status);
+  const isSelf = Boolean(member.roleVerified);
   const validDisplayName = displayName.trim().length > 0;
   const enrollYear = Number(year);
   const changedYear = enrollYear !== (member.enrollYear || 0);
@@ -130,8 +131,8 @@ function MemberEditor({ member, busy, onClose, onSave }: {
   if (realName.trim() !== (member.realName ?? '')) patch.realName = realName.trim() || null;
   if (studentId.trim() !== (member.studentId ?? '')) patch.studentId = studentId.trim() || null;
   if (changedYear) patch.enrollYear = enrollYear;
-  if (role !== member.role) patch.role = role;
-  if (status !== member.status) patch.status = status;
+  if (!isSelf && role !== member.role) patch.role = role;
+  if (!isSelf && status !== member.status) patch.status = status;
   const canSave = validDisplayName && validYear && Object.keys(patch).length > 0;
 
   return (
@@ -154,8 +155,12 @@ function MemberEditor({ member, busy, onClose, onSave }: {
         <label>入学年级<Input type="number" step={1} value={year} onValueChange={setYear} disabled={busy} aria-invalid={!validYear} />
           {!validYear && <span className={styles.adminHint}>请输入 2000 至 {new Date().getFullYear() + 1} 的整数年份。</span>}
         </label>
-        <label>角色<Select options={memberRoles} value={role} onValueChange={(value) => setRole(value === 'admin' ? 'admin' : 'member')} disabled={busy} /></label>
-        <label>状态<Select options={memberStatuses} value={status} onValueChange={(value) => setStatus(value === 'disabled' ? 'disabled' : 'active')} disabled={busy} /></label>
+        <label>角色<Select options={memberRoles} value={role} onValueChange={(value) => setRole(value === 'admin' ? 'admin' : 'member')} disabled={busy || isSelf} />
+          {isSelf && <span className={styles.adminHint}>不能修改当前登录账号的角色。</span>}
+        </label>
+        <label>状态<Select options={memberStatuses} value={status} onValueChange={(value) => setStatus(value === 'disabled' ? 'disabled' : 'active')} disabled={busy || isSelf} />
+          {isSelf && <span className={styles.adminHint}>不能停用当前登录账号。</span>}
+        </label>
       </form>
     </Dialog>
   );

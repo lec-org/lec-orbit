@@ -32,3 +32,22 @@ it('队长成员列表返回每位成员的 memberKey，并保留当前用户的
     id: 'member', memberKey: 'signed-member', role: 'member', roleVerified: false,
   });
 });
+
+it('禁止队长停用或降权当前登录账号', () => {
+  let called = false;
+  const usersService = {
+    adminUpdateMember: async () => {
+      called = true;
+      return {};
+    },
+  } as unknown as PunchUsersService;
+  const controller = new PunchUsersController(usersService);
+  const captain = {
+    userId: 'captain', ssoSub: 'sso-captain', teamId: 'team-1', username: 'captain',
+    displayName: '队长', role: 'admin' as const, enrollYear: 2024,
+  };
+
+  expect(() => controller.updateMember(captain, 'captain', { status: 'disabled' })).toThrow('不能停用或降权当前登录账号');
+  expect(() => controller.updateMember(captain, 'captain', { role: 'member' })).toThrow('不能停用或降权当前登录账号');
+  expect(called).toBe(false);
+});

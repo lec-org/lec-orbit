@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -75,7 +76,11 @@ export class PunchUsersController {
       throw new ForbiddenException('受控测试账号不可修改正式成员资料或状态');
     }
     const body = AdminUpdateMemberSchema.parse(rawBody);
-    return this.usersService.adminUpdateMember(authUser.teamId, userId.trim(), body);
+    const targetUserId = userId.trim();
+    if (targetUserId === authUser.userId && (body.status === 'disabled' || body.role === 'member')) {
+      throw new BadRequestException('不能停用或降权当前登录账号');
+    }
+    return this.usersService.adminUpdateMember(authUser.teamId, targetUserId, body);
   }
 
   @Delete('users/admin/members/:userId')

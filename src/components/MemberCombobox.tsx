@@ -16,6 +16,7 @@ interface MemberComboboxProps {
   placeholder?: string;
   value: string;
   options: readonly MemberComboboxOption[];
+  disabled?: boolean;
   onChange: (value: string) => void;
 }
 
@@ -24,6 +25,7 @@ export function MemberCombobox({
   placeholder = '搜索成员姓名、Handle 或届别…',
   value,
   options,
+  disabled = false,
   onChange,
 }: MemberComboboxProps): JSX.Element {
   const wrapRef = useRef<HTMLDivElement | null>(null);
@@ -100,8 +102,11 @@ export function MemberCombobox({
     <div ref={wrapRef} className={styles.field}>
       <span className={styles.label}>{label}</span>
       <div
-        className={`${styles.control} ${open ? styles.controlOpen : ''}`}
+        className={`${styles.control} ${open && !disabled ? styles.controlOpen : ''}`}
+        aria-disabled={disabled || undefined}
+        style={disabled ? { opacity: 0.6, pointerEvents: 'none' } : undefined}
         onClick={() => {
+          if (disabled) return;
           setOpen(true);
           inputRef.current?.focus();
         }}
@@ -130,16 +135,20 @@ export function MemberCombobox({
             type="text"
             className={styles.input}
             value={query}
+            disabled={disabled}
             placeholder={selected ? `已选：${selected.name}（输入重新搜索）` : placeholder}
-            onFocus={() => setOpen(true)}
+            onFocus={() => {
+              if (!disabled) setOpen(true);
+            }}
             onChange={(e) => {
+              if (disabled) return;
               setQuery(e.target.value);
               if (!open) setOpen(true);
             }}
             onKeyDown={handleKeyDown}
           />
         )}
-        {value ? (
+        {value && !disabled ? (
           <button
             type="button"
             className={styles.clearBtn}

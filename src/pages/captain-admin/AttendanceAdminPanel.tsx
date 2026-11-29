@@ -24,6 +24,7 @@ export function AttendanceAdminPanel() {
   const members = useAdminQuery(punchApi.fetchAdminMembers, '加载正式成员失败');
   const [section, setSection] = useState('adjustments');
   const [adjustmentMemberId, setAdjustmentMemberId] = useState('');
+  const [adjusting, setAdjusting] = useState(false);
   const [recordMemberId, setRecordMemberId] = useState('');
   const [exportOpen, setExportOpen] = useState(false);
   const [exportAll, setExportAll] = useState(false);
@@ -62,15 +63,19 @@ export function AttendanceAdminPanel() {
       <AdminQueryState {...members}>
         {section === 'adjustments' ? (
           <MemberCombobox label="调时成员" options={options.filter((member) => member.status === 'active')}
-            value={adjustmentMemberId} onChange={setAdjustmentMemberId} />
+            value={adjustmentMemberId} disabled={adjusting} onChange={setAdjustmentMemberId} />
         ) : (
           <MemberCombobox label="核查成员" options={options} value={recordMemberId} onChange={setRecordMemberId} />
         )}
       </AdminQueryState>
       {section === 'adjustments' ? (
-        <Adjustments userId={adjustmentMemberId} members={members.data ?? []} />
+        <Adjustments userId={adjustmentMemberId} members={members.data ?? []} onBusyChange={setAdjusting} />
       ) : recordMember ? (
-        <MemberRecords key={recordMember.id} member={recordMember} />
+        recordMember.memberKey ? (
+          <MemberRecords key={recordMember.id} member={recordMember} />
+        ) : (
+          <Message tone="info">当前服务端尚未同步升级成员核查接口（缺少 memberKey），请先更新 Orbit 服务端后再核查成员打卡记录。</Message>
+        )
       ) : !members.loading && !members.error ? <AdminEmpty title="请选择要核查的成员" /> : null}
       <Dialog open={exportOpen} title="导出打卡记录" dismissible={!exporting.busy}
         onOpenChange={setExportOpen}
@@ -90,7 +95,7 @@ export function AttendanceAdminPanel() {
   );
 }
 
-function Adjustments({ userId, members }: { userId: string; members: AdminMemberItem[] }) {
+function Adjustments({ userId, members, onBusyChange }: { userId: string; members: AdminMemberItem[]; onBusyChange: (busy: boolean) => void }) {
   const [week, setWeek] = useState(getCurrentPunchIsoWeek);
   const [operation, setOperation] = useState<AdminAdjustDurationInput['operation']>('add');
   const [minutes, setMinutes] = useState('');
@@ -118,12 +123,17 @@ function Adjustments({ userId, members }: { userId: string; members: AdminMember
     if (pending.current?.payload !== payload) pending.current = { payload, requestKey: crypto.randomUUID() };
     const { requestKey } = pending.current;
     void action.run(async () => {
-      await punchApi.createAdminDurationAdjustment({ ...input, requestKey });
-      pending.current = null;
-      setMinutes('');
-      setReason('');
-      context.reload();
-      adjustments.reload();
+      onBusyChange(true);
+      try {
+        await punchApi.createAdminDurationAdjustment({ ...input, requestKey });
+        pending.current = null;
+        setMinutes('');
+        setReason('');
+        context.reload();
+        adjustments.reload();
+      } finally {
+        onBusyChange(false);
+      }
     }, '提交调时失败', '调时已保存');
   };
 
