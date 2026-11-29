@@ -219,9 +219,10 @@ type DutyRosterTab = 'this' | 'next' | 'all';
 function DutyRosterWidget({ placement, ctx }: WidgetProps): JSX.Element {
   const [tab, setTab] = useState<DutyRosterTab>('this');
 
+  const nowMinute = Math.floor(ctx.nowMs / 60_000);
   const details = useMemo(
-    () => dutyWeekDetails(ctx.nowMs, ctx.dutySchedule),
-    [Math.floor(ctx.nowMs / 60_000), ctx.dutySchedule],
+    () => dutyWeekDetails(nowMinute * 60_000, ctx.dutySchedule),
+    [nowMinute, ctx.dutySchedule],
   );
 
   // 合并在线成员与本周排行榜，提取头像与实时在岗状态
@@ -352,7 +353,7 @@ function DutyRosterWidget({ placement, ctx }: WidgetProps): JSX.Element {
     <div
       className={`${styles.widgetFill} ${styles.dutyCardRoot} ${
         singleRow ? styles.dutyCardSingleRow : ''
-      } ${isCurrentUserOnDuty ? styles.dutyCardMine : ''}`}
+      }`}
     >
       <div className={styles.dutyHeaderRow}>
         <div className={styles.dutyTitleGroup}>

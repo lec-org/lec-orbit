@@ -226,7 +226,7 @@ export function DutyScheduleCard(): JSX.Element {
   }
 
   function switchMode(nextMode: string) {
-    if (busy || blocked === 'access') return;
+    if (isDisabled) return;
     const target = nextMode as EditorMode;
     if (target === mode) return;
     if (target === 'visual') {
@@ -386,6 +386,22 @@ export function DutyScheduleCard(): JSX.Element {
       }
       normalizedGroups = parseDutyGroupsTextStrict(draftText);
     } else {
+      const pendingByGroup = groups
+        .map((g, idx) => ({
+          label: `第 ${idx + 1} 组`,
+          value: (memberInputs[g.id] ?? '').trim(),
+        }))
+        .filter((item) => item.value.length > 0);
+      if (pendingByGroup.length > 0) {
+        const preview = pendingByGroup
+          .map((item) => `${item.label}「${item.value}」`)
+          .join('、');
+        setStatus(
+          `输入框中还有未添加的姓名（${preview}），请先点击「添加」或清空后再保存。`,
+          'error',
+        );
+        return;
+      }
       normalizedGroups = groups
         .map((g) => g.members.map((name) => name.trim()).filter(Boolean))
         .filter((g) => g.length > 0);
@@ -451,8 +467,8 @@ export function DutyScheduleCard(): JSX.Element {
       extra={
         <SegmentedControl
           items={[
-            { value: 'visual', label: '可视化分组', disabled: busy || blocked === 'access' },
-            { value: 'text', label: '批量文本', disabled: busy || blocked === 'access' },
+            { value: 'visual', label: '可视化分组', disabled: isDisabled },
+            { value: 'text', label: '批量文本', disabled: isDisabled },
           ]}
           value={mode}
           onValueChange={switchMode}

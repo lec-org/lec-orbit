@@ -589,10 +589,6 @@
   justify-content: space-between;
 }
 
-.dutyCardMine {
-  position: relative;
-}
-
 .dutyHeaderRow {
   display: flex;
   align-items: center;
@@ -890,7 +886,7 @@
   align-items: center;
   flex-wrap: nowrap;
   overflow-x: auto;
-  overflow-y: auto;
+  overflow-y: hidden;
   gap: 8px;
   min-height: 30px;
   scrollbar-width: none;
