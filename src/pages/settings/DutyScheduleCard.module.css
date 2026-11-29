@@ -1,0 +1,240 @@
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.toolbarLeft {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.toolbarActions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.groupList {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.groupCard {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: var(--lg-fill-subtle, rgba(118, 118, 128, 0.08));
+  border: 1px solid var(--lg-surface-edge, var(--orbit-border));
+  transition: border-color 160ms ease, background 160ms ease;
+}
+
+.groupCardActive {
+  background: color-mix(in srgb, var(--lg-tab-accent, #005fc9) 9%, transparent);
+  border-color: color-mix(in srgb, var(--lg-tab-accent, #005fc9) 34%, transparent);
+}
+
+.groupHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.groupMeta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.groupTitle {
+  font-size: 13.5px;
+  font-weight: 680;
+  color: var(--orbit-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.groupCount {
+  font-size: 12px;
+  color: var(--orbit-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.groupControls {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.memberTagRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  min-height: 32px;
+}
+
+.emptyMemberHint {
+  font-size: 12px;
+  color: var(--orbit-text-muted);
+}
+
+.addMemberBar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.memberInput {
+  flex: 1;
+  min-width: 180px;
+}
+
+.rosterPopover {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: var(--lg-surface, rgba(250, 250, 252, 0.85));
+  border: 1px solid var(--lg-surface-edge, var(--orbit-border));
+}
+
+.rosterPopoverHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--orbit-text-muted);
+}
+
+.rosterChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-height: 132px;
+  overflow-y: auto;
+}
+
+.rosterChipBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px 4px 5px;
+  border-radius: 999px;
+  border: 1px solid var(--lg-surface-edge, var(--orbit-border));
+  background: var(--lg-fill-subtle, rgba(118, 118, 128, 0.1));
+  color: var(--orbit-text);
+  font-size: 12px;
+  font-weight: 550;
+  cursor: pointer;
+  transition: transform 120ms ease, border-color 140ms ease, background 140ms ease;
+}
+
+.rosterChipBtn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  border-color: color-mix(in srgb, var(--lg-tab-accent, #005fc9) 38%, transparent);
+  background: color-mix(in srgb, var(--lg-tab-accent, #005fc9) 12%, transparent);
+}
+
+.rosterChipBtn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.emptyGroupsBox {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 22px 16px;
+  border-radius: 16px;
+  border: 1px dashed var(--lg-surface-edge, var(--orbit-border));
+  background: var(--lg-fill-subtle, rgba(118, 118, 128, 0.06));
+  text-align: center;
+}
+
+.emptyGroupsTitle {
+  font-size: 13.5px;
+  font-weight: 620;
+  color: var(--orbit-text);
+}
+
+.emptyGroupsDesc {
+  font-size: 12px;
+  color: var(--orbit-text-muted);
+}
+
+.hintText {
+  font-size: 12px;
+  color: var(--orbit-text-muted);
+  line-height: 1.5;
+}
+
+.footerRow {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.recoveryBanner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  border-radius: 14px;
+  border: 1px solid color-mix(in srgb, var(--lg-destructive, #c62938) 36%, transparent);
+  background: color-mix(in srgb, var(--lg-destructive, #c62938) 10%, var(--lg-surface, transparent));
+  font-size: 12.5px;
+  color: var(--orbit-text);
+}
+
+.recoveryText {
+  flex: 1;
+  min-width: 180px;
+  line-height: 1.45;
+}
+
+.latestBox {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--lg-fill-subtle, rgba(118, 118, 128, 0.08));
+  border: 1px solid var(--lg-surface-edge, var(--orbit-border));
+  font-size: 12.5px;
+}
+
+.latestPre {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--lg-surface, rgba(250, 250, 252, 0.72));
+  border: 1px solid var(--lg-surface-edge, var(--orbit-border));
+  font-family: inherit;
+  font-size: 12.5px;
+  white-space: pre-wrap;
+  line-height: 1.55;
+}

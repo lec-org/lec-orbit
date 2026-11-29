@@ -138,6 +138,7 @@ export const HOME_WIDGET_CATALOG: Record<HomeWidgetId, HomeWidgetDefinition> = {
     sizePresets: [
       { label: '紧凑 2×1', w: 2, h: 1 },
       { label: '标准 3×1', w: 3, h: 1 },
+      { label: '看板 4×2', w: 4, h: 2 },
       { label: '通栏 6×1', w: 6, h: 1 },
     ],
   },

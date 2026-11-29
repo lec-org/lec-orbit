@@ -3,8 +3,8 @@
  * 每个小组件均感知自身当前在网格中的占位 `(w, h)`，自动在紧凑 / 标准 / 宽大密度间切换排版，
  * 列表类小组件内部采用局部滚动，确保外层首页画布零离屏滚动。
  */
-import { lazy, Suspense, useMemo, useRef, type JSX, type MouseEvent as ReactMouseEvent } from 'react';
-import { Avatar, Button, Switch, Tag } from '@lec-space/liquidglass';
+import { lazy, Suspense, useMemo, useRef, useState, type JSX, type MouseEvent as ReactMouseEvent } from 'react';
+import { Avatar, Button, Progress, SegmentedControl, Switch, Tag } from '@lec-space/liquidglass';
 import { Clock3, Flame, Trophy, Users } from '@lec-space/icons';
 import {
   Bell,
@@ -29,7 +29,12 @@ import {
 } from '@shared/punch';
 import { expandCoursesForDate, eventCoversDate, type CalendarEvent, type CalendarTask } from '@shared/calendar';
 import { formatLocalDate, type ScheduleDetail } from '@shared/schedule';
-import type { DutySchedule } from '@shared/duty';
+import {
+  dutyWeekDetails,
+  isDutyMemberMatch,
+  normalizeDutyMemberName,
+  type DutySchedule,
+} from '@shared/duty';
 import type { HomeWidgetPlacement } from '@shared/homeWidgets';
 import { TitleBadgeList } from '@/components/TitleBadge';
 import { getOrbitClient } from '@/services/orbitClient';
@@ -44,6 +49,7 @@ export interface HomeWidgetRenderContext {
   isStudioMember: boolean;
   currentSubject: string | null;
   currentUsername: string | null;
+  currentDisplayName?: string | null;
   resolvedTheme: 'light' | 'dark';
   editMode: boolean;
 
@@ -208,34 +214,290 @@ function PunchTimerWidget({ placement, ctx }: WidgetProps): JSX.Element {
   );
 }
 
+type DutyRosterTab = 'this' | 'next' | 'all';
+
 function DutyRosterWidget({ placement, ctx }: WidgetProps): JSX.Element {
-  const dutyGroup =
-    ctx.dutySchedule && ctx.duty.index >= 0 ? ctx.dutySchedule.groups[ctx.duty.index] : undefined;
-  const dutyText = !ctx.authenticated
+  const [tab, setTab] = useState<DutyRosterTab>('this');
+
+  const details = useMemo(
+    () => dutyWeekDetails(ctx.nowMs, ctx.dutySchedule),
+    [Math.floor(ctx.nowMs / 60_000), ctx.dutySchedule],
+  );
+
+  // 合并在线成员与本周排行榜，提取头像与实时在岗状态
+  const memberMetaMap = useMemo(() => {
+    const map = new Map<string, { avatar?: string; online: boolean }>();
+    const register = (
+      names: readonly (string | undefined)[],
+      avatar: string | undefined,
+      online: boolean,
+    ) => {
+      for (const raw of names) {
+        const key = normalizeDutyMemberName(raw);
+        if (!key) continue;
+        const prev = map.get(key);
+        map.set(key, {
+          avatar: avatar || prev?.avatar,
+          online: online || Boolean(prev?.online),
+        });
+      }
+    };
+    for (const item of ctx.teamRanking) {
+      register([item.realName, item.displayName, item.nickname, item.username], item.avatar, false);
+    }
+    for (const active of ctx.teamActive) {
+      register([active.realName, active.displayName, active.nickname, active.username], active.avatar, true);
+    }
+    return map;
+  }, [ctx.teamActive, ctx.teamRanking]);
+
+  const currentUserCandidates = useMemo(
+    () => [ctx.currentDisplayName, ctx.currentUsername],
+    [ctx.currentDisplayName, ctx.currentUsername],
+  );
+
+  const groups = ctx.dutySchedule?.groups ?? [];
+  const hasSchedule = ctx.authenticated && ctx.isStudioMember && Boolean(ctx.dutySchedule) && details.index >= 0;
+  const currentGroup = hasSchedule ? groups[details.index] ?? [] : [];
+  const nextGroup = hasSchedule && details.nextIndex >= 0 ? groups[details.nextIndex] ?? [] : [];
+  const isCurrentUserOnDuty = useMemo(
+    () => hasSchedule && currentGroup.some((name) => isDutyMemberMatch(name, currentUserCandidates)),
+    [hasSchedule, currentGroup, currentUserCandidates],
+  );
+
+  const fallbackText = !ctx.authenticated
     ? '登录后查看值日安排'
     : !ctx.isStudioMember
       ? '仅工作室成员可查看'
       : !ctx.dutySchedule
         ? ctx.dutyMessage || '正在读取排班…'
-        : !dutyGroup || dutyGroup.length === 0
-          ? '本周暂未安排值日生'
-          : `第 ${ctx.duty.index + 1} 组 · ${dutyGroup.join('、')}`;
+        : '本周暂未安排值日生';
 
-  const wide = placement.w >= 4 && placement.h === 1;
+  const singleRow = placement.h <= 1;
+  const ultraCompact = singleRow && placement.w <= 2;
+  const wideSingleRow = singleRow && placement.w >= 4;
+  const spacious = placement.h >= 2;
+
+  const activeTab: DutyRosterTab = singleRow && !wideSingleRow && tab === 'all' ? 'this' : tab;
+  const showingThis = activeTab === 'this';
+  const activeGroupIndex = showingThis ? details.index : details.nextIndex;
+  const activeMembers = showingThis ? currentGroup : nextGroup;
+  const activeDates = showingThis ? details.dates : details.nextDates;
+
+  const segmentItems = useMemo(
+    () =>
+      singleRow
+        ? wideSingleRow
+          ? [
+              { value: 'this', label: '本周' },
+              { value: 'next', label: '下周' },
+              { value: 'all', label: '全部' },
+            ]
+          : [
+              { value: 'this', label: '本周' },
+              { value: 'next', label: '下周' },
+            ]
+        : [
+            { value: 'this', label: '本周值日' },
+            { value: 'next', label: '下周预告' },
+            { value: 'all', label: '全部排班' },
+          ],
+    [singleRow, wideSingleRow],
+  );
+
+  const progressSummary = showingThis
+    ? details.beforeAnchor
+      ? '尚未开始 · 即将启动'
+      : details.daysRemaining === 0
+        ? `${details.weekdayLabel} · 今晚交接`
+        : `${details.weekdayLabel} · 剩 ${details.daysRemaining} 天`
+    : '下周一 00:00 自动轮换';
+
+  const hasStatusNotice = Boolean(
+    ctx.authenticated && ctx.isStudioMember && ctx.dutySchedule && ctx.dutyMessage,
+  );
+
+  const renderMemberChip = (name: string, index: number, mini = false) => {
+    const meta = memberMetaMap.get(normalizeDutyMemberName(name));
+    const isMe = isDutyMemberMatch(name, currentUserCandidates);
+    const isOnline = Boolean(meta?.online);
+    return (
+      <div
+        key={`${name}-${index}`}
+        className={`${styles.dutyMemberChip} ${mini ? styles.dutyMemberChipMini : ''} ${
+          isMe ? styles.dutyMemberChipMine : ''
+        }`}
+        title={`${name}${isMe ? '（我）' : ''}${isOnline ? ' · 当前在岗' : ' · 暂未打卡'}`}
+      >
+        <span className={styles.dutyAvatarWrap}>
+          <Avatar src={meta?.avatar} name={name} size={mini ? 18 : 26} />
+          {isOnline && <span className={styles.dutyOnlineDot} aria-label="当前在岗" />}
+        </span>
+        <span className={styles.dutyMemberMeta}>
+          <span className={styles.dutyMemberName}>
+            {name}
+            {isMe ? ' (我)' : ''}
+          </span>
+          {!mini && spacious && (
+            <span className={isOnline ? styles.dutyStatusOnline : styles.dutyStatusOffline}>
+              {isOnline ? '当前在岗' : '暂未打卡'}
+            </span>
+          )}
+        </span>
+      </div>
+    );
+  };
 
   return (
-    <div className={`${styles.widgetFill} ${wide ? styles.dutyWide : styles.dutyStack}`}>
-      <div className={styles.widgetHeaderRow}>
-        <span className={styles.widgetTitle}>
-          <IdCard size={15} /> 本周值日生
-        </span>
-        <span className={styles.dutyDates}>{ctx.duty.dates}</span>
+    <div
+      className={`${styles.widgetFill} ${styles.dutyCardRoot} ${
+        singleRow ? styles.dutyCardSingleRow : ''
+      } ${isCurrentUserOnDuty ? styles.dutyCardMine : ''}`}
+    >
+      <div className={styles.dutyHeaderRow}>
+        <div className={styles.dutyTitleGroup}>
+          <span className={styles.widgetTitle}>
+            <IdCard size={14} />{' '}
+            {ultraCompact
+              ? hasSchedule
+                ? `第 ${activeGroupIndex + 1} 组`
+                : '值日生'
+              : singleRow
+                ? '本周值日'
+                : '工作室值日轮换'}
+          </span>
+          {hasSchedule && !ultraCompact && singleRow && (
+            <span className={styles.dutyInlineBadge}>
+              {activeTab === 'all' ? `共 ${groups.length} 组` : `第 ${activeGroupIndex + 1} 组`}
+            </span>
+          )}
+          {hasSchedule && !singleRow && (
+            <Tag tone={isCurrentUserOnDuty ? 'success' : 'info'}>
+              {isCurrentUserOnDuty ? '你在本组中' : `共 ${groups.length} 组`}
+            </Tag>
+          )}
+          {hasSchedule && singleRow && isCurrentUserOnDuty && !ultraCompact && (
+            <span className={styles.dutyMinePill}>轮到你</span>
+          )}
+        </div>
+
+        {hasSchedule ? (
+          <SegmentedControl
+            className={`${styles.dutySegmented} ${singleRow ? styles.dutySegmentedCompact : ''}`}
+            items={segmentItems}
+            value={activeTab}
+            onValueChange={(next: string) => setTab(next as DutyRosterTab)}
+            aria-label="值日排班视图切换"
+          />
+        ) : (
+          <span className={styles.dutyDates}>{details.dates}</span>
+        )}
       </div>
-      <div className={styles.dutyBody} title={dutyText}>
-        {dutyText}
-      </div>
-      {ctx.authenticated && ctx.isStudioMember && ctx.dutySchedule && ctx.dutyMessage && (
-        <span className={styles.widgetSubHint} role="status">
+
+      {!hasSchedule ? (
+        <div className={styles.dutyEmptyBox}>
+          <span className={styles.dutyBody}>{fallbackText}</span>
+          {!singleRow && ctx.authenticated && ctx.isStudioMember && (
+            <span className={styles.widgetSubHint}>队长可在「队长管理 → 值日生管理」配置轮换名单</span>
+          )}
+        </div>
+      ) : activeTab === 'all' ? (
+        <div className={`${styles.dutyAllGrid} ${singleRow ? styles.dutyAllGridRow : ''}`}>
+          {groups.map((group, idx) => {
+            const isThisWeek = idx === details.index;
+            const isNextWeek = idx === details.nextIndex && groups.length > 1;
+            if (singleRow) {
+              return (
+                <div
+                  key={`group-${idx}`}
+                  className={`${styles.dutyAllInlineItem} ${isThisWeek ? styles.dutyAllItemCurrent : ''}`}
+                >
+                  <span className={styles.dutyAllGroupLabel}>
+                    第 {idx + 1} 组{isThisWeek ? '·本周' : isNextWeek ? '·下周' : ''}
+                  </span>
+                  <div className={styles.dutyAllInlineMembers}>
+                    {group.map((member, mIdx) => renderMemberChip(member, mIdx, true))}
+                  </div>
+                </div>
+              );
+            }
+            return (
+              <div
+                key={`group-${idx}`}
+                className={`${styles.dutyAllItem} ${isThisWeek ? styles.dutyAllItemCurrent : ''}`}
+              >
+                <div className={styles.dutyAllItemHead}>
+                  <span className={styles.dutyAllGroupLabel}>第 {idx + 1} 组</span>
+                  {isThisWeek ? (
+                    <Tag tone="info">本周</Tag>
+                  ) : isNextWeek ? (
+                    <Tag tone="neutral">下周</Tag>
+                  ) : (
+                    <span className={styles.dutyAllGroupCount}>{group.length} 人</span>
+                  )}
+                </div>
+                <div className={styles.dutyAllMembers}>
+                  {group.map((member, mIdx) => renderMemberChip(member, mIdx, true))}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      ) : singleRow ? (
+        <div className={styles.dutySingleRowBody}>
+          <div className={styles.dutyMembersStrip}>
+            {activeMembers.map((member, idx) => renderMemberChip(member, idx, true))}
+          </div>
+          {wideSingleRow && (
+            <span className={styles.dutyDates} title={progressSummary}>
+              {activeDates} · {progressSummary}
+            </span>
+          )}
+        </div>
+      ) : (
+        <div className={styles.dutyDualBody}>
+          <div className={styles.dutyGroupBadgeCard}>
+            <div className={styles.dutyGroupNumber}>
+              <span className={styles.dutyGroupPrefix}>GRP</span>
+              <span className={styles.dutyGroupDigits}>
+                {String(activeGroupIndex + 1).padStart(2, '0')}
+              </span>
+            </div>
+            <div className={styles.dutyGroupInfo}>
+              <span className={styles.dutyGroupTitle}>
+                {showingThis ? `第 ${activeGroupIndex + 1} 组 · 本周` : `第 ${activeGroupIndex + 1} 组 · 下周`}
+              </span>
+              <span className={styles.dutyDates}>{activeDates}</span>
+            </div>
+          </div>
+
+          <div className={styles.dutyMembersWrap}>
+            {activeMembers.map((member, idx) => renderMemberChip(member, idx, false))}
+          </div>
+        </div>
+      )}
+
+      {hasSchedule && activeTab !== 'all' && (
+        hasStatusNotice ? (
+          <div className={styles.dutySingleNotice} role="status" title={ctx.dutyMessage}>
+            {ctx.dutyMessage}
+          </div>
+        ) : (
+          <div className={`${styles.dutyProgressFooter} ${singleRow ? styles.dutyProgressCompact : ''}`}>
+            <Progress
+              className={styles.dutyProgressBar}
+              value={showingThis ? details.progress : 0}
+              aria-label="本周值日进度"
+            />
+            <span className={styles.dutyProgressText}>
+              {ultraCompact ? activeDates : `${activeDates} · ${progressSummary}`}
+            </span>
+          </div>
+        )
+      )}
+
+      {(!hasSchedule || activeTab === 'all') && hasStatusNotice && (
+        <span className={styles.dutySingleNotice} role="status" title={ctx.dutyMessage}>
           {ctx.dutyMessage}
         </span>
       )}

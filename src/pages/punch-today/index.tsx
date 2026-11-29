@@ -826,6 +826,7 @@ export function PunchTodayPage(): JSX.Element {
     isStudioMember: auth.isStudioMember,
     currentSubject: auth.profile?.subject ?? null,
     currentUsername: auth.profile?.username ?? null,
+    currentDisplayName: auth.profile?.name ?? null,
     resolvedTheme,
     editMode,
     attendance,
