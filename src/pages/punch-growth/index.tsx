@@ -713,7 +713,7 @@ export function PunchGrowthPage(): JSX.Element {
                           <span className={styles.titleProgress}>
                             {item.progressText || (item.unlocked ? '已解锁' : '未解锁')}
                           </span>
-                          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                          <div className={styles.titleCardActions}>
                             {isTitleEligible && item.unlocked && item.hideable && (
                               <Button
                                 variant="glass"
