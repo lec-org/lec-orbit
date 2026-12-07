@@ -1112,14 +1112,7 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
             </span>
             <div className={styles.presenceRowMeta}>
               <div className={styles.presenceRowTop}>
-                <MemberMention
-                  className={styles.presenceMention}
-                  handle={p.username || undefined}
-                  name={p.displayName}
-                  avatar={p.avatar || undefined}
-                  size="small"
-                  onSelectMember={setProfileSeed}
-                />
+                <span className={styles.presenceName}>{p.displayName.trim() || p.username || '未知成员'}</span>
                 <span className={styles.presenceVerb}>正在玩</span>
                 <strong className={styles.presenceAppLink}>《{p.appName}》</strong>
               </div>

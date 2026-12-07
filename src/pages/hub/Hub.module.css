@@ -547,6 +547,7 @@
 }
 
 .presenceName {
+  overflow-wrap: anywhere;
   font-weight: 650;
   color: var(--lg-fg);
 }
@@ -784,10 +785,6 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
-}
-
-.presenceMention > span[aria-hidden="true"]:first-child {
-  display: none;
 }
 
 .presenceRowTop {
