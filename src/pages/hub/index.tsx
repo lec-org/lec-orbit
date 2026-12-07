@@ -1113,6 +1113,7 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
             <div className={styles.presenceRowMeta}>
               <div className={styles.presenceRowTop}>
                 <MemberMention
+                  className={styles.presenceMention}
                   handle={p.username || undefined}
                   name={p.displayName}
                   avatar={p.avatar || undefined}

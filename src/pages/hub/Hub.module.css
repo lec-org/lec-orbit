@@ -786,6 +786,10 @@
   gap: 2px;
 }
 
+.presenceMention > span[aria-hidden="true"]:first-child {
+  display: none;
+}
+
 .presenceRowTop {
   display: flex;
   align-items: baseline;
