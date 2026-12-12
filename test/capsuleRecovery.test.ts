@@ -1,0 +1,227 @@
+import { afterEach, expect, mock, spyOn, test } from 'bun:test';
+import { EventEmitter } from 'node:events';
+import { act, createElement } from 'react';
+import { CapsuleHealth } from '../electron/capsules/capsuleHealth';
+import type { CapsuleManager } from '../electron/capsules/capsuleManager';
+import { DocWorkspacePage } from '../src/pages/doc-workspace';
+import { getOrbitEndpoints } from '../src/shared/env';
+import { prepareLecDocSeed } from '../scripts/prepare-lec-doc-seed';
+import { b, first, rollback, second, setup, trust } from './helpers/capsule';
+import { mount, setupDom } from './helpers/queryDom';
+import { flush, setupOrbit, state } from './helpers/orbitQueries';
+
+const views: View[] = [];
+const openExternal = mock(async (_url: string) => {});
+const origin = 'http://127.0.0.1:39147';
+const bounds = { x: 0, y: 0, width: 800, height: 500 };
+
+class Contents extends EventEmitter {
+  url = '';
+  destroyed = false;
+  reloadId = '';
+  navigationHistory = { canGoBack: () => false, canGoForward: () => false };
+  getURL() { return this.url; }
+  isDestroyed() { return this.destroyed; }
+  setWindowOpenHandler() {}
+  close() { this.destroyed = true; this.emit('destroyed'); }
+  send(name: string, id: string) {
+    if (name.endsWith('prepareForReload')) this.reloadId = id;
+  }
+  async loadURL(url: string) {
+    this.emit('did-start-navigation', { url, isMainFrame: true, isSameDocument: false });
+    this.url = url;
+    this.emit('did-navigate', {}, url, 200);
+    this.emit('did-finish-load');
+  }
+}
+class View {
+  webContents = new Contents();
+  visible = false;
+  constructor() { views.push(this); }
+  setVisible(value: boolean) { this.visible = value; }
+  setBounds() {}
+}
+mock.module('electron', () => ({
+  app: {}, BrowserWindow: class {}, WebContentsView: View, nativeTheme: {}, session: {}, powerMonitor: {},
+  screen: {}, shell: { openExternal },
+}));
+const { WindowManager } = await import('../electron/windows/windowManager');
+const { LocalDocHost } = await import('../electron/doc/localDocHost');
+
+function workspace(manager: CapsuleManager) {
+  const host = new LocalDocHost({ capsuleOnly: true });
+  Object.assign(host, { localOrigin: origin });
+  const health = new CapsuleHealth(manager);
+  const wm = new WindowManager({ get: () => ({ docHibernateMinutes: 15 }) } as never,
+    {} as never, () => '甲', () => false, '', '', host, { htmlPath: '' }, undefined,
+    { getSharedSession: () => ({} as never), canAutoBridgeDocSignIn: () => false }, undefined, manager, health);
+  Object.assign(wm, { mainWindow: {
+    isDestroyed: () => false, isMinimized: () => false, isVisible: () => true,
+    contentView: { children: [], addChildView() {}, removeChildView() {} },
+  } });
+  return { wm, health };
+}
+
+async function eventually(predicate: () => boolean) {
+  for (let i = 0; i < 300 && !predicate(); i++) await Bun.sleep(2);
+  expect(predicate()).toBe(true);
+}
+afterEach(() => {
+  views.length = 0;
+  openExternal.mockClear();
+  mock.restore();
+});
+
+test('14 强制更新阻塞新开，实时推送字节数，失败不放行已撤销的旧包，手动重试后自动挂载', async () => {
+  const { manager, store, source } = await setup();
+  source.policy = b;
+  await manager.checkForUpdate();
+  const old = await manager.prepareMount();
+  if (old.kind !== 'local') throw new Error('旧版未安装');
+  await manager.confirmHealthy(old.mount.boot);
+  await manager.releaseMount(old.mount.mountId);
+  source.policy = rollback;
+  const resume = Promise.withResolvers<void>();
+  const download = source.downloadZip.bind(source);
+  source.downloadZip = async (_id, _file, options) => {
+    options.onProgress?.(75);
+    await resume.promise;
+    throw new Error('下载中断');
+  };
+  const { wm, health } = workspace(manager);
+  wm.activateDoc(bounds);
+  await eventually(() => wm.getDocState().capsuleDownload?.bytes === 75);
+  expect(wm.getDocState()).toMatchObject({
+    mounted: false, capsuleRecovery: true, capsuleRemoteAllowed: false, capsuleDownload: { bytes: 75, total: 150 },
+  });
+  wm.openDocExternal();
+  expect(openExternal).not.toHaveBeenCalled();
+  resume.resolve();
+  await eventually(() => !!wm.getDocState().capsuleUpdatingMessage?.includes('更新失败'));
+  expect(store.state()).toMatchObject({ highestPolicySeq: 3, lastKnownGoodId: second, activeArtifactId: null });
+  expect(views).toHaveLength(0);
+  source.downloadZip = download;
+  await wm.docReload();
+  await eventually(() => views.length === 1);
+  expect(store.state().activeArtifactId).toBe(first);
+  expect(views[0].visible).toBe(false);
+  wm.reportDocBoot(store.state().pendingBoot!.attemptId, true);
+  expect(views[0].visible).toBe(true);
+  health.dispose();
+});
+
+test('宿主过旧停止下载，只有当前策略授权时才响应显式浏览器操作', async () => {
+  const { manager, source } = await setup(undefined, undefined, '0.2.10');
+  const { wm, health } = workspace(manager);
+  wm.activateDoc(bounds);
+  await eventually(() => wm.getDocState().capsuleUpgrade === true);
+  expect(wm.getDocState()).toMatchObject({ capsuleRecovery: true, capsuleRemoteAllowed: true });
+  expect(source.downloads).toBe(0);
+  expect(openExternal).not.toHaveBeenCalled();
+  wm.openDocExternal();
+  expect(openExternal).toHaveBeenCalledTimes(1);
+  source.policy = rollback;
+  await manager.checkForUpdate();
+  wm.openDocExternal();
+  expect(openExternal).toHaveBeenCalledTimes(1);
+  expect(wm.getDocState().capsuleRemoteAllowed).toBe(false);
+  health.dispose();
+});
+
+test('12 可交互编辑器先握手，否决后保留视图，观察期崩溃自动回到允许的种子', async () => {
+  const { manager, resources, publish, source, store } = await setup();
+  await prepareLecDocSeed(await publish(), resources, trust);
+  source.policy = b;
+  await manager.checkForUpdate();
+  const { wm, health } = workspace(manager);
+  wm.activateDoc(bounds);
+  await eventually(() => views.length === 1);
+  const wc = views[0].webContents;
+  const attempt = store.state().pendingBoot!.attemptId;
+  wm.reportDocBoot(attempt, true);
+  expect(views[0].visible).toBe(true);
+  wm.reportDocBoot(attempt, false, '根边界故障');
+  await eventually(() => !!wc.reloadId);
+  wm.confirmDocReload(wc.reloadId, false);
+  expect(wc.destroyed).toBe(false);
+  expect(views[0].visible).toBe(true);
+  health.dispose();
+
+  const other = await setup();
+  await prepareLecDocSeed(await other.publish(), other.resources, trust);
+  other.source.policy = b;
+  await other.manager.checkForUpdate();
+  const next = workspace(other.manager);
+  next.wm.activateDoc(bounds);
+  await eventually(() => views.length === 2);
+  next.wm.reportDocBoot(other.store.state().pendingBoot!.attemptId, true);
+  views[1].webContents.emit('render-process-gone', {}, { reason: 'crashed' });
+  await eventually(() => views.length === 3);
+  expect(views[1].webContents.destroyed).toBe(true);
+  expect(other.store.state()).toMatchObject({ activeArtifactId: first, lastKnownGoodId: null });
+  next.health.dispose();
+});
+
+test('13 单点登录可见，登录服务无法访问时给出原生重试入口，不隔离本地制品', async () => {
+  const { manager, store } = await setup();
+  await manager.checkForUpdate();
+  const { wm, health } = workspace(manager);
+  wm.activateDoc(bounds);
+  await eventually(() => views.length === 1);
+  const wc = views[0].webContents;
+  await wc.loadURL(getOrbitEndpoints().ssoEndpoint + '/sign-in');
+  expect(views[0].visible).toBe(true);
+  wc.emit('did-fail-load', {}, -105, '域名解析失败', wc.getURL(), true);
+  await eventually(() => wm.getDocState().capsuleRecovery === true && !store.state().activeArtifactId);
+  expect(wm.getDocState().capsuleUpdatingMessage).toContain('登录服务');
+  await manager.checkForUpdate();
+  await flush();
+  expect(wm.getDocState().capsuleRecovery).toBe(true);
+  expect(views).toHaveLength(1);
+  expect(store.records().every((record) => !record.failedVersions.length)).toBe(true);
+  health.dispose();
+});
+
+test('原生恢复页显示下载进度、重试、升级与显式远端入口，撤销授权后移除入口', async () => {
+  setupDom();
+  const { bridge } = setupOrbit();
+  const reload = spyOn(bridge.doc, 'reload').mockResolvedValue(undefined);
+  const browser = spyOn(bridge.doc, 'openExternal').mockResolvedValue(undefined);
+  const upgrade = spyOn(bridge.system, 'checkUpdate').mockResolvedValue({ available: false } as never);
+  const page = await mount(createElement(DocWorkspacePage));
+  const update = (patch: object) => act(async () => {
+    state().setDocState({ ...state().docState, capsuleRecovery: true, ...patch });
+    await flush();
+  });
+  const click = (label: string) => act(async () => {
+    const button = [...page.el.querySelectorAll('button')].find((item) => item.textContent === label);
+    expect(button).toBeDefined();
+    button!.click();
+  });
+  try {
+    Object.defineProperty(window.navigator, 'onLine', { value: false, configurable: true });
+    await act(async () => {
+      state().setDocState({ ...state().docState, mounted: true });
+      window.dispatchEvent(new Event('offline'));
+    });
+    expect(page.el.textContent).toContain('当前处于离线状态');
+    await update({ capsuleDownload: { bytes: 1024, total: 2048 }, capsuleRemoteAllowed: false });
+    expect(page.el.querySelector('progress')?.getAttribute('max')).toBe('2048');
+    expect(page.el.textContent).toContain('1.0 KB / 2.0 KB');
+    expect(page.el.textContent).not.toContain('重试');
+    expect(page.el.textContent).not.toContain('在浏览器中打开');
+    await update({ capsuleDownload: undefined, capsuleUpdatingMessage: '下载失败', capsuleRemoteAllowed: true });
+    expect(page.el.textContent).toContain('下载失败');
+    await click('重试');
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(browser).not.toHaveBeenCalled();
+    await click('在浏览器中打开');
+    expect(browser).toHaveBeenCalledTimes(1);
+    await update({ capsuleUpgrade: true, capsuleRemoteAllowed: false });
+    expect(page.el.textContent).not.toContain('在浏览器中打开');
+    await click('检查更新 Orbit');
+    expect(upgrade).toHaveBeenCalledTimes(1);
+  } finally {
+    await page.unmount();
+  }
+});

@@ -32,6 +32,7 @@ export class CapsuleStore {
   private readonly leases = new Map<string, Record<Lease, number>>();
   private readonly retiring = new Set<string>();
   private collecting?: Promise<void>;
+  private seedId?: string;
   private readonly stale = new Set<string>();
 
   constructor(private readonly db: LocalDB, userData: string, readonly scope: CapsuleScope,
@@ -72,7 +73,8 @@ export class CapsuleStore {
     return verified;
   }
 
-  accept(incoming: VerifiedCapsulePolicy, keys: TrustedKeyRing, etag: string | null, now: number) {
+  accept(incoming: VerifiedCapsulePolicy, keys: TrustedKeyRing, etag: string | null, now: number,
+    source: 'seed' | 'network' = 'network') {
     const persisted = this.trusted(keys);
     const decision = evaluateIncomingPolicy(incoming, { persisted });
     if (decision !== 'accept' && decision !== 'idempotent') throw new Error('拒绝策略重放、冲突或未授权降级');
@@ -84,7 +86,8 @@ export class CapsuleStore {
     if (decision === 'accept') state.lastPolicyChangedAt = now;
     this.db.saveCapsuleChannel({
       ...state, highestPolicySeq: policy.policySeq, acceptedPolicy: envelope, payloadSha256, etag,
-      lastSuccessfulCheckAt: now, lastCheckError: null,
+      lastSuccessfulCheckAt: source === 'network' ? now : state.lastSuccessfulCheckAt,
+      lastCheckError: source === 'network' ? null : state.lastCheckError,
     });
   }
 
@@ -103,13 +106,24 @@ export class CapsuleStore {
       throw new Error('待提交胶囊策略已过时');
     }
     const id = target.artifactId;
-    const previous = this.records().find((record) => record.artifactId === id);
     state.stagedArtifactId = state.activeArtifactId === id ? null : id;
-    this.db.saveCapsuleChannel(state, [{
-      ...this.scope, artifactId: id, revision: target.revision, signedPolicy: verified.envelope,
-      filesSha256: target.filesSha256, installedAt: previous?.installedAt ?? now,
+    this.db.saveCapsuleChannel(state, [this.artifactRecord(verified, now)]);
+  }
+
+  /** 种子登记为只读制品，目录留在应用资源区，不参与热更目录回收。 */
+  registerSeed(seed: VerifiedCapsulePolicy, now: number) {
+    this.db.saveCapsuleChannel(this.state(), [this.artifactRecord(seed, now)]);
+    this.seedId = seed.policy.target.artifactId;
+  }
+
+  private artifactRecord(verified: VerifiedCapsulePolicy, now: number): CapsuleArtifactRecord {
+    const { target } = verified.policy;
+    const previous = this.records().find((item) => item.artifactId === target.artifactId);
+    return {
+      ...this.scope, artifactId: target.artifactId, revision: target.revision,
+      filesSha256: target.filesSha256, signedPolicy: verified.envelope, installedAt: previous?.installedAt ?? now,
       healthyAt: previous?.healthyAt ?? null, failedVersions: previous?.failedVersions ?? [], gcPending: false,
-    }]);
+    };
   }
 
   private record(id: string) {
@@ -120,7 +134,18 @@ export class CapsuleStore {
 
   setFailures(id: string, failures: CapsuleFailureRecord[]) {
     if (failures.some((item) => item.artifactId !== id)) throw new Error('故障记录摘要不匹配');
-    this.db.saveCapsuleChannel(this.state(), [{ ...this.record(id), failedVersions: failures }]);
+    const state = this.state();
+    if (state.stagedArtifactId === id && failures.some((item) => item.quarantined)) state.stagedArtifactId = null;
+    this.db.saveCapsuleChannel(state, [{ ...this.record(id), failedVersions: failures }]);
+  }
+
+  advance(boot: CapsulePendingBoot, stage: 'H1' | 'H2') {
+    const state = this.state();
+    const pending = state.pendingBoot;
+    if (!pending || pending.attemptId !== boot.attemptId || pending.mountId !== boot.mountId ||
+        pending.artifactId !== boot.artifactId) return;
+    pending.stage = stage;
+    this.db.saveCapsuleChannel(state);
   }
 
   /** 复测机会与启动记录同时落盘，异常退出后也不可重复领取。 */
@@ -187,6 +212,10 @@ export class CapsuleStore {
       const missing: CapsuleArtifactRecord[] = [];
       for (const record of this.records()) {
         if (record.gcPending) continue;
+        if (record.artifactId === this.seedId) {
+          available.add(record.artifactId);
+          continue;
+        }
         try {
           if (await exists(this.paths.artifact(record.artifactId))) {
             await verify?.(record);
@@ -244,7 +273,7 @@ export class CapsuleStore {
     let moved = false;
     await this.retry(() => this.serial(async () => {
       const state = this.state();
-      if (pointers(state).includes(id) || this.leases.has(id)) return;
+      if (id === this.seedId || pointers(state).includes(id) || this.leases.has(id)) return;
       this.retiring.add(id);
       try {
         const record = this.records().find((item) => item.artifactId === id);

@@ -2,11 +2,11 @@ import { DocHostMode } from '../../src/shared/business-enums';
 /**
  * Orbit 本地 LecDoc 前端宿主与透明反代服务：
  * - 开发态（ORBIT_DOC_DEV_URL）：直连本地 LecDoc Vite Dev Server（含 HMR WebSocket），改代码实时热更新，无需先发线上。
- * - 打包/本地构建态（bundled）：从安装包内置 resources/lec-doc-dist（或仓库 apps/lec-doc/apps/lec-doc/dist）秒开静态资源。
+ * - 打包态只读取已验签挂载，未打包时允许读取本地构建目录。
  * - 所有 /api、/socket.io、/collab（HTTP + WebSocket）透明转发到 https://doc.lecspace.top，
  *   并双向同步与 LecDoc WebContentsView 共享的认证 Cookie，供 SSO、附件读取与 Yjs 实时协同使用。
  */
-import { nativeTheme, session } from 'electron';
+import { app, nativeTheme, session } from 'electron';
 import fs from 'node:fs';
 import http from 'node:http';
 import https from 'node:https';
@@ -15,6 +15,7 @@ import path from 'node:path';
 import type { Duplex } from 'node:stream';
 import tls from 'node:tls';
 import { getOrbitEndpoints } from '../../src/shared/env';
+import { isIntegrityFailure } from '../capsules/capsuleSeed';
 import type { CapsuleMount } from '../capsules/capsuleManager';
 import { ORBIT_SHARED_PARTITION } from '../auth/authService';
 import {
@@ -159,6 +160,7 @@ interface CapsuleBinding {
   drained: Set<() => void>;
   paused?: boolean;
   onInvalid?: () => void;
+  onServiceFailure?: () => void;
 }
 
 // 读取器目前用明确的未列入清单错误区分缺失路由和损坏资源，后者绝不能回退到入口。
@@ -193,7 +195,7 @@ export class LocalDocHost {
   private readonly pendingCookieWrites = new Set<Promise<void>>();
 
   constructor(private readonly options: LocalDocHostOptions = {}) {
-    this.capsuleMode = !!options.capsuleOnly;
+    this.capsuleMode = app.isPackaged || !!options.capsuleOnly;
     this.upstreamUrl = new URL(options.upstreamUrl ?? getOrbitEndpoints().docWebUrl);
   }
 
@@ -241,7 +243,8 @@ export class LocalDocHost {
   }
 
   /** 绑定期间不允许覆盖读取器。提供管理器租约时由管理器独占计数。 */
-  mountCapsule(mount: CapsuleMount, retain?: () => () => void, onInvalid?: () => void): void {
+  mountCapsule(mount: CapsuleMount, retain?: () => () => void, onInvalid?: () => void,
+    onServiceFailure?: () => void): void {
     if (this.binding || mount.draining || mount.activeRequests || mount.boot.mountId !== mount.mountId) {
       throw new Error('胶囊挂载未排空或标识无效');
     }
@@ -250,7 +253,7 @@ export class LocalDocHost {
       mount.activeRequests++;
       return () => { mount.activeRequests--; };
     };
-    this.binding = { mount, retain: retain ?? retainLocal, drained: new Set(), onInvalid };
+    this.binding = { mount, retain: retain ?? retainLocal, drained: new Set(), onInvalid, onServiceFailure };
   }
 
   /** 关闭视图时立即停止接收静态请求，管理器在视图销毁后再释放挂载租约。 */
@@ -333,6 +336,7 @@ export class LocalDocHost {
     const addr = server.address();
     if (!addr || typeof addr === 'string') {
       server.close();
+      if (this.capsuleMode) throw new Error('无法建立云文档本地服务');
       this.mode = DocHostMode.Remote;
       return { mode: DocHostMode.Remote, origin: this.upstreamUrl.origin };
     }
@@ -577,7 +581,7 @@ export class LocalDocHost {
         body = await mount.reader.read(name);
       }
       if (name === 'index.html') {
-        await this.initialConfigReadyPromise;
+        // 签名种子可离线首开，配置刷新不能阻塞本地入口。
         body = Buffer.from(injectBundledDocBootstrap(body.toString('utf8'), this.upstreamUrl.origin,
           this.currentTheme, this.getResolvedTheme(), this.upstreamPublicConfig, mount.boot));
       }
@@ -591,7 +595,7 @@ export class LocalDocHost {
     } catch (error) {
       if (released || res.destroyed) return;
       const missing = isUnlistedAsset(error);
-      if (!missing && !mount.draining && this.binding === binding) binding.onInvalid?.();
+      if (!missing && isIntegrityFailure(error) && !mount.draining && this.binding === binding) binding.onInvalid?.();
       if (!res.headersSent) res.writeHead(missing ? 404 : 500);
       res.end();
     }
@@ -641,6 +645,7 @@ export class LocalDocHost {
     reqUrl: string,
   ): Promise<void> {
     const epoch = this.cookieEpoch;
+    const binding = this.binding;
     const ses = this.getSession();
     const mergedCookie = await this.buildMergedUpstreamCookie(ses, req.headers.cookie);
     if (res.destroyed) return;
@@ -677,6 +682,8 @@ export class LocalDocHost {
           upstreamRes.destroy();
           return;
         }
+        const status = upstreamRes.statusCode ?? 502;
+        if (status === 401 || status === 403 || status >= 500) binding?.onServiceFailure?.();
         const outHeaders: http.OutgoingHttpHeaders = { ...upstreamRes.headers };
         delete outHeaders['transfer-encoding'];
 
@@ -706,6 +713,7 @@ export class LocalDocHost {
     });
 
     upstreamReq.on('error', (err) => {
+      binding?.onServiceFailure?.();
       if (!res.headersSent) {
         res.writeHead(502, { 'Content-Type': 'application/json; charset=utf-8' });
       }
@@ -844,6 +852,7 @@ export class LocalDocHost {
     // 1. /collab 与 /socket.io WebSocket 隧道 -> 直连 https://doc.lecspace.top（携带共享会话 Cookie）
     if (isBackendProxyPath(reqUrl)) {
       const epoch = this.cookieEpoch;
+      const binding = this.binding;
       const mergedCookie = await this.buildMergedUpstreamCookie(this.getSession(), req.headers.cookie);
       if (clientSocket.destroyed || epoch !== this.cookieEpoch) {
         clientSocket.destroy();
@@ -886,7 +895,10 @@ export class LocalDocHost {
         upstreamSocket.destroy();
       });
       upstreamSocket.once('close', () => clientSocket.destroy());
-      upstreamSocket.on('error', onError);
+      upstreamSocket.on('error', () => {
+        binding?.onServiceFailure?.();
+        onError();
+      });
       clientSocket.on('error', onError);
 
       upstreamSocket.once(isHttps ? 'secureConnect' : 'connect', () => {

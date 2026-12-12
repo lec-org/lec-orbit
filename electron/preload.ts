@@ -370,3 +370,6 @@ const bridge: OrbitBridge = {
 };
 
 contextBridge.exposeInMainWorld('orbit', bridge);
+
+// 仅主窗口的网络恢复通知由主进程接收，页面无需新增可调用的桥接能力。
+window.addEventListener('online', () => ipcRenderer.send('orbit:doc:networkRestored'));

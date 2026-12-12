@@ -1,7 +1,7 @@
 import { CalendarSubscriptionSource } from '../src/shared/business-enums';
 import { WorkspaceDisplayMode } from '../src/shared/business-enums';
 /** Orbit（伴程）Electron 主进程入口：单实例锁、协议注册、三层存储、窗口管理与 IPC 编排。 */
-import { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, Notification, session, shell, systemPreferences } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, net, Notification, powerMonitor, session, shell, systemPreferences } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
@@ -55,6 +55,12 @@ import {
 import { AuthService, ORBIT_SHARED_PARTITION } from './auth/authService';
 import { parseOrbitProtocolUrl } from './auth/protocol';
 import { resolveAutoLaunch } from './autoLaunch';
+import { capsuleKeys } from './capsules/capsuleKeys';
+import { productionScope } from './capsules/capsuleSeed';
+import { CapsuleStore } from './capsules/capsuleStore';
+import { CapsuleHealth } from './capsules/capsuleHealth';
+import { CapsuleManager } from './capsules/capsuleManager';
+import { LecDocCapsuleSource } from './capsules/sources/lecDocCapsuleSource';
 import { LocalDocHost } from './doc/localDocHost';
 import {
   MiniAppContainerManager,
@@ -111,6 +117,13 @@ let configStore: ConfigStore;
 let secretStore: SecretStore;
 let localDb: LocalDB;
 let localDocHost: LocalDocHost;
+let capsules: CapsuleManager | undefined;
+let capsuleHealth: CapsuleHealth | undefined;
+const suspendDoc = () => capsuleHealth?.setPaused('sleep', true);
+const resumeDoc = () => {
+  capsuleHealth?.setPaused('sleep', false);
+  capsules?.onResume();
+};
 let authService: AuthService;
 let windowManager: WindowManager;
 let trayManager: TrayManager;
@@ -209,11 +222,15 @@ function registerDocIpcHandlers(): void {
       if (windowManager.acceptsDocBridge(event, boot, raw)) listener(raw);
     });
   };
-  const bootReport = z.object({ attemptId: z.string().min(1).max(128) });
+  ipcMain.on('orbit:doc:networkRestored', (event) => {
+    const wc = windowManager.getMainWindow()?.webContents;
+    if (wc && event.sender === wc && event.senderFrame === wc.mainFrame) capsules?.onNetworkRestored();
+  });
+  const bootReport = z.object({ attemptId: z.string().min(1).max(128), reason: z.string().max(1024).optional() });
   for (const name of ['ready', 'bootFailed']) {
     onBridge(name, (raw) => {
       const report = bootReport.safeParse(raw);
-      if (report.success) windowManager.reportDocBoot(report.data.attemptId, name === 'ready');
+      if (report.success) windowManager.reportDocBoot(report.data.attemptId, name === 'ready', report.data.reason);
     });
   }
   onBridge('confirmReload', (raw) => {
@@ -1147,6 +1164,10 @@ function cleanupBeforeQuit(): void {
   safe(() => miniAppContainerManager?.destroyAll());
   safe(() => windowManager?.destroyFloatingBallWindow());
   safe(() => updater?.stopAutoCheck());
+  safe(() => powerMonitor.off('suspend', suspendDoc));
+  safe(() => powerMonitor.off('resume', resumeDoc));
+  safe(() => capsuleHealth?.dispose());
+  safe(() => capsules?.dispose());
   safe(() => localDocHost?.stop());
   safe(() => authService?.dispose());
   for (const binding of Object.values(shortcutBindings)) safe(() => binding.replace(''));
@@ -1302,7 +1323,7 @@ app.whenReady().then(async () => {
   }
 
   // 博客 API 只向主渲染进程开放配置的源。外部博客视图使用独立 session。
-  const isDevRenderer = Boolean(process.env.ELECTRON_RENDERER_URL);
+  const isDevRenderer = !app.isPackaged && Boolean(process.env.ELECTRON_RENDERER_URL);
   const blogApiOrigin = new URL(getOrbitEndpoints().blogApiBase).origin;
   const cspHeader = isDevRenderer
     ? `default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https://sso.lecspace.top https://punch.lecspace.top https://doc.lecspace.top https://orbit.lecspace.top wss://orbit.lecspace.top ${blogApiOrigin} http://localhost:* ws://localhost:* http://127.0.0.1:* ws://127.0.0.1:*;`
@@ -1332,8 +1353,19 @@ app.whenReady().then(async () => {
       .catch(() => console.warn('[orbit:auth] 无法清理旧共享分区的认证 Cookie'));
   }
   localDb = new LocalDB(userDataDir);
-  localDocHost = new LocalDocHost({ getSession: () => sharedAuthSession });
-  await localDocHost.start();
+  localDocHost = new LocalDocHost({ getSession: () => sharedAuthSession, capsuleOnly: app.isPackaged });
+  if (app.isPackaged) {
+    capsules = new CapsuleManager({
+      store: new CapsuleStore(localDb, userDataDir, productionScope),
+      source: new LecDocCapsuleSource({ environment: 'production' }),
+      keys: capsuleKeys('production'), signedSeed: process.resourcesPath,
+      host: { orbitVersion: app.getVersion(), bridgeProtocols: [1], apiContracts: [1] },
+    });
+    capsuleHealth = new CapsuleHealth(capsules, undefined, () => net.isOnline());
+    powerMonitor.on('suspend', suspendDoc);
+    powerMonitor.on('resume', resumeDoc);
+  }
+  await localDocHost.start().catch(() => console.warn('云文档本地服务启动失败，请稍后重试'));
   updater = new OrbitUpdater({
     onBeforeInstall: () => {
       cleanupBeforeQuit();
@@ -1362,7 +1394,7 @@ app.whenReady().then(async () => {
     docPreloadPath,
     localDocHost,
     {
-      devUrl: process.env.ELECTRON_RENDERER_URL,
+      devUrl: app.isPackaged ? undefined : process.env.ELECTRON_RENDERER_URL,
       htmlPath,
       iconPath: appIconPath,
     },
@@ -1380,7 +1412,10 @@ app.whenReady().then(async () => {
       canAutoBridgeDocSignIn: () => authService.canAutoBridgeDocSignIn(),
     },
     userDataDir,
+    capsules,
+    capsuleHealth,
   );
+  capsules?.start();
 
   trayManager = new TrayManager({
     onShowMain: () => windowManager.showMainWindow(),
@@ -1409,7 +1444,7 @@ app.whenReady().then(async () => {
     mainPreloadPath: preloadPath,
     miniAppPreloadPath,
     rendererEntry: {
-      devUrl: process.env.ELECTRON_RENDERER_URL,
+      devUrl: app.isPackaged ? undefined : process.env.ELECTRON_RENDERER_URL,
       htmlPath,
       iconPath: appIconPath,
     },

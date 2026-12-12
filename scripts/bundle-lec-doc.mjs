@@ -1,8 +1,8 @@
 /**
  * 将本地 apps/lec-doc/apps/lec-doc 前端构建产物拷贝到 apps/lec-orbit/resources/lec-doc-dist，
- * 供 Orbit 打包（electron-builder extraResources）内置离线秒开。
+ * 供未打包的 Orbit 开发调试使用。
  *
- * 构建流程与 CI（.github/workflows/release.yml 的 build-lec-doc 作业）保持一致：
+ * 正式打包只消费签名种子。开发环境中，
  * 优先在 apps/lec-doc/deploy/lec-doc 工作区通过 pnpm 依次构建共享包（base-formula、editor-ext）
  * 与 client（注入 LEC_ORBIT_BUILD=true），并严格校验 index.html 引用的本地入口 JS/CSS 真实存在。
  */
@@ -139,6 +139,11 @@ export function runBundleLecDoc(options = {}) {
   const lecDocDistDir = options.lecDocDistDir ?? path.join(lecDocClientDir, 'dist');
   const targetDir = options.targetDir ?? path.join(orbitRoot, 'resources', 'lec-doc-dist');
 
+  const seedPath = path.join(path.dirname(targetDir), 'lec-doc-seed.json');
+  const writeDevelopmentSeed = () => fs.writeFileSync(seedPath, JSON.stringify({
+    schemaVersion: 1, kind: 'development', channel: 'lec-doc', builtAt: new Date().toISOString(),
+  }));
+
   const allowMissing = argv.includes('--allow-missing');
   const skipIfPresent = argv.includes('--skip-if-present');
   const skipBuild = argv.includes('--skip-build');
@@ -149,6 +154,7 @@ export function runBundleLecDoc(options = {}) {
       console.info(
         `[bundle:doc] 检测到已存在的完整内置 LecDoc 产物（校验通过 ${existingCheck.checkedFiles.length} 个入口资源），跳过重复构建：${targetDir}`,
       );
+      if (!fs.existsSync(seedPath)) writeDevelopmentSeed();
       return { status: 'skipped', targetDir, checkedFiles: existingCheck.checkedFiles };
     }
     console.warn(`[bundle:doc] 现有内置产物校验未通过（${existingCheck.reason}），将继续同步/构建。`);
@@ -157,6 +163,7 @@ export function runBundleLecDoc(options = {}) {
   if (!fs.existsSync(lecDocClientDir)) {
     if (allowMissing) {
       // 清除可能残留的坏入口和旧资源，避免运行时误判为可用的内置包。
+      fs.rmSync(seedPath, { force: true });
       fs.rmSync(targetDir, { recursive: true, force: true });
       fs.mkdirSync(targetDir, { recursive: true });
       console.warn(`[bundle:doc] 未检测到本地 LecDoc 仓库，已创建占位目录（运行时将自动回退远程模式）：${targetDir}`);
@@ -213,6 +220,7 @@ export function runBundleLecDoc(options = {}) {
   console.info(
     `[bundle:doc] 已同步新版 LecDoc 静态包（校验通过 ${targetCheck.checkedFiles.length} 个入口资源） -> ${targetDir}`,
   );
+  writeDevelopmentSeed();
   return { status: 'synced', targetDir, checkedFiles: targetCheck.checkedFiles };
 }
 
