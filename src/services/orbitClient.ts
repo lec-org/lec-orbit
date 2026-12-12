@@ -87,6 +87,7 @@ const browserFallback: OrbitBridge = {
     navigate: async () => undefined,
     goBack: async () => undefined,
     goForward: async () => undefined,
+    checkCapsuleUpdate: async () => undefined,
     reload: async () => undefined,
     openExternal: async () => {
       window.open(fallbackDocState.url, '_blank', 'noopener,noreferrer');

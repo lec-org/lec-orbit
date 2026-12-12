@@ -15,6 +15,7 @@ import path from 'node:path';
 import type { Duplex } from 'node:stream';
 import tls from 'node:tls';
 import { getOrbitEndpoints } from '../../src/shared/env';
+import type { CapsuleMount } from '../capsules/capsuleManager';
 import { ORBIT_SHARED_PARTITION } from '../auth/authService';
 import {
   injectBundledDocBootstrap,
@@ -29,6 +30,8 @@ export type LocalDocHostMode = `${DocHostMode}`;
 export interface LocalDocHostOptions {
   upstreamUrl?: string;
   distDir?: string;
+  /** 签名模式可在首个挂载准备前启动回环服务，空档期拒绝静态读取。 */
+  capsuleOnly?: boolean;
   getSession?: () => Electron.Session;
   /** 首次入口 HTML 等待线上配置的时间上限，单位毫秒。 */
   initialConfigWaitTimeoutMs?: number;
@@ -150,8 +153,32 @@ function parseSetCookieForSession(raw: string, upstreamOrigin: string): Electron
   return details;
 }
 
+interface CapsuleBinding {
+  mount: CapsuleMount;
+  retain: () => () => void;
+  drained: Set<() => void>;
+  paused?: boolean;
+  onInvalid?: () => void;
+}
+
+// 读取器目前用明确的未列入清单错误区分缺失路由和损坏资源，后者绝不能回退到入口。
+function isUnlistedAsset(error: unknown) {
+  return error instanceof Error && error.message === '资源未列入清单';
+}
+
+function isNavigation(req: http.IncomingMessage) {
+  const { accept, 'sec-fetch-mode': mode, 'sec-fetch-dest': dest } = req.headers;
+  if (mode && mode !== 'navigate') return false;
+  if (dest && dest !== 'document') return false;
+  return mode === 'navigate' || !!accept?.includes('text/html');
+}
+
 export class LocalDocHost {
+  private binding?: CapsuleBinding;
+  private capsuleMode = false;
+  private readonly tunnels = new Set<Duplex>();
   private server: http.Server | null = null;
+  private starting?: Promise<{ mode: LocalDocHostMode; origin: string }>;
   private localOrigin: string | null = null;
   private mode: LocalDocHostMode = DocHostMode.Remote;
   private devUrl: URL | null = null;
@@ -166,6 +193,7 @@ export class LocalDocHost {
   private readonly pendingCookieWrites = new Set<Promise<void>>();
 
   constructor(private readonly options: LocalDocHostOptions = {}) {
+    this.capsuleMode = !!options.capsuleOnly;
     this.upstreamUrl = new URL(options.upstreamUrl ?? getOrbitEndpoints().docWebUrl);
   }
 
@@ -195,42 +223,71 @@ export class LocalDocHost {
 
   /** 将本地托管 URL 还原为规范的线上公开链接（同时将历史 /p/ 路径迁移为新版 /wiki/:id）。 */
   toCanonicalUrl(rawUrl: string): string {
-    let canonical = rawUrl;
-    if (this.localOrigin && rawUrl.startsWith(this.localOrigin)) {
-      canonical = `${this.upstreamUrl.origin}${rawUrl.slice(this.localOrigin.length)}`;
-    }
-    if (canonical.startsWith(this.upstreamUrl.origin)) {
-      const suffix = canonical.slice(this.upstreamUrl.origin.length) || '/';
-      if (!isBackendProxyPath(suffix)) {
-        return migrateLegacyDocUrl(canonical);
-      }
-    }
-    return canonical;
+    const url = URL.parse(rawUrl);
+    if (!url || (url.origin !== this.localOrigin && url.origin !== this.upstreamUrl.origin)) return rawUrl;
+    const canonical = url.origin === this.localOrigin
+      ? this.upstreamUrl.origin + url.pathname + url.search + url.hash
+      : rawUrl;
+    return isBackendProxyPath(url.pathname) ? canonical : migrateLegacyDocUrl(canonical);
   }
 
-  /** 将规范线上文档链接映射为本地托管 URL（自动迁移历史 /p/ 路径，保持非 /api 路由在本地渲染）。 */
+  /** 仅映射精确匹配的前端源，后端地址和单点登录链接保持原样。 */
   toLocalUrl(rawUrl: string): string {
-    if (this.localOrigin && rawUrl.startsWith(this.localOrigin)) {
-      const suffix = rawUrl.slice(this.localOrigin.length) || '/';
-      if (!isBackendProxyPath(suffix)) {
-        return migrateLegacyDocUrl(rawUrl);
-      }
-      return rawUrl;
+    const url = URL.parse(rawUrl);
+    if (!url || (url.origin !== this.localOrigin && url.origin !== this.upstreamUrl.origin) ||
+        isBackendProxyPath(url.pathname)) return rawUrl;
+    if (!this.localOrigin || url.origin === this.localOrigin) return migrateLegacyDocUrl(rawUrl);
+    return migrateLegacyDocUrl(this.localOrigin + url.pathname + url.search + url.hash);
+  }
+
+  /** 绑定期间不允许覆盖读取器。提供管理器租约时由管理器独占计数。 */
+  mountCapsule(mount: CapsuleMount, retain?: () => () => void, onInvalid?: () => void): void {
+    if (this.binding || mount.draining || mount.activeRequests || mount.boot.mountId !== mount.mountId) {
+      throw new Error('胶囊挂载未排空或标识无效');
     }
-    if (rawUrl.startsWith(this.upstreamUrl.origin)) {
-      const suffix = rawUrl.slice(this.upstreamUrl.origin.length) || '/';
-      if (!isBackendProxyPath(suffix)) {
-        const migrated = migrateLegacyDocUrl(rawUrl);
-        if (!this.localOrigin) return migrated;
-        const migratedSuffix = migrated.slice(this.upstreamUrl.origin.length) || '/';
-        return `${this.localOrigin}${migratedSuffix}`;
-      }
+    this.capsuleMode = true;
+    const retainLocal = () => {
+      mount.activeRequests++;
+      return () => { mount.activeRequests--; };
+    };
+    this.binding = { mount, retain: retain ?? retainLocal, drained: new Set(), onInvalid };
+  }
+
+  /** 关闭视图时立即停止接收静态请求，管理器在视图销毁后再释放挂载租约。 */
+  pauseCapsule(mountId: string) {
+    if (this.binding?.mount.mountId === mountId) this.binding.paused = true;
+  }
+
+  /** 超时保留旧绑定，最后一个响应释放后方可再次挂载。 */
+  async unmountCapsule(mountId: string, timeoutMs = 5000): Promise<boolean> {
+    const binding = this.binding;
+    if (!binding || binding.mount.mountId !== mountId) return true;
+    binding.mount.draining = true;
+    if (!binding.mount.activeRequests) {
+      this.binding = undefined;
+      return true;
     }
-    return rawUrl;
+    return new Promise((resolve) => {
+      const finish = () => {
+        clearTimeout(timer);
+        resolve(true);
+      };
+      const timer = setTimeout(() => {
+        binding.drained.delete(finish);
+        resolve(false);
+      }, timeoutMs);
+      binding.drained.add(finish);
+    });
   }
 
   async start(): Promise<{ mode: LocalDocHostMode; origin: string }> {
-    const envDev = process.env.ORBIT_DOC_DEV_URL?.trim();
+    if (this.server && this.localOrigin) return { mode: this.mode, origin: this.localOrigin };
+    this.starting ??= this.startServer().finally(() => { this.starting = undefined; });
+    return this.starting;
+  }
+
+  private async startServer(): Promise<{ mode: LocalDocHostMode; origin: string }> {
+    const envDev = !this.capsuleMode && process.env.ORBIT_DOC_DEV_URL?.trim();
     if (envDev) {
       try {
         this.devUrl = new URL(envDev);
@@ -240,7 +297,9 @@ export class LocalDocHost {
       }
     }
 
-    if (!this.devUrl) {
+    if (this.capsuleMode) {
+      this.mode = DocHostMode.Bundled;
+    } else if (!this.devUrl) {
       this.distDir = resolveBundledDocDistDir(this.options.distDir);
       if (this.distDir) {
         this.mode = DocHostMode.Bundled;
@@ -253,11 +312,14 @@ export class LocalDocHost {
     const server = http.createServer((req, res) => {
       // 必须同步暂停请求流，防止在异步读取 Electron 分区 Cookie 期间丢失小体积 POST JSON body 导致上游挂死
       req.pause();
-      void this.handleHttpRequest(req, res);
+      void this.handleHttpRequest(req, res).catch(() => {
+        if (!res.headersSent) res.writeHead(500);
+        res.end();
+      });
     });
 
     server.on('upgrade', (req, socket, head) => {
-      void this.handleUpgrade(req, socket, head);
+      void this.handleUpgrade(req, socket, head).catch(() => socket.destroy());
     });
 
     await new Promise<void>((resolve, reject) => {
@@ -369,6 +431,7 @@ export class LocalDocHost {
 
   stop(): void {
     this.cancelUpstreamConfigRequest?.();
+    for (const socket of this.tunnels) socket.destroy();
     this.finishInitialConfigWait?.();
     if (this.server) {
       try {
@@ -381,8 +444,9 @@ export class LocalDocHost {
   }
 
   async invalidateSessionCookies(): Promise<void> {
-    // Do not wait for upstream responses: only drain writes already handed to Electron before the cookie clear.
+    // 仅等待已交给 Electron 的写入，旧身份的协作隧道立即断开。
     this.cookieEpoch += 1;
+    for (const socket of this.tunnels) socket.destroy();
     await Promise.all(this.pendingCookieWrites);
   }
 
@@ -434,13 +498,125 @@ export class LocalDocHost {
     }
   }
 
+  /** 在访问共享会话前判定请求来源，不能把来自其他端口的同站请求视为同源。 */
+  private acceptsRequest(req: http.IncomingMessage, upgrade: boolean): boolean {
+    const local = this.localOrigin;
+    const { host, origin, referer, 'sec-fetch-site': site } = req.headers;
+    const raw = req.url ?? '';
+    if (!local || host !== new URL(local).host || !raw.startsWith('/') || raw.startsWith('//')) return false;
+    const names = req.rawHeaders.filter((_, i) => i % 2 === 0).map((key) => key.toLowerCase());
+    if (names.filter((key) => key === 'host').length !== 1 || names.filter((key) => key === 'origin').length > 1) return false;
+    const url = URL.parse(raw, local);
+    if (!url) return false;
+    if (url.origin !== local || url.pathname !== raw.split('?')[0]) return false;
+    const backend = isBackendProxyPath(raw);
+    if (upgrade && (req.method !== 'GET' || req.headers.upgrade?.toLowerCase() !== 'websocket')) return false;
+    if (backend && !['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'].includes(req.method ?? '')) return false;
+
+    // 仅允许携带授权码与状态的顶层登录回跳，状态真实性仍由上游认证服务核对。
+    if (!upgrade && req.method === 'GET' && url.pathname === '/api/auth/lec-sso/callback' &&
+        req.headers['sec-fetch-mode'] === 'navigate' && req.headers['sec-fetch-dest'] === 'document' &&
+        url.searchParams.get('code') && url.searchParams.get('state')) {
+      const sso = new URL(getOrbitEndpoints().ssoEndpoint).origin;
+      const from = referer && URL.parse(referer)?.origin;
+      return (origin === undefined || origin === sso || origin === local) &&
+        (!referer || from === sso || from === local) && (site === 'same-origin' || origin === sso || from === sso);
+    }
+    if (origin !== undefined && origin !== local) return false;
+    if (!backend && !upgrade) return true;
+    if (site && site !== 'same-origin') return false;
+    if (referer && URL.parse(referer)?.origin !== local) return false;
+    if (upgrade) return origin === local;
+    return origin === local || site === 'same-origin' || !!referer;
+  }
+
+  private async serveCapsule(req: http.IncomingMessage, res: http.ServerResponse, raw: string) {
+    const binding = this.binding;
+    if (!binding || binding.paused || binding.mount.draining) {
+      res.writeHead(503).end();
+      return;
+    }
+    const { mount } = binding;
+    const release = binding.retain();
+    let released = false;
+    const finish = () => {
+      if (released) return;
+      released = true;
+      release();
+      if (mount.draining && !mount.activeRequests && this.binding === binding) {
+        this.binding = undefined;
+        for (const notify of binding.drained) notify();
+        binding.drained.clear();
+      }
+    };
+    res.once('finish', finish);
+    res.once('close', finish);
+    res.once('error', finish);
+
+    let name: string;
+    try {
+      const encoded = raw.split('?')[0]!.slice(1);
+      if (/%2f|%5c/i.test(encoded)) throw new Error('资源路径编码无效');
+      name = decodeURIComponent(encoded).normalize('NFC');
+      if (/[\\\p{Cc}]/u.test(name) || name.split('/').some((part) => part === '.' || part === '..')) {
+        throw new Error('资源路径无效');
+      }
+    } catch {
+      res.writeHead(400).end();
+      return;
+    }
+    if (!name) name = 'index.html';
+    const navigation = isNavigation(req) && !name.startsWith('assets/') && !path.extname(name);
+    try {
+      let body: Buffer;
+      try {
+        body = await mount.reader.read(name);
+      } catch (error) {
+        if (!navigation || !isUnlistedAsset(error)) throw error;
+        name = 'index.html';
+        body = await mount.reader.read(name);
+      }
+      if (name === 'index.html') {
+        await this.initialConfigReadyPromise;
+        body = Buffer.from(injectBundledDocBootstrap(body.toString('utf8'), this.upstreamUrl.origin,
+          this.currentTheme, this.getResolvedTheme(), this.upstreamPublicConfig, mount.boot));
+      }
+      if (released || res.destroyed) return;
+      res.writeHead(200, {
+        'Content-Type': MIME_TYPES[path.extname(name).toLowerCase()] ?? 'application/octet-stream',
+        'Content-Length': body.length,
+        'X-Content-Type-Options': 'nosniff',
+      });
+      res.end(req.method === 'HEAD' ? undefined : body);
+    } catch (error) {
+      if (released || res.destroyed) return;
+      const missing = isUnlistedAsset(error);
+      if (!missing && !mount.draining && this.binding === binding) binding.onInvalid?.();
+      if (!res.headersSent) res.writeHead(missing ? 404 : 500);
+      res.end();
+    }
+  }
+
   private async handleHttpRequest(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
     const reqUrl = req.url || '/';
 
+    if (!this.acceptsRequest(req, false)) {
+      res.writeHead(403).end();
+      return;
+    }
     // 1. 后端接口、Socket.IO 轮询与协同通道一律透明转发到 https://doc.lecspace.top
     if (isBackendProxyPath(reqUrl)) {
       await this.proxyToUpstream(req, res, reqUrl);
       return;
+    }
+
+    if (this.capsuleMode) res.setHeader('Cache-Control', 'no-store');
+    if (this.capsuleMode || this.mode === DocHostMode.Bundled) {
+      if (req.method !== 'GET' && req.method !== 'HEAD') {
+        res.writeHead(405, { Allow: 'GET, HEAD' }).end();
+        return;
+      }
+      if (this.capsuleMode) return this.serveCapsule(req, res, reqUrl);
     }
 
     // 2. 本地开发态（ORBIT_DOC_DEV_URL）：转发到 Vite Dev Server
@@ -518,14 +694,7 @@ export class LocalDocHost {
 
         // 重定向回 doc.lecspace.top 前端路由时，自动切回本地托管源并迁移历史 /p/ 路径
         const loc = upstreamRes.headers['location'];
-        if (typeof loc === 'string' && this.localOrigin) {
-          if (loc.startsWith(this.upstreamUrl.origin)) {
-            const suffix = loc.slice(this.upstreamUrl.origin.length) || '/';
-            if (!isBackendProxyPath(suffix)) {
-              outHeaders['location'] = this.toLocalUrl(loc);
-            }
-          }
-        }
+        if (typeof loc === 'string' && this.localOrigin) outHeaders['location'] = this.toLocalUrl(loc);
 
         res.writeHead(upstreamRes.statusCode || 502, outHeaders);
         upstreamRes.pipe(res);
@@ -607,9 +776,9 @@ export class LocalDocHost {
     ) {
       targetFile = candidate;
     } else {
-      // 无后缀名或未命中静态资源 -> 回退 SPA index.html
+      // 仅对前端导航回退，避免把缺失的脚本或接口当作页面。
       const ext = path.extname(pathname);
-      if (!ext || ext === '.html') {
+      if (isNavigation(req) && (!ext || ext === '.html')) {
         targetFile = path.join(distDir, 'index.html');
       }
     }
@@ -667,6 +836,11 @@ export class LocalDocHost {
   ): Promise<void> {
     const reqUrl = req.url || '/';
 
+    if (!this.acceptsRequest(req, true)) {
+      clientSocket.destroy();
+      return;
+    }
+
     // 1. /collab 与 /socket.io WebSocket 隧道 -> 直连 https://doc.lecspace.top（携带共享会话 Cookie）
     if (isBackendProxyPath(reqUrl)) {
       const epoch = this.cookieEpoch;
@@ -706,6 +880,12 @@ export class LocalDocHost {
         clientSocket.destroy();
         upstreamSocket.destroy();
       };
+      this.tunnels.add(clientSocket);
+      clientSocket.once('close', () => {
+        this.tunnels.delete(clientSocket);
+        upstreamSocket.destroy();
+      });
+      upstreamSocket.once('close', () => clientSocket.destroy());
       upstreamSocket.on('error', onError);
       clientSocket.on('error', onError);
 

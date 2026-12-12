@@ -158,3 +158,14 @@ describe('LecDoc 主题同步脚本与打包态首绘前引导注入', () => {
     expect(injected).not.toContain('EXTRA_SECRET');
   });
 });
+
+test('胶囊引导仅序列化本次启动标识，脚本闭合符和替换符不会改变 HTML', () => {
+  const html = '<head><!--window-config--></head>';
+  const boot = { attemptId: '"</script><script>恶意()</script>$&', mountId: '挂载$`', rootDir: '私有路径' };
+  const result = injectBundledDocBootstrap(html, 'https://doc.lecspace.top', 'dark', 'dark', null, boot);
+  expect(result).not.toContain('私有路径');
+  expect(result).not.toContain('<script>恶意');
+  const json = result.split('window.__ORBIT_CAPSULE_BOOT__=')[1]!.split(';</script>')[0]!;
+  expect(JSON.parse(json)).toEqual({ attemptId: boot.attemptId, mountId: boot.mountId });
+  expect(injectBundledDocBootstrap(html, '', 'dark', 'dark')).not.toContain('__ORBIT_CAPSULE_BOOT__');
+});

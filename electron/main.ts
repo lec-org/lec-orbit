@@ -169,6 +169,99 @@ function sendToMainWindow(channel: string, ...args: unknown[]): void {
   safeSendToWindow(windowManager?.getMainWindow(), channel, ...args);
 }
 
+function registerDocIpcHandlers(): void {
+  const handle = (channel: string, listener: (raw: unknown) => unknown) => {
+    ipcMain.handle(`orbit:doc:${channel}`, (event, raw) => {
+      if (!windowManager.acceptsDocControl(event)) throw new Error('云文档控制仅供主窗口使用');
+      return listener(raw);
+    });
+  };
+  handle('activate', (raw) => {
+    const payload = z.object({ bounds: DocBoundsSchema, url: z.string().url().optional() }).parse(raw);
+    return windowManager.activateDoc(payload.bounds, payload.url);
+  });
+  handle('deactivate', () => windowManager.deactivateDoc());
+  handle('setBounds', (raw) =>
+    windowManager.setDocBounds(DocBoundsSchema.parse(raw)),
+  );
+  handle('setOverlayVisible', (raw) => {
+    const visible = z.boolean().parse(raw);
+    windowManager.setOverlayVisible(visible);
+    miniAppContainerManager?.setOverlayVisible(visible);
+    if (!visible) restoreCommandSourceFocus();
+  });
+  handle('navigate', (raw) =>
+    windowManager.navigateDoc(z.string().url().parse(raw)),
+  );
+  handle('goBack', () => windowManager.docGoBack());
+  handle('goForward', () => windowManager.docGoForward());
+  handle('checkCapsuleUpdate', () => windowManager.checkCapsuleUpdate());
+  handle('reload', () => windowManager.docReload());
+  handle('openExternal', () => windowManager.openDocExternal());
+  handle('getState', () => windowManager.getDocState());
+  handle('listRecents', (rawQuery) =>
+    localDb.listDocRecents(currentScopeKey(), z.string().optional().parse(rawQuery)),
+  );
+
+  // 所有新旧桥接事件共用同一入口，过期视图和非本地主框架均静默丢弃。
+  const onBridge = (channel: string, listener: (raw: unknown) => void) => {
+    ipcMain.on(`orbit:doc-bridge:${channel}`, (event, raw, boot) => {
+      if (windowManager.acceptsDocBridge(event, boot, raw)) listener(raw);
+    });
+  };
+  const bootReport = z.object({ attemptId: z.string().min(1).max(128) });
+  for (const name of ['ready', 'bootFailed']) {
+    onBridge(name, (raw) => {
+      const report = bootReport.safeParse(raw);
+      if (report.success) windowManager.reportDocBoot(report.data.attemptId, name === 'ready');
+    });
+  }
+  onBridge('confirmReload', (raw) => {
+    const reply = z.object({ requestId: z.string().uuid(), safe: z.boolean() }).safeParse(raw);
+    if (reply.success) windowManager.confirmDocReload(reply.data.requestId, reply.data.safe);
+  });
+  onBridge('editorState', (raw) => {
+    const parsed = z.object({
+      dirty: z.boolean(), pendingChanges: z.number().int().nonnegative(), pendingUploads: z.number().int().nonnegative(),
+      composing: z.boolean(), pendingForm: z.boolean(), drawing: z.boolean(),
+    }).safeParse(raw);
+    if (parsed.success) windowManager.reportDocEditorState(Object.values(parsed.data).some(Boolean));
+  });
+  onBridge('overlayChange', (raw) => {
+    if (typeof raw === 'boolean') windowManager.reportDocOverlay(raw);
+  });
+
+  // 来自内嵌 LecDoc 的极简只读桥接事件（同步页面上下文 & 触发原生申请编辑权弹窗）
+  onBridge('pageContext', (raw) => {
+    const parsed = z
+      .object({
+        pageId: z.string().max(128).optional(),
+        pageSlug: z.string().max(256).optional(),
+        pageTitle: z.string().max(256).optional(),
+        canEdit: z.boolean().optional(),
+        spaceName: z.string().max(128).optional(),
+      })
+      .safeParse(raw);
+    if (parsed.success) {
+      windowManager.updateDocPageContext(parsed.data);
+    }
+  });
+
+  onBridge('requestEdit', (raw) => {
+    const parsed = z
+      .object({
+        pageId: z.string().max(128).optional(),
+        pageSlug: z.string().max(256).optional(),
+        pageTitle: z.string().max(256).optional(),
+        reason: z.string().max(500).optional(),
+      })
+      .safeParse(raw);
+    if (parsed.success) {
+      sendToMainWindow('orbit:doc:editRequestTriggered', parsed.data);
+    }
+  });
+}
+
 function registerBlogIpcHandlers(): void {
   const blogUrl = z.string().transform((raw, context) => {
     const url = parseBlogUrl(raw);
@@ -526,31 +619,7 @@ function registerIpcHandlers(): void {
     return state;
   });
 
-  ipcMain.handle('orbit:doc:activate', (_e, raw) => {
-    const payload = z.object({ bounds: DocBoundsSchema, url: z.string().url().optional() }).parse(raw);
-    return windowManager.activateDoc(payload.bounds, payload.url);
-  });
-  ipcMain.handle('orbit:doc:deactivate', () => windowManager.deactivateDoc());
-  ipcMain.handle('orbit:doc:setBounds', (_e, raw) =>
-    windowManager.setDocBounds(DocBoundsSchema.parse(raw)),
-  );
-  ipcMain.handle('orbit:doc:setOverlayVisible', (_e, raw) => {
-    const visible = z.boolean().parse(raw);
-    windowManager.setOverlayVisible(visible);
-    miniAppContainerManager?.setOverlayVisible(visible);
-    if (!visible) restoreCommandSourceFocus();
-  });
-  ipcMain.handle('orbit:doc:navigate', (_e, raw) =>
-    windowManager.navigateDoc(z.string().url().parse(raw)),
-  );
-  ipcMain.handle('orbit:doc:goBack', () => windowManager.docGoBack());
-  ipcMain.handle('orbit:doc:goForward', () => windowManager.docGoForward());
-  ipcMain.handle('orbit:doc:reload', () => windowManager.docReload());
-  ipcMain.handle('orbit:doc:openExternal', () => windowManager.openDocExternal());
-  ipcMain.handle('orbit:doc:getState', () => windowManager.getDocState());
-  ipcMain.handle('orbit:doc:listRecents', (_e, rawQuery) =>
-    localDb.listDocRecents(currentScopeKey(), z.string().optional().parse(rawQuery)),
-  );
+  registerDocIpcHandlers();
   registerBlogIpcHandlers();
   registerScheduleIpcHandlers();
 
@@ -704,36 +773,6 @@ function registerIpcHandlers(): void {
   ipcMain.handle('orbit:system:getVersionChangelog', (_e, version?: string) =>
     updater.getVersionChangelog(version),
   );
-
-  // 来自内嵌 LecDoc 的极简只读桥接事件（同步页面上下文 & 触发原生申请编辑权弹窗）
-  ipcMain.on('orbit:doc-bridge:pageContext', (_e, raw) => {
-    const parsed = z
-      .object({
-        pageId: z.string().max(128).optional(),
-        pageSlug: z.string().max(256).optional(),
-        pageTitle: z.string().max(256).optional(),
-        canEdit: z.boolean().optional(),
-        spaceName: z.string().max(128).optional(),
-      })
-      .safeParse(raw);
-    if (parsed.success) {
-      windowManager.updateDocPageContext(parsed.data);
-    }
-  });
-
-  ipcMain.on('orbit:doc-bridge:requestEdit', (_e, raw) => {
-    const parsed = z
-      .object({
-        pageId: z.string().max(128).optional(),
-        pageSlug: z.string().max(256).optional(),
-        pageTitle: z.string().max(256).optional(),
-        reason: z.string().max(500).optional(),
-      })
-      .safeParse(raw);
-    if (parsed.success) {
-      sendToMainWindow('orbit:doc:editRequestTriggered', parsed.data);
-    }
-  });
 
   ipcMain.handle('orbit:approve:getChallenge', (_e, rawId) =>
     authService.fetchApproveChallenge(z.string().min(16).max(128).parse(rawId)),
