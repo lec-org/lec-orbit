@@ -47,7 +47,9 @@ async function runSingleFixture(electronBin, port, fixture) {
   try {
     const url = `http://127.0.0.1:${port}/test/e2e/${fixture}/index.html`;
     const args = [`--user-data-dir=${profile}`, `test/e2e/${fixture}/check.cjs`, url];
-    if (process.env.ORBIT_E2E_NO_SANDBOX === '1') args.unshift('--no-sandbox');
+    if (process.env.ORBIT_E2E_NO_SANDBOX === '1') {
+      args.unshift('--no-sandbox', '--enable-unsafe-swiftshader');
+    }
     const child = spawn(electronBin, args, { stdio: 'inherit' });
     const timer = setTimeout(() => child.kill(), 60000);
     try {

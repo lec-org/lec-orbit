@@ -28,15 +28,19 @@ app.whenReady().then(async () => {
   win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' });
   win.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'Escape' });
   await wait('!document.querySelector("[aria-label=成员在岗详情]") && fixture.overlays() === 0');
-  await wait('document.querySelector("[class*=heroFooter] [data-glass-ready]") && fixture.liveGL() === 1');
+  // 符文火焰已改为纯 Canvas 2D，不再挂起共享液态玻璃引擎，也不新增 WebGL2 上下文；无 GPU 环境自动降级为 CSS 玻璃。
+  await wait('document.querySelector("[class*=heroFooter] :is([data-glass-ready], [data-glass-off])")');
+  const initialGL = await js('fixture.liveGL()');
+  assert(initialGL <= 1, `初始 WebGL2 上下文数不应超过 1，实际为 ${initialGL}`);
+  const glassAttr = initialGL > 0 ? '[data-glass-ready]' : '[data-glass-host]';
   await js('fixture.fever(true)');
-  await wait('document.querySelector(".glyph-ember canvas") && fixture.liveGL() === 1');
-  assert.equal(await js('!!document.querySelector("[class*=heroFooter] [data-glass-host]")'), false);
+  await wait(`document.querySelector(".glyph-ember canvas") && fixture.liveGL() === ${initialGL}`);
+  assert.equal(await js(`Boolean(document.querySelector("[class*=heroFooter] ${glassAttr}"))`), true);
   await click('自定义看板');
-  await wait('document.querySelector("[aria-label=自定义布局工具]:not([data-glass-host])")');
+  await wait(`document.querySelector("[aria-label=自定义布局工具]${glassAttr}")`);
   await js('fixture.fever(false)');
-  await wait('!document.querySelector(".glyph-ember") && document.querySelector("[aria-label=自定义布局工具][data-glass-ready]")');
-  assert.equal(await js('fixture.peakGL()'), 1);
+  await wait(`!document.querySelector(".glyph-ember") && document.querySelector("[aria-label=自定义布局工具]${glassAttr}")`);
+  assert.equal(await js('fixture.peakGL()'), initialGL);
   const remove = 'button[aria-label^="移除"]';
   const count = await js(`document.querySelectorAll('${remove}').length`);
   await js(`document.querySelector('${remove}').click()`);

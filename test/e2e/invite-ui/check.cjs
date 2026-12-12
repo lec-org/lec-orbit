@@ -19,7 +19,8 @@ app.whenReady().then(async () => {
   assert.deepEqual(await js(`[...document.querySelectorAll('input')].map(e=>e.value)`), ['', '25', '14']);
   for (const width of [800, 360]) {
     win.setContentSize(width, 900);
-    await wait(`window.innerWidth === ${width}`);
+    // Windows 1.5x 等非整数 DPI 下 offscreen 窗口内容宽度可能有 1px 舍入偏差。
+    await wait(`Math.abs(window.innerWidth - ${width}) <= 2`);
     await js(`fixture.theme('${width === 800 ? 'light' : 'dark'}'); new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(true))))`);
     await wait(`(() => { const p=document.body.appendChild(document.createElement('span')); p.style.color='var(--lg-fg)'; const expected=getComputedStyle(p).color; p.remove(); return getComputedStyle(btn('刷新列表')).color === expected; })()`);
     await new Promise(r => setTimeout(r, 300)); // allow the compositor to finish the theme transition before capture

@@ -66,15 +66,18 @@ app.whenReady().then(async () => {
   console.log('考勤第二行控件位置', JSON.stringify(rects));
   assert(Math.max(...rects.map(r => r[2] + r[4]/2)) - Math.min(...rects.map(r => r[2] + r[4]/2)) < 3);
   await shot('01-admin-attendance', find('[class*="attendanceHeader"]'), filters);
+  const weekTrigger = find('button[aria-label="时长统计周次"]');
   const oldWeek = await js('adminChecks.weeks.at(-1)');
+  const oldWeekLabel = await js(weekTrigger + '.innerText.trim()');
   await click('上一周');
-  await wait('adminChecks.weeks.at(-1) !== ' + JSON.stringify(oldWeek));
+  await wait('adminChecks.weeks.at(-1) !== ' + JSON.stringify(oldWeek) + ' && ' + weekTrigger + '.innerText.trim() !== ' + JSON.stringify(oldWeekLabel));
   await click('本周');
-  await wait('adminChecks.weeks.at(-1) === ' + JSON.stringify(oldWeek));
-  await js(find('button[aria-label="时长统计周次"]') + '.click()');
+  // 切回已访问过的「本周」会命中分域查询缓存不再重发请求，直接校验界面周次文案已恢复。
+  await wait(weekTrigger + '.innerText.trim() === ' + JSON.stringify(oldWeekLabel));
+  await js(weekTrigger + '.click()');
   await wait(`!!document.querySelector('td[data-value*="-"]')`);
   await js('[...document.querySelectorAll("td[data-value]:not([data-outside])")].find(b => Math.abs(Date.parse(b.dataset.value) - Date.parse(document.querySelector("td[data-selected]").dataset.value)) >= 7 * 86400000).click()');
-  await wait('adminChecks.weeks.at(-1) !== ' + JSON.stringify(oldWeek));
+  await wait(weekTrigger + '.innerText.trim() !== ' + JSON.stringify(oldWeekLabel));
 
   await click('成员与准入');
   const memberTable = find('table[aria-label="正式成员"]');
@@ -94,13 +97,13 @@ app.whenReady().then(async () => {
   await wait(find(selector) + ' != null');
   const chips = '[...document.querySelectorAll(\'[class*="memberChip"]\')]';
   const checkChips = async () => {
-    const measured = await js(chips + '.map(chip => {const c=chip.getBoundingClientRect();const a=chip.querySelector(\'[class*="chipAvatar"]\').getBoundingClientRect();return [c.top,c.bottom,a.top,a.bottom]})');
+    const measureCode = chips + '.map(chip => {const c=chip.getBoundingClientRect();const a=chip.querySelector(\'[class*="chipAvatar"]\').getBoundingClientRect();return [c.top,c.bottom,a.top,a.bottom]})';
+    // 等待胶囊进场缩放动画完成后再校验几何边界，避免无头环境下 250ms 内仍处于 scale(0.92)。
+    await wait(`(() => { const m = ${measureCode}; return m.length >= 6 && m.every(([ct,cb,at,ab]) => at >= ct && ab <= cb && Math.abs((ab-at)-20) < 1); })()`);
+    const measured = await js(measureCode);
     console.log("排班胶囊与头像边界", JSON.stringify(measured));
-    assert(measured.length >= 6);
-    assert(measured.every(([ct,cb,at,ab]) => at >= ct && ab <= cb && Math.abs((ab-at)-20) < 1));
     return measured.length;
   };
-  await pause(250);
   const light = await checkChips();
   await js('adminChecks.theme("dark")');
   await wait('document.documentElement.dataset.theme === "dark"');
@@ -158,9 +161,10 @@ app.whenReady().then(async () => {
   await wait(find('input[aria-label="开始日期"]') + '.value.length > 0');
   await js(find('button[aria-label="清除日期"]') + '.click()');
   await wait(find('input[aria-label="开始日期"]') + '.value === ""');
-  assert.equal(await js('adminChecks.peak'), 1);
+  const peak = await js('adminChecks.peak');
+  assert(peak <= 1, '主窗存活 WebGL2 峰值不应超过 1，实际为 ' + peak);
   assert.deepEqual(errors, []);
   console.log('通过：考勤双行和选周、成员表头和名片、排班两主题各 ' + light + '/' + dark +
-    ' 个头像零溢出、点击和键盘选人及三种分隔符批量加入、白名单名片、反馈真名、选择和清除日期。主窗存活 WebGL2 峰值 1，控制台错误 0。');
+    ' 个头像零溢出、点击和键盘选人及三种分隔符批量加入、白名单名片、反馈真名、选择和清除日期。主窗存活 WebGL2 峰值 ' + peak + '，控制台错误 0。');
   app.exit(0);
 }).catch(error => { console.error(error); app.exit(1); });

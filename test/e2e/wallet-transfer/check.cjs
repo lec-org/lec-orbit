@@ -35,12 +35,13 @@ app.whenReady().then(async () => {
   await wait("!!document.querySelector('[role=dialog] input[placeholder*=\"搜索成员\"]')");
   await js("document.querySelector('[role=dialog] input[placeholder*=\"搜索成员\"]').click()");
   await wait("!!document.querySelector('[role=option]')");
-  await js("document.querySelector('[role=option]').dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))");
+  await js("document.querySelector('[role=option]').click()");
   await fill('乐币数额', '111');
   await fill('打赏留言', '活动支持');
   const submit = "[...document.querySelectorAll('[role=dialog] button:not([role=tab])')].find(el => el.textContent === '打赏成员')";
   assert.equal(await js(submit + '.disabled'), true);
   await fill('乐币数额', '100');
+  await wait('!' + submit + '.disabled');
   await js(submit + '.click()');
   await wait("walletFixture.counts().join() === '2,0'");
   assert.match(await js("document.querySelector('[role=alertdialog]').textContent"), /测试成员.*100 乐币/);

@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const { setTimeout: delay } = require('node:timers/promises');
 
 app.whenReady().then(async () => {
-  const win = new BrowserWindow({ show: false, width: 1120, height: 860, webPreferences: { backgroundThrottling: false } });
+  const win = new BrowserWindow({ show: false, width: 1120, height: 860, webPreferences: { backgroundThrottling: false, offscreen: true } });
   const url = process.argv.at(-1);
   win.webContents.session.webRequest.onBeforeRequest(({ url: target }, done) => {
     done({ cancel: /^https?:/.test(target) && new URL(target).origin !== new URL(url).origin });

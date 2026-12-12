@@ -6,6 +6,10 @@ import { OrbitUIProvider } from '../../../src/components/ui';
 import { LedgerAdminPanel } from '../../../src/pages/captain-admin/LedgerAdminPanel';
 import { MailBodyRichEditor, MailFormattingToolbar } from '../../../src/pages/captain-admin/MailRichEditor';
 import { punchApi } from '../../../src/services/punchApi';
+import { overviewTransport } from '../../../src/services/overview';
+
+// 此夹具模拟尚未部署聚合路由的服务，确保账本总览稳定回退到本地散接口 mock。
+overviewTransport.read = () => undefined;
 
 const fixture = window.fixture = { html: '', requests: [], webgl: 0 };
 const contexts = new Set();
