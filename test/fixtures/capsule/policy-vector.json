@@ -1,0 +1,116 @@
+{
+  "keyId": "orbit-test-v1",
+  "publicKeyPem": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAbNOcGhPXPesJit5fLsFKnJFbefmgMcKiKQ0W8Al4fbI=\n-----END PUBLIC KEY-----\n",
+  "environment": "staging",
+  "channel": "lec-doc",
+  "samples": [
+    {
+      "policy": {
+        "schemaVersion": 1,
+        "environment": "staging",
+        "channel": "lec-doc",
+        "policySeq": 1,
+        "issuedAt": "2026-12-13T00:00:00.000Z",
+        "action": "publish",
+        "mode": "background",
+        "target": {
+          "revision": 1,
+          "artifactId": "8111a41281796c9ccc49c9fd1dec9256b5df03191ee56ed809d99d350cef0844",
+          "gitSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "zipBytes": 150,
+          "filesSha256": "dc9fff32162ac4327e9dfcd82ff12aef9b8c19779f96c2eaa7c17f74ea71a4e3",
+          "fileCount": 1,
+          "uncompressedBytes": 34,
+          "minOrbitVersion": "1.0.0",
+          "maxOrbitVersion": "2.0.0",
+          "bridgeProtocol": 1,
+          "apiContract": 1
+        },
+        "revokedArtifactIds": [],
+        "remoteAllowed": true
+      },
+      "signedSha256": "419bb3dcac706b5371bb5739e317db34524c4f5515269abd1119324472b0c46e",
+      "envelope": {
+        "keyId": "orbit-test-v1",
+        "algorithm": "Ed25519",
+        "payload": "T3JiaXQgQ2Fwc3VsZS92MQB7InNjaGVtYVZlcnNpb24iOjEsImVudmlyb25tZW50Ijoic3RhZ2luZyIsImNoYW5uZWwiOiJsZWMtZG9jIiwicG9saWN5U2VxIjoxLCJpc3N1ZWRBdCI6IjIwMjYtMTItMTNUMDA6MDA6MDAuMDAwWiIsImFjdGlvbiI6InB1Ymxpc2giLCJtb2RlIjoiYmFja2dyb3VuZCIsInRhcmdldCI6eyJyZXZpc2lvbiI6MSwiYXJ0aWZhY3RJZCI6IjgxMTFhNDEyODE3OTZjOWNjYzQ5YzlmZDFkZWM5MjU2YjVkZjAzMTkxZWU1NmVkODA5ZDk5ZDM1MGNlZjA4NDQiLCJnaXRTaGEiOiJhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhIiwiemlwQnl0ZXMiOjE1MCwiZmlsZXNTaGEyNTYiOiJkYzlmZmYzMjE2MmFjNDMyN2U5ZGZjZDgyZmYxMmFlZjliOGMxOTc3OWY5NmMyZWFhN2MxN2Y3NGVhNzFhNGUzIiwiZmlsZUNvdW50IjoxLCJ1bmNvbXByZXNzZWRCeXRlcyI6MzQsIm1pbk9yYml0VmVyc2lvbiI6IjEuMC4wIiwibWF4T3JiaXRWZXJzaW9uIjoiMi4wLjAiLCJicmlkZ2VQcm90b2NvbCI6MSwiYXBpQ29udHJhY3QiOjF9LCJyZXZva2VkQXJ0aWZhY3RJZHMiOltdLCJyZW1vdGVBbGxvd2VkIjp0cnVlfQ",
+        "signature": "gZ_hJmMhDsR8pnWYGuhgGs8A4HzCby8EPm7rVE8Baqlqcb0PEvlt_JepVd5_9zPUi5-kPDqqiwo_WS3daSoWCA"
+      }
+    },
+    {
+      "policy": {
+        "schemaVersion": 1,
+        "environment": "staging",
+        "channel": "lec-doc",
+        "policySeq": 2,
+        "issuedAt": "2026-12-13T00:00:01.000Z",
+        "action": "publish",
+        "mode": "background",
+        "target": {
+          "revision": 2,
+          "artifactId": "14743b25b0e93543030c79b6d8f1287f45f38bde8f97fb3352c7a3a5193c863d",
+          "gitSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "zipBytes": 150,
+          "filesSha256": "f193e21ab0f1cb9c3c926ae1d936b6fbad39dc5e85f07392118e76ec081d5511",
+          "fileCount": 1,
+          "uncompressedBytes": 34,
+          "minOrbitVersion": "1.0.0",
+          "maxOrbitVersion": "2.0.0",
+          "bridgeProtocol": 1,
+          "apiContract": 1
+        },
+        "revokedArtifactIds": [],
+        "remoteAllowed": true
+      },
+      "signedSha256": "98c81fdfe3f0f3fb2f5ff1739ed03607dd6ae2d0f7aeb9ef415aa371f287146e",
+      "envelope": {
+        "keyId": "orbit-test-v1",
+        "algorithm": "Ed25519",
+        "payload": "T3JiaXQgQ2Fwc3VsZS92MQB7InNjaGVtYVZlcnNpb24iOjEsImVudmlyb25tZW50Ijoic3RhZ2luZyIsImNoYW5uZWwiOiJsZWMtZG9jIiwicG9saWN5U2VxIjoyLCJpc3N1ZWRBdCI6IjIwMjYtMTItMTNUMDA6MDA6MDEuMDAwWiIsImFjdGlvbiI6InB1Ymxpc2giLCJtb2RlIjoiYmFja2dyb3VuZCIsInRhcmdldCI6eyJyZXZpc2lvbiI6MiwiYXJ0aWZhY3RJZCI6IjE0NzQzYjI1YjBlOTM1NDMwMzBjNzliNmQ4ZjEyODdmNDVmMzhiZGU4Zjk3ZmIzMzUyYzdhM2E1MTkzYzg2M2QiLCJnaXRTaGEiOiJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiIiwiemlwQnl0ZXMiOjE1MCwiZmlsZXNTaGEyNTYiOiJmMTkzZTIxYWIwZjFjYjljM2M5MjZhZTFkOTM2YjZmYmFkMzlkYzVlODVmMDczOTIxMThlNzZlYzA4MWQ1NTExIiwiZmlsZUNvdW50IjoxLCJ1bmNvbXByZXNzZWRCeXRlcyI6MzQsIm1pbk9yYml0VmVyc2lvbiI6IjEuMC4wIiwibWF4T3JiaXRWZXJzaW9uIjoiMi4wLjAiLCJicmlkZ2VQcm90b2NvbCI6MSwiYXBpQ29udHJhY3QiOjF9LCJyZXZva2VkQXJ0aWZhY3RJZHMiOltdLCJyZW1vdGVBbGxvd2VkIjp0cnVlfQ",
+        "signature": "uWFshsmcc-_FeqWA4JofqcLsd4PvGp1pHxV2Pj4vjcl28sBzU6-4Wk8ZQxb9UQ9We8W7rQC_cwZyhh7i1IF_CA"
+      }
+    },
+    {
+      "policy": {
+        "schemaVersion": 1,
+        "environment": "staging",
+        "channel": "lec-doc",
+        "policySeq": 3,
+        "issuedAt": "2026-12-13T00:00:02.000Z",
+        "action": "rollback",
+        "mode": "force",
+        "target": {
+          "revision": 1,
+          "artifactId": "8111a41281796c9ccc49c9fd1dec9256b5df03191ee56ed809d99d350cef0844",
+          "gitSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "zipBytes": 150,
+          "filesSha256": "dc9fff32162ac4327e9dfcd82ff12aef9b8c19779f96c2eaa7c17f74ea71a4e3",
+          "fileCount": 1,
+          "uncompressedBytes": 34,
+          "minOrbitVersion": "1.0.0",
+          "maxOrbitVersion": "2.0.0",
+          "bridgeProtocol": 1,
+          "apiContract": 1
+        },
+        "revokedArtifactIds": [
+          "14743b25b0e93543030c79b6d8f1287f45f38bde8f97fb3352c7a3a5193c863d"
+        ],
+        "minAllowedRevision": 1,
+        "remoteAllowed": false
+      },
+      "signedSha256": "6f110ded1512dd600a12f3f74c46a3d7e22a460ad936fe739bba2f5452e2c46e",
+      "envelope": {
+        "keyId": "orbit-test-v1",
+        "algorithm": "Ed25519",
+        "payload": "T3JiaXQgQ2Fwc3VsZS92MQB7InNjaGVtYVZlcnNpb24iOjEsImVudmlyb25tZW50Ijoic3RhZ2luZyIsImNoYW5uZWwiOiJsZWMtZG9jIiwicG9saWN5U2VxIjozLCJpc3N1ZWRBdCI6IjIwMjYtMTItMTNUMDA6MDA6MDIuMDAwWiIsImFjdGlvbiI6InJvbGxiYWNrIiwibW9kZSI6ImZvcmNlIiwidGFyZ2V0Ijp7InJldmlzaW9uIjoxLCJhcnRpZmFjdElkIjoiODExMWE0MTI4MTc5NmM5Y2NjNDljOWZkMWRlYzkyNTZiNWRmMDMxOTFlZTU2ZWQ4MDlkOTlkMzUwY2VmMDg0NCIsImdpdFNoYSI6ImFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWEiLCJ6aXBCeXRlcyI6MTUwLCJmaWxlc1NoYTI1NiI6ImRjOWZmZjMyMTYyYWM0MzI3ZTlkZmNkODJmZjEyYWVmOWI4YzE5Nzc5Zjk2YzJlYWE3YzE3Zjc0ZWE3MWE0ZTMiLCJmaWxlQ291bnQiOjEsInVuY29tcHJlc3NlZEJ5dGVzIjozNCwibWluT3JiaXRWZXJzaW9uIjoiMS4wLjAiLCJtYXhPcmJpdFZlcnNpb24iOiIyLjAuMCIsImJyaWRnZVByb3RvY29sIjoxLCJhcGlDb250cmFjdCI6MX0sInJldm9rZWRBcnRpZmFjdElkcyI6WyIxNDc0M2IyNWIwZTkzNTQzMDMwYzc5YjZkOGYxMjg3ZjQ1ZjM4YmRlOGY5N2ZiMzM1MmM3YTNhNTE5M2M4NjNkIl0sIm1pbkFsbG93ZWRSZXZpc2lvbiI6MSwicmVtb3RlQWxsb3dlZCI6ZmFsc2V9",
+        "signature": "RRw7JNAQcntA2PXUoTf_V1cjE8qq_IYC0wlFfwMS_BqbKeA8U8lbd_iOvNP_PwE2xaCm1SuaHBpffQtREc5ZAA"
+      }
+    }
+  ],
+  "tampered": {
+    "keyId": "orbit-test-v1",
+    "algorithm": "Ed25519",
+    "payload": "T3JiaXQgQ2Fwc3VsZS92MQB7I3NjaGVtYVZlcnNpb24iOjEsImVudmlyb25tZW50Ijoic3RhZ2luZyIsImNoYW5uZWwiOiJsZWMtZG9jIiwicG9saWN5U2VxIjoxLCJpc3N1ZWRBdCI6IjIwMjYtMTItMTNUMDA6MDA6MDAuMDAwWiIsImFjdGlvbiI6InB1Ymxpc2giLCJtb2RlIjoiYmFja2dyb3VuZCIsInRhcmdldCI6eyJyZXZpc2lvbiI6MSwiYXJ0aWZhY3RJZCI6IjgxMTFhNDEyODE3OTZjOWNjYzQ5YzlmZDFkZWM5MjU2YjVkZjAzMTkxZWU1NmVkODA5ZDk5ZDM1MGNlZjA4NDQiLCJnaXRTaGEiOiJhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhIiwiemlwQnl0ZXMiOjE1MCwiZmlsZXNTaGEyNTYiOiJkYzlmZmYzMjE2MmFjNDMyN2U5ZGZjZDgyZmYxMmFlZjliOGMxOTc3OWY5NmMyZWFhN2MxN2Y3NGVhNzFhNGUzIiwiZmlsZUNvdW50IjoxLCJ1bmNvbXByZXNzZWRCeXRlcyI6MzQsIm1pbk9yYml0VmVyc2lvbiI6IjEuMC4wIiwibWF4T3JiaXRWZXJzaW9uIjoiMi4wLjAiLCJicmlkZ2VQcm90b2NvbCI6MSwiYXBpQ29udHJhY3QiOjF9LCJyZXZva2VkQXJ0aWZhY3RJZHMiOltdLCJyZW1vdGVBbGxvd2VkIjp0cnVlfQ",
+    "signature": "gZ_hJmMhDsR8pnWYGuhgGs8A4HzCby8EPm7rVE8Baqlqcb0PEvlt_JepVd5_9zPUi5-kPDqqiwo_WS3daSoWCA"
+  }
+}
