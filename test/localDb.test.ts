@@ -36,3 +36,65 @@ test('LocalDB 支持按 scope 隔离 SWR 缓存、周报草稿与 LecDoc 最近�
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('从第五版迁移至第六版，旧缓存、策略信封与制品跨重启保留', () => {
+  const { Database } = require('bun:sqlite');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'orbit-v5-'));
+  const file = path.join(dir, 'orbit.db');
+  let db = new LocalDB(dir);
+  try {
+    db.setCache('旧账号', '旧记录', 5);
+    db.close();
+    const legacy = new Database(file);
+    legacy.exec('DROP TABLE capsule_channels; DROP TABLE capsule_artifacts; PRAGMA user_version=5;');
+    legacy.close();
+    db = new LocalDB(dir);
+    assert.equal(db.isPersistent(), true);
+    assert.equal(db.getCache('旧账号', '旧记录')?.value, 5);
+    const vector = require('./fixtures/capsule/policy-vector.json').samples[0];
+    const scope = { environment: 'staging', channel: 'lec-doc' } as const;
+    const { artifactId, filesSha256 } = vector.policy.target;
+    const state = {
+      ...scope, highestPolicySeq: 1, acceptedPolicy: vector.envelope, payloadSha256: vector.signedSha256,
+      etag: '"一"', stagedArtifactId: artifactId, activeArtifactId: null, lastKnownGoodId: null,
+      previousGoodId: null, pendingBoot: null, lastSuccessfulCheckAt: 1, lastPolicyChangedAt: 1, lastCheckError: null,
+    };
+    const record = {
+      ...scope, artifactId, filesSha256, signedPolicy: vector.envelope, revision: 1, installedAt: 4,
+      healthyAt: null, failedVersions: [], gcPending: false,
+    };
+    assert.throws(() => db.saveCapsuleChannel(state), /指针/);
+    db.saveCapsuleChannel(state, [record]);
+    assert.throws(() => db.saveCapsuleChannel({ ...state, etag: null }, [{ ...record, artifactId: 'f'.repeat(64) }]));
+    assert.throws(() => db.saveCapsuleChannel(state, [], artifactId), /指针/);
+    assert.throws(() => db.saveCapsuleChannel({ ...state, environment: 'production' }), /指针/);
+    assert.throws(() => db.saveCapsuleChannel(state, [{ ...record, revision: 2 }]), /冲突/);
+    db.close();
+    assert.equal(db.isPersistent(), false);
+    db = new LocalDB(dir);
+    assert.deepEqual(db.getCapsuleChannel(scope), state);
+    assert.deepEqual(db.listCapsuleArtifacts(scope), [record]);
+    assert.equal(db.getCapsuleChannel({ ...scope, environment: 'production' }), null);
+    const upgraded = new Database(file);
+    assert.equal(upgraded.query('PRAGMA user_version').get().user_version, 6);
+    upgraded.close();
+  } finally {
+    db.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('内存库与实际打开失败的回退库均不能作为防重放存储', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'orbit-fallback-'));
+  try {
+    for (const name of [':memory:', '缺失目录/orbit.db']) {
+      const db = new LocalDB(dir, name);
+      if (name !== ':memory:') assert.equal(db.engine, 'memory-fallback');
+      assert.equal(db.isPersistent(), false);
+      assert.throws(() => db.getCapsuleChannel({ environment: 'production', channel: 'lec-doc' }), /持久化/);
+      db.close();
+    }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
