@@ -337,6 +337,11 @@ export interface DocViewState {
   loading: boolean;
   hostMode?: `${DocHostMode}`;
   pageContext?: DocPageContext | null;
+  /** 暂存只推送提示，准备期间由宿主占位，恢复状态允许重试。 */
+  capsuleUpdateReady?: boolean;
+  capsuleUpdatingMessage?: string;
+  capsulePreparing?: boolean;
+  capsuleRecovery?: boolean;
 }
 
 export interface DocRecentItem {
@@ -560,6 +565,7 @@ export interface OrbitBridge {
     navigate: (url: string) => Promise<void>;
     goBack: () => Promise<void>;
     goForward: () => Promise<void>;
+    checkCapsuleUpdate: () => Promise<void>;
     reload: () => Promise<void>;
     openExternal: () => Promise<void>;
     getState: () => Promise<DocViewState>;

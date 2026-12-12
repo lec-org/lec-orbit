@@ -265,6 +265,8 @@ const initialAuth: AuthState = {
 };
 
 const initialDoc: DocViewState = {
+  capsuleUpdateReady: false,
+  capsulePreparing: false,
   active: false,
   mounted: false,
   hibernated: false,

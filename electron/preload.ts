@@ -106,6 +106,7 @@ const bridge: OrbitBridge = {
     navigate: (url: string) => ipcRenderer.invoke('orbit:doc:navigate', url),
     goBack: () => ipcRenderer.invoke('orbit:doc:goBack'),
     goForward: () => ipcRenderer.invoke('orbit:doc:goForward'),
+    checkCapsuleUpdate: () => ipcRenderer.invoke('orbit:doc:checkCapsuleUpdate'),
     reload: () => ipcRenderer.invoke('orbit:doc:reload'),
     openExternal: () => ipcRenderer.invoke('orbit:doc:openExternal'),
     getState: () => ipcRenderer.invoke('orbit:doc:getState'),

@@ -29,6 +29,7 @@ export function DocWorkspacePage(): JSX.Element {
   const setDocState = useOrbitStore((s) => s.setDocState);
   const hostRef = useRef<HTMLDivElement>(null);
 
+  const [refreshing, setRefreshing] = useState(false);
   const [reqOpen, setReqOpen] = useState(false);
   const [reqReason, setReqReason] = useState('');
   const [reqOverridePageKey, setReqOverridePageKey] = useState<string | null>(null);
@@ -57,6 +58,7 @@ export function DocWorkspacePage(): JSX.Element {
 
   useEffect(() => {
     const orbit = getOrbitClient();
+    let disposed = false;
     const measureAndSync = (activate: boolean) => {
       const el = hostRef.current;
       if (!el) return;
@@ -68,7 +70,11 @@ export function DocWorkspacePage(): JSX.Element {
         height: Math.max(0, Math.round(rect.height)),
       };
       if (activate) {
-        void orbit.doc.activate(bounds).then(setDocState);
+        // 主进程可能先推送就绪状态，再返回激活时的准备快照。
+        const previous = useOrbitStore.getState().docState;
+        void orbit.doc.activate(bounds).then((snapshot) => {
+          if (!disposed && useOrbitStore.getState().docState === previous) setDocState(snapshot);
+        });
       } else {
         void orbit.doc.setBounds(bounds);
       }
@@ -81,11 +87,24 @@ export function DocWorkspacePage(): JSX.Element {
     window.addEventListener('resize', onResize);
 
     return () => {
+      disposed = true;
       observer.disconnect();
       window.removeEventListener('resize', onResize);
       void orbit.doc.deactivate();
     };
   }, [setDocState]);
+
+  const refreshDoc = async () => {
+    if (refreshing) return;
+    setRefreshing(true);
+    try {
+      await getOrbitClient().doc.reload();
+    } catch {
+      notifyToast({ tone: 'danger', title: '云文档刷新失败，请稍后重试' });
+    } finally {
+      setRefreshing(false);
+    }
+  };
 
   const handleSubmitEditRequest = async (e: FormEvent) => {
     e.preventDefault();
@@ -118,7 +137,21 @@ export function DocWorkspacePage(): JSX.Element {
 
   return (
     <div className={styles.wrapper}>
+      {/* 提示条独占一行，原生视图只使用下方剩余空间的实测坐标。 */}
+      {!docState.capsulePreparing && (docState.capsuleUpdateReady || docState.capsuleUpdatingMessage) && (
+        <div className={styles.updateBar} role="status">
+          <span>{docState.capsuleUpdatingMessage || '云文档已更新，刷新后生效'}</span>
+          <Button variant="secondary" size="sm" type="button" disabled={refreshing} onClick={refreshDoc}>
+            {docState.capsuleRecovery ? '重试' : '立即刷新'}
+          </Button>
+        </div>
+      )}
       <div ref={hostRef} className={styles.viewport}>
+        {docState.capsulePreparing && !docState.overlayHidden && (
+          <div className={styles.placeholder} role="status">
+            <p className={styles.placeholderTitle}>正在准备云文档…</p>
+          </div>
+        )}
         {(!isDesktopRuntime() || docState.overlayHidden) && (
           <div className={styles.placeholder}>
             <p className={styles.placeholderTitle}>
