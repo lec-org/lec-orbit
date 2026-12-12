@@ -47,3 +47,18 @@
   color: var(--orbit-text);
   font-size: 13px;
 }
+
+.progress {
+  width: min(280px, 80%);
+  height: 8px;
+  margin: 12px 0 4px;
+  accent-color: var(--orbit-accent);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 14px;
+}

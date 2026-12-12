@@ -8,7 +8,8 @@
 import { app, BrowserWindow, nativeTheme, screen, session, shell, WebContentsView } from 'electron';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import type { CapsuleManager, CapsuleMount } from '../capsules/capsuleManager';
+import type { CapsuleHealth } from '../capsules/capsuleHealth';
+import type { CapsuleManager, CapsuleMount, CapsuleProgress } from '../capsules/capsuleManager';
 import { getOrbitEndpoints } from '../../src/shared/env';
 import type {
   ApproveChallengeEvent,
@@ -105,6 +106,11 @@ export class WindowManager {
   private docReady = false;
   private docPreparing = false;
   private docRecovery = false;
+  /** 只有因缺少目标而阻塞的打开才随暂存完成继续，登录失败和内存不足须等用户重试。 */
+  private waitingForCapsule = false;
+  private docProgress?: CapsuleProgress;
+  private docAdmission?: ReturnType<CapsuleManager['admission']>;
+  private docFailure?: string;
   private docStaged: string | null = null;
   private docMessage?: string;
   private docEditorBusy = false;
@@ -144,12 +150,23 @@ export class WindowManager {
     private readonly docAuthOptions?: WindowManagerDocAuthOptions,
     healthStorageDir?: string,
     private readonly capsules?: CapsuleManager,
+    private readonly capsuleHealth?: CapsuleHealth,
   ) {
     this.docLastUrl = getOrbitEndpoints().docWebUrl;
     if (capsules) {
       this.syncCapsuleState();
       capsules.onProgress((event) => {
-        if (event.phase !== 'Downloading' || !event.bytes) this.syncCapsuleState();
+        const previousBytes = this.docProgress?.bytes;
+        this.docProgress = event;
+        if (event.phase === 'Downloading' && event.bytes && event.bytes !== previousBytes) {
+          if (this.docRecovery) this.emitDocState();
+          return;
+        }
+        this.syncCapsuleState();
+        if (event.phase === 'Staged' && this.waitingForCapsule && this.docRecovery && this.docActive && !this.docView &&
+            !this.capsuleHealth?.failedAttempts.includes(event.artifactId ?? '') && !this.retiring) {
+          this.ensureDocView();
+        }
       });
     }
     this.blog = new BlogBrowserView(
@@ -226,6 +243,8 @@ export class WindowManager {
   /** 账号重置优先销毁旧视图，仅等待已发出的会话写入。 */
   resetDocSession(): Promise<void> {
     this.docSessionResetPending = true;
+    this.capsuleHealth?.newOpening();
+    this.docFailure = undefined;
     const drained = this.localDocHost.invalidateSessionCookies();
     this.docLastUrl = getOrbitEndpoints().docWebUrl;
     this.docTitle = 'LecDoc';
@@ -395,6 +414,8 @@ export class WindowManager {
 
   getDocState(): DocViewState {
     const wc = this.docView?.webContents;
+    const progress = this.docProgress;
+    const downloading = progress && ['Downloading', 'Verifying', 'Extracting'].includes(progress.phase);
     const rawUrl = wc && !wc.isDestroyed() ? wc.getURL() || this.docLastUrl : this.docLastUrl;
     return {
       active: this.docActive,
@@ -408,6 +429,10 @@ export class WindowManager {
       loading: this.docLoading || this.docPreparing,
       capsulePreparing: this.docPreparing && !this.isDocSso(rawUrl),
       capsuleRecovery: this.docRecovery,
+      capsuleDownload: this.docRecovery && downloading && progress.total
+        ? { bytes: progress.bytes ?? progress.total, total: progress.total } : undefined,
+      capsuleUpgrade: this.docRecovery && this.docAdmission?.upgrade,
+      capsuleRemoteAllowed: this.docRecovery && this.docAdmission?.remoteAllowed,
       capsuleUpdateReady: !!this.docStaged && this.docStaged !== this.docMount?.artifactId,
       capsuleUpdatingMessage: this.docMessage,
       hostMode: this.localDocHost.getMode(),
@@ -485,6 +510,15 @@ export class WindowManager {
 
     const syncFloating = () => this.syncFloatingBallVisibility();
     win.on('focus', syncFloating);
+    win.on('focus', () => {
+      if (this.docActive) this.capsules?.onDocumentFocus();
+    });
+    const pauseDoc = () => this.capsuleHealth?.setPaused('background', true);
+    const resumeDoc = () => this.capsuleHealth?.setPaused('background', !this.docActive || win.isMinimized() || !win.isVisible());
+    win.on('minimize', pauseDoc);
+    win.on('hide', pauseDoc);
+    win.on('show', resumeDoc);
+    win.on('restore', resumeDoc);
     win.on('blur', () => this.setShortcutRecording(false));
     win.on('minimize', syncFloating);
     win.on('restore', syncFloating);
@@ -639,16 +673,36 @@ export class WindowManager {
     return true;
   }
 
-  reportDocBoot(attemptId: string, ready: boolean) {
+  reportDocBoot(attemptId: string, ready: boolean, reason?: string) {
     if (this.docMount?.boot.attemptId !== attemptId || this.docMount.draining || this.docRecovery) return;
-    if (!ready) {
-      this.showDocRecovery('云文档启动失败，请重试');
+    if (this.capsuleHealth) {
+      if (ready) this.capsuleHealth.reportReady({ attemptId });
+      else this.capsuleHealth.reportBootFailed({ attemptId, reason });
       return;
     }
+    if (!ready) return this.showDocRecovery('云文档启动失败，请重试');
+    this.presentDoc();
+  }
+
+  private presentDoc() {
     this.docReady = true;
     this.docPreparing = false;
     this.attachAndSyncDocBounds();
     this.emitDocState();
+  }
+
+  /** 只有尚未展示或渲染进程已经退出的视图可以直接释放。 */
+  private handleDocFailure(message: string, restore: boolean, gone: boolean) {
+    this.docFailure = message;
+    if ((this.docReady || this.docEditorBusy) && !gone) {
+      this.docMessage = message + '，请先同步编辑内容';
+      this.emitDocState();
+      if (restore) void this.requestSafeReload('reload');
+      return;
+    }
+    this.destroyDocView(false, false, true);
+    if (restore && this.docActive) this.ensureDocView();
+    else this.showDocRecovery(message);
   }
 
   /** 编辑状态只用于解释等待原因，不能代替本次确认。 */
@@ -667,16 +721,31 @@ export class WindowManager {
   }
 
   private syncCapsuleState() {
-    const state = this.capsules?.getState().channel;
+    let state;
+    try {
+      state = this.capsules?.getState().channel;
+    } catch {
+      // 持久层异常不能阻止主窗口创建，选源时会进入原生恢复页。
+      this.docAdmission = undefined;
+      this.docStaged = null;
+      return;
+    }
+    this.docAdmission = this.capsules?.admission?.();
+    if (this.docRecovery && this.docProgress?.error) this.docMessage = '更新失败，请检查网络连接和可用磁盘空间后重试';
     const staged = state?.stagedArtifactId ?? null;
     if (this.docStaged !== staged && !this.docRecovery) this.docMessage = undefined;
     this.docStaged = staged;
+    if (this.docMount && this.docAdmission?.force && this.docAdmission.targetId !== this.docMount.artifactId && !staged) {
+      this.docMessage = '云文档需要更新，请先同步编辑内容';
+    }
     this.emitDocState();
   }
 
-  private showDocRecovery(message: string) {
+  private showDocRecovery(message: string, waitingForCapsule = false) {
+    this.waitingForCapsule = waitingForCapsule;
     this.docPreparing = false;
     this.docRecovery = true;
+    this.docAdmission = this.capsules?.admission?.();
     this.docMessage = message;
     this.attachAndSyncDocBounds();
     this.emitDocState();
@@ -697,6 +766,7 @@ export class WindowManager {
     const epoch = ++this.docEpoch;
     this.docPreparing = true;
     this.docRecovery = false;
+    this.waitingForCapsule = false;
     this.docMessage = undefined;
     this.emitDocState();
     this.docQueue = this.docQueue.then(async () => {
@@ -707,12 +777,17 @@ export class WindowManager {
       }
       if (epoch !== this.docEpoch) return;
       if (!this.localDocHost.getLocalOrigin()) {
-        this.showDocRecovery('云文档本地服务尚未启动，请稍后重试');
-        return;
+        await this.localDocHost.start();
+        if (epoch !== this.docEpoch) return;
+        if (!this.localDocHost.getLocalOrigin()) return this.showDocRecovery('云文档本地服务尚未启动，请稍后重试');
       }
-      const result = await manager.prepareMount();
+      const result = await manager.prepareMount(this.capsuleHealth?.failedAttempts);
       if (result.kind !== 'local') {
-        if (epoch === this.docEpoch) this.showDocRecovery('暂无可用的云文档版本，请稍后重试');
+        if (epoch !== this.docEpoch) return;
+        let message = this.docFailure ?? '暂无可用的云文档版本，请稍后重试';
+        if (result.reason === 'force') message = '云文档需要强制更新，旧版本已停用';
+        if (this.docProgress?.error) message = '更新失败，请检查网络连接和可用磁盘空间后重试';
+        this.showDocRecovery(message, result.shouldDownload || result.reason === 'untrusted');
         return;
       }
       const { mount } = result;
@@ -723,8 +798,10 @@ export class WindowManager {
       this.docMount = mount;
       this.docReady = false;
       this.localDocHost.mountCapsule(mount, () => manager.retainRequest(mount.mountId), () => {
-        if (this.docMount === mount) this.showDocRecovery('云文档资源校验失败，请重试');
-      });
+        if (this.docMount !== mount) return;
+        if (this.capsuleHealth) this.capsuleHealth.invalidAsset(mount.mountId);
+        else this.showDocRecovery('云文档资源校验失败，请重试');
+      }, () => this.capsuleHealth?.serviceFailed(mount.mountId));
       this.createOrNavigateDocView();
       this.attachAndSyncDocBounds();
       this.syncCapsuleState();
@@ -761,7 +838,11 @@ export class WindowManager {
   }
 
   private isDocSso(url: string) {
-    return URL.parse(url)?.origin === new URL(getOrbitEndpoints().ssoEndpoint).origin;
+    const parsed = URL.parse(url);
+    if (!parsed) return false;
+    if (parsed.origin === new URL(getOrbitEndpoints().ssoEndpoint).origin) return true;
+    return (parsed.origin === this.localDocHost.getLocalOrigin() || parsed.origin === getOrbitEndpoints().docWebUrl) &&
+      /^\/(login|api\/auth)(\/|$)/.test(parsed.pathname);
   }
 
   private createOrNavigateDocView(targetUrl?: string): WebContentsView {
@@ -792,6 +873,14 @@ export class WindowManager {
     this.docHibernated = false;
 
     const wc = view.webContents;
+    if (boot && this.capsuleHealth) {
+      this.capsuleHealth.watch(boot, wc, this.getDocActiveOrigin(), {
+        ready: () => { if (this.docView === view) this.presentDoc(); },
+        failed: (message, restore, gone) => {
+          if (this.docView === view) this.handleDocFailure(message, restore, gone);
+        },
+      });
+    }
     if (this.rendererEntry.devUrl) {
       wc.on('console-message', (_event, level, message, line, sourceId) => {
         if (level >= 2) {
@@ -837,12 +926,20 @@ export class WindowManager {
       if (this.docView !== view || !details.isMainFrame || details.isSameDocument) return;
       this.cancelDocReload();
       if (!this.docMount) return;
+      if (this.isDocSso(details.url)) this.capsuleHealth?.setPaused('authorization', true);
       this.docReady = false;
       this.docPreparing = !this.docRecovery;
       this.attachAndSyncDocBounds();
     });
-    wc.on('did-navigate', () => {
-      if (this.docView === view) this.attachAndSyncDocBounds();
+    wc.on('did-navigate', (_event, _url, status) => {
+      if (this.docView !== view) return;
+      const url = wc.getURL();
+      if (this.docMount && (status === 401 || status === 403 || status >= 500)) {
+        this.capsuleHealth?.serviceFailed(this.docMount.mountId);
+      }
+      this.capsuleHealth?.setPaused('authorization', this.isDocSso(url) || !this.isDocAppOrigin(url));
+      this.attachAndSyncDocBounds();
+      this.emitDocState();
     });
     wc.on('did-start-loading', () => {
       if (this.docView !== view) return;
@@ -877,8 +974,9 @@ export class WindowManager {
     wc.on('did-navigate-in-page', (_event, currentUrl, isMainFrame) => {
       if (this.docView !== view || !isMainFrame) return;
       this.cancelDocReload();
+      this.capsuleHealth?.setPaused('authorization', this.isDocSso(currentUrl) || !this.isDocAppOrigin(currentUrl));
       if (maybeAutoTriggerDocSso(currentUrl)) return;
-      if (currentUrl) {
+      if (currentUrl && !this.isDocSso(currentUrl)) {
         this.docLastUrl = this.localDocHost.toCanonicalUrl(currentUrl);
         if (!isDocPageRoute(currentUrl)) {
           this.docPageContext = null;
@@ -898,7 +996,7 @@ export class WindowManager {
       if (currentUrl && currentUrl.startsWith(`${getOrbitEndpoints().ssoEndpoint}/sign-in`)) {
         void this.maybeAutoBridgeDocSignIn(wc, currentUrl);
       }
-      if (currentUrl) {
+      if (currentUrl && !this.isDocSso(currentUrl)) {
         this.docLastUrl = this.localDocHost.toCanonicalUrl(currentUrl);
         if (!isDocPageRoute(currentUrl)) {
           this.docPageContext = null;
@@ -925,7 +1023,7 @@ export class WindowManager {
     const loadTarget =
       mappedTarget || this.localDocHost.toLocalUrl(this.docLastUrl) || this.getDocActiveOrigin();
     void wc.loadURL(loadTarget).catch((error) => {
-      if (this.docView === view && this.docMount && error?.code !== 'ERR_ABORTED') {
+      if (this.docView === view && this.docMount && !this.capsuleHealth && error?.code !== 'ERR_ABORTED') {
         this.showDocRecovery('云文档加载失败，请重试');
       }
     });
@@ -1082,6 +1180,7 @@ export class WindowManager {
     const view = this.docView;
     this.docView = null;
     this.cancelDocReload();
+    this.capsuleHealth?.cancel();
     if (this.docMount) {
       this.localDocHost.pauseCapsule(this.docMount.mountId);
       this.retiring = { mount: this.docMount, wc: view?.webContents };
@@ -1094,6 +1193,7 @@ export class WindowManager {
     }
     this.docReady = false;
     this.docRecovery = false;
+    this.waitingForCapsule = false;
     this.docPreparing = false;
     this.docMessage = undefined;
     this.docEditorBusy = false;
@@ -1108,7 +1208,7 @@ export class WindowManager {
       const wc = view.webContents;
       if (!wc.isDestroyed()) {
         const currentUrl = preserveUrl ? wc.getURL() : '';
-        if (currentUrl) this.docLastUrl = this.localDocHost.toCanonicalUrl(currentUrl);
+        if (currentUrl && !this.isDocSso(currentUrl)) this.docLastUrl = this.localDocHost.toCanonicalUrl(currentUrl);
         wc.close({ waitForBeforeUnload: false });
       }
     }
@@ -1125,7 +1225,16 @@ export class WindowManager {
     this.clearHibernateTimer();
     const reactivated = !this.docActive;
     this.docActive = true;
-    if (reactivated) this.cancelDocReload();
+    if (reactivated) {
+      this.cancelDocReload();
+      if (!this.docView) {
+        this.capsuleHealth?.newOpening();
+        this.docFailure = undefined;
+      }
+      const win = this.mainWindow;
+      if (this.capsuleHealth) this.capsuleHealth.setPaused('background', !win || win.isMinimized() || !win.isVisible());
+      this.capsules?.onDocumentFocus?.();
+    }
     this.docBounds = bounds;
     if (!this.docSessionResetPending) this.ensureDocView(url);
     this.attachAndSyncDocBounds();
@@ -1135,6 +1244,7 @@ export class WindowManager {
 
   deactivateDoc(): void {
     this.docActive = false;
+    this.capsuleHealth?.setPaused('background', true);
     this.cancelDocReload();
     if (!this.docView) {
       ++this.docEpoch;
@@ -1192,7 +1302,10 @@ export class WindowManager {
   }
 
   async docReload(): Promise<void> {
+    this.capsuleHealth?.newOpening();
+    this.docFailure = undefined;
     if (!this.docView && this.docRecovery) {
+      if (this.capsuleHealth) void this.checkCapsuleUpdate()?.catch(() => {});
       this.ensureDocView();
       return;
     }
@@ -1200,6 +1313,13 @@ export class WindowManager {
   }
 
   openDocExternal(): void {
+    if (this.capsules && (this.docRecovery || !this.docView)) {
+      if (!this.docRecovery || !this.capsules.admission()?.remoteAllowed) return;
+      const url = this.getDocState().url;
+      const doc = getOrbitEndpoints().docWebUrl;
+      void shell.openExternal(URL.parse(url)?.origin === doc ? url : doc);
+      return;
+    }
     void shell.openExternal(this.getDocState().url);
   }
 

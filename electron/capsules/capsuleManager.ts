@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { CapsuleInstaller, verifyInstalled } from './capsuleInstaller';
-import { selectBootCandidate } from './capsulePolicy';
+import { isIntegrityFailure, loadCapsuleSeed, seedPolicy } from './capsuleSeed';
+import { checkCompatibility, evaluateIncomingPolicy, selectBootCandidate } from './capsulePolicy';
 import type { CapsuleStore } from './capsuleStore';
 import type {
   ActiveDocMount, CapsuleArtifact, CapsuleArtifactRecord, CapsuleCandidate, CapsuleFailureRecord,
@@ -16,7 +17,7 @@ export interface CapsuleClock {
   schedule(ms: number, task: () => void): () => void;
 }
 
-const systemClock: CapsuleClock = {
+export const systemClock: CapsuleClock = {
   now: Date.now, random: Math.random,
   schedule(ms, task) {
     const timer = setTimeout(task, ms);
@@ -31,6 +32,8 @@ interface ManagerOptions {
   keys: TrustedKeyRing;
   host: CapsuleHost;
   clock?: CapsuleClock;
+  /** 打包态传入只读资源根，策略与内容分开验证。 */
+  signedSeed?: string;
 }
 
 export interface CapsuleProgress {
@@ -82,6 +85,8 @@ export class CapsuleManager {
   private checkController?: AbortController;
   private download?: Download;
   private current?: { mount: CapsuleMount; release: () => void };
+  private seed?: VerifiedCapsulePolicy;
+  private seedValid = false;
   private started = false;
   private stopped = false;
 
@@ -95,15 +100,75 @@ export class CapsuleManager {
   private initialize() {
     if (!this.store.isPersistent()) throw new Error('胶囊持久化不可用');
     if (!this.initialized) {
-      this.store.trusted(this.options.keys);
-      this.initialized = this.store.recover(async (record) => {
-        await verifyInstalled(this.store.paths.artifact(record.artifactId), this.historical(record));
-      }).catch((error) => {
+      this.initialized = this.restore().catch((error) => {
         this.initialized = undefined;
         throw error;
       });
     }
     return this.initialized;
+  }
+
+  private async restore() {
+    const { keys, signedSeed } = this.options;
+    const scope = this.store.scope;
+    const persisted = this.store.trusted(keys);
+    if (signedSeed) {
+      // 签名无效的种子没有决策权，仍可使用独立验签的热更包。
+      this.seed = await seedPolicy(signedSeed, { keys, scope }).catch(() => undefined);
+      if (this.seed) {
+        const decision = evaluateIncomingPolicy(this.seed, { persisted });
+        if (decision === 'accept') this.store.accept(this.seed, keys, null, this.clock.now(), 'seed');
+        else if (decision === 'replay' && persisted) {
+          if (evaluateIncomingPolicy(persisted, { seed: this.seed }) !== 'accept') throw new Error('种子策略与缓存冲突');
+        } else if (decision !== 'idempotent') throw new Error('拒绝冲突或降级的种子策略');
+        this.store.registerSeed(this.seed, this.clock.now());
+        await this.readSeed();
+      }
+    }
+    await this.store.recover(async (record) => {
+      const artifact = this.historical(record);
+      try {
+        await verifyInstalled(this.store.paths.artifact(record.artifactId), artifact);
+      } catch (error) {
+        // recover 在同一事务内移除损坏指针并保留故障记录。
+        if (isIntegrityFailure(error)) this.addFailure(record, artifact, 'integrity');
+        throw error;
+      }
+    });
+  }
+
+  private async readSeed() {
+    const { signedSeed, keys } = this.options;
+    if (!this.seed || !signedSeed) return;
+    const target = this.seed.policy.target;
+    this.seedValid = false;
+    try {
+      const seed = await loadCapsuleSeed(signedSeed, true, { keys, scope: this.store.scope });
+      if (seed.kind !== 'signed' || seed.verified.payloadSha256 !== this.seed.payloadSha256) return;
+      this.seedValid = true;
+      return seed;
+    } catch (error) {
+      // 信封被替换时拒绝该来源，但不能将签名拒绝算到原制品名下。
+      const current = await seedPolicy(signedSeed, { keys, scope: this.store.scope }).catch(() => undefined);
+      if (current?.payloadSha256 === this.seed.payloadSha256 && isIntegrityFailure(error)) {
+        this.saveFailure(target, 'integrity');
+      }
+    }
+  }
+
+  /** 恢复按钮点击时也要复查最新策略，不能复用渲染进程中旧的授权。 */
+  admission() {
+    try {
+      if (!this.initialized || !this.store.isPersistent()) return;
+      const policy = this.store.trusted(this.options.keys)?.policy;
+      if (!policy) return;
+      return {
+        targetId: policy.target.artifactId, force: policy.mode === 'force', remoteAllowed: policy.remoteAllowed,
+        upgrade: checkCompatibility(policy.target, this.options.host) === 'too-old',
+      };
+    } catch {
+      return;
+    }
   }
 
   getState() {
@@ -166,10 +231,18 @@ export class CapsuleManager {
     this.checkController?.abort();
     this.download?.controller.abort();
     this.listeners.clear();
+    // 正常退出必须在 LocalDB 关闭前同步取消启动，只有异常退出才留下 pendingBoot。
+    if (this.current) {
+      const { mount, release } = this.current;
+      this.current = undefined;
+      mount.draining = true;
+      release();
+      this.store.endMount(mount.artifactId);
+    }
   }
 
   private idleGc() {
-    if (this.initialized && this.store.isPersistent()) {
+    if (!this.stopped && this.initialized && this.store.isPersistent()) {
       void this.store.collect().catch(() => { /* 空闲期或下次启动继续清理。 */ });
     }
   }
@@ -224,7 +297,7 @@ export class CapsuleManager {
     candidates: CapsuleCandidate[] = [], failedAttempts: string[] = []) {
     const { lastKnownGoodId, previousGoodId, pendingBoot } = this.store.state();
     return selectBootCandidate({
-      persisted, host: this.options.host, candidates, lastKnownGoodId, previousGoodId, pendingBoot, failedAttempts,
+      persisted, seed: this.seed, host: this.options.host, candidates, lastKnownGoodId, previousGoodId, pendingBoot, failedAttempts,
       failedVersions: records.flatMap((item) => item.failedVersions),
     });
   }
@@ -240,9 +313,17 @@ export class CapsuleManager {
     const { target } = accepted.policy;
     const id = target.artifactId;
     const records = this.store.records();
-    const decision = this.selection(accepted, records);
+    const local: CapsuleCandidate[] = [];
+    if (this.seed && this.seedValid) {
+      local.push({ ...this.store.scope, source: 'seed', artifact: this.seed.policy.target, integrityVerified: true });
+    }
+    const decision = this.selection(accepted, records, local);
     if (this.download) {
-      if (decision.shouldDownload && sameTarget(target, this.download.target)) return this.download;
+      if (decision.shouldDownload && sameTarget(target, this.download.target)) {
+        // 同一下载可能切换强制模式或撤销浏览器授权，立即通知工作区复查策略。
+        this.report(this.progress);
+        return this.download;
+      }
       this.download.controller.abort();
       this.download = undefined;
     }
@@ -250,7 +331,10 @@ export class CapsuleManager {
       if ('targetCompatibility' in decision && decision.targetCompatibility !== 'compatible') {
         this.report({ phase: 'Incompatible', artifactId: id });
       }
-      this.report({ phase: 'Idle' });
+      if (decision.kind === 'local' && decision.reason === 'target' && this.current?.mount.artifactId !== id) {
+        this.store.stage(accepted, this.clock.now());
+        this.report({ phase: 'Staged', artifactId: id });
+      } else this.report({ phase: 'Idle' });
       return;
     }
     const state = this.store.state();
@@ -323,21 +407,28 @@ export class CapsuleManager {
       let accepted: VerifiedCapsulePolicy | undefined;
       try { accepted = this.store.trusted(this.options.keys); } catch { return untrusted; }
       if (!accepted || this.stopped) return untrusted;
+      const seed = await this.readSeed();
       const records = this.store.records();
       const candidates: CapsuleCandidate[] = [];
       const readers = new Map<string, Awaited<ReturnType<typeof verifyInstalled>>>();
+      if (seed) {
+        const artifact = seed.verified.policy.target;
+        candidates.push({ ...this.store.scope, source: 'seed', artifact, integrityVerified: true });
+        readers.set(artifact.artifactId, seed);
+      }
       for (const record of records) {
-        if (record.gcPending) continue;
+        if (record.gcPending || record.artifactId === this.seed?.policy.target.artifactId) continue;
+        let artifact: CapsuleArtifact;
+        try { artifact = this.historical(record); } catch { continue; }
         try {
-          const artifact = this.historical(record);
           const entry = await verifyInstalled(this.store.paths.artifact(record.artifactId), artifact);
           readers.set(record.artifactId, entry);
           candidates.push({ ...this.store.scope, source: 'installed', artifact, integrityVerified: true });
-        } catch {
-          // 无法复核的历史记录不可用于挂载，由健康模块区分损坏与暂时不可读。
+        } catch (error) {
+          if (isIntegrityFailure(error)) this.saveFailure(artifact, 'integrity');
         }
       }
-      const result = this.selection(accepted, records, candidates, failedAttempts);
+      const result = this.selection(accepted, this.store.records(), candidates, failedAttempts);
       if (result.kind === 'recovery') return result;
       const { artifactId, bridgeProtocol } = result.candidate.artifact;
       const { rootDir, reader } = readers.get(artifactId)!;
@@ -364,11 +455,57 @@ export class CapsuleManager {
     });
   }
 
+  /** 同摘要、宿主和桥协议共用滑动窗口，单纯提高策略序号不能重置隔离。 */
+  private addFailure(record: CapsuleArtifactRecord, artifact: CapsuleArtifact, reason: CapsuleFailureRecord['reason']) {
+    const { orbitVersion } = this.options.host;
+    const { bridgeProtocol, artifactId } = artifact;
+    const now = this.clock.now();
+    const prior = record.failedVersions.find((item) =>
+      item.orbitVersion === orbitVersion && item.bridgeProtocol === bridgeProtocol);
+    if (prior?.quarantined && (reason !== 'integrity' || prior.reason === 'integrity')) return;
+    const recent = prior && prior.count > 0 && now - prior.lastFailedAt <= 600_000 && now >= prior.lastFailedAt;
+    const count = recent ? prior.count + 1 : 1;
+    const failure: CapsuleFailureRecord = {
+      artifactId, orbitVersion, bridgeProtocol, policySeq: this.store.state().highestPolicySeq, reason,
+      count, firstFailedAt: recent ? prior.firstFailedAt : now, lastFailedAt: now,
+      quarantined: reason === 'integrity' || count >= 2,
+    };
+    if (prior) Object.assign(prior, failure);
+    else record.failedVersions.push(failure);
+  }
+
+  private saveFailure(artifact: CapsuleArtifact, reason: CapsuleFailureRecord['reason']) {
+    const record = this.store.records().find((item) => item.artifactId === artifact.artifactId);
+    if (!record) throw new Error('未找到故障制品');
+    this.addFailure(record, artifact, reason);
+    this.store.setFailures(artifact.artifactId, record.failedVersions);
+  }
+
+  recordFailure(boot: CapsulePendingBoot, reason: CapsuleFailureRecord['reason']) {
+    return this.store.serial(() => {
+      if (this.current?.mount.boot !== boot || this.stopped) return;
+      const record = this.store.records().find((item) => item.artifactId === boot.artifactId);
+      if (record) this.saveFailure(this.historical(record), reason);
+    });
+  }
+
+  advance(boot: CapsulePendingBoot, stage: 'H1' | 'H2') {
+    return this.store.serial(() => {
+      if (!this.stopped && this.current?.mount.boot === boot) this.store.advance(boot, stage);
+    });
+  }
+
   /** 由健康模块在 H3 通过后调用，旧尝试的迟到事件不能晋升新挂载。 */
   confirmHealthy(boot: CapsulePendingBoot) {
     return this.store.serial(() => {
       if (this.current?.mount.mountId !== boot.mountId || this.current.mount.draining) {
         throw new Error('胶囊挂载已失效');
+      }
+      const policy = this.store.trusted(this.options.keys)?.policy;
+      const record = this.store.records().find((item) => item.artifactId === boot.artifactId);
+      if (!policy || !record || (policy.mode === 'force' && policy.target.artifactId !== boot.artifactId) ||
+          policy.revokedArtifactIds.includes(boot.artifactId) || record.revision < (policy.minAllowedRevision ?? 1)) {
+        throw new Error('当前策略不再允许晋升该版本');
       }
       this.store.healthy(boot, this.clock.now());
       this.idleGc();

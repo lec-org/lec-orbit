@@ -342,6 +342,10 @@ export interface DocViewState {
   capsuleUpdatingMessage?: string;
   capsulePreparing?: boolean;
   capsuleRecovery?: boolean;
+  /** 只传展示所需的进度与授权，不向渲染进程暴露签名信封。 */
+  capsuleDownload?: { bytes: number; total: number };
+  capsuleUpgrade?: boolean;
+  capsuleRemoteAllowed?: boolean;
 }
 
 export interface DocRecentItem {

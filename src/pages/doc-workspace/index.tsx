@@ -8,6 +8,7 @@ import { Callout } from '@lec-space/ui/callout';
 import { getOrbitClient, isDesktopRuntime } from '@/services/orbitClient';
 import { orbitServerApi } from '@/services/orbitServerApi';
 import { notifyToast } from '@/services/orbitToast';
+import { DesktopUpdateStage } from '@/shared/business-enums';
 import { useOrbitStore } from '@/stores/useOrbitStore';
 import styles from './DocWorkspace.module.css';
 
@@ -24,12 +25,19 @@ function extractDocPageKey(rawUrl: string): string | null {
   }
 }
 
+function formatSize(bytes: number) {
+  if (bytes < 1024) return bytes + ' 字节';
+  if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+  return (bytes / 1024 / 1024).toFixed(1) + ' MB';
+}
+
 export function DocWorkspacePage(): JSX.Element {
   const docState = useOrbitStore((s) => s.docState);
   const setDocState = useOrbitStore((s) => s.setDocState);
   const hostRef = useRef<HTMLDivElement>(null);
 
   const [refreshing, setRefreshing] = useState(false);
+  const [offline, setOffline] = useState(() => window.navigator?.onLine === false);
   const [reqOpen, setReqOpen] = useState(false);
   const [reqReason, setReqReason] = useState('');
   const [reqOverridePageKey, setReqOverridePageKey] = useState<string | null>(null);
@@ -84,11 +92,16 @@ export function DocWorkspacePage(): JSX.Element {
     const observer = new ResizeObserver(() => measureAndSync(false));
     if (hostRef.current) observer.observe(hostRef.current);
     const onResize = () => measureAndSync(false);
+    const syncNetwork = () => setOffline(window.navigator?.onLine === false);
+    window.addEventListener('online', syncNetwork);
+    window.addEventListener('offline', syncNetwork);
     window.addEventListener('resize', onResize);
 
     return () => {
       disposed = true;
       observer.disconnect();
+      window.removeEventListener('online', syncNetwork);
+      window.removeEventListener('offline', syncNetwork);
       window.removeEventListener('resize', onResize);
       void orbit.doc.deactivate();
     };
@@ -105,6 +118,25 @@ export function DocWorkspacePage(): JSX.Element {
       setRefreshing(false);
     }
   };
+
+  const checkOrbit = async () => {
+    setRefreshing(true);
+    try {
+      const result = await getOrbitClient().system.checkUpdate();
+      if (result.stage === DesktopUpdateStage.Error) throw new Error('检查失败');
+      const title = result.available ? '发现新版 Orbit，请前往设置下载并安装' : '当前没有可用的 Orbit 更新';
+      notifyToast({ tone: 'info', title });
+    } catch {
+      notifyToast({ tone: 'danger', title: '无法检查 Orbit 更新，请检查网络后重试' });
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
+  const download = docState.capsuleDownload;
+  let recoveryTitle = '暂时无法打开云文档';
+  if (docState.capsuleUpgrade) recoveryTitle = '请先升级 Orbit 再打开云文档';
+  if (download) recoveryTitle = '正在更新云文档';
 
   const handleSubmitEditRequest = async (e: FormEvent) => {
     e.preventDefault();
@@ -137,16 +169,46 @@ export function DocWorkspacePage(): JSX.Element {
 
   return (
     <div className={styles.wrapper}>
+      {offline && docState.mounted && !docState.capsuleRecovery && (
+        <div className={styles.updateBar} role="status">当前处于离线状态，文档同步和协作可能暂时不可用</div>
+      )}
       {/* 提示条独占一行，原生视图只使用下方剩余空间的实测坐标。 */}
-      {!docState.capsulePreparing && (docState.capsuleUpdateReady || docState.capsuleUpdatingMessage) && (
+      {!docState.capsulePreparing && !docState.capsuleRecovery && (docState.capsuleUpdateReady || docState.capsuleUpdatingMessage) && (
         <div className={styles.updateBar} role="status">
           <span>{docState.capsuleUpdatingMessage || '云文档已更新，刷新后生效'}</span>
           <Button variant="secondary" size="sm" type="button" disabled={refreshing} onClick={refreshDoc}>
-            {docState.capsuleRecovery ? '重试' : '立即刷新'}
+            立即刷新
           </Button>
         </div>
       )}
       <div ref={hostRef} className={styles.viewport}>
+        {docState.capsuleRecovery && !docState.overlayHidden && (
+          <div className={styles.placeholder} role="status">
+            <p className={styles.placeholderTitle}>{recoveryTitle}</p>
+            {download && (
+              <>
+                <progress className={styles.progress} value={download.bytes} max={download.total} aria-label="云文档下载进度" />
+                <p className={styles.placeholderSub}>已下载 {formatSize(download.bytes)} / {formatSize(download.total)}</p>
+              </>
+            )}
+            {!download && !docState.capsuleUpgrade && (
+              <p className={styles.placeholderSub}>{docState.capsuleUpdatingMessage}</p>
+            )}
+            <div className={styles.actions}>
+              {!download && (
+                <Button variant="primary" type="button" disabled={refreshing}
+                  onClick={docState.capsuleUpgrade ? checkOrbit : refreshDoc}>
+                  {docState.capsuleUpgrade ? '检查更新 Orbit' : '重试'}
+                </Button>
+              )}
+              {docState.capsuleRemoteAllowed && (
+                <Button variant="secondary" type="button" onClick={() => {
+                  void getOrbitClient().doc.openExternal().catch(() => notifyToast({ tone: 'danger', title: '无法打开浏览器' }));
+                }}>在浏览器中打开</Button>
+              )}
+            </div>
+          </div>
+        )}
         {docState.capsulePreparing && !docState.overlayHidden && (
           <div className={styles.placeholder} role="status">
             <p className={styles.placeholderTitle}>正在准备云文档…</p>
