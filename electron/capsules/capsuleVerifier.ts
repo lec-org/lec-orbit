@@ -8,6 +8,7 @@ import {
   ArchivePaths, CAPSULE_ZIP_LIMITS as limits, extractSecureZipFile, sha256Hex, validateArchivePath,
 } from '../archive/secureZipExtractor';
 import { compareSemVer } from './capsulePolicy';
+import { isCapsuleChannel } from '../../src/shared/capsule';
 import type {
   CapsuleArtifact, CapsuleFileManifest, CapsuleScope, TrustedKeyRing, VerifiedCapsulePolicy,
 } from './capsuleTypes';
@@ -17,7 +18,7 @@ const maxEnvelope = 64 * 1024;
 const maxManifest = 2 * 1024 * 1024;
 const digest = z.string().regex(/^[a-f0-9]{64}$/);
 const positive = z.number().int().safe().positive();
-const channel = z.literal('lec-doc');
+const channel = z.string().refine(isCapsuleChannel);
 const version = z.string().min(1).max(256);
 const envelopeSchema = z.object({
   keyId: z.string().regex(/^[A-Za-z0-9._-]{1,128}$/),
@@ -108,12 +109,15 @@ export function verifyCapsulePolicy(
 }
 
 /** 清单必须采用发布端确定的字段顺序和紧凑编码，先验原始摘要再解析。 */
-export function verifyFilesManifest(bytes: Buffer, artifact: CapsuleArtifact): CapsuleFileManifest {
+export function verifyFilesManifest(
+  bytes: Buffer, artifact: CapsuleArtifact, scope: Pick<CapsuleScope, 'channel'>,
+): CapsuleFileManifest {
   if (bytes.length > maxManifest) throw new Error('文件清单超过 2 MiB');
   if (sha256Hex(bytes) !== artifact.filesSha256) throw new Error('文件清单 SHA256 不匹配');
   const parsed = manifestSchema.safeParse(json(bytes));
   if (!parsed.success) throw new Error('文件清单格式无效');
   const manifest = parsed.data;
+  if (manifest.channel !== scope.channel) throw new Error('文件清单渠道不匹配');
   if (!Buffer.from(JSON.stringify(manifest)).equals(bytes)) throw new Error('文件清单编码不规范');
   if (manifest.files.length !== artifact.fileCount) throw new Error('清单文件数不匹配');
   const paths = new ArchivePaths();
@@ -136,10 +140,11 @@ export function verifyFilesManifest(bytes: Buffer, artifact: CapsuleArtifact): C
 
 /** 将签名制品的限额、摘要和清单绑定到同一次暂存解压，不能跳过单文件验证。 */
 export async function extractCapsuleZip(
-  zipPath: string, stagingDir: string, artifact: CapsuleArtifact, filesJson: Buffer, signal?: AbortSignal,
+  zipPath: string, stagingDir: string, artifact: CapsuleArtifact, filesJson: Buffer,
+  scope: CapsuleScope, signal?: AbortSignal,
 ): Promise<CapsuleFileManifest> {
   signal?.throwIfAborted();
-  const manifest = verifyFilesManifest(filesJson, artifact);
+  const manifest = verifyFilesManifest(filesJson, artifact, scope);
   await extractSecureZipFile(zipPath, stagingDir, {
     expectedSha256: artifact.artifactId,
     expectedCompressedBytes: artifact.zipBytes,
@@ -158,7 +163,7 @@ export function verifySignedSeed(input: unknown, keys: TrustedKeyRing, scope: Ca
   const verified = verifyCapsulePolicy(seed.data.policy, keys, scope);
   const parsed = manifestSchema.safeParse(seed.data.filesManifest);
   if (!parsed.success) throw new Error('种子文件清单格式无效');
-  const manifest = verifyFilesManifest(Buffer.from(JSON.stringify(parsed.data)), verified.policy.target);
+  const manifest = verifyFilesManifest(Buffer.from(JSON.stringify(parsed.data)), verified.policy.target, scope);
   return { verified, manifest };
 }
 
@@ -232,8 +237,8 @@ export class VerifiedAssetReader {
   }
 }
 
-function entryResources(html: string): Set<string> {
-  if (!html.includes('<!--window-config-->')) throw new Error('入口缺少配置占位符');
+function entryResources(html: string, entryMarker?: string): Set<string> {
+  if (entryMarker && !html.includes(entryMarker)) throw new Error('入口缺少配置占位符');
   if (/\bwindow\s*(?:\.\s*CONFIG\b|\[\s*["']CONFIG["']\s*\])\s*=(?!=)/u.test(html)) {
     throw new Error('入口已注入 window.CONFIG');
   }
@@ -264,13 +269,14 @@ function entryResources(html: string): Set<string> {
 }
 
 /** 每次挂载重新验证入口及其直接依赖，后续静态请求继续使用本次返回的读取器。 */
-export async function verifyDistEntry(rootDir: string, manifest: CapsuleFileManifest, cacheLimit?: number) {
+export async function verifyDistEntry(rootDir: string, manifest: CapsuleFileManifest,
+  { entryMarker, cacheLimit }: { entryMarker?: string; cacheLimit?: number } = {}) {
   const reader = new VerifiedAssetReader(rootDir, manifest, cacheLimit);
   const names = await fs.readdir(rootDir);
   if (names.some((name) => name.toLowerCase() === 'index-template.html')) throw new Error('发现 index-template.html');
   const index = await reader.read('index.html');
   if (!index.length || !isUtf8(index)) throw new Error('缺少非空的 UTF-8 入口');
-  for (const name of entryResources(index.toString())) {
+  for (const name of entryResources(index.toString(), entryMarker)) {
     if (!(await reader.read(name)).length) throw new Error('本地入口资源为空');
   }
   return reader;

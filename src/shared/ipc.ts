@@ -561,6 +561,10 @@ export interface OrbitBridge {
     signOut: () => Promise<AuthState>;
     onStateChanged: (listener: (state: AuthState) => void) => () => void;
   };
+  capsule: {
+    /** 只提示主进程复查签名策略，不能指定下载地址或安装目标。 */
+    notifyUpdated: (channel: string, policySeq: number) => void;
+  };
   doc: {
     activate: (bounds: DocBounds, url?: string) => Promise<DocViewState>;
     deactivate: () => Promise<void>;

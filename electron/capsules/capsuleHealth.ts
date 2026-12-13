@@ -5,6 +5,13 @@ type Pause = 'sleep' | 'background' | 'authorization';
 type Stage = 'H1' | 'H2' | 'H3' | 'healthy' | 'failed';
 type Fault = CapsuleFailureRecord['reason'];
 
+/** 只依赖视图的加载与渲染事件，宿主负责提供当前挂载对应的视图。 */
+interface CapsuleView {
+  getURL(): string;
+  on: NodeJS.EventEmitter['on'];
+  off: NodeJS.EventEmitter['off'];
+}
+
 interface Observer {
   /** 只在本地入口和当前尝试的就绪消息都到达后展示。 */
   ready(): void;
@@ -69,13 +76,13 @@ export class CapsuleHealth {
       if (stage === 'H3') {
         this.stage = 'healthy';
         void this.manager.confirmHealthy(boot).catch(() => {
-          if (this.boot === boot) this.fail('云文档健康状态未能确认，请安全刷新');
+          if (this.boot === boot) this.fail('应用健康状态未能确认，请安全刷新');
         });
         return;
       }
       if (!this.online()) return this.fail('网络已断开，请联网后重试');
       if (this.serviceUnavailable) return this.fail('登录或协作服务暂时不可用，请稍后重试');
-      this.fail(stage === 'H1' ? '云文档入口加载超时' : '云文档启动超时', 'timeout');
+      this.fail(stage === 'H1' ? '应用入口加载超时' : '应用启动超时', 'timeout');
     });
   }
 
@@ -86,13 +93,13 @@ export class CapsuleHealth {
     this.resume();
   }
 
-  /** H0 通过后才会拿到挂载。只订阅该 Doc 的事件，取消时同步解绑。 */
-  watch(boot: CapsulePendingBoot, wc: Electron.WebContents, localOrigin: string, observer: Observer) {
+  /** H0 通过后才会拿到挂载。只订阅该视图的事件，取消时同步解绑。 */
+  watch(boot: CapsulePendingBoot, wc: CapsuleView, localOrigin: string, observer: Observer) {
     this.cancel();
     this.boot = boot;
     this.observer = observer;
     const local = (url: string) => URL.parse(url)?.origin === localOrigin;
-    const navigating = (details: Electron.Event<Electron.WebContentsDidStartNavigationEventParams>) => {
+    const navigating = (details: { isMainFrame: boolean; isSameDocument: boolean }) => {
       if (this.boot !== boot || !details.isMainFrame || details.isSameDocument) return;
       this.readyReported = false;
       this.loaded = false;
@@ -111,21 +118,21 @@ export class CapsuleHealth {
       }
       if (this.readyReported) this.reportReady(boot);
     };
-    const failed = (_event: Electron.Event, code: number, description: string, url: string, main: boolean) => {
+    const failed = (_event: unknown, code: number, description: string, url: string, main: boolean) => {
       if (this.boot !== boot || !main || code === -3 || description.includes('ERR_ABORTED')) return;
       if (!local(url) || this.pauses.has('authorization')) return this.fail('登录服务暂时不可用，请重试');
       if (serviceFailure.test(description) || code <= -100 || !this.online()) {
-        return this.fail('网络或云文档服务暂时不可用，请重试');
+        return this.fail('网络或应用服务暂时不可用，请重试');
       }
-      this.fail('云文档本地入口加载失败', 'render');
+      this.fail('应用本地入口加载失败', 'render');
     };
-    const gone = (_event: Electron.Event, details: Electron.RenderProcessGoneDetails) => {
+    const gone = (_event: unknown, details: { reason: string }) => {
       if (this.boot !== boot || details.reason === 'clean-exit') return;
       // 先前握手被编辑器否决后若进程又退出，旧视图已无法交互，不再等待确认。
-      if (this.stage === 'failed') return observer.failed('云文档渲染进程已退出，请重试', false, true);
+      if (this.stage === 'failed') return observer.failed('应用渲染进程已退出，请重试', false, true);
       if (details.reason === 'oom') return this.fail('内存不足，请释放内存后重试', undefined, true);
       const fault = details.reason === 'crashed' && !this.pauses.has('authorization');
-      this.fail('云文档渲染进程退出', fault ? 'crash' : undefined, true);
+      this.fail('应用渲染进程退出', fault ? 'crash' : undefined, true);
     };
     wc.on('did-start-navigation', navigating);
     wc.on('did-finish-load', loaded);
@@ -143,7 +150,7 @@ export class CapsuleHealth {
   private advance(stage: 'H1' | 'H2') {
     const boot = this.boot!;
     void this.manager.advance(boot, stage).catch(() => {
-      if (this.boot === boot) this.fail('云文档启动记录保存失败，请重试');
+      if (this.boot === boot) this.fail('应用启动记录保存失败，请重试');
     });
   }
 
@@ -161,8 +168,8 @@ export class CapsuleHealth {
 
   reportBootFailed({ attemptId, reason = '' }: { attemptId: string; reason?: string }) {
     if (this.boot?.attemptId !== attemptId || this.pauses.has('authorization')) return;
-    if (serviceFailure.test(reason) || !this.online()) return this.fail('云文档服务暂时不可用，请稍后重试');
-    this.fail('云文档应用启动失败', 'render');
+    if (serviceFailure.test(reason) || !this.online()) return this.fail('应用服务暂时不可用，请稍后重试');
+    this.fail('应用启动失败', 'render');
   }
 
   /** 上游异常仅影响超时归因，不打断可正常显示的离线壳，也不掩盖本地字节损坏。 */
@@ -171,7 +178,7 @@ export class CapsuleHealth {
   }
 
   invalidAsset(mountId: string) {
-    if (this.boot?.mountId === mountId) this.fail('云文档资源校验失败', 'integrity');
+    if (this.boot?.mountId === mountId) this.fail('应用资源校验失败', 'integrity');
   }
 
   private fail(message: string, fault?: Fault, gone = false) {

@@ -5,6 +5,7 @@ import { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, Menu, n
 import fs from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
+import { CapsuleUpdateHintSchema } from '../src/shared/capsule';
 import { parseBlogUrl } from '../src/shared/blogUrl';
 import { getOrbitEndpoints } from '../src/shared/env';
 import { GlobalShortcutActionSchema, normalizeShortcut, type GlobalShortcutAction } from '../src/shared/shortcuts';
@@ -55,12 +56,8 @@ import {
 import { AuthService, ORBIT_SHARED_PARTITION } from './auth/authService';
 import { parseOrbitProtocolUrl } from './auth/protocol';
 import { resolveAutoLaunch } from './autoLaunch';
-import { capsuleKeys } from './capsules/capsuleKeys';
-import { productionScope } from './capsules/capsuleSeed';
-import { CapsuleStore } from './capsules/capsuleStore';
-import { CapsuleHealth } from './capsules/capsuleHealth';
-import { CapsuleManager } from './capsules/capsuleManager';
-import { LecDocCapsuleSource } from './capsules/sources/lecDocCapsuleSource';
+import { CapsuleRegistry } from './capsules/capsuleRegistry';
+import { lecDocChannelConfig } from './capsules/capsuleSeed';
 import { LocalDocHost } from './doc/localDocHost';
 import {
   MiniAppContainerManager,
@@ -117,13 +114,17 @@ let configStore: ConfigStore;
 let secretStore: SecretStore;
 let localDb: LocalDB;
 let localDocHost: LocalDocHost;
-let capsules: CapsuleManager | undefined;
-let capsuleHealth: CapsuleHealth | undefined;
-const suspendDoc = () => capsuleHealth?.setPaused('sleep', true);
-const resumeDoc = () => {
-  capsuleHealth?.setPaused('sleep', false);
-  capsules?.onResume();
+let capsuleRegistry: CapsuleRegistry | undefined;
+const suspendCapsules = () => capsuleRegistry?.onSuspend();
+const resumeCapsules = () => capsuleRegistry?.onResume();
+const networkRestored = (event: Electron.IpcMainEvent) => {
+  if (windowManager.acceptsMainFrame(event)) capsuleRegistry?.onNetworkRestored();
 };
+function capsuleUpdated(event: Electron.IpcMainEvent, payload: unknown) {
+  if (!windowManager.acceptsMainFrame(event)) return;
+  const hint = CapsuleUpdateHintSchema.safeParse(payload);
+  if (hint.success) capsuleRegistry?.notifyUpdated(hint.data.channel, hint.data.policySeq);
+}
 let authService: AuthService;
 let windowManager: WindowManager;
 let trayManager: TrayManager;
@@ -185,7 +186,7 @@ function sendToMainWindow(channel: string, ...args: unknown[]): void {
 function registerDocIpcHandlers(): void {
   const handle = (channel: string, listener: (raw: unknown) => unknown) => {
     ipcMain.handle(`orbit:doc:${channel}`, (event, raw) => {
-      if (!windowManager.acceptsDocControl(event)) throw new Error('云文档控制仅供主窗口使用');
+      if (!windowManager.acceptsMainFrame(event)) throw new Error('云文档控制仅供主窗口使用');
       return listener(raw);
     });
   };
@@ -222,10 +223,6 @@ function registerDocIpcHandlers(): void {
       if (windowManager.acceptsDocBridge(event, boot, raw)) listener(raw);
     });
   };
-  ipcMain.on('orbit:doc:networkRestored', (event) => {
-    const wc = windowManager.getMainWindow()?.webContents;
-    if (wc && event.sender === wc && event.senderFrame === wc.mainFrame) capsules?.onNetworkRestored();
-  });
   const bootReport = z.object({ attemptId: z.string().min(1).max(128), reason: z.string().max(1024).optional() });
   for (const name of ['ready', 'bootFailed']) {
     onBridge(name, (raw) => {
@@ -636,6 +633,8 @@ function registerIpcHandlers(): void {
     return state;
   });
 
+  ipcMain.on('orbit:capsule:updated', capsuleUpdated);
+  ipcMain.on('orbit:capsule:networkRestored', networkRestored);
   registerDocIpcHandlers();
   registerBlogIpcHandlers();
   registerScheduleIpcHandlers();
@@ -1164,10 +1163,11 @@ function cleanupBeforeQuit(): void {
   safe(() => miniAppContainerManager?.destroyAll());
   safe(() => windowManager?.destroyFloatingBallWindow());
   safe(() => updater?.stopAutoCheck());
-  safe(() => powerMonitor.off('suspend', suspendDoc));
-  safe(() => powerMonitor.off('resume', resumeDoc));
-  safe(() => capsuleHealth?.dispose());
-  safe(() => capsules?.dispose());
+  safe(() => ipcMain.off('orbit:capsule:updated', capsuleUpdated));
+  safe(() => ipcMain.off('orbit:capsule:networkRestored', networkRestored));
+  safe(() => powerMonitor.off('suspend', suspendCapsules));
+  safe(() => powerMonitor.off('resume', resumeCapsules));
+  safe(() => capsuleRegistry?.dispose());
   safe(() => localDocHost?.stop());
   safe(() => authService?.dispose());
   for (const binding of Object.values(shortcutBindings)) safe(() => binding.replace(''));
@@ -1355,16 +1355,15 @@ app.whenReady().then(async () => {
   localDb = new LocalDB(userDataDir);
   localDocHost = new LocalDocHost({ getSession: () => sharedAuthSession, capsuleOnly: app.isPackaged });
   if (app.isPackaged) {
-    capsules = new CapsuleManager({
-      store: new CapsuleStore(localDb, userDataDir, productionScope),
-      source: new LecDocCapsuleSource({ environment: 'production' }),
-      keys: capsuleKeys('production'), signedSeed: process.resourcesPath,
-      host: { orbitVersion: app.getVersion(), bridgeProtocols: [1], apiContracts: [1] },
+    capsuleRegistry = new CapsuleRegistry({
+      environment: 'production', persistence: localDb, userData: userDataDir,
+      resources: process.resourcesPath, orbitVersion: app.getVersion(), online: () => net.isOnline(),
     });
-    capsuleHealth = new CapsuleHealth(capsules, undefined, () => net.isOnline());
-    powerMonitor.on('suspend', suspendDoc);
-    powerMonitor.on('resume', resumeDoc);
+    capsuleRegistry.register(lecDocChannelConfig);
+    powerMonitor.on('suspend', suspendCapsules);
+    powerMonitor.on('resume', resumeCapsules);
   }
+  const docCapsule = capsuleRegistry?.get(lecDocChannelConfig.channel);
   await localDocHost.start().catch(() => console.warn('云文档本地服务启动失败，请稍后重试'));
   updater = new OrbitUpdater({
     onBeforeInstall: () => {
@@ -1412,10 +1411,10 @@ app.whenReady().then(async () => {
       canAutoBridgeDocSignIn: () => authService.canAutoBridgeDocSignIn(),
     },
     userDataDir,
-    capsules,
-    capsuleHealth,
+    docCapsule?.manager,
+    docCapsule?.health,
   );
-  capsules?.start();
+  capsuleRegistry?.start();
 
   trayManager = new TrayManager({
     onShowMain: () => windowManager.showMainWindow(),

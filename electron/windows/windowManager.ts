@@ -511,7 +511,7 @@ export class WindowManager {
     const syncFloating = () => this.syncFloatingBallVisibility();
     win.on('focus', syncFloating);
     win.on('focus', () => {
-      if (this.docActive) this.capsules?.onDocumentFocus();
+      if (this.docActive) this.capsules?.onFocus();
     });
     const pauseDoc = () => this.capsuleHealth?.setPaused('background', true);
     const resumeDoc = () => this.capsuleHealth?.setPaused('background', !this.docActive || win.isMinimized() || !win.isVisible());
@@ -646,9 +646,11 @@ export class WindowManager {
     }
   }
 
-  acceptsDocControl(event: Electron.IpcMainInvokeEvent): boolean {
+  acceptsMainFrame(event: Electron.IpcMainInvokeEvent | Electron.IpcMainEvent): boolean {
     const wc = this.getMainWindow()?.webContents;
-    return !!wc && !wc.isDestroyed() && event.sender === wc && event.senderFrame === wc.mainFrame;
+    if (!wc || wc.isDestroyed() || event.sender !== wc) return false;
+    const frame = event.senderFrame;
+    return !!frame && frame === wc.mainFrame;
   }
 
   /** 主进程按创建视图时的身份核对每条消息，页面上报的标识不能单独作为凭据。 */
@@ -861,7 +863,7 @@ export class WindowManager {
     const view = new WebContentsView({
       webPreferences: {
         session: this.docAuthOptions?.getSharedSession() ?? session.fromPartition(ORBIT_SHARED_PARTITION),
-        // 仅挂载极简只读 docPreload（仅暴露 window.orbitDocBridge），绝不暴露 Orbit 特权 Preload
+        // 仅挂载胶囊生命周期与云文档专属桥接，绝不暴露 Orbit 特权 Preload
         preload: this.docPreloadPath,
         additionalArguments,
         contextIsolation: true,
@@ -1233,7 +1235,7 @@ export class WindowManager {
       }
       const win = this.mainWindow;
       if (this.capsuleHealth) this.capsuleHealth.setPaused('background', !win || win.isMinimized() || !win.isVisible());
-      this.capsules?.onDocumentFocus?.();
+      this.capsules?.onFocus?.();
     }
     this.docBounds = bounds;
     if (!this.docSessionResetPending) this.ensureDocView(url);

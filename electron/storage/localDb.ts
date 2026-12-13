@@ -54,7 +54,7 @@ import {
   type UpsertCalendarTaskInput,
 } from '../../src/shared/calendar';
 import type { ParsedCalendarEntry } from '../../src/shared/icsParser';
-import type { CapsuleArtifactRecord, CapsuleChannelState, CapsuleScope } from '../capsules/capsuleTypes';
+import type { CapsuleArtifactRecord, CapsuleChannelState, CapsulePersistencePort, CapsuleScope } from '../capsules/capsuleTypes';
 
 interface SqliteStatementLike {
   run: (...params: unknown[]) => unknown;
@@ -97,7 +97,7 @@ function openNativeSqlite(dbPath: string): SqliteDatabaseLike | null {
   return null;
 }
 
-export class LocalDB {
+export class LocalDB implements CapsulePersistencePort {
   private db: SqliteDatabaseLike | null;
   private readonly diskBacked: boolean;
   /** 可重入写事务深度计数，支持批量导入外层单事务原子回滚。 */

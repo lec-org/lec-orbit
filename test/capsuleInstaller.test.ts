@@ -3,10 +3,11 @@ import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { sha256Hex } from '../electron/archive/secureZipExtractor';
+import { lecDocChannelConfig } from '../electron/capsules/capsuleSeed';
 import { CapsuleInstaller, capsulePaths } from '../electron/capsules/capsuleInstaller';
-import type { CapsuleSource } from '../electron/capsules/sources/lecDocCapsuleSource';
+import type { CapsuleSource } from '../electron/capsules/sources/orbitCapsuleSource';
 import { buildTestZip } from './helpers/miniappZip';
-import vector from './fixtures/capsule/policy-vector.json';
+import vector from '../server/scripts/capsule/policy-vector.json';
 
 const roots: string[] = [];
 afterEach(async () => {
@@ -31,7 +32,7 @@ async function setup(index = '<!--window-config--><script src="/app.js"></script
     zipBytes: zip.length, fileCount: files.length, uncompressedBytes: files.reduce((n, item) => n + item.size, 0),
   };
   const source: CapsuleSource = {
-    environment: 'staging',
+    environment: 'staging', channel: 'lec-doc',
     async fetchPolicy() { throw new Error('不应请求策略'); },
     async fetchFilesManifest() { return raw; },
     async downloadZip(_, dest) {
@@ -39,7 +40,7 @@ async function setup(index = '<!--window-config--><script src="/app.js"></script
       return { bytes: zip.length, sha256: sha256Hex(zip) };
     },
   };
-  return { installer: new CapsuleInstaller(paths, source), source, target, raw, zip, paths };
+  return { installer: new CapsuleInstaller(paths, source, lecDocChannelConfig), source, target, raw, zip, paths };
 }
 
 test('仅在完整复核后原子发布，复用目录不下载、不覆盖、拒绝额外资源与懒加载篡改', async () => {

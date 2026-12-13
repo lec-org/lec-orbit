@@ -96,6 +96,9 @@ const bridge: OrbitBridge = {
       return () => ipcRenderer.removeListener('orbit:auth:stateChanged', wrapped);
     },
   },
+  capsule: {
+    notifyUpdated: (channel, policySeq) => ipcRenderer.send('orbit:capsule:updated', { channel, policySeq }),
+  },
   doc: {
     activate: (bounds: DocBounds, url?: string) =>
       ipcRenderer.invoke('orbit:doc:activate', { bounds, url }),
@@ -372,4 +375,4 @@ const bridge: OrbitBridge = {
 contextBridge.exposeInMainWorld('orbit', bridge);
 
 // 仅主窗口的网络恢复通知由主进程接收，页面无需新增可调用的桥接能力。
-window.addEventListener('online', () => ipcRenderer.send('orbit:doc:networkRestored'));
+window.addEventListener('online', () => ipcRenderer.send('orbit:capsule:networkRestored'));

@@ -79,6 +79,7 @@ const browserFallback: OrbitBridge = {
     signOut: async () => fallbackAuth,
     onStateChanged: () => () => undefined,
   },
+  capsule: { notifyUpdated: () => {} },
   doc: {
     activate: async () => fallbackDocState,
     deactivate: async () => undefined,

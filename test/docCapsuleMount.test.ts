@@ -10,7 +10,7 @@ import { sha256Hex } from '../electron/archive/secureZipExtractor';
 import { verifyDistEntry, verifySignedSeed } from '../electron/capsules/capsuleVerifier';
 import type { CapsuleMount } from '../electron/capsules/capsuleManager';
 import type { LocalDocHost as Host } from '../electron/doc/localDocHost';
-import vector from './fixtures/capsule/policy-vector.json';
+import vector from '../server/scripts/capsule/policy-vector.json';
 
 mock.module('electron', () => ({ nativeTheme: { shouldUseDarkColors: false }, session: {}, app: {}, powerMonitor: {}, shell: {} }));
 const { LocalDocHost } = await import('../electron/doc/localDocHost');
@@ -72,7 +72,7 @@ async function makeMount(id: string, signed = false, cacheLimit = 0): Promise<Ca
       keys, { environment: 'staging', channel: 'lec-doc' });
     artifactId = seed.verified.policy.target.artifactId;
   }
-  const reader = await verifyDistEntry(dir, manifest, cacheLimit);
+  const reader = await verifyDistEntry(dir, manifest, { cacheLimit, entryMarker: '<!--window-config-->' });
   return { mountId: id, artifactId, rootDir: dir, reader, draining: false, activeRequests: 0,
     boot: { attemptId: '启动' + id, mountId: id, artifactId, startedAt: 1, stage: 'H0' } };
 }

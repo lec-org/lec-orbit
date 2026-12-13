@@ -166,7 +166,8 @@ jobs:
       - name: 下载已发布制品并验签
         run: |
           bun install --frozen-lockfile
-          bun run bundle:doc:seed --base-url https://doc.lecspace.top/api/lec/capsule/v1
+          # 从 Orbit 固定生产源获取一次签名快照，供 macOS 和 Windows 共用。
+          bun run bundle:doc:seed --base-url https://orbit.lecspace.top
           bun run bundle:doc:verify
       - uses: actions/upload-artifact@v4
         with:

@@ -19,6 +19,7 @@ import {
   type FloatingPunchResult,
   type QuickPunchRequest,
 } from '@shared/ipc';
+import { CapsuleUpdateHintSchema } from '@shared/capsule';
 import { parseBlogUrl } from '@shared/blogUrl';
 import type {
   InstalledMiniAppRecord,
@@ -1612,6 +1613,11 @@ export const useOrbitStore = create<OrbitStoreState>((set, get) => ({
   },
 
   applyOrbitWsEvent: (event) => {
+    if (event.type === 'capsule.updated') {
+      const hint = CapsuleUpdateHintSchema.safeParse(event.payload);
+      if (hint.success) getOrbitClient().capsule.notifyUpdated(hint.data.channel, hint.data.policySeq);
+      return;
+    }
     if (event.type === 'orbit.ready') {
       if (wsConnected && Array.isArray(event.payload.domains)) {
         for (const domain of event.payload.domains) {

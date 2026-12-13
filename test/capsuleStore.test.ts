@@ -6,7 +6,7 @@ import path from 'node:path';
 import { LocalDB } from '../electron/storage/localDb';
 import { CapsuleStore } from '../electron/capsules/capsuleStore';
 import { verifyCapsulePolicy } from '../electron/capsules/capsuleVerifier';
-import vector from './fixtures/capsule/policy-vector.json';
+import vector from '../server/scripts/capsule/policy-vector.json';
 
 const scope = { environment: 'staging', channel: 'lec-doc' } as const;
 const keys = new Map([[vector.keyId, createPublicKey(vector.publicKeyPem)]]);

@@ -2,7 +2,17 @@ import type { KeyObject } from 'node:crypto';
 
 export interface CapsuleScope {
   environment: 'production' | 'staging';
-  channel: 'lec-doc';
+  channel: string;
+}
+
+/** 仅宿主可以声明资源位置和兼容范围。 */
+export interface CapsuleChannelConfig {
+  readonly channel: string;
+  readonly distDirName: string;
+  readonly seedFileName: string;
+  readonly entryMarker?: string;
+  readonly bridgeProtocols: readonly number[];
+  readonly apiContracts: readonly number[];
 }
 
 export interface SignedCapsulePolicy {
@@ -50,13 +60,13 @@ export interface VerifiedCapsulePolicy {
 
 export interface CapsuleFileManifest {
   schemaVersion: 1;
-  channel: 'lec-doc';
+  channel: string;
   files: Array<{ path: string; size: number; sha256: string }>;
 }
 
-export type LecDocSeed =
+export type CapsuleSeed =
   | { schemaVersion: 1; kind: 'signed'; policy: SignedCapsulePolicy; filesManifest: CapsuleFileManifest }
-  | { schemaVersion: 1; kind: 'development'; channel: 'lec-doc'; builtAt: string; gitSha?: string };
+  | { schemaVersion: 1; kind: 'development'; channel: string; builtAt: string; gitSha?: string };
 
 export interface CapsuleFailureRecord {
   artifactId: string;
@@ -106,7 +116,15 @@ export interface CapsuleArtifactRecord extends CapsuleScope {
   gcPending: boolean;
 }
 
-export interface ActiveDocMount {
+export interface CapsulePersistencePort {
+  isPersistent(): boolean;
+  getCapsuleChannel(scope: CapsuleScope): CapsuleChannelState | null;
+  listCapsuleArtifacts(scope: CapsuleScope): CapsuleArtifactRecord[];
+  /** 在同一同步事务内提交渠道状态、制品和可选删除项。 */
+  saveCapsuleChannel(state: CapsuleChannelState, records?: CapsuleArtifactRecord[], removeId?: string): void;
+}
+
+export interface ActiveCapsuleMount {
   readonly mountId: string;
   readonly artifactId: string;
   readonly rootDir: string;
