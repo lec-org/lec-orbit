@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import { DataSource } from 'typeorm';
 import { loadAppConfig } from '../src/config/env.config.js';
 import { ALL_ENTITIES, ALL_MIGRATIONS } from '../src/database/data-source.js';
-import type { AuthUser } from '../src/modules/auth/auth.types.js';
+import { OrbitPermission, type AuthUser } from '../src/modules/auth/auth.types.js';
 import { EconomyAdminController } from '../src/modules/economy/economy-admin.controller.js';
 import { EconomyGatewayService } from '../src/modules/economy/economy-gateway.service.js';
 import { EconomyLedgerService } from '../src/modules/economy/economy-ledger.service.js';
@@ -130,11 +130,12 @@ describe.skipIf(!dsn)('PR #27 PostgreSQL 并发回归', () => {
     await expect(gateway.tipCoin(sender, 'orbit-native', { ...tip, toUserId: 'test-recipient' }, false)).rejects.toMatchObject({ status: 403 });
     await expect(gateway.tipCoin({ ...sender, isTestAccount: true }, 'orbit-native', tip, false)).rejects.toMatchObject({ status: 403 });
     const admin = new EconomyAdminController(gateway, ledger);
-    const testCaptain = { ...sender, userId: 'tester', isCaptain: true, isTestAccount: true };
-    await expect(gateway.getWager(testCaptain, 'orbit-native', first.orderId)).rejects.toMatchObject({ status: 403 });
-    await expect(admin.listCredentials(testCaptain)).rejects.toMatchObject({ status: 403 });
-    await expect(admin.listDisputedOrders(testCaptain)).rejects.toMatchObject({ status: 403 });
-    await expect(admin.grantActivityCoins({ ...sender, isCaptain: true }, {
+    const operator = { ...sender, permissions: [OrbitPermission.EconomyAdmin] };
+    const testOperator = { ...operator, userId: 'tester', isTestAccount: true };
+    await expect(gateway.getWager(testOperator, 'orbit-native', first.orderId)).rejects.toMatchObject({ status: 403 });
+    await expect(admin.listCredentials(testOperator)).rejects.toMatchObject({ status: 403 });
+    await expect(admin.listDisputedOrders(testOperator)).rejects.toMatchObject({ status: 403 });
+    await expect(admin.grantActivityCoins(operator, {
       userId: 'test-recipient', amount: 10, title: '测试',
     })).rejects.toMatchObject({ status: 403 });
   });

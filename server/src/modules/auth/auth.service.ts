@@ -120,6 +120,11 @@ const rolePermissions = new Map<string, readonly OrbitPermission[]>([
   ['studio-admin', Object.values(OrbitPermission)],
 ]);
 
+// 花名册按角色选择通知收件人，请求鉴权仍以本次令牌的授权为准。
+export function rolesForPermission(permission: OrbitPermission): string[] {
+  return [...rolePermissions].filter(([, permissions]) => permissions.includes(permission)).map(([role]) => role);
+}
+
 /** 仅提取能归属目标组织的授权。多组织且未指定当前组织时必须带组织前缀。 */
 export function orbitPermissions(
   claims: Record<string, unknown>, cfg: AppConfig, source: 'jwt' | 'userinfo',

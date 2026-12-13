@@ -13,7 +13,7 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository, type EntityManager } from 'typeorm';
-import type { AuthUser } from '../auth/auth.types.js';
+import { hasAnyPermission, hasPermission, OrbitPermission, type AuthUser } from '../auth/auth.types.js';
 import { FunctionsService } from '../functions/functions.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { RosterService } from '../roster/roster.service.js';
@@ -110,6 +110,14 @@ function toVersionDTO(v: MiniAppVersionEntity): MiniAppVersionDTO {
 
 function isPendingRelease(version: MiniAppVersionEntity): boolean {
   return version.channel === 'release' && version.status === 'pending';
+}
+
+function canViewPrivateApps(user: AuthUser): boolean {
+  return hasAnyPermission(user, [OrbitPermission.MiniappReview, OrbitPermission.MiniappManage]);
+}
+
+function canDeleteGame(user: AuthUser, app: MiniAppEntity): boolean {
+  return app.ownerId === user.userId || (!user.isTestAccount && hasPermission(user, OrbitPermission.MiniappManage));
 }
 
 function isDeletableGame(app: MiniAppEntity): boolean {
@@ -247,24 +255,24 @@ export class MiniAppsService {
       throw new ForbiddenException('受控测试账号仅可操作自己上传的测试作品');
     }
     if (existing && existing.ownerId !== user.userId &&
-        (targetAppId || !user.isCaptain || existing.status === 'deleted')) {
-      throw new ForbiddenException('仅作品作者可上传新版本');
+        (targetAppId || !hasPermission(user, OrbitPermission.MiniappManage) || existing.status === 'deleted')) {
+      throw new ForbiddenException('无权为此作品上传新版本');
     }
   }
 
   private async notifyPending(user: AuthUser, app: MiniAppEntity, version: MiniAppVersionEntity) {
-    // 测试账号提交测试作品时不向正式队长群发审核通知，防止打扰正式成员
+    // 测试投稿不向正式审核人发送通知。
     if (user.isTestAccount) return;
     try {
-      const captains = await this.roster.listActiveCaptains();
+      const reviewerIds = await this.roster.listActiveUserIdsWithPermission(OrbitPermission.MiniappReview);
       const metadata = versionMetadata(app, version);
-      await Promise.all(captains.map((captain) => this.notifications.createAndPush({
+      await Promise.all(reviewerIds.map((targetUserId) => this.notifications.createAndPush({
         sourceApp: 'orbit',
         eventType: NotificationKind.HubVersionPending,
         title: `工坊上新待审核：《${metadata.name}》v${version.version}`,
         body: `${user.displayName} 提交了 ${metadata.name}（${metadata.engine}），请前往「工坊 → 待审核」试玩并决定是否上架。`,
         payload: { appId: app.id, versionId: version.id, version: version.version },
-        targetUserId: captain.userId,
+        targetUserId,
       })));
     } catch (error) {
       this.logger.warn(`工坊审核通知发送失败（${version.id}）`, error);
@@ -309,9 +317,10 @@ export class MiniAppsService {
       });
     }
 
+    const canViewAll = canViewPrivateApps(user);
     if (query.mine) {
       qb.andWhere('a.owner_id = :ownerId', { ownerId: user.userId });
-    } else if (!user.isCaptain) {
+    } else if (!canViewAll) {
       qb.andWhere('(a.status = :pub OR a.owner_id = :ownerId)', {
         pub: 'published',
         ownerId: user.userId,
@@ -369,7 +378,7 @@ export class MiniAppsService {
     const items: MiniAppCatalogDTO[] = [];
     for (const a of apps) {
       const isOwner = a.ownerId === user.userId;
-      const canSeePrivate = user.isCaptain || isOwner;
+      const canSeePrivate = canViewAll || isOwner;
       const pending = canSeePrivate ? pendingByApp.get(a.id) : undefined;
       if (query.pending && !pending) continue;
       const active = a.activeVersionId ? versionById.get(a.activeVersionId) : undefined;
@@ -385,7 +394,7 @@ export class MiniAppsService {
         else if (a.status === 'suspended' && active?.status === 'approved') recovery = active;
       }
       const item = toCatalogDTO(a, active, latest, pending, recovery);
-      if (isOwner && !pending && isDeletableGame(a)) item.canDeleteGame = true;
+      if (!pending && isDeletableGame(a) && canDeleteGame(user, a)) item.canDeleteGame = true;
       items.push(item);
     }
 
@@ -427,11 +436,11 @@ export class MiniAppsService {
         throw new NotFoundException('工坊应用不存在');
       }
     }
-    if (app.status !== 'published' && !user.isCaptain && app.ownerId !== user.userId) {
+    const canSeePrivate = app.ownerId === user.userId || canViewPrivateApps(user);
+    if (app.status !== 'published' && !canSeePrivate) {
       throw new ForbiddenException('无权查看尚未上架的应用');
     }
 
-    const canSeePrivate = user.isCaptain || app.ownerId === user.userId;
     const qb = this.versionRepo
       .createQueryBuilder('v')
       .where('v.app_id = :appId', { appId: app.id })
@@ -518,7 +527,8 @@ export class MiniAppsService {
 
     const channel = targetAppId || form.channel?.trim() === 'release' ? 'release' : 'preview';
     const directPublish =
-      !targetAppId && user.isCaptain && (form.directPublish === 'true' || form.directPublish === '1');
+      !targetAppId && hasPermission(user, OrbitPermission.MiniappReview) &&
+      (form.directPublish === 'true' || form.directPublish === '1');
 
     return this.persistVersion(user, {
       manifest: validated.manifest,
@@ -583,7 +593,7 @@ export class MiniAppsService {
       bundleSize: input.bundleSize ?? 0,
       channel: targetAppId || input.channel?.trim() === 'release' ? 'release' : 'preview',
       changelog: (input.changelog ?? '').trim(),
-      directPublish: Boolean(!targetAppId && user.isCaptain && input.directPublish),
+      directPublish: Boolean(!targetAppId && hasPermission(user, OrbitPermission.MiniappReview) && input.directPublish),
     });
   }
 
@@ -713,7 +723,9 @@ export class MiniAppsService {
         if (app.ownerId !== user.userId) throw new NotFoundException('应用不存在');
         return;
       }
-      if (app.ownerId !== user.userId) throw new ForbiddenException('仅作者可删除游戏');
+      if (!canDeleteGame(user, app)) {
+        throw new ForbiddenException('仅作者或小应用管理员可删除游戏');
+      }
       if (!isDeletableGame(app)) {
         throw new ConflictException('仅可删除未上架的草稿游戏或已下架的游戏');
       }
@@ -781,7 +793,9 @@ export class MiniAppsService {
     decision: 'approve' | 'reject',
     noteRaw?: string,
   ) {
-    if (!reviewer.isCaptain) throw new ForbiddenException('仅队长可审核作品');
+    if (!hasPermission(reviewer, OrbitPermission.MiniappReview)) {
+      throw new ForbiddenException('缺少小应用审核权限');
+    }
     const note = (noteRaw ?? '').trim();
     const nextStatus = decision === 'approve' ? 'approved' : 'rejected';
 
@@ -846,16 +860,14 @@ export class MiniAppsService {
       if (user.isTestAccount && app.ownerId !== user.userId) {
         throw new ForbiddenException('受控测试账号仅可管理自己上传的测试作品状态');
       }
-      if (!user.isCaptain && app.ownerId !== user.userId) {
-        throw new ForbiddenException('仅作者或队长可执行此操作');
+      if ((app.ownerId !== user.userId || input.status === 'published') &&
+          !hasPermission(user, OrbitPermission.MiniappReview)) {
+        throw new ForbiddenException('缺少小应用审核权限');
       }
       const versions = manager.getRepository(MiniAppVersionEntity);
       if (input.status) {
         if (!['published', 'suspended', 'draft'].includes(input.status)) {
           throw new BadRequestException('不支持的应用状态');
-        }
-        if (input.status === 'published' && !user.isCaptain) {
-          throw new ForbiddenException('普通成员不能直接改为已上架状态');
         }
         if (input.status === 'suspended' && app.status !== 'suspended') {
           await versions.update({ appId, channel: 'release', status: 'pending' }, { status: 'withdrawn' });

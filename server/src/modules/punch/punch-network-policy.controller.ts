@@ -1,7 +1,8 @@
 import { Body, Controller, Get, Patch, Post, Req, UseGuards } from '@nestjs/common';
 import { z } from 'zod';
+import { OrbitPermission } from '../auth/auth.types.js';
 import {
-  PunchAdminOnly,
+  RequirePunchPermissions,
   PunchAuthGuard,
   PunchCurrentUser,
   type PunchAuthUser,
@@ -73,31 +74,31 @@ export class PunchNetworkPolicyController {
   }
 
   @Get('admin/current')
-  @PunchAdminOnly()
+  @RequirePunchPermissions(OrbitPermission.PunchNetworkManage)
   getAdminPolicy(@PunchCurrentUser() user: PunchAuthUser) {
     return this.service.resolvePolicy(user.teamId);
   }
 
   @Patch('admin/current')
-  @PunchAdminOnly()
+  @RequirePunchPermissions(OrbitPermission.PunchNetworkManage)
   updateAdminPolicy(@PunchCurrentUser() user: PunchAuthUser, @Body() rawBody: unknown) {
     return this.service.updateAdminPolicy(user.teamId, UpdatePolicySchema.parse(rawBody));
   }
 
   @Get('admin/wifi-fingerprint')
-  @PunchAdminOnly()
+  @RequirePunchPermissions(OrbitPermission.PunchNetworkManage)
   getWifiConfig(@PunchCurrentUser() user: PunchAuthUser) {
     return this.service.getWifiFingerprintConfig(user.teamId);
   }
 
   @Patch('admin/wifi-fingerprint')
-  @PunchAdminOnly()
+  @RequirePunchPermissions(OrbitPermission.PunchNetworkManage)
   updateWifiConfig(@PunchCurrentUser() user: PunchAuthUser, @Body() rawBody: unknown) {
     return this.service.updateWifiFingerprintConfig(user.teamId, UpdateWifiSchema.parse(rawBody));
   }
 
   @Get('admin/debug')
-  @PunchAdminOnly()
+  @RequirePunchPermissions(OrbitPermission.PunchNetworkManage)
   async debug(
     @PunchCurrentUser() user: PunchAuthUser,
     @Req() req: { headers?: Record<string, string | string[] | undefined>; socket?: { remoteAddress?: string } },
