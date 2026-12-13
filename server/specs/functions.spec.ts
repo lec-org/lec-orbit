@@ -288,7 +288,7 @@ describe('Orbit FaaS（方案 E）核心安全与平台底座能力', () => {
       avatar: '',
       organizations: ['lec-studio'],
       roles: [],
-      permissions: [] as string[],
+      permissions: [],
       isStudio: true,
       isCaptain: false,
     };
@@ -299,7 +299,7 @@ describe('Orbit FaaS（方案 E）核心安全与平台底座能力', () => {
       avatar: '',
       organizations: ['lec-studio'],
       roles: [],
-      permissions: [] as string[],
+      permissions: [],
       isStudio: true,
       isCaptain: false,
     };

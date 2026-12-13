@@ -1,8 +1,8 @@
 import { CanActivate, ExecutionContext, ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { ORBIT_AUTH_USER_KEY } from '../decorators/current-user.decorator.js';
-import { REQUIRE_PERMISSIONS_KEY, type PermissionRule } from '../decorators/require-permissions.decorator.js';
-import type { AuthUser } from '../../modules/auth/auth.types.js';
+import { ANY_PERMISSION, REQUIRE_PERMISSIONS_KEY, type PermissionRule } from '../decorators/require-permissions.decorator.js';
+import { hasAnyPermission, hasPermission, type AuthUser } from '../../modules/auth/auth.types.js';
 
 @Injectable()
 export class PermissionsGuard implements CanActivate {
@@ -19,14 +19,15 @@ export class PermissionsGuard implements CanActivate {
     const user = req[ORBIT_AUTH_USER_KEY];
     if (!user) throw new UnauthorizedException('缺少认证身份');
     const action = req.body?.action;
-    let required = Array.isArray(rule) ? rule : [];
-    if (rule && !Array.isArray(rule) && typeof action === 'string' && Object.hasOwn(rule, action)) {
-      required = [rule[action]];
+    let allowed = false;
+    if (Array.isArray(rule)) {
+      allowed = rule.length > 0 && rule.every(permission => hasPermission(user, permission));
+    } else if (rule && ANY_PERMISSION in rule) {
+      allowed = hasAnyPermission(user, rule[ANY_PERMISSION]);
+    } else if (rule && typeof action === 'string' && Object.hasOwn(rule, action)) {
+      allowed = hasPermission(user, rule[action]);
     }
-    if (!required.length || !Array.isArray(user.permissions) ||
-        !required.every(permission => user.permissions.includes(permission))) {
-      throw new ForbiddenException('缺少所需的平台权限');
-    }
+    if (!allowed) throw new ForbiddenException('缺少所需的平台权限');
     return true;
   }
 }

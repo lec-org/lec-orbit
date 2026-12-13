@@ -18,6 +18,8 @@ import {
 import { Reflector } from '@nestjs/core';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
+import { ANY_PERMISSION, type StaticPermissionRule } from '../../common/decorators/require-permissions.decorator.js';
+import { hasAnyPermission, hasPermission, type OrbitPermission } from '../auth/auth.types.js';
 import { AuthService } from '../auth/auth.service.js';
 import { EconomyLedgerService } from '../economy/economy-ledger.service.js';
 import { OrbitMemberEntity } from '../roster/entities/orbit-member.entity.js';
@@ -27,6 +29,7 @@ import { newObjectIdHex } from './punch-shared.util.js';
 
 export const PUNCH_AUTH_USER_KEY = 'punchAuthUser';
 export const PUNCH_ADMIN_ONLY_KEY = 'punchAdminOnly';
+const PUNCH_PERMISSIONS_KEY = Symbol('考勤管理权限');
 
 export interface PunchAuthUser {
   userId: string; // punch_users.id（兼容原 Mongo ObjectId）
@@ -35,6 +38,8 @@ export interface PunchAuthUser {
   username: string;
   displayName: string;
   role: `${PunchRole}`;
+  /** 本次登录的工作室权限，独立于考勤管理员身份。 */
+  permissions: OrbitPermission[];
   enrollYear: number;
   avatarUrl?: string;
   /** 是否为受控测试账号（绝不允许对正式成员数据产生写影响或广播）。 */
@@ -49,6 +54,14 @@ export const PunchCurrentUser = createParamDecorator(
 );
 
 export const PunchAdminOnly = () => SetMetadata(PUNCH_ADMIN_ONLY_KEY, true);
+
+/** 同时具备所有指定权限才可访问。 */
+export const RequirePunchPermissions = (...permissions: OrbitPermission[]) =>
+  SetMetadata(PUNCH_PERMISSIONS_KEY, permissions);
+
+/** 具备任一指定权限即可访问。 */
+export const RequireAnyPunchPermission = (...permissions: OrbitPermission[]) =>
+  SetMetadata(PUNCH_PERMISSIONS_KEY, { [ANY_PERMISSION]: permissions });
 
 @Injectable()
 export class PunchAuthGuard implements CanActivate {
@@ -73,6 +86,7 @@ export class PunchAuthGuard implements CanActivate {
       headers?: Record<string, string | string[] | undefined>;
       query?: Record<string, string | string[] | undefined>;
       url?: string;
+      method?: string;
       [PUNCH_AUTH_USER_KEY]?: unknown;
     }>();
 
@@ -116,27 +130,32 @@ export class PunchAuthGuard implements CanActivate {
       username: member.username,
       displayName: member.displayName,
       role: effectiveRole,
+      permissions: ssoUser.permissions,
       enrollYear: member.enrollYear,
       avatarUrl: member.avatarUrl ?? (ssoUser.avatar || undefined),
       isTestAccount: Boolean(ssoUser.isTestAccount || member.status === 'test'),
     };
 
-    const adminOnly = this.reflector.getAllAndOverride<boolean>(PUNCH_ADMIN_ONLY_KEY, [
-      context.getHandler(),
-      context.getClass(),
-    ]);
-    if (adminOnly && punchUser.role !== PunchRole.Admin) {
-      throw new ForbiddenException('仅管理员/队长可执行该操作');
-    }
-    // 架构级默认拒绝：受控测试队长可执行所有只读巡检接口，但绝不允许执行任何考勤管理写操作，
-    // 防止误改正式成员打卡记录、乐币账本、工作室网络白名单、团队财务/活动与准入白名单。
-    const method = String((req as { method?: unknown }).method ?? 'GET').toUpperCase();
+    const targets = [context.getHandler(), context.getClass()];
+    const adminOnly = this.reflector.getAllAndOverride<boolean>(PUNCH_ADMIN_ONLY_KEY, targets);
+    const rule = this.reflector.getAllAndOverride<StaticPermissionRule>(PUNCH_PERMISSIONS_KEY, targets);
+    // 测试账号只能巡检管理接口，旧管理员与新权限点入口共用同一条写保护。
+    const method = String(req.method ?? 'GET').toUpperCase();
     if (
-      adminOnly &&
+      (adminOnly || rule !== undefined) &&
       punchUser.isTestAccount &&
       (method === 'POST' || method === 'PUT' || method === 'PATCH' || method === 'DELETE')
     ) {
       throw new ForbiddenException('受控测试账号不可执行考勤管理写操作');
+    }
+    if (adminOnly && punchUser.role !== PunchRole.Admin) {
+      throw new ForbiddenException('仅管理员/队长可执行该操作');
+    }
+    if (rule !== undefined) {
+      const allowed = Array.isArray(rule)
+        ? rule.length > 0 && rule.every(permission => hasPermission(punchUser, permission))
+        : hasAnyPermission(punchUser, rule[ANY_PERMISSION]);
+      if (!allowed) throw new ForbiddenException('缺少所需的管理权限');
     }
 
     req[PUNCH_AUTH_USER_KEY] = punchUser;

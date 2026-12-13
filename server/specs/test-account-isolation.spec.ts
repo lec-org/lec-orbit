@@ -14,7 +14,7 @@ import { MiniAppsService } from '../src/modules/miniapps/miniapps.service.js';
 import { PunchAttendanceSessionEntity } from '../src/modules/punch/entities/punch-attendance.entities.js';
 import { PunchReportEntity } from '../src/modules/punch/entities/punch-collab.entities.js';
 import { PunchTeamEntity, PunchUserEntity } from '../src/modules/punch/entities/punch-core.entities.js';
-import { PunchAuthGuard } from '../src/modules/punch/punch-auth.guard.js';
+import { PUNCH_ADMIN_ONLY_KEY, PunchAuthGuard } from '../src/modules/punch/punch-auth.guard.js';
 import { PunchTeamOpsController } from '../src/modules/punch/punch-team-ops.controller.js';
 import { OrbitMemberEntity } from '../src/modules/roster/entities/orbit-member.entity.js';
 import { RosterController } from '../src/modules/roster/roster.controller.js';
@@ -199,7 +199,7 @@ describe('受控测试账号隔离（Logto customData.isTestAccount + ORBIT_TEST
     }) as typeof userRepo.save;
 
     const reflector = {
-      getAllAndOverride: () => true,
+      getAllAndOverride: (key: unknown) => key === PUNCH_ADMIN_ONLY_KEY ? true : undefined,
     } as unknown as Reflector;
     const authService = {
       verifyToken: async () => ({
@@ -280,6 +280,7 @@ describe('受控测试账号隔离（Logto customData.isTestAccount + ORBIT_TEST
       {
         userId: 'pu-real-admin',
         ssoSub: 'sub-real-admin',
+        permissions: [],
         teamId: 'team-1',
         username: 'real.admin',
         displayName: '正式队长',

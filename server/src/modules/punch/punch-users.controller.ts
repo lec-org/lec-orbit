@@ -51,7 +51,7 @@ export class PunchUsersController {
   async authMe(@PunchCurrentUser() authUser: PunchAuthUser) {
     const user = await this.usersService.findById(authUser.userId);
     if (!user) return null;
-    return toPunchUserResponse(user, authUser.role, false);
+    return { ...toPunchUserResponse(user, authUser.role, false), permissions: authUser.permissions };
   }
 
   @Get('users/admin/members')

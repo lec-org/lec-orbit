@@ -8,7 +8,7 @@ import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT, type JWTPayload
 import { SsoAuthGuard } from '../src/common/guards/sso-auth.guard.js';
 import { loadAppConfig } from '../src/config/env.config.js';
 import { AuthService } from '../src/modules/auth/auth.service.js';
-import { PlatformPermission as P } from '../src/modules/auth/auth.types.js';
+import { OrbitPermission as O, PlatformPermission as P } from '../src/modules/auth/auth.types.js';
 import { CalendarOccurrenceService } from '../src/modules/calendar/calendar-occurrence.service.js';
 import { StudioCalendarController } from '../src/modules/calendar/studio-calendar.controller.js';
 import { StudioCalendarService } from '../src/modules/calendar/studio-calendar.service.js';
@@ -39,7 +39,7 @@ function sign(patch: JWTPayload = {}) {
 
 describe('资源令牌受众与身份', () => {
   it('签名有效的其他资源、混合资源或未配置受众的资源令牌均被拒绝', async () => {
-    for (const aud of [doc, punch, 'urn:logto:organization:lec-studio', [orbit, doc], ['app', doc], orbit + '/']) {
+    for (const aud of [undefined, [], 'desktop-app', doc, punch, 'urn:logto:organization:lec-studio', [orbit, doc], ['app', doc], orbit + '/']) {
       const denied = auth.verifyToken(await sign({ aud }));
       await expect(denied).rejects.toBeInstanceOf(UnauthorizedException);
       await expect(denied).rejects.toThrow('令牌受众与当前服务不匹配');
@@ -50,11 +50,15 @@ describe('资源令牌受众与身份', () => {
   });
 
   it('仅凭当前组织识别工作室成员，公共客户端的角色不能放大显式权限', async () => {
-    for (const organization_roles of [undefined, ['lec-studio:release-ops']]) {
+    for (const organization_roles of [undefined, ['lec-studio:release-ops'], ['studio-admin', 'economy-admin']]) {
       const user = await auth.verifyToken(await sign({ organization_roles }));
       expect(user).toMatchObject({ isStudio: true, organizations: ['lec-studio'], permissions: [] });
       const reader = await auth.verifyToken(await sign({ organization_roles, scope: 'orbit:read ' + P.CapsuleRead }));
       expect(reader.permissions).toEqual([P.CapsuleRead]);
+      const manager = await auth.verifyToken(await sign({
+        organization_roles, scope: 'orbit:read orbit:mail:manage', organization_permissions: ['punch:report:manage'],
+      }));
+      expect(manager.permissions).toEqual([O.MailManage, O.PunchReportManage]);
     }
   });
 });
@@ -168,8 +172,10 @@ describe('客户端访问受保护接口', () => {
         aud, client_id: 'desktop-app', scope: 'openid', username: 'desktop', name: '桌面成员',
         organization_roles: ['lec-studio:release-ops'],
       });
-      expect((await auth.verifyToken(token)).permissions).toEqual([]);
-      expect((await request(me, token)).statusCode).toBe(200);
+      expect((await auth.verifyToken(token)).permissions).toEqual([O.PunchNetworkManage]);
+      const response = await request(me, token);
+      expect(response.statusCode).toBe(200);
+      expect(response.json().permissions).toEqual([O.PunchNetworkManage]);
       expect((await request(events, token)).statusCode).toBe(200);
     }
     for (const aud of [doc, 'urn:logto:organization:other-org']) {
@@ -177,7 +183,7 @@ describe('客户端访问受保护接口', () => {
       expect((await request(me, token)).statusCode).toBe(401);
     }
     const token = await sign({ client_id: '7toqbspr0d0dcgcdfko3n', scope: '', organization_roles: ['lec-studio:release-ops'] });
-    expect((await auth.verifyToken(token)).permissions).toEqual([P.CapsuleRead, P.CapsulePublish, P.CapsuleRollback]);
+    expect((await auth.verifyToken(token)).permissions).toEqual([P.CapsuleRead, P.CapsulePublish, P.CapsuleRollback, O.PunchNetworkManage]);
     expect((await request(events, token)).statusCode).toBe(200);
   });
 

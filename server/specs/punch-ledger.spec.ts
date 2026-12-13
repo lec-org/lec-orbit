@@ -19,6 +19,7 @@ import { PunchTeamOpsController } from '../src/modules/punch/punch-team-ops.cont
 const CAPTAIN: PunchAuthUser = {
   userId: 'captain-1',
   ssoSub: 'sub-captain-1',
+  permissions: [],
   teamId: 'team-1',
   username: 'captain',
   displayName: '队长',
