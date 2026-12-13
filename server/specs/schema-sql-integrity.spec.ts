@@ -58,6 +58,12 @@ describe('TypeORM 真实实体 Schema 与 SQL 物理列名一致性门禁', () =
       'payload_sha256', 'action', 'mode', 'git_sha', 'operator', 'deployment_name',
       'image_digest', 'created_at', 'xmin',
     ]));
+    for (const name of ['id', 'user_id', 'name', 'token_hash', 'token_prefix', 'last_used_at', 'revoked_at', 'created_at']) {
+      expect(tableColumns.get('user_bot_tokens')?.has(name)).toBe(true);
+    }
+    for (const name of ['user_id', 'level', 'exp', 'affection', 'satiety', 'total_fed_coins', 'feed_count', 'last_fed_at', 'updated_at']) {
+      expect(tableColumns.get('user_pet_profiles')?.has(name)).toBe(true);
+    }
 
     const occurrences = tableColumns.get('studio_calendar_occurrences');
     for (const name of ['id', 'event_id', 'original_date', 'override_start_date', 'override_end_date', 'override_start_time', 'override_end_time', 'cancelled', 'doc_status', 'doc_page_id', 'doc_actor_id', 'doc_slug_id', 'doc_title', 'doc_url', 'doc_error', 'doc_created_at', 'doc_updated_at', 'doc_syncing_until', 'doc_retry_count', 'doc_next_retry_at']) {

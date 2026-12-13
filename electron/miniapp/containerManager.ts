@@ -61,6 +61,7 @@ const STANDALONE_HEADER_HEIGHT = 38;
 /** 必须在 app.whenReady() 之前调用，将 orbit-app:// 注册为安全标准协议以启用 WebGL/WASM/Fetch/SharedArrayBuffer。 */
 export function registerMiniAppProtocolScheme(): void {
   protocol.registerSchemesAsPrivileged([
+    { scheme: 'orbit-pet', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } },
     {
       scheme: MINIAPP_PROTOCOL_SCHEME,
       privileges: {

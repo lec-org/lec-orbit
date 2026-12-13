@@ -1,3 +1,4 @@
+import { parseBotPayload } from '@/services/botPayload';
 import { NotificationSignal, DesktopUpdateStage, PunchReceiptState } from '../shared/business-enums';
 import { ApprovalState, CaptainPanelKey, GrowthPanelKey, NotificationKind, OrbitNavKey } from '../shared/business-enums';
 /** Orbit 全局状态管理（Zustand）：协调身份、配置、弹窗避让与本地缓存。 */
@@ -1799,6 +1800,21 @@ export const useOrbitStore = create<OrbitStoreState>((set, get) => ({
         orbitServerOnline: true,
         orbitNotifications: [notif, ...s.orbitNotifications.filter((n) => n.id !== notif.id)],
       }));
+      if (notif.sourceApp === 'orbit-bot') {
+        const { silent, botName, level, mood, bubbleText, url } = parseBotPayload(notif.payload);
+        if (silent) return;
+        const { id, title, body, createdAt } = notif;
+        const { pet, system } = getOrbitClient();
+        void pet.pushMessage({ id, title, body, createdAt, level, mood, bubbleText, silent: false, ...(url && { url }) });
+        void system.notify(title, (body || bubbleText || botName).slice(0, 400), { level, url });
+        notifyToast({
+          tone: level, title, description: body || bubbleText || botName,
+          action: url
+            ? { label: '打开链接', onClick: () => void system.openExternal(url) }
+            : { label: '前往查看', onClick: () => get().setActiveTab(OrbitNavKey.Inbox) },
+        });
+        return;
+      }
       const isBlogEvent = notif.sourceApp === 'lec-blog';
       if (isBlogEvent && get().auth.authenticated && (get().activeTab === OrbitNavKey.Blogs || get().memberBlogs.length > 0)) {
         void get().refreshMemberBlogs();

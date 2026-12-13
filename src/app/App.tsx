@@ -61,6 +61,7 @@ const CaptainAdminPage = lazy(() =>
   import('@/pages/captain-admin').then((m) => ({ default: m.CaptainAdminPage })),
 );
 import { DocWorkspacePage } from '@/pages/doc-workspace';
+import { DesktopPetPage } from '@/pages/desktop-pet';
 import { FloatingBallPage } from '@/pages/floating-ball';
 import { HubPage } from '@/pages/hub';
 import { MiniAppSidepanelHost } from '@/pages/hub/MiniAppSidepanelHost';
@@ -178,7 +179,8 @@ export function App(): JSX.Element {
   const approveChallengeId = approveMatch ? decodeURIComponent(approveMatch[1]!) : null;
   const miniAppWinMatch = window.location.hash.match(/^#miniapp-window\/([^/?#]+)/);
   const standaloneMiniAppId = miniAppWinMatch ? decodeURIComponent(miniAppWinMatch[1]!) : null;
-  const isAuxiliaryWindow = isFloatingBall || Boolean(approveChallengeId) || Boolean(standaloneMiniAppId);
+  const isDesktopPet = window.location.hash === '#desktop-pet';
+  const isAuxiliaryWindow = isDesktopPet || isFloatingBall || Boolean(approveChallengeId) || Boolean(standaloneMiniAppId);
 
   const ready = useOrbitStore((s) => s.ready);
   const activeTab = useOrbitStore((s) => s.activeTab);
@@ -909,6 +911,20 @@ export function App(): JSX.Element {
   }, [ready, activeTab, auth.permissionsPending, canAccessAdmin, setActiveTab, setCaptainAdminSection]);
 
   const isMac = getOrbitClient().platform === 'darwin';
+
+  useEffect(() => {
+    if (isAuxiliaryWindow) return;
+    const { pet } = getOrbitClient();
+    const offNav = pet.onNavigateMain(tab => setActiveTab(tab));
+    const offWallet = pet.onWalletChanged(() => {
+      window.dispatchEvent(new Event('orbit:wallet-changed'));
+      const store = useOrbitStore.getState();
+      if (store.auth.authenticated) void store.refreshCardGame({ silent: true, afterWrite: true });
+    });
+    return () => { offNav(); offWallet(); };
+  }, [isAuxiliaryWindow, setActiveTab]);
+
+  if (isDesktopPet) return <DesktopPetPage />;
 
   if (isFloatingBall) {
     return (
