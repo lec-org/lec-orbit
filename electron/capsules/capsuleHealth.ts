@@ -1,7 +1,7 @@
 import { systemClock, type CapsuleClock, type CapsuleManager } from './capsuleManager';
 import type { CapsuleFailureRecord, CapsulePendingBoot } from './capsuleTypes';
 
-type Pause = 'sleep' | 'background' | 'authorization';
+type Pause = 'sleep' | 'background' | 'authorization' | 'login';
 type Stage = 'H1' | 'H2' | 'H3' | 'healthy' | 'failed';
 type Fault = CapsuleFailureRecord['reason'];
 
@@ -51,7 +51,7 @@ export class CapsuleHealth {
     if (paused === this.pauses.has(reason)) return;
     if (paused) {
       this.pauses.add(reason);
-      if (this.cancelTimer) {
+      if (this.cancelTimer && this.timerPaused()) {
         this.remaining = Math.max(0, this.deadline - this.clock.now());
         this.stopTimer();
       }
@@ -61,6 +61,12 @@ export class CapsuleHealth {
     }
   }
 
+  /** 本地登录壳仍需按时加载并上报首绘，只有登录后的前台时间计入稳定观察。 */
+  private timerPaused() {
+    return this.pauses.has('authorization') || this.pauses.has('sleep') || this.pauses.has('background') ||
+      (this.stage === 'H3' && this.pauses.has('login'));
+  }
+
   private stopTimer() {
     this.cancelTimer?.();
     this.cancelTimer = undefined;
@@ -68,10 +74,10 @@ export class CapsuleHealth {
 
   private resume() {
     const { boot, stage } = this;
-    if (!boot || this.pauses.size || this.cancelTimer || stage === 'failed' || stage === 'healthy') return;
+    if (!boot || this.timerPaused() || this.cancelTimer || stage === 'failed' || stage === 'healthy') return;
     this.deadline = this.clock.now() + this.remaining;
     this.cancelTimer = this.clock.schedule(this.remaining, () => {
-      if (boot !== this.boot || this.stage !== stage || this.pauses.size) return;
+      if (boot !== this.boot || this.stage !== stage || this.timerPaused()) return;
       this.cancelTimer = undefined;
       if (stage === 'H3') {
         this.stage = 'healthy';
@@ -207,6 +213,7 @@ export class CapsuleHealth {
     this.serviceUnavailable = false;
     this.observationLeft = limits.H3;
     this.pauses.delete('authorization');
+    this.pauses.delete('login');
   }
 
   dispose() {

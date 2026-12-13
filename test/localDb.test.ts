@@ -59,6 +59,11 @@ test('从第五版迁移至第六版，旧缓存、策略信封与制品跨重�
       etag: '"一"', stagedArtifactId: artifactId, activeArtifactId: null, lastKnownGoodId: null,
       previousGoodId: null, pendingBoot: null, lastSuccessfulCheckAt: 1, lastPolicyChangedAt: 1, lastCheckError: null,
     };
+    const empty = {
+      ...state, highestPolicySeq: 0, acceptedPolicy: null, payloadSha256: null, etag: null, stagedArtifactId: null,
+    };
+    db.saveCapsuleChannel(empty);
+    assert.deepEqual(db.getCapsuleChannel(scope), empty);
     const record = {
       ...scope, artifactId, filesSha256, signedPolicy: vector.envelope, revision: 1, installedAt: 4,
       healthyAt: null, failedVersions: [], gcPending: false,

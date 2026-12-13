@@ -1,5 +1,6 @@
 import { afterEach, expect, mock, spyOn, test } from 'bun:test';
 import { EventEmitter } from 'node:events';
+import { CapsuleHealth } from '../electron/capsules/capsuleHealth';
 import type { CapsuleMount } from '../electron/capsules/capsuleManager';
 import { getOrbitEndpoints } from '../src/shared/env';
 
@@ -16,13 +17,14 @@ class Contents extends EventEmitter {
   navigationHistory = { canGoBack: () => false, canGoForward: () => false };
   destroyed = false;
   requests: string[] = [];
+  reloadIgnoringCache = mock(() => {});
   isDestroyed() { return this.destroyed; }
   getURL() { return this.mainFrame.url; }
   getTitle() { return '云文档'; }
   setWindowOpenHandler() {}
   executeJavaScript = async () => {};
   async loadURL(url: string) {
-    this.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false });
+    this.emit('did-start-navigation', { url, isMainFrame: true, isSameDocument: false });
     this.mainFrame.url = url;
     this.emit('did-navigate');
   }
@@ -51,7 +53,7 @@ mock.module('electron', () => ({
 const { LocalDocHost } = await import('../electron/doc/localDocHost');
 const { WindowManager } = await import('../electron/windows/windowManager');
 
-function setup(legacy = false) {
+function setup(legacy = false, health?: CapsuleHealth) {
   const host = new LocalDocHost();
   Object.assign(host, { localOrigin: local });
   const channel = { highestPolicySeq: 1, stagedArtifactId: null as string | null };
@@ -73,11 +75,11 @@ function setup(legacy = false) {
   const wm = new WindowManager({ get: () => ({ docHibernateMinutes: 15 }) } as never,
     { recordDocVisit() {} } as never, () => '账户', () => false, '', '', host, { htmlPath: '' }, undefined,
     { getSharedSession: () => session as never, canAutoBridgeDocSignIn: () => false },
-    undefined, legacy ? undefined : manager as never);
+    undefined, legacy ? undefined : manager as never, health);
   const main = new Contents();
   const children: View[] = [];
   Object.assign(wm, { mainWindow: {
-    isDestroyed: () => false, webContents: main,
+    isDestroyed: () => false, isMinimized: () => false, isVisible: () => true, webContents: main,
     contentView: { children, addChildView: (v: View) => children.push(v),
       removeChildView: (v: View) => children.splice(children.indexOf(v), 1) },
   } });
@@ -131,6 +133,8 @@ test('消息绑定发送者、主框架、精确源和启动代次，只有主�
   const event = { sender: wc, senderFrame: wc.mainFrame };
   const valid = (patch = {}, boot = view.boot, payload = {}) =>
     wm.acceptsDocBridge({ ...event, ...patch } as never, boot, payload);
+  expect(valid()).toBe(true);
+  wc.mainFrame.url = local + '/login';
   expect(valid()).toBe(true);
   expect(valid({ sender: main })).toBe(false);
   expect(valid({ senderFrame: { ...wc.mainFrame } })).toBe(false);
@@ -336,4 +340,66 @@ test('快捷键也走确认，等待时路由或浮层变化会取消本次刷�
   wm.confirmDocReload(wc.requests[1]!, true);
   expect(await pending).toBe(false);
   expect(view.visible).toBe(true);
+});
+
+test('外部单点登录与授权接口直接刷新，未就绪且无编辑的本地页立即重建', async () => {
+  const health = new CapsuleHealth({
+    async advance() {}, async recordFailure() {}, async confirmHealthy() {},
+  });
+  const { wm, manager } = setup(false, health);
+  await flush();
+  const wc = views[0]!.webContents;
+  const newOpening = spyOn(health, 'newOpening');
+  const preventDefault = mock(() => {});
+  for (const url of [getOrbitEndpoints().ssoEndpoint + '/sign-in', local + '/api/auth/lec-sso/login']) {
+    await wc.loadURL(url);
+    expect(wm.acceptsDocBridge({ sender: wc, senderFrame: wc.mainFrame } as never, views[0]!.boot, {})).toBe(false);
+    await wm.docReload();
+    wc.emit('before-input-event', { preventDefault }, { type: 'keyDown', key: 'r', meta: true });
+  }
+  expect(wc.reloadIgnoringCache).toHaveBeenCalledTimes(4);
+  expect(wc.requests).toHaveLength(0);
+  expect(newOpening).not.toHaveBeenCalled();
+  await wc.loadURL(local + '/');
+  wm.reportDocEditorState(true);
+  const denied = wm.docReload();
+  expect(newOpening).not.toHaveBeenCalled();
+  wm.confirmDocReload(wc.requests[0]!, false);
+  await denied;
+  expect(newOpening).not.toHaveBeenCalled();
+  wm.reportDocEditorState(false);
+  wc.emit('before-input-event', { preventDefault }, { type: 'keyDown', key: 'F5' });
+  expect(wc.destroyed).toBe(true);
+  expect(wc.requests).toHaveLength(1);
+  expect(newOpening).toHaveBeenCalledTimes(1);
+  await flush();
+  const stalled = views[1]!.webContents;
+  await wm.docReload();
+  expect(stalled.destroyed).toBe(true);
+  expect(stalled.requests).toHaveLength(0);
+  await flush();
+  expect(manager.prepareMount).toHaveBeenCalledTimes(3);
+  expect(newOpening).toHaveBeenCalledTimes(2);
+  const ready = views[2]!.webContents;
+  ready.emit('did-finish-load');
+  wm.reportDocBoot(views[2]!.boot.attemptId, true);
+  const pending = wm.docReload();
+  expect(newOpening).toHaveBeenCalledTimes(2);
+  wm.confirmDocReload(ready.requests[0]!, true);
+  await pending;
+  expect(newOpening).toHaveBeenCalledTimes(3);
+  expect(ready.destroyed).toBe(true);
+  await flush();
+  health.dispose();
+});
+
+test('未打包且无本地资源时只允许配置的远端文档主框架使用旧桥', () => {
+  const { wm, host } = setup(true);
+  Object.assign(host, { localOrigin: null });
+  const wc = views[0]!.webContents;
+  const accepts = () => wm.acceptsDocBridge({ sender: wc, senderFrame: wc.mainFrame } as never, undefined, {});
+  wc.mainFrame.url = doc + '/';
+  expect(accepts()).toBe(true);
+  wc.mainFrame.url = doc + '.example/';
+  expect(accepts()).toBe(false);
 });

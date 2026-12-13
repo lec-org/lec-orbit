@@ -126,7 +126,7 @@ export class CapsuleRegistryService {
     const { artifactId, revision, gitSha } = target;
     if (policy.action !== action) throw new BadRequestException('请求动作与签名动作不一致');
     if (!deployment.apiContracts.includes(target.apiContract) ||
-        (action === 'publish' && deployment.gitSha && deployment.gitSha !== gitSha)) {
+        (action === 'publish' && deployment.gitSha !== gitSha)) {
       throw new BadRequestException('在役镜像或契约与目标不匹配');
     }
     await this.checkArtifacts(channel, target);

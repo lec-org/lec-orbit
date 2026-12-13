@@ -401,3 +401,52 @@ test('改名已完成而 SQLite 提交被中断，重启不从无记录目录创
   expect(await fs.readdir(store.paths.artifacts)).toEqual([]);
   restarted.dispose();
 });
+
+test('休眠后同策略和 304 直接空闲，不复核目录也不误报暂存，重开仍检查入口', async () => {
+  const source = fakeSource();
+  const { manager, store, options } = await setup(source);
+  await manager.checkForUpdate();
+  const initial = await manager.prepareMount();
+  if (initial.kind !== 'local') throw new Error('挂载失败');
+  await manager.confirmHealthy(initial.mount.boot);
+  await manager.releaseMount(initial.mount.mountId);
+  await store.collect();
+  expect(store.state()).toMatchObject({ activeArtifactId: null, lastKnownGoodId: first });
+  await fs.writeFile(path.join(store.paths.artifact(first), 'dist/index.html'), '损坏');
+  const phases: string[] = [];
+  manager.onProgress(({ phase }) => phases.push(phase));
+  await manager.checkForUpdate();
+  options.source.fetchPolicy = async () => ({ notModified: true });
+  await manager.checkForUpdate();
+  expect(phases).toEqual(['Checking', 'Idle', 'Checking', 'Idle']);
+  expect(store.state().stagedArtifactId).toBeNull();
+  expect(source.downloads).toBe(1);
+  expect(store.records()[0].failedVersions).toEqual([]);
+  expect(await manager.prepareMount()).toMatchObject({ kind: 'recovery', shouldDownload: false });
+  expect(store.records()[0].failedVersions[0]).toMatchObject({ reason: 'integrity', quarantined: true });
+});
+
+test('休眠期间健康目录损坏，另一版本运行时回滚复用立即隔离并回收，后续检查不再重试坏包', async () => {
+  const source = fakeSource();
+  const { manager, store } = await setup(source);
+  await manager.checkForUpdate();
+  const initial = await manager.prepareMount();
+  if (initial.kind !== 'local') throw new Error('挂载失败');
+  await manager.confirmHealthy(initial.mount.boot);
+  await manager.releaseMount(initial.mount.mountId);
+  await fs.writeFile(path.join(store.paths.artifact(first), 'dist/额外文件'), '损坏');
+  source.policy = b;
+  await manager.checkForUpdate();
+  expect(await manager.prepareMount()).toMatchObject({ kind: 'local', mount: { artifactId: second } });
+  source.policy = rollback;
+  await expect(manager.checkForUpdate()).rejects.toThrow(/清单外/);
+  expect(store.state()).toMatchObject({ lastKnownGoodId: null, stagedArtifactId: null, activeArtifactId: second });
+  await store.collect();
+  expect(store.records().find((item) => item.artifactId === first)).toMatchObject({
+    gcPending: true, failedVersions: [expect.objectContaining({ reason: 'integrity', quarantined: true })],
+  });
+  expect(await fs.readdir(store.paths.artifacts)).toEqual([second]);
+  await manager.checkForUpdate();
+  expect(source.downloads).toBe(2);
+  expect(manager.getState().progress.phase).toBe('Idle');
+});

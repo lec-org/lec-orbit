@@ -104,7 +104,7 @@ describe('通用安全解压', () => {
         await expect(extractSecureZipFile(file, dest, options)).rejects.toThrow(/实际解压体积超出/);
         expect(fs.existsSync(dest)).toBe(false);
       }
-      await expect(extractSecureZipFile(file, dest)).rejects.toThrow(/声明不一致/);
+      await expect(extractSecureZipFile(file, dest)).rejects.toThrow(/实际解压体积超出/);
     }
   });
 
@@ -160,11 +160,13 @@ describe('通用安全解压', () => {
       { name: './app/orbit.manifest.json', content: VALID_MANIFEST },
       { name: 'app\\index.html', content: '新版本' },
     ]);
-    expect(inspectZipBundle(zip).info).toMatchObject({ fileCount: 2, stripPrefix: 'app/' });
+    const limits = { maxFileCount: 2, maxUncompressedBytes: Buffer.byteLength(VALID_MANIFEST + '新版本') };
+    expect(inspectZipBundle(zip, limits).info).toMatchObject({ fileCount: 2, stripPrefix: 'app/' });
     const { file, dest } = fixture(zip);
     fs.mkdirSync(dest);
     fs.writeFileSync(path.join(dest, 'index.html'), '旧版本');
     await expect(extractZipFileSafelyAsync(file, dest, {
+      ...limits,
       onBeforeCommit() {
         fs.unlinkSync(file);
         throw new Error('模拟提交失败');
@@ -172,5 +174,25 @@ describe('通用安全解压', () => {
     })).rejects.toThrow(/模拟提交失败/);
     expect(fs.readFileSync(path.join(dest, 'index.html'), 'utf8')).toBe('旧版本');
     expect(fs.readdirSync(path.dirname(dest))).toEqual(['dist']);
+  });
+
+  test('恢复备份失败仍抛出原始提交错误', async () => {
+    const { file, dest } = fixture(buildTestZip([
+      { name: 'orbit.manifest.json', content: VALID_MANIFEST }, { name: 'index.html', content: '新版' },
+    ]));
+    fs.mkdirSync(dest);
+    const original = new Error('提交失败');
+    const rename = spyOn(fs.promises, 'rename');
+    try {
+      await expect(extractZipFileSafelyAsync(file, dest, {
+        onBeforeCommit() {
+          rename.mockRejectedValueOnce(new Error('备份被占用'));
+          throw original;
+        },
+      })).rejects.toBe(original);
+      expect(rename).toHaveBeenCalledTimes(3);
+    } finally {
+      rename.mockRestore();
+    }
   });
 });

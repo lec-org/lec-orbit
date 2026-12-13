@@ -215,7 +215,7 @@ export class VerifiedAssetReader {
       file = path.join(file, part);
     }
     if (!(await fs.lstat(file)).isFile()) throw new Error('资源不是普通文件');
-    const handle = await fs.open(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+    const handle = await fs.open(file, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
     try {
       const stat = await handle.stat();
       if (!stat.isFile() || stat.size !== item.size || item.size > limits.maxFileBytes) throw new Error('资源大小不匹配');

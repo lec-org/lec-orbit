@@ -6,27 +6,7 @@ import { CapsuleHealth } from '../electron/capsules/capsuleHealth';
 import type { CapsuleManager } from '../electron/capsules/capsuleManager';
 import type { CapsulePendingBoot } from '../electron/capsules/capsuleTypes';
 import { prepareLecDocSeed } from '../scripts/prepare-lec-doc-seed';
-import { b, first, rollback, second, setup, trust } from './helpers/capsule';
-
-function clock() {
-  let now = 0;
-  const tasks = new Map<() => void, number>();
-  return {
-    now: () => now, random: () => 0.5,
-    schedule(delay: number, work: () => void) {
-      tasks.set(work, now + delay);
-      return () => { tasks.delete(work); };
-    },
-    tick(ms: number) {
-      now += ms;
-      for (const [work, deadline] of tasks) {
-        if (now < deadline) continue;
-        tasks.delete(work);
-        work();
-      }
-    },
-  };
-}
+import { b, capsuleClock as clock, first, rollback, second, setup, trust } from './helpers/capsule';
 
 const origin = 'http://127.0.0.1:1234';
 const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
@@ -289,4 +269,27 @@ test('H3 授权返回不得沿用上个页面的就绪消息，新首绘后继�
   expect(manager.confirmHealthy).not.toHaveBeenCalled();
   time.tick(1);
   expect(manager.confirmHealthy).toHaveBeenCalledTimes(1);
+});
+
+test('本地登录只暂停 H3，未上报首绘的本地壳仍受 H2 超时约束', async () => {
+  const { health, time, wc, boot, manager } = unit();
+  health.setPaused('login', true);
+  wc.emit('did-finish-load');
+  time.tick(20_000);
+  await flush();
+  expect(manager.recordFailure).toHaveBeenCalledWith(boot, 'timeout');
+});
+
+test('外部授权不接受提前就绪，返回本地后须重新上报', () => {
+  const { health, time, wc, boot, manager, ready } = unit();
+  health.setPaused('authorization', true);
+  health.reportReady(boot);
+  time.tick(60_000);
+  health.setPaused('authorization', false);
+  wc.emit('did-finish-load');
+  expect(ready).not.toHaveBeenCalled();
+  expect(manager.recordFailure).not.toHaveBeenCalled();
+  health.reportReady(boot);
+  expect(ready).toHaveBeenCalledTimes(1);
+  health.dispose();
 });

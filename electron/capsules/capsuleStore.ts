@@ -142,6 +142,11 @@ export class CapsuleStore {
     if (failures.some((item) => item.artifactId !== id)) throw new Error('故障记录摘要不匹配');
     const state = this.state();
     if (state.stagedArtifactId === id && failures.some((item) => item.quarantined)) state.stagedArtifactId = null;
+    // 确定损坏的目录不能再作为回退目标，现有挂载和请求仍由租约保护到排空。
+    if (failures.some((item) => item.reason === 'integrity')) {
+      if (state.lastKnownGoodId === id) state.lastKnownGoodId = null;
+      if (state.previousGoodId === id) state.previousGoodId = null;
+    }
     this.db.saveCapsuleChannel(state, [{ ...this.record(id), failedVersions: failures }]);
   }
 
@@ -279,7 +284,9 @@ export class CapsuleStore {
     let moved = false;
     await this.retry(() => this.serial(async () => {
       const state = this.state();
-      if (id === this.seedId || pointers(state).includes(id) || this.leases.has(id)) return;
+      // 种子位于只读资源区，指针保护其记录；同摘要的热更副本仅在租约释放后移除。
+      const seed = id === this.seedId;
+      if (this.leases.has(id) || (!seed && pointers(state).includes(id))) return;
       this.retiring.add(id);
       try {
         const record = this.records().find((item) => item.artifactId === id);
@@ -288,10 +295,11 @@ export class CapsuleStore {
             await (this.gc.rename ?? fs.rename)(source, dest);
             moved = true;
           } catch (error) {
-            if (record) this.db.saveCapsuleChannel(state, [{ ...record, gcPending: true }]);
+            if (record && !seed) this.db.saveCapsuleChannel(state, [{ ...record, gcPending: true }]);
             throw error;
           }
         }
+        if (seed) return;
         // 磁盘回收不得抹掉隔离记录，否则下一轮轮询又会下载同一坏包。
         if (record?.failedVersions.length) this.db.saveCapsuleChannel(state, [{ ...record, gcPending: true }]);
         else if (record) this.db.saveCapsuleChannel(state, [], id);
@@ -309,6 +317,15 @@ export class CapsuleStore {
     return this.collecting;
   }
 
+  /** 单条路径异常留待下轮重试，不阻断同一渠道的其余清理。 */
+  private async cleanEntry(file: string, clean: () => Promise<void>) {
+    try {
+      await clean();
+    } catch (error) {
+      console.warn('胶囊目录回收失败，将在空闲时重试', path.basename(file), (error as NodeJS.ErrnoException)?.code);
+    }
+  }
+
   private async sweep() {
     const ids = new Set(this.records().map((record) => record.artifactId));
     for (const name of await fs.readdir(this.paths.artifacts)) {
@@ -316,10 +333,15 @@ export class CapsuleStore {
     }
     // 只删除启动时拍下的旧路径，不能在空闲清理时重新扫描正在下载的临时文件。
     for (const file of this.stale) {
-      await this.discard(file);
-      if (!(await exists(file))) this.stale.delete(file);
+      await this.cleanEntry(file, async () => {
+        await this.discard(file);
+        if (!(await exists(file))) this.stale.delete(file);
+      });
     }
-    for (const name of await fs.readdir(this.paths.trash)) await this.discard(path.join(this.paths.trash, name));
-    for (const id of ids) await this.retire(id);
+    for (const name of await fs.readdir(this.paths.trash)) {
+      const file = path.join(this.paths.trash, name);
+      await this.cleanEntry(file, () => this.discard(file));
+    }
+    for (const id of ids) await this.cleanEntry(id, () => this.retire(id));
   }
 }

@@ -89,3 +89,23 @@ export async function setup(source = fakeSource(), clock?: CapsuleClock, version
   }
   return { manager, source, resources, store, restart, publish };
 }
+
+export function capsuleClock() {
+  let now = 0;
+  const tasks = new Map<() => void, number>();
+  return {
+    now: () => now, random: () => 0.5,
+    schedule(delay: number, work: () => void) {
+      tasks.set(work, now + delay);
+      return () => { tasks.delete(work); };
+    },
+    tick(ms: number) {
+      now += ms;
+      for (const [work, deadline] of tasks) {
+        if (now < deadline) continue;
+        tasks.delete(work);
+        work();
+      }
+    },
+  };
+}
