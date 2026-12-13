@@ -70,13 +70,25 @@ function isCliClient(clientId: unknown, cfg: AppConfig): boolean {
   return typeof clientId === 'string' && cfg.cliClientIds.includes(clientId);
 }
 
-/** 旧登录允许无受众或应用标识。数组中每个 URI（含 URN）都必须精确指向 Orbit。 */
-function verifyResourceAudience(aud: unknown, resource: string): boolean {
+/**
+ * 校验 JWT 受众边界：
+ * - 公共 CLI 仅允许精确指向 Orbit API 资源，禁止混用 LecDoc、LecPunch 或组织令牌。
+ * - 非 CLI 客户端（现网 Orbit 桌面端等）除 Orbit API 外，兼容既有 LecPunch 受众与当前工作室组织受众，
+ *   仍拒绝 LecDoc 等跨平台资源令牌；胶囊等平台权限仍由 platformPermissions() 单独要求 Orbit API 受众。
+ */
+function verifyResourceAudience(aud: unknown, clientId: unknown, cfg: AppConfig): boolean {
   if (aud === undefined) return false;
+  const resource = cfg.orbitApiResource;
+  const allowedResources = new Set<string>();
+  if (resource) allowedResources.add(resource);
+  if (!isCliClient(clientId, cfg)) {
+    if (cfg.punchApiResource) allowedResources.add(cfg.punchApiResource);
+    if (cfg.ssoOrgId) allowedResources.add(`urn:logto:organization:${cfg.ssoOrgId}`);
+  }
   const audiences = Array.isArray(aud) ? aud : [aud];
   for (const value of audiences) {
     if (typeof value !== 'string' || !value || value !== value.trim() ||
-        (/^[a-z][a-z0-9+.-]*:/i.test(value) && value !== resource)) {
+        (/^[a-z][a-z0-9+.-]*:/i.test(value) && !allowedResources.has(value))) {
       throw new UnauthorizedException('令牌受众与当前服务不匹配');
     }
   }
@@ -162,7 +174,7 @@ export class AuthService {
       const { payload } = await jwtVerify(token, this.getJwks(), {
         issuer: this.cfg.ssoIssuer,
       });
-      const isOrbitResource = verifyResourceAudience(payload.aud, this.cfg.orbitApiResource);
+      const isOrbitResource = verifyResourceAudience(payload.aud, payload.client_id, this.cfg);
       const sub = typeof payload.sub === 'string' ? payload.sub : '';
       if (!sub) {
         throw new UnauthorizedException('JWT 缺少 sub');

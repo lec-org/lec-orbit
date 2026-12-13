@@ -18,6 +18,7 @@ import { RosterController } from '../src/modules/roster/roster.controller.js';
 import { RosterService } from '../src/modules/roster/roster.service.js';
 
 const orbit = 'https://orbit.lecspace.top/api';
+const punch = 'https://api.lecpunch.lec.org';
 const doc = 'https://doc.lecspace.top/api';
 const cli = 'whsupd78hpecs5susw9r9';
 const cfg = loadAppConfig({ LEC_ORBIT_API_RESOURCE: orbit });
@@ -38,7 +39,7 @@ function sign(patch: JWTPayload = {}) {
 
 describe('资源令牌受众与身份', () => {
   it('签名有效的其他资源、混合资源或未配置受众的资源令牌均被拒绝', async () => {
-    for (const aud of [doc, 'urn:logto:organization:lec-studio', [orbit, doc], ['app', doc], orbit + '/']) {
+    for (const aud of [doc, punch, 'urn:logto:organization:lec-studio', [orbit, doc], ['app', doc], orbit + '/']) {
       const denied = auth.verifyToken(await sign({ aud }));
       await expect(denied).rejects.toBeInstanceOf(UnauthorizedException);
       await expect(denied).rejects.toThrow('令牌受众与当前服务不匹配');
@@ -161,11 +162,19 @@ describe('客户端访问受保护接口', () => {
     }
   });
 
-  it('桌面端应用受众、无受众登录和机器客户端保持原有访问与角色授权', async () => {
-    for (const aud of ['desktop-app', undefined]) {
-      const token = await sign({ aud, client_id: 'desktop-app', scope: 'openid', username: 'desktop', name: '桌面成员' });
+  it('桌面端兼容考勤与组织受众、无受众登录和机器客户端，且仍拒绝跨平台文档受众', async () => {
+    for (const aud of ['desktop-app', undefined, punch, 'urn:logto:organization:lec-studio']) {
+      const token = await sign({
+        aud, client_id: 'desktop-app', scope: 'openid', username: 'desktop', name: '桌面成员',
+        organization_roles: ['lec-studio:release-ops'],
+      });
+      expect((await auth.verifyToken(token)).permissions).toEqual([]);
       expect((await request(me, token)).statusCode).toBe(200);
       expect((await request(events, token)).statusCode).toBe(200);
+    }
+    for (const aud of [doc, 'urn:logto:organization:other-org']) {
+      const token = await sign({ aud, client_id: 'desktop-app', scope: 'openid' });
+      expect((await request(me, token)).statusCode).toBe(401);
     }
     const token = await sign({ client_id: '7toqbspr0d0dcgcdfko3n', scope: '', organization_roles: ['lec-studio:release-ops'] });
     expect((await auth.verifyToken(token)).permissions).toEqual([P.CapsuleRead, P.CapsulePublish, P.CapsuleRollback]);
