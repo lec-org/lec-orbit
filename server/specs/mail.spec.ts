@@ -10,7 +10,7 @@ import { APP_CONFIG, loadAppConfig, type AppConfig } from '../src/config/env.con
 import { ALL_ENTITIES } from '../src/database/data-source.js';
 import { OrbitHttpExceptionFilter } from '../src/common/filters/http-exception.filter.js';
 import { AuthService } from '../src/modules/auth/auth.service.js';
-import type { AuthUser } from '../src/modules/auth/auth.types.js';
+import { OrbitPermission, type AuthUser } from '../src/modules/auth/auth.types.js';
 import { MailMessageEntity } from '../src/modules/mail/entities/mail-message.entity.js';
 import { MailTemplateEntity } from '../src/modules/mail/entities/mail-template.entity.js';
 import { InternalMailController } from '../src/modules/mail/internal-mail.controller.js';
@@ -1090,7 +1090,7 @@ describe('MailController 与 InternalMailController 权限与 HTTP 校验', () =
     avatar: '',
     organizations: ['lec-studio'],
     roles: ['captain'],
-    permissions: [],
+    permissions: [OrbitPermission.MailManage],
     isStudio: true,
     isCaptain: true,
   };
@@ -1114,7 +1114,7 @@ describe('MailController 与 InternalMailController 权限与 HTTP 校验', () =
     avatar: '',
     organizations: ['lec-studio'],
     roles: ['captain'],
-    permissions: [],
+    permissions: [OrbitPermission.MailManage],
     isStudio: true,
     isCaptain: true,
     isTestAccount: true,

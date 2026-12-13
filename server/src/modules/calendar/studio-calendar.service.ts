@@ -8,7 +8,7 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, IsNull, Repository } from 'typeorm';
-import type { AuthUser } from '../auth/auth.types.js';
+import { hasPermission, OrbitPermission, type AuthUser } from '../auth/auth.types.js';
 import { RealtimeHub } from '../realtime/realtime.hub.js';
 import { RosterService, type MemberDTO } from '../roster/roster.service.js';
 import {
@@ -472,7 +472,7 @@ export class StudioCalendarService {
       deletedAt: null,
     });
 
-    applySettings(user, entity, input, this.rosterService.hasCurrentCaptainRole(user.roles));
+    applySettings(user, entity, input);
     await this.repo.save(entity);
     const dto = toDto(entity);
     if (user.isTestAccount) {
@@ -496,8 +496,8 @@ export class StudioCalendarService {
     if (user.isTestAccount && existing.creatorId !== user.userId) {
       throw new ForbiddenException('受控测试账号仅可修改自己创建的测试日程，不可改动正式团队日程');
     }
-    if (existing.creatorId !== user.userId && !user.isCaptain) {
-      throw new ForbiddenException('仅日程发起人或工作室队长可以修改该团队日程');
+    if (existing.creatorId !== user.userId && !hasPermission(user, OrbitPermission.CalendarManage)) {
+      throw new ForbiddenException('仅日程发起人或日历管理员可以修改该团队日程');
     }
 
     const previousScope = (event: StudioCalendarEventEntity) => ({
@@ -520,7 +520,6 @@ export class StudioCalendarService {
       input.autoDocRootFolder !== undefined ||
       input.autoDocTitlePrefix !== undefined ||
       input.autoDocSectionPrompts !== undefined;
-    const hasCaptainRole = this.rosterService.hasCurrentCaptainRole(user.roles);
 
     /** 将本次增量变更应用到目标实体上，保留并发 rsvp() 写入的未改动 attendeeResponses。 */
     const applyPatchToEntity = (
@@ -558,7 +557,7 @@ export class StudioCalendarService {
         }
         target.attendeeResponses = pruned;
       }
-      applySettings(user, target, input, hasCaptainRole);
+      applySettings(user, target, input);
       target.updatedAt = new Date();
     };
 
@@ -694,8 +693,8 @@ export class StudioCalendarService {
     if (user.isTestAccount && existing.creatorId !== user.userId) {
       throw new ForbiddenException('受控测试账号仅可删除自己创建的测试日程，不可删除正式团队日程');
     }
-    if (existing.creatorId !== user.userId && !user.isCaptain) {
-      throw new ForbiddenException('仅日程发起人或工作室队长可以删除该团队日程');
+    if (existing.creatorId !== user.userId && !hasPermission(user, OrbitPermission.CalendarManage)) {
+      throw new ForbiddenException('仅日程发起人或日历管理员可以删除该团队日程');
     }
 
     existing.deletedAt = new Date();

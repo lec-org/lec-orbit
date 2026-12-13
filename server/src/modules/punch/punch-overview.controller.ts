@@ -1,7 +1,8 @@
 import { Controller, Get, Query, UseGuards } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
 import { collectOverview } from '../../common/overview.js';
-import { PunchAdminOnly, PunchAuthGuard, PunchCurrentUser, type PunchAuthUser } from './punch-auth.guard.js';
+import { OrbitPermission } from '../auth/auth.types.js';
+import { RequirePunchPermissions, PunchAuthGuard, PunchCurrentUser, type PunchAuthUser } from './punch-auth.guard.js';
 import { PunchAttendanceController } from './punch-attendance.controller.js';
 import { PunchRecordsController } from './punch-records.controller.js';
 import { PunchStatsAssessmentController } from './punch-stats-assessment.service.js';
@@ -40,7 +41,7 @@ export class PunchOverviewController {
   }
 
   @Get('admin/attendance/overview')
-  @PunchAdminOnly()
+  @RequirePunchPermissions(OrbitPermission.PunchAttendanceManage)
   async attendanceOverview(@PunchCurrentUser() user: PunchAuthUser, @Query('week') week?: string) {
     return collectOverview({
       members: () => this.module.get(PunchUsersController).listMembers(user),

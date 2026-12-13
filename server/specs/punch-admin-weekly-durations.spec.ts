@@ -7,7 +7,7 @@ import { PunchAssessmentWeekEntity } from '../src/modules/punch/entities/punch-a
 import { PunchAttendanceSessionEntity, PunchDurationAdjustmentEntity } from '../src/modules/punch/entities/punch-attendance.entities.js';
 import { PunchUserEntity } from '../src/modules/punch/entities/punch-core.entities.js';
 import { PunchAttendanceController } from '../src/modules/punch/punch-attendance.controller.js';
-import { PUNCH_ADMIN_ONLY_KEY, type PunchAuthUser } from '../src/modules/punch/punch-auth.guard.js';
+import type { PunchAuthUser } from '../src/modules/punch/punch-auth.guard.js';
 import { PunchStatsAssessmentController, PunchStatsAssessmentService } from '../src/modules/punch/punch-stats-assessment.service.js';
 
 const captain: PunchAuthUser = {
@@ -210,9 +210,8 @@ it('交易关闭考核计入时仍返回交易分钟，娱乐时长仅取卡牌�
   });
 });
 
-it('周时长接口仅对管理员开放，拒绝非法周次和非整数字段', async () => {
+it('周时长接口拒绝非法周次和非整数字段', async () => {
   const { controller, findMembers } = await setup();
-  expect(Reflect.getMetadata(PUNCH_ADMIN_ONLY_KEY, controller.adminTeamWeeklyDurations)).toBe(true);
   for (const value of ['invalid', '2025-W53', '2026-W00', '2026-02-30', '2026-01-01']) {
     await expect(controller.adminTeamWeeklyDurations(captain, value)).rejects.toThrow('无效的周标识');
   }

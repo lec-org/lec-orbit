@@ -1,5 +1,5 @@
 import { LedgerDirection, PunchNotificationKind, ReceiptFilter } from '../../common/business-enums.js';
-import { LedgerEntryState, PunchMemberState, PunchRole, TeamEventState } from '../../common/business-enums.js';
+import { LedgerEntryState, PunchMemberState, TeamEventState } from '../../common/business-enums.js';
 /**
  * 团队协作运维模块（PostgreSQL TypeORM 版）：
  * 完整承接 LecPunch 的团队活动 (/team-events/*)、财务账本 (/team-ledger/*)、
@@ -37,6 +37,7 @@ import { In, Raw, Repository } from 'typeorm';
 import { z } from 'zod';
 import { collectOverview } from '../../common/overview.js';
 import { APP_CONFIG, type AppConfig } from '../../config/env.config.js';
+import { hasPermission, OrbitPermission } from '../auth/auth.types.js';
 import { S3StorageService } from '../storage/s3-storage.service.js';
 import {
   PunchNotificationEntity,
@@ -48,7 +49,7 @@ import {
 } from './entities/punch-collab.entities.js';
 import { PunchUserEntity } from './entities/punch-core.entities.js';
 import {
-  PunchAdminOnly,
+  RequirePunchPermissions,
   PunchAuthGuard,
   PunchCurrentUser,
   type PunchAuthUser,
@@ -323,11 +324,11 @@ export class PunchTeamOpsController implements OnModuleInit, OnModuleDestroy {
   }
 
   /** 向在线的 SSE 客户端广播通知变更事件（不携带敏感正文，由前端重新拉取鉴权接口）。 */
-  private broadcastNotificationChange(teamId: string, opts?: { userId?: string; adminOnly?: boolean }): void {
+  private broadcastNotificationChange(teamId: string, opts?: { userId?: string; permission?: OrbitPermission }): void {
     for (const sub of this.sseSubscribers) {
       if (sub.user.teamId !== teamId) continue;
       if (opts?.userId && sub.user.userId !== opts.userId) continue;
-      if (opts?.adminOnly && sub.user.role !== PunchRole.Admin) continue;
+      if (opts?.permission && !hasPermission(sub.user, opts.permission)) continue;
       try {
         sub.send('notifications.changed', {});
       } catch {
@@ -349,7 +350,7 @@ export class PunchTeamOpsController implements OnModuleInit, OnModuleDestroy {
   }
 
   @Get('team-events/admin/events')
-  @PunchAdminOnly()
+  @RequirePunchPermissions(OrbitPermission.PunchMemberManage)
   async listAdminEvents(@PunchCurrentUser() user: PunchAuthUser) {
     const items = await this.eventRepo.find({
       where: { teamId: user.teamId },
@@ -360,7 +361,7 @@ export class PunchTeamOpsController implements OnModuleInit, OnModuleDestroy {
   }
 
   @Post('team-events/admin/events')
-  @PunchAdminOnly()
+  @RequirePunchPermissions(OrbitPermission.PunchMemberManage)
   createEvent(@PunchCurrentUser() user: PunchAuthUser, @Body() rawBody: unknown) {
     const input = CreateEventSchema.parse(rawBody);
     const now = new Date();
@@ -380,7 +381,7 @@ export class PunchTeamOpsController implements OnModuleInit, OnModuleDestroy {
   }
 
   @Patch('team-events/admin/events/:eventId')
-  @PunchAdminOnly()
+  @RequirePunchPermissions(OrbitPermission.PunchMemberManage)
   async updateEvent(
     @PunchCurrentUser() user: PunchAuthUser,
     @Param('eventId') eventId: string,
@@ -403,7 +404,7 @@ export class PunchTeamOpsController implements OnModuleInit, OnModuleDestroy {
   // ── 团队财务账本 (/team-ledger/*) ──
 
   @Get('team-ledger/admin/overview')
-  @PunchAdminOnly()
+  @RequirePunchPermissions(OrbitPermission.PunchLedgerManage)
   async ledgerOverview(@PunchCurrentUser() user: PunchAuthUser,
     @Query() query: { view?: string; from?: string; to?: string; type?: string; status?: string;
       category?: string; granularity?: string; limit?: string }) {
@@ -416,7 +417,7 @@ export class PunchTeamOpsController implements OnModuleInit, OnModuleDestroy {
   }
 
   @Get('team-ledger/admin/entries')
-  @PunchAdminOnly()
+  @RequirePunchPermissions(OrbitPermission.PunchLedgerManage)
   async listLedger(
     @PunchCurrentUser() user: PunchAuthUser,
     @Query('from') rawFrom?: string,
@@ -461,7 +462,7 @@ export class PunchTeamOpsController implements OnModuleInit, OnModuleDestroy {
   }
 
   @Post('team-ledger/admin/entries')
-  @PunchAdminOnly()
+  @RequirePunchPermissions(OrbitPermission.PunchLedgerManage)
   async createLedger(@PunchCurrentUser() user: PunchAuthUser, @Body() rawBody: unknown) {
     const input = CreateLedgerSchema.parse(rawBody);
     const id = input.requestKey
@@ -504,7 +505,7 @@ export class PunchTeamOpsController implements OnModuleInit, OnModuleDestroy {
   }
 
   @Patch('team-ledger/admin/entries/:entryId/void')
-  @PunchAdminOnly()
+  @RequirePunchPermissions(OrbitPermission.PunchLedgerManage)
   async voidLedger(
     @PunchCurrentUser() user: PunchAuthUser,
     @Param('entryId') entryId: string,
@@ -533,7 +534,7 @@ export class PunchTeamOpsController implements OnModuleInit, OnModuleDestroy {
   }
 
   @Post('team-ledger/admin/entries/:entryId/reversal')
-  @PunchAdminOnly()
+  @RequirePunchPermissions(OrbitPermission.PunchLedgerManage)
   async reverseLedger(
     @PunchCurrentUser() user: PunchAuthUser,
     @Param('entryId') entryId: string,
@@ -620,7 +621,7 @@ export class PunchTeamOpsController implements OnModuleInit, OnModuleDestroy {
   }
 
   @Get('team-ledger/admin/summary')
-  @PunchAdminOnly()
+  @RequirePunchPermissions(OrbitPermission.PunchLedgerManage)
   async ledgerSummary(
     @PunchCurrentUser() user: PunchAuthUser,
     @Query('from') rawFrom?: string,
@@ -674,7 +675,7 @@ export class PunchTeamOpsController implements OnModuleInit, OnModuleDestroy {
   }
 
   @Get('team-ledger/admin/trend')
-  @PunchAdminOnly()
+  @RequirePunchPermissions(OrbitPermission.PunchLedgerManage)
   async ledgerTrend(
     @PunchCurrentUser() user: PunchAuthUser,
     @Query('granularity') rawGranularity?: string,
@@ -737,7 +738,7 @@ export class PunchTeamOpsController implements OnModuleInit, OnModuleDestroy {
   }
 
   @Get('team-ledger/admin/export')
-  @PunchAdminOnly()
+  @RequirePunchPermissions(OrbitPermission.PunchLedgerManage)
   @Header('Content-Type', 'text/csv; charset=utf-8')
   async exportLedger(@PunchCurrentUser() user: PunchAuthUser) {
     // 显式投影导出 CSV 所需业务字段，严格排除 proofFileBase64 防止全表导出 OOM
@@ -902,14 +903,14 @@ export class PunchTeamOpsController implements OnModuleInit, OnModuleDestroy {
           createdAt: now,
         }),
       );
-      this.broadcastNotificationChange(user.teamId, { adminOnly: true });
+      this.broadcastNotificationChange(user.teamId, { permission: OrbitPermission.PunchReportManage });
     }
 
     return saved;
   }
 
   @Get('reports/admin')
-  @PunchAdminOnly()
+  @RequirePunchPermissions(OrbitPermission.PunchReportManage)
   async listReports(
     @PunchCurrentUser() user: PunchAuthUser,
     @Query('page') rawPage?: string,
@@ -938,7 +939,7 @@ export class PunchTeamOpsController implements OnModuleInit, OnModuleDestroy {
   }
 
   @Patch('reports/admin/:reportId')
-  @PunchAdminOnly()
+  @RequirePunchPermissions(OrbitPermission.PunchReportManage)
   async processReport(
     @PunchCurrentUser() user: PunchAuthUser,
     @Param('reportId') reportId: string,
@@ -961,7 +962,7 @@ export class PunchTeamOpsController implements OnModuleInit, OnModuleDestroy {
   }
 
   @Get('reports/admin/:reportId/images/:imageId')
-  @PunchAdminOnly()
+  @RequirePunchPermissions(OrbitPermission.PunchReportManage)
   async getReportImage(
     @PunchCurrentUser() user: PunchAuthUser,
     @Param('reportId') reportId: string,
@@ -996,42 +997,35 @@ export class PunchTeamOpsController implements OnModuleInit, OnModuleDestroy {
 
   // ── LecPunch 站内通知 (/notifications/*) ──
 
+  /** 列表和已读回执都会返回正文，必须共用同一可见范围。 */
+  private scopedNotifications(user: PunchAuthUser) {
+    return this.notifRepo.createQueryBuilder('n')
+      .where('n.team_id = :teamId', { teamId: user.teamId })
+      .andWhere(`(
+        (n.audience = 'user' AND n.user_id = :uid)
+        OR (n.audience = 'team_members' AND (
+          n.recipient_user_ids IS NULL OR n.recipient_user_ids = '[]'::jsonb OR n.recipient_user_ids ? :uid
+        ))
+        OR (n.audience = 'team_admin' AND (n.type = :report OR :canSend))
+      )`, {
+        uid: user.userId,
+        report: PunchNotificationKind.ReportSubmitted,
+        canReview: hasPermission(user, OrbitPermission.PunchReportManage),
+        canSend: hasPermission(user, OrbitPermission.PunchNoticeSend),
+      })
+      .andWhere('(n.type <> :report OR :canReview)');
+  }
+
   /** 查询当前用户可见的通知及合并回执表（punch_notification_receipts）后的真实已读状态。 */
   private async queryScopedNotificationsWithAck(
     user: PunchAuthUser,
     opts?: { status?: `${ReceiptFilter}`; limit?: number; before?: string },
   ) {
-    const rawRows = await this.notifRepo
-      .createQueryBuilder('n')
-      .where('n.team_id = :teamId', { teamId: user.teamId })
-      .andWhere(
-        user.role === PunchRole.Admin
-          ? '(n.user_id = :uid OR n.audience IN (:...audiences))'
-          : "(n.type <> 'report.submitted' AND (n.user_id = :uid OR n.audience = :all))",
-        {
-          uid: user.userId,
-          all: 'team_members',
-          audiences: ['team_members', 'team_admin'],
-        },
-      )
+    const scoped = await this.scopedNotifications(user)
       .orderBy('n.created_at', 'DESC')
       .addOrderBy('n.id', 'DESC')
       .take(300)
       .getMany();
-
-    // 过滤限定接收人列表的群发通知（与原 LecPunch scope 语义完全一致）
-    const scoped = rawRows.filter((n) => {
-      if (n.audience === 'team_members') {
-        if (Array.isArray(n.recipientUserIds) && n.recipientUserIds.length > 0) {
-          return n.recipientUserIds.includes(user.userId);
-        }
-        return true;
-      }
-      if (n.audience === 'team_admin') {
-        return user.role === PunchRole.Admin;
-      }
-      return n.userId === user.userId;
-    });
 
     if (scoped.length === 0) return [];
 
@@ -1115,9 +1109,7 @@ export class PunchTeamOpsController implements OnModuleInit, OnModuleDestroy {
     @Param('notificationId') notificationId: string,
   ) {
     const cleanId = notificationId.trim();
-    const notice = await this.notifRepo.findOne({
-      where: { id: cleanId, teamId: user.teamId },
-    });
+    const notice = await this.scopedNotifications(user).andWhere('n.id = :id', { id: cleanId }).getOne();
     if (!notice) {
       throw new NotFoundException('通知不存在');
     }
@@ -1158,7 +1150,7 @@ export class PunchTeamOpsController implements OnModuleInit, OnModuleDestroy {
   }
 
   @Post('notifications/admin/notices')
-  @PunchAdminOnly()
+  @RequirePunchPermissions(OrbitPermission.PunchNoticeSend)
   async createAdminNotice(@PunchCurrentUser() user: PunchAuthUser, @Body() rawBody: unknown) {
     if (user.isTestAccount) {
       throw new ForbiddenException('受控测试账号不可向正式成员群发全员通知');
@@ -1209,12 +1201,14 @@ export class PunchTeamOpsController implements OnModuleInit, OnModuleDestroy {
       createdAt: new Date(),
     });
     const saved = await this.notifRepo.save(rec);
-    this.broadcastNotificationChange(user.teamId);
+    this.broadcastNotificationChange(user.teamId, {
+      permission: input.audience === 'team_admin' ? OrbitPermission.PunchNoticeSend : undefined,
+    });
     return saved;
   }
 
   @Get('notifications/admin/sent')
-  @PunchAdminOnly()
+  @RequirePunchPermissions(OrbitPermission.PunchNoticeSend)
   async listSentNotices(@PunchCurrentUser() user: PunchAuthUser) {
     const rows = await this.notifRepo.find({
       where: {
@@ -1243,7 +1237,7 @@ export class PunchTeamOpsController implements OnModuleInit, OnModuleDestroy {
   }
 
   @Get('notifications/admin/:notificationId/read-status')
-  @PunchAdminOnly()
+  @RequirePunchPermissions(OrbitPermission.PunchNoticeSend)
   async getNoticeReadStatus(
     @PunchCurrentUser() user: PunchAuthUser,
     @Param('notificationId') notificationId: string,

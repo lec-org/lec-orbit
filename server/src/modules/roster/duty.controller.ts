@@ -1,12 +1,12 @@
-import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, Inject, Put, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, Put, UseGuards } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import type { DataSource } from 'typeorm';
 import { z } from 'zod';
 import { CurrentUser } from '../../common/decorators/current-user.decorator.js';
+import { RequirePermissions } from '../../common/decorators/require-permissions.decorator.js';
+import { PermissionsGuard } from '../../common/guards/permissions.guard.js';
 import { SsoAuthGuard } from '../../common/guards/sso-auth.guard.js';
-import { APP_CONFIG, type AppConfig } from '../../config/env.config.js';
-import type { AuthUser } from '../auth/auth.types.js';
-import { isCaptainRole } from '../auth/auth.service.js';
+import { OrbitPermission, type AuthUser } from '../auth/auth.types.js';
 
 // Names must round-trip through the settings editor (one line per group, comma-separated members).
 const name = z.string().trim().min(1).max(80).regex(/^[^、,，\r\n]+$/);
@@ -15,7 +15,7 @@ const schedule = z.object({ groups: z.array(z.array(name).min(1).max(100)).max(1
 @Controller('api/v1/duty-schedule')
 @UseGuards(SsoAuthGuard)
 export class DutyController {
-  constructor(@InjectDataSource() private db: DataSource, @Inject(APP_CONFIG) private cfg: AppConfig) {}
+  constructor(@InjectDataSource() private db: DataSource) {}
 
   @Get()
   async get(@CurrentUser() user: AuthUser) {
@@ -26,9 +26,10 @@ export class DutyController {
   }
 
   @Put()
+  @UseGuards(PermissionsGuard)
+  @RequirePermissions(OrbitPermission.DutyManage)
   async save(@CurrentUser() user: AuthUser, @Body() body: unknown) {
-    const captain = isCaptainRole(user.roles, this.cfg.ssoOrgId, false);
-    if (!user.isStudio || !captain) throw new ForbiddenException('仅工作室队长可管理值日生');
+    if (!user.isStudio) throw new ForbiddenException('仅工作室成员可管理值日生');
     if (user.isTestAccount) throw new ForbiddenException('受控测试账号不可修改正式值日排班');
     const input = schedule.safeParse(body);
     if (!input.success) throw new BadRequestException('排班格式不正确');

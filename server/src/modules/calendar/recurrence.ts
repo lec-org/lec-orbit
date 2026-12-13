@@ -1,6 +1,6 @@
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { CalendarRecurrenceType, CalendarWeekday } from './calendar.enums.js';
-import type { AuthUser } from '../auth/auth.types.js';
+import { hasPermission, OrbitPermission, type AuthUser } from '../auth/auth.types.js';
 import type { StudioCalendarEventEntity } from './entities/studio-calendar-event.entity.js';
 
 export type CalendarSettings = Pick<StudioCalendarEventEntity,
@@ -31,13 +31,13 @@ export function calendarSettings(row: Partial<CalendarSettings>): CalendarSettin
   };
 }
 
-/** 队长身份取自已验证会话，自动任务沿用实际配置人的 SSO 身份。 */
-export function applySettings(user: AuthUser, row: StudioCalendarEventEntity, changes: Partial<CalendarSettings>, hasCaptainRole: boolean) {
+/** 日历管理权限取自已验证会话，自动任务沿用实际配置人的 SSO 身份。 */
+export function applySettings(user: AuthUser, row: StudioCalendarEventEntity, changes: Partial<CalendarSettings>) {
   const settings = calendarSettings(row);
   for (const key of Object.keys(settings) as Array<keyof CalendarSettings>) {
     if (changes[key] === undefined) continue;
     if (key.startsWith('autoDoc')) {
-      if (!user.isStudio || !hasCaptainRole || user.isTestAccount) throw new ForbiddenException('仅正式队长可配置会议云文档');
+      if (!user.isStudio || !hasPermission(user, OrbitPermission.CalendarManage) || user.isTestAccount) throw new ForbiddenException('仅具有日历管理权限的正式成员可配置会议云文档');
       if (settings.autoDocEnabled || changes.autoDocEnabled || row.autoDocActorId) row.autoDocActorId = user.userId;
     }
     Object.assign(settings, { [key]: changes[key] });
