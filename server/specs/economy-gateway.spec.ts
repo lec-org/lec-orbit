@@ -2,7 +2,7 @@ import 'reflect-metadata';
 import { describe, expect, it } from 'bun:test';
 import { BadRequestException, ConflictException, ForbiddenException, GoneException } from '@nestjs/common';
 import { loadAppConfig } from '../src/config/env.config.js';
-import type { AuthUser } from '../src/modules/auth/auth.types.js';
+import { OrbitPermission, type AuthUser } from '../src/modules/auth/auth.types.js';
 import { EconomyGatewayService } from '../src/modules/economy/economy-gateway.service.js';
 import { SpendCoinSchema } from '../src/modules/economy/economy.types.js';
 import { MiniAppCredentialEntity } from '../src/modules/economy/entities/mini-app-credential.entity.js';
@@ -41,6 +41,52 @@ describe('EconomyGatewayService 交易隔离、过期退款提交与定时回收
     };
     const gateway = new EconomyGatewayService(db as never, cfg, {} as never, {} as never);
     expect((await gateway.getWager(FORMAL_USER, '应用', order.id)).opponentUserId).toBe(FORMAL_USER.userId);
+  });
+
+  it('私密约战仅参与者或正式经济管理员可查看和取消，公开约战允许普通成员旁观', async () => {
+    const order = {
+      id: '订单', creatorUserId: '发起人', status: 'pending_accept', createdAt: new Date(), acceptExpiresAt: new Date(),
+    };
+    const participants = [{ userId: '发起人', role: 'creator' }, { userId: '应战人', role: 'opponent' }];
+    const manager = {
+      createQueryBuilder: () => ({ setLock: () => ({ where: () => ({ getOne: async () => ({ ...order }) }) }) }),
+      find: async () => participants,
+      save: async () => undefined,
+    };
+    const db = {
+      getRepository: () => ({ findOne: async () => order, find: manager.find }),
+      transaction: (run: (mgr: typeof manager) => Promise<void>) => run(manager),
+    };
+    const gateway = new EconomyGatewayService(db as never, cfg, {} as never, {} as never);
+    const admin = { ...FORMAL_USER, permissions: [OrbitPermission.EconomyAdmin] };
+    const tester = { ...admin, isTestAccount: true };
+    for (const user of [FORMAL_USER, { ...FORMAL_USER, isCaptain: true }, tester]) {
+      await expect(gateway.getWager(user, '应用', order.id)).rejects.toMatchObject({ status: 403 });
+      await expect(gateway.cancelWager(user, '应用', order.id)).rejects.toMatchObject({ status: 403 });
+    }
+    for (const user of [admin, ...participants.map(p => ({ ...FORMAL_USER, userId: p.userId }))]) {
+      expect((await gateway.getWager(user, '应用', order.id)).orderId).toBe(order.id);
+      expect(await gateway.cancelWager(user, '应用', order.id)).toEqual({ ok: true });
+    }
+    participants.pop();
+    expect((await gateway.getWager(FORMAL_USER, '应用', order.id)).orderId).toBe(order.id);
+    await expect(gateway.cancelWager(FORMAL_USER, '应用', order.id)).rejects.toMatchObject({ status: 403 });
+    await expect(gateway.getWager(tester, '应用', order.id)).rejects.toMatchObject({ status: 403 });
+  });
+
+  it('受控经济管理员不能取消正式成员发起的对局，退款前即拒绝', async () => {
+    const order = { creatorUserId: '正式成员', status: 'pending_accept' };
+    const manager = {
+      createQueryBuilder: () => ({ setLock: () => ({ where: () => ({ getOne: async () => order }) }) }),
+    };
+    const db = { transaction: (run: (mgr: typeof manager) => Promise<void>) => run(manager) };
+    const gateway = new EconomyGatewayService(db as never, cfg, {} as never, {} as never);
+    const tester = {
+      ...FORMAL_USER, roles: ['lec-studio:economy-admin'], permissions: [OrbitPermission.EconomyAdmin], isTestAccount: true,
+    };
+    await expect(gateway.cancelWager(tester, '应用', '正式对局')).rejects.toMatchObject({
+      status: 403, message: '受控测试账号仅可取消自己发起的历史赌约',
+    });
   });
 
   it('assertTradingCounterparty 补查 PunchUserEntity（logtoUserId 或 id）命中 status=test 时抛 403', async () => {

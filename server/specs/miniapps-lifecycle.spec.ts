@@ -2,6 +2,8 @@ import 'reflect-metadata';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import { HttpException } from '@nestjs/common';
+import { NodeAdapter } from '@nestjs/platform-node';
+import { Test } from '@nestjs/testing';
 import { strToU8, zipSync } from 'fflate';
 import { DataSource } from 'typeorm';
 import { loadAppConfig } from '../src/config/env.config.js';
@@ -11,7 +13,8 @@ import { AddOrbitMemberProfileFields1764400000000 } from '../src/database/migrat
 import { AddMiniAppEngagementTables1764500000000 } from '../src/database/migrations/1764500000000-AddMiniAppEngagementTables.js';
 import { AddMiniAppPlayDaily1764600000000 } from '../src/database/migrations/1764600000000-AddMiniAppPlayDaily.js';
 import { AddOrbitMemberTestAccountFlag1765300000000 } from '../src/database/migrations/1765300000000-AddOrbitMemberTestAccountFlag.js';
-import type { AuthUser } from '../src/modules/auth/auth.types.js';
+import { AuthService, orbitPermissions } from '../src/modules/auth/auth.service.js';
+import { OrbitPermission, type AuthUser } from '../src/modules/auth/auth.types.js';
 import { MiniAppKvEntity } from '../src/modules/miniapps/entities/mini-app-kv.entity.js';
 import { MiniAppVersionEntity } from '../src/modules/miniapps/entities/mini-app-version.entity.js';
 import { MiniAppEntity } from '../src/modules/miniapps/entities/mini-app.entity.js';
@@ -19,6 +22,7 @@ import { MiniAppPlayRecordEntity } from '../src/modules/miniapps/entities/mini-a
 import { MiniAppPlayDailyEntity } from '../src/modules/miniapps/entities/mini-app-play-daily.entity.js';
 import { MiniAppRatingEntity } from '../src/modules/miniapps/entities/mini-app-rating.entity.js';
 import { MiniAppsEngagementService } from '../src/modules/miniapps/miniapps-engagement.service.js';
+import { MiniAppsController } from '../src/modules/miniapps/miniapps.controller.js';
 import { MiniAppsService } from '../src/modules/miniapps/miniapps.service.js';
 import type { NotificationsService } from '../src/modules/notifications/notifications.service.js';
 import { OrbitMemberEntity } from '../src/modules/roster/entities/orbit-member.entity.js';
@@ -67,12 +71,15 @@ describe.skipIf(!dsn)('Workshop release lifecycle (PostgreSQL)', () => {
   const author = member('author');
   const visitor = member('visitor');
   const captain = member('captain', true);
+  const reviewer = { ...member('reviewer'), permissions: [OrbitPermission.MiniappReview] };
+  const manager = { ...member('manager'), permissions: [OrbitPermission.MiniappManage] };
   const legacyAppId = `legacy-${randomUUID()}`;
   const legacyVersionId = randomUUID();
   let db: DataSource;
   let service: MiniAppsService;
   let engagement: MiniAppsEngagementService;
   let inviteCount = 0;
+  const pendingRecipients: string[] = [];
   let schemaCreated = false;
 
   beforeAll(async () => {
@@ -115,9 +122,15 @@ describe.skipIf(!dsn)('Workshop release lifecycle (PostgreSQL)', () => {
     }
 
     const rosterRepo = db.getRepository(OrbitMemberEntity);
-    await rosterRepo.insert({
-      userId: captain.userId, displayName: captain.displayName, isCaptain: true, updatedAt: new Date(),
-    });
+    await rosterRepo.insert([
+      { userId: captain.userId, displayName: captain.displayName, isCaptain: true, rolesJson: ['captain'] },
+      { userId: 'maintainer', rolesJson: ['maintainer'] },
+      { userId: 'dual', rolesJson: ['lec-studio:maintainer', 'studio-admin'] },
+      { userId: 'studio-admin', rolesJson: ['lec-studio:studio-admin'] },
+      { userId: 'other', rolesJson: ['other:studio-admin'] },
+      { userId: 'inactive', rolesJson: ['maintainer'], isActive: false },
+      { userId: 'tester', rolesJson: ['studio-admin'], isActive: true, isTestAccount: true },
+    ].map(row => ({ ...row, updatedAt: new Date() })));
 
     const storage: Pick<S3StorageService, 'isConfigured' | 'putPublicObject'> = {
       isConfigured: () => true,
@@ -126,6 +139,7 @@ describe.skipIf(!dsn)('Workshop release lifecycle (PostgreSQL)', () => {
     const notifications: Pick<NotificationsService, 'createAndPush'> = {
       createAndPush: async (input) => {
         if (input.eventType === 'hub.room_invite') inviteCount++;
+        if (input.eventType === 'hub.version.pending' && input.targetUserId) pendingRecipients.push(input.targetUserId);
         return {
           id: randomUUID(), sourceApp: input.sourceApp, eventType: input.eventType,
           title: input.title, body: input.body ?? '', payload: input.payload ?? {},
@@ -171,6 +185,125 @@ describe.skipIf(!dsn)('Workshop release lifecycle (PostgreSQL)', () => {
       });
   });
 
+  it('待审通知只发给本组织活跃的正式审核人，多角色不重复发，测试投稿不通知', async () => {
+    pendingRecipients.length = 0;
+    await service.uploadBundle(author, bundle('notify-' + randomUUID(), '1.0.0', '正式投稿'), { channel: 'release' });
+    expect(pendingRecipients.sort()).toEqual(['dual', 'maintainer', 'studio-admin']);
+    pendingRecipients.length = 0;
+    await service.uploadBundle({ ...author, isTestAccount: true }, bundle('test-' + randomUUID(), '1.0.0', '测试投稿'), {
+      channel: 'release',
+    });
+    expect(pendingRecipients).toEqual([]);
+  });
+
+  it('工坊真实路由允许作者上传、撤回和删除，直接上架与审核按角色授权', async () => {
+    const adapter = new NodeAdapter();
+    const cfg = loadAppConfig({ LEC_SSO_ORG_ID: 'lec-studio' });
+    const module = await Test.createTestingModule({
+      controllers: [MiniAppsController],
+      providers: [
+        { provide: MiniAppsService, useValue: service },
+        { provide: MiniAppsEngagementService, useValue: engagement },
+        { provide: AuthService, useValue: {
+          verifyToken: (role: string) => ({
+            ...member(role, role === 'captain'),
+            permissions: orbitPermissions({ organization_id: cfg.ssoOrgId, organization_roles: [role] }, cfg, 'jwt'),
+          }),
+        } },
+      ],
+    }).compile();
+    const app = module.createNestApplication(adapter, { logger: false });
+    await app.init();
+    function request(role: string, method: 'GET' | 'POST' | 'DELETE', path: string, body?: object) {
+      return adapter.inject({
+        method, url: '/api/v1/' + path, payload: JSON.stringify(body),
+        headers: { authorization: 'Bearer ' + role, 'content-type': 'application/json' },
+      });
+    }
+    async function upload(role: string, id: string) {
+      const data = new FormData();
+      data.set('file', new Blob([new Uint8Array(bundle(id, '1.0.0', '测试游戏'))]), 'game.zip');
+      data.set('channel', 'release');
+      data.set('directPublish', 'true');
+      const form = new Request('http://localhost', { method: 'POST', body: data });
+      return adapter.inject({
+        method: 'POST', url: '/api/v1/apps/upload',
+        headers: { authorization: 'Bearer ' + role, 'content-type': form.headers.get('content-type')! },
+        payload: Buffer.from(await form.arrayBuffer()),
+      });
+    }
+    try {
+      const id = 'draft-' + randomUUID();
+      const draft = await upload('author', id);
+      expect(draft.statusCode, draft.body).toBe(201);
+      expect(draft.json().status).toBe('draft');
+      const version = 'apps/' + id + '/versions/' + draft.json().pendingVersion.id;
+      expect((await request('author', 'GET', 'apps/' + id)).statusCode).toBe(200);
+      expect((await request('author', 'GET', 'apps?mine=1')).json().items).toContainEqual(expect.objectContaining({ id }));
+      for (const role of ['captain', 'economy-admin', 'release-ops']) {
+        expect((await request(role, 'POST', version + '/review', { decision: 'approve' })).statusCode).toBe(403);
+        expect((await request(role, 'GET', 'apps/' + id)).statusCode).toBe(403);
+      }
+      for (const role of ['author', 'captain', 'maintainer']) {
+        const overview = await request(role, 'GET', 'hub/overview?pending=1');
+        expect(overview.json().catalog.some((item: { id: string }) => item.id === id)).toBe(role !== 'captain');
+      }
+      expect((await request('author', 'POST', version + '/withdraw')).statusCode).toBe(200);
+      expect((await request('author', 'DELETE', 'apps/' + id)).statusCode).toBe(200);
+
+      for (const role of ['captain', 'maintainer', 'studio-admin']) {
+        const direct = await upload(role, 'zip-' + randomUUID());
+        const imported = await request(role, 'POST', 'apps/import-github', {
+          bundleUrl: 'https://github.com/example/game/releases/download/v1/game.zip', bundleSha256: 'a'.repeat(64),
+          manifest: { id: 'game-' + randomUUID(), name: '测试游戏', version: '1.0.0', type: 'minigame' },
+          channel: 'release', directPublish: true,
+        });
+        for (const result of [direct, imported]) {
+          expect(result.statusCode).toBe(201);
+          expect(result.json().status).toBe(role === 'captain' ? 'draft' : 'published');
+        }
+        if (role === 'captain') continue;
+        const pending = (await upload('author', 'review-' + randomUUID())).json();
+        const path = 'apps/' + pending.id + '/versions/' + pending.pendingVersion.id + '/review';
+        const reviewed = await request(role, 'POST', path, { decision: 'approve' });
+        expect(reviewed.statusCode).toBe(200);
+        expect(reviewed.json().status).toBe('approved');
+      }
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('审核权与管理权均可看待审作品，跨人上传和删除只认管理权，改状态只认审核权', async () => {
+    const id = 'rights-' + randomUUID();
+    const initial = await service.uploadBundle(author, bundle(id, '1.0.0', '待审游戏'), { channel: 'release' });
+    const versionId = initial.pendingVersion!.id;
+    for (const user of [author, reviewer, manager]) {
+      expect((await service.getDetail(user, id)).pendingVersion?.id).toBe(versionId);
+      expect((await service.list(user, { pending: true })).some(item => item.id === id)).toBe(true);
+    }
+    for (const user of [captain, manager]) {
+      await expect(service.reviewVersion(user, id, versionId, 'approve')).rejects.toThrow('缺少小应用审核权限');
+      expect(await responseStatus(service.updateStatus(user, id, { status: 'suspended' }))).toBe(403);
+    }
+    expect(await responseStatus(service.updateStatus(author, id, { status: 'published' }))).toBe(403);
+    expect(await responseStatus(service.deleteGame(manager, id))).toBe(409);
+    await service.reviewVersion(reviewer, id, versionId, 'approve');
+    await service.updateStatus(author, id, { status: 'suspended' });
+    await service.updateStatus(reviewer, id, { status: 'published' });
+    expect(await responseStatus(service.deleteGame(manager, id))).toBe(409);
+    await service.updateStatus(reviewer, id, { status: 'suspended' });
+    const replacement = bundle(id, '1.1.0', '替换版本');
+    for (const user of [captain, reviewer, { ...manager, isTestAccount: true }]) {
+      expect(await responseStatus(service.uploadBundle(user, replacement, {}))).toBe(403);
+      expect(await responseStatus(service.deleteGame(user, id))).toBe(403);
+    }
+    expect(await responseStatus(service.uploadBundle(manager, replacement, { targetAppId: id }))).toBe(403);
+    const updated = await service.uploadBundle(manager, replacement, { directPublish: 'true' });
+    expect(updated).toMatchObject({ ownerId: author.userId, latestVersion: { status: 'pending' } });
+    expect(await responseStatus(service.deleteGame(manager, id))).toBe(200);
+  });
+
   it('lets only the owner withdraw and returns an explicit null for the empty queue', async () => {
     const id = `withdraw-${randomUUID()}`;
     const uploaded = await service.uploadBundle(author, bundle(id, '1.0.0', 'First build'), {
@@ -181,8 +314,8 @@ describe.skipIf(!dsn)('Workshop release lifecycle (PostgreSQL)', () => {
     expect(await responseStatus(service.withdrawVersion(captain, id, pendingId))).toBe(403);
     expect(await responseStatus(service.withdrawVersion(author, id, pendingId))).toBe(200);
     expect(await responseStatus(service.withdrawVersion(author, id, pendingId))).toBe(200);
-    expect(await responseStatus(service.reviewVersion(captain, id, pendingId, 'approve'))).toBe(409);
-    expect((await service.list(captain, { pending: true })).some((app) => app.id === id)).toBe(false);
+    expect(await responseStatus(service.reviewVersion(reviewer, id, pendingId, 'approve'))).toBe(409);
+    expect((await service.list(reviewer, { pending: true })).some((app) => app.id === id)).toBe(false);
     const owned = (await service.list(author, { mine: true })).find((app) => app.id === id);
     expect(JSON.stringify(owned)).toContain('"pendingVersion":null');
   });
@@ -209,8 +342,8 @@ describe.skipIf(!dsn)('Workshop release lifecycle (PostgreSQL)', () => {
       reviewerId: null, reviewNote: null, reviewedAt: null,
     });
     expect(await responseStatus(service.resubmitVersion(author, id, originalId))).toBe(409);
-    expect(await responseStatus(service.reviewVersion(captain, id, originalId, 'approve'))).toBe(409);
-    expect((await service.list(captain, { pending: true })).find((app) => app.id === id))
+    expect(await responseStatus(service.reviewVersion(reviewer, id, originalId, 'approve'))).toBe(409);
+    expect((await service.list(reviewer, { pending: true })).find((app) => app.id === id))
       .toMatchObject({ pendingVersion: { id: retry.versionId } });
   });
 
@@ -220,7 +353,7 @@ describe.skipIf(!dsn)('Workshop release lifecycle (PostgreSQL)', () => {
       channel: 'release',
     });
     const activeId = initial.pendingVersion!.id;
-    await service.reviewVersion(captain, id, activeId, 'approve');
+    await service.reviewVersion(reviewer, id, activeId, 'approve');
     const release = await service.uploadBundle(author, bundle(id, '1.1.0', 'Pending release'), {
       channel: 'release',
     });
@@ -239,9 +372,9 @@ describe.skipIf(!dsn)('Workshop release lifecycle (PostgreSQL)', () => {
       .toMatchObject({ channel: 'release', status: 'withdrawn' });
     expect(await versions.findOneByOrFail({ appId: id, version: '1.2.0' }))
       .toMatchObject({ channel: 'preview', status: 'pending' });
-    expect(await responseStatus(service.reviewVersion(captain, id, releaseId, 'approve'))).toBe(409);
+    expect(await responseStatus(service.reviewVersion(reviewer, id, releaseId, 'approve'))).toBe(409);
     expect((await service.list(visitor, {})).some((app) => app.id === id)).toBe(false);
-    expect((await service.list(captain, { pending: true })).some((app) => app.id === id)).toBe(false);
+    expect((await service.list(reviewer, { pending: true })).some((app) => app.id === id)).toBe(false);
     expect((await service.list(author, { mine: true })).find((app) => app.id === id)).toMatchObject({
       status: 'suspended', pendingVersion: null, recoveryVersion: { id: releaseId },
     });
@@ -261,10 +394,10 @@ describe.skipIf(!dsn)('Workshop release lifecycle (PostgreSQL)', () => {
     expect(await responseStatus(service.deleteGame(visitor, id))).toBe(404);
     expect(await responseStatus(service.deleteGame(captain, id))).toBe(404);
     expect((await service.list(author, { mine: true })).some((app) => app.id === id)).toBe(false);
-    expect((await service.list(captain, {})).some((app) => app.id === id)).toBe(false);
+    expect((await service.list(reviewer, {})).some((app) => app.id === id)).toBe(false);
     expect(await responseStatus(service.getDetail(author, id))).toBe(404);
     expect(await db.getRepository(MiniAppVersionEntity).findOneBy({ id: uploaded.latestVersion!.id })).not.toBeNull();
-    expect(await responseStatus(service.uploadBundle(captain, bundle(id, '1.1.0', 'Taken ID'), {
+    expect(await responseStatus(service.uploadBundle(manager, bundle(id, '1.1.0', 'Taken ID'), {
       channel: 'release', directPublish: 'true',
     }))).toBe(403);
     const restored = await service.uploadBundle(author, bundle(id, '1.1.0', 'Back to playtest'), {
@@ -282,7 +415,7 @@ describe.skipIf(!dsn)('Workshop release lifecycle (PostgreSQL)', () => {
     });
     const activeId = initial.pendingVersion!.id;
     expect(await responseStatus(service.deleteGame(author, id))).toBe(409);
-    await service.reviewVersion(captain, id, activeId, 'approve');
+    await service.reviewVersion(reviewer, id, activeId, 'approve');
     expect(await responseStatus(service.deleteGame(author, id))).toBe(409);
     await service.updateStatus(author, id, { status: 'suspended' });
     const retry = await service.resubmitVersion(author, id, activeId);
@@ -295,9 +428,9 @@ describe.skipIf(!dsn)('Workshop release lifecycle (PostgreSQL)', () => {
 
     expect(await db.getRepository(MiniAppEntity).findOneByOrFail({ id }))
       .toMatchObject({ status: 'deleted', activeVersionId: activeId });
-    expect((await service.list(captain, {})).some((app) => app.id === id)).toBe(false);
+    expect((await service.list(reviewer, {})).some((app) => app.id === id)).toBe(false);
     expect(await responseStatus(service.resubmitVersion(author, id, activeId))).toBe(404);
-    expect(await responseStatus(service.updateStatus(captain, id, { status: 'published' }))).toBe(404);
+    expect(await responseStatus(service.updateStatus(reviewer, id, { status: 'published' }))).toBe(404);
     expect(await saves.findOneByOrFail({ appId: id, userId: author.userId, key: 'score' }))
       .toMatchObject({ valueJson: 42 });
   });
@@ -309,11 +442,11 @@ describe.skipIf(!dsn)('Workshop release lifecycle (PostgreSQL)', () => {
       const versionId = uploaded.pendingVersion!.id;
       expect(await responseStatus(service.deleteGame(author, id))).toBe(409);
       if (action === 'withdraw') await service.withdrawVersion(author, id, versionId);
-      else await service.reviewVersion(captain, id, versionId, 'reject');
+      else await service.reviewVersion(reviewer, id, versionId, 'reject');
       expect((await service.list(author, { mine: true })).find((app) => app.id === id))
         .toMatchObject({ canDeleteGame: true });
       await service.deleteGame(author, id);
-      expect(await responseStatus(service.getDetail(captain, id))).toBe(404);
+      expect(await responseStatus(service.getDetail(reviewer, id))).toBe(404);
     }
   });
 
@@ -356,7 +489,7 @@ describe.skipIf(!dsn)('Workshop release lifecycle (PostgreSQL)', () => {
       channel: 'release',
     });
     const activeId = initial.pendingVersion!.id;
-    await service.reviewVersion(captain, id, activeId, 'approve');
+    await service.reviewVersion(reviewer, id, activeId, 'approve');
     await service.updateStatus(author, id, { status: 'suspended' });
     expect((await service.list(author, { mine: true })).find((app) => app.id === id))
       .toMatchObject({ recoveryVersion: { id: activeId } });
@@ -364,7 +497,7 @@ describe.skipIf(!dsn)('Workshop release lifecycle (PostgreSQL)', () => {
     await service.updateStatus(author, id, { status: 'suspended' });
     const [withdraw, approve] = await Promise.all([
       responseStatus(service.withdrawVersion(author, id, submitted.versionId)),
-      responseStatus(service.reviewVersion(captain, id, submitted.versionId, 'approve')),
+      responseStatus(service.reviewVersion(reviewer, id, submitted.versionId, 'approve')),
     ]);
     expect([withdraw, approve].sort((a, b) => a - b)).toEqual([200, 409]);
     const app = await db.getRepository(MiniAppEntity).findOneByOrFail({ id });
@@ -384,7 +517,7 @@ describe.skipIf(!dsn)('Workshop release lifecycle (PostgreSQL)', () => {
       channel: 'release',
     });
     const activeId = initial.pendingVersion!.id;
-    await service.reviewVersion(captain, id, activeId, 'approve');
+    await service.reviewVersion(reviewer, id, activeId, 'approve');
     const publicCard = (await service.list(visitor, {})).find((app) => app.id === id)!;
     const stale = await service.uploadBundle(author, bundle(id, '1.1.0', 'Older candidate'), {
       targetAppId: id,
@@ -400,10 +533,10 @@ describe.skipIf(!dsn)('Workshop release lifecycle (PostgreSQL)', () => {
     };
     expect((await service.list(visitor, {})).find((app) => app.id === id)).toMatchObject(previous);
     expect(await service.getDetail(visitor, id)).toMatchObject(previous);
-    expect(await service.getDetail(captain, id)).toMatchObject({ pendingVersion: { id: newestId } });
+    expect(await service.getDetail(reviewer, id)).toMatchObject({ pendingVersion: { id: newestId } });
 
-    await service.reviewVersion(captain, id, newestId, 'approve');
-    expect(await responseStatus(service.reviewVersion(captain, id, staleId, 'approve'))).toBe(409);
+    await service.reviewVersion(reviewer, id, newestId, 'approve');
+    expect(await responseStatus(service.reviewVersion(reviewer, id, staleId, 'approve'))).toBe(409);
     const versions = db.getRepository(MiniAppVersionEntity);
     expect(await versions.findOneByOrFail({ id: staleId })).toMatchObject({ status: 'superseded' });
     const legacyId = randomUUID();
@@ -412,8 +545,8 @@ describe.skipIf(!dsn)('Workshop release lifecycle (PostgreSQL)', () => {
       bundleUrl: 'https://bundles.example.test/older-release.zip', bundleSha256: 'b'.repeat(64),
       uploaderId: author.userId, createdAt: new Date(0),
     });
-    expect(await responseStatus(service.reviewVersion(captain, id, legacyId, 'approve'))).toBe(409);
-    expect((await service.list(captain, { pending: true })).some((app) => app.id === id)).toBe(false);
+    expect(await responseStatus(service.reviewVersion(reviewer, id, legacyId, 'approve'))).toBe(409);
+    expect((await service.list(reviewer, { pending: true })).some((app) => app.id === id)).toBe(false);
     const published = (await service.list(visitor, {})).find((app) => app.id === id);
     expect(published).toMatchObject({
       name: 'New title', description: 'New title', tags: ['1.2.0'],
@@ -434,13 +567,13 @@ describe.skipIf(!dsn)('Workshop release lifecycle (PostgreSQL)', () => {
       .toBe(false);
   });
 
-  it('supersedes an older pending release when a captain publishes directly', async () => {
+  it('审核人直接上架会取代较早的待审版本', async () => {
     const id = `direct-${randomUUID()}`;
-    const initial = await service.uploadBundle(captain, bundle(id, '1.0.0', 'In review'), {
+    const initial = await service.uploadBundle(reviewer, bundle(id, '1.0.0', 'In review'), {
       channel: 'release',
     });
     const pendingId = initial.pendingVersion!.id;
-    const published = await service.uploadBundle(captain, bundle(id, '1.1.0', 'Direct release'), {
+    const published = await service.uploadBundle(reviewer, bundle(id, '1.1.0', 'Direct release'), {
       channel: 'release', directPublish: 'true',
     });
     expect(published).toMatchObject({
@@ -449,7 +582,7 @@ describe.skipIf(!dsn)('Workshop release lifecycle (PostgreSQL)', () => {
     });
     expect(await db.getRepository(MiniAppVersionEntity).findOneByOrFail({ id: pendingId }))
       .toMatchObject({ status: 'superseded' });
-    expect(await responseStatus(service.reviewVersion(captain, id, pendingId, 'approve'))).toBe(409);
+    expect(await responseStatus(service.reviewVersion(reviewer, id, pendingId, 'approve'))).toBe(409);
   });
 
   it('requires a contextual replacement bundle to retain the current app ID', async () => {
@@ -458,7 +591,7 @@ describe.skipIf(!dsn)('Workshop release lifecycle (PostgreSQL)', () => {
     const initial = await service.uploadBundle(author, bundle(id, '1.0.0', 'Initial build'), {
       channel: 'release',
     });
-    await service.reviewVersion(captain, id, initial.pendingVersion!.id, 'approve');
+    await service.reviewVersion(reviewer, id, initial.pendingVersion!.id, 'approve');
     expect(await responseStatus(service.uploadBundle(author, bundle(unrelatedId, '1.1.0', 'Wrong'), {
       targetAppId: id,
     }))).toBe(400);

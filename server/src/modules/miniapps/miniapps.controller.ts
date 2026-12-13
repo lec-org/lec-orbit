@@ -18,10 +18,10 @@ import { FileInterceptor } from '@nestjs/platform-node';
 import { z } from 'zod';
 import { collectOverview } from '../../common/overview.js';
 import { CurrentUser } from '../../common/decorators/current-user.decorator.js';
-import { RequireCaptain } from '../../common/decorators/require-captain.decorator.js';
-import { CaptainGuard } from '../../common/guards/captain.guard.js';
+import { RequirePermissions } from '../../common/decorators/require-permissions.decorator.js';
+import { PermissionsGuard } from '../../common/guards/permissions.guard.js';
 import { SsoAuthGuard } from '../../common/guards/sso-auth.guard.js';
-import type { AuthUser } from '../auth/auth.types.js';
+import { OrbitPermission, type AuthUser } from '../auth/auth.types.js';
 import { MINIAPP_MAX_BUNDLE_BYTES, type MiniAppManifest } from './miniapp-validator.util.js';
 import { MiniAppsEngagementService } from './miniapps-engagement.service.js';
 import { MiniAppsService } from './miniapps.service.js';
@@ -80,7 +80,7 @@ interface UploadedBinaryFile {
 }
 
 @Controller('api/v1')
-@UseGuards(SsoAuthGuard, CaptainGuard)
+@UseGuards(SsoAuthGuard)
 export class MiniAppsController {
   constructor(
     private readonly service: MiniAppsService,
@@ -237,7 +237,8 @@ export class MiniAppsController {
   }
 
   @Post('apps/:id/versions/:versionId/review')
-  @RequireCaptain()
+  @UseGuards(PermissionsGuard)
+  @RequirePermissions(OrbitPermission.MiniappReview)
   @HttpCode(HttpStatus.OK)
   reviewVersion(
     @CurrentUser() user: AuthUser,

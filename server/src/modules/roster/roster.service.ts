@@ -7,10 +7,10 @@ import { AttendanceState, PunchMemberState, StudioRole } from '../../common/busi
 import { Inject, Injectable, Logger, OnModuleInit, Optional } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { InjectRepository } from '@nestjs/typeorm';
-import { type EntityManager, Repository } from 'typeorm';
+import { type EntityManager, JsonContains, Repository } from 'typeorm';
 import { APP_CONFIG, type AppConfig } from '../../config/env.config.js';
-import { isCaptainRole, isTestAccountIdentity } from '../auth/auth.service.js';
-import { PRESERVE_ROSTER_ROLES, type AuthUser } from '../auth/auth.types.js';
+import { isCaptainRole, isTestAccountIdentity, rolesForPermission } from '../auth/auth.service.js';
+import { PRESERVE_ROSTER_ROLES, type AuthUser, type OrbitPermission } from '../auth/auth.types.js';
 import { PunchAttendanceSessionEntity } from '../punch/entities/punch-attendance.entities.js';
 import { PunchUserEntity } from '../punch/entities/punch-core.entities.js';
 import {
@@ -461,6 +461,18 @@ export class RosterService implements OnModuleInit {
 
   async listActiveCaptains(): Promise<OrbitMemberEntity[]> {
     return this.memberRepo.find({ where: { isActive: true, isCaptain: true } });
+  }
+
+  /** 组织同步存裸角色名，登录同步也可能存带组织前缀的角色名。 */
+  async listActiveUserIdsWithPermission(permission: OrbitPermission): Promise<string[]> {
+    const org = this.cfg.ssoOrgId;
+    const roles = rolesForPermission(permission).flatMap(role => [role, org + ':' + role]);
+    if (!org || !roles.length) return [];
+    const members = await this.memberRepo.find({
+      select: { userId: true },
+      where: roles.map(role => ({ isActive: true, isTestAccount: false, rolesJson: JsonContains([role]) })),
+    });
+    return members.map(member => member.userId);
   }
 
   private async fetchM2mToken(): Promise<string> {

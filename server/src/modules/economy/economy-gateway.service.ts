@@ -4,7 +4,7 @@ import { EconomyCredentialState, OrderParticipantRole, OrderState, PunchMemberSt
  * - 强制校验工坊应用上架状态、已审核 Manifest scope 与一应用一密钥凭证；
  * - 执行 5 道防刷硬风控（零和守恒、单笔上限、日/周净限额、同对手频次、真实打卡门槛）；
  * - 维护托管单状态机（pending_accept -> locked -> settled / refunded / cancelled / expired）；
- * - 提供 S2S 全要素 HMAC-SHA256 + Nonce 防重放结算、双超时与跨周自动流局回收、队长密钥管理与仲裁退款。
+ * - 提供 S2S 全要素 HMAC-SHA256 + Nonce 防重放结算、双超时与跨周自动流局回收、经济管理员密钥管理与仲裁退款。
  */
 import { randomUUID } from 'node:crypto';
 import {
@@ -26,7 +26,7 @@ import { getShanghaiDayBounds, getShanghaiWeekKey } from '../../common/utils/wee
 import { isTestAccountIdentity } from '../auth/auth.service.js';
 import { PunchUserEntity } from '../punch/entities/punch-core.entities.js';
 import { OrbitMemberEntity } from '../roster/entities/orbit-member.entity.js';
-import type { AuthUser } from '../auth/auth.types.js';
+import { hasPermission, OrbitPermission, type AuthUser } from '../auth/auth.types.js';
 import { MiniAppEntity } from '../miniapps/entities/mini-app.entity.js';
 import { MiniAppVersionEntity } from '../miniapps/entities/mini-app-version.entity.js';
 import { RealtimeHub } from '../realtime/realtime.hub.js';
@@ -64,7 +64,7 @@ export class EconomyGatewayService {
 
   /**
    * 后端强校验：目标工坊应用必须存在、已上架（published）、其生效版本 Manifest 确实声明了对应 scope，
-   * 且已由队长在 mini_app_credentials 签发有效密钥并授权该资产类型。
+   * 且已由经济管理员在 mini_app_credentials 签发有效密钥并授权该资产类型。
    */
   private async assertAppAuthorizedForEconomy(
     manager: EntityManager,
@@ -97,13 +97,13 @@ export class EconomyGatewayService {
     }
 
     const cred = await manager.findOne(MiniAppCredentialEntity, { where: { appId: app.id } });
-    // 若队长已显式吊销凭证则一律拒绝；若未单独签发 S2S 凭证，已过审声明了对应 scope 的应用可直接走 Nakama 通用赌约房
+    // 若经济管理员已显式吊销凭证则一律拒绝；若未单独签发 S2S 凭证，已过审声明了对应 scope 的应用可直接走 Nakama 通用赌约房
     if (cred && cred.status === EconomyCredentialState.Revoked) {
-      throw new ForbiddenException('该工坊应用的交易权限已被队长吊销');
+      throw new ForbiddenException('该工坊应用的交易权限已被经济管理员吊销');
     }
     if (requireActiveCredential) {
       if (!cred || cred.status !== EconomyCredentialState.Active) {
-        throw new ForbiddenException('队长尚未为该工坊应用签发有效交易凭证或凭证已吊销');
+        throw new ForbiddenException('经济管理员尚未为该工坊应用签发有效交易凭证或凭证已吊销');
       }
     }
     if (cred && cred.status === EconomyCredentialState.Active && asset && !cred.allowedAssets.includes(asset)) {
@@ -348,11 +348,11 @@ export class EconomyGatewayService {
       .getRepository(EconomyOrderParticipantEntity)
       .find({ where: { orderId: order.id } });
 
-    // 待应战的公开约战允许任意工作室成员查看详情以确认画押；其余状态仅参与方或队长可见
+    // 待应战的公开约战允许任意工作室成员查看详情以确认画押；其余状态仅参与方或经济管理员可见
     const isParticipant = participants.some((p) => p.userId === user.userId);
     const hasDesignatedOpponent = participants.some((p) => p.role === OrderParticipantRole.Opponent);
     const isPublic = order.status === OrderState.PendingAccept && !hasDesignatedOpponent;
-    if (!isParticipant && (user.isTestAccount || (!user.isCaptain && !isPublic))) {
+    if (!isParticipant && (user.isTestAccount || (!isPublic && !hasPermission(user, OrbitPermission.EconomyAdmin)))) {
       throw new ForbiddenException('无权查看该托管单详情');
     }
 
@@ -544,7 +544,7 @@ export class EconomyGatewayService {
         where: { orderId: target.id },
       });
       const canCancel =
-        user.isCaptain ||
+        (!user.isTestAccount && hasPermission(user, OrbitPermission.EconomyAdmin)) ||
         target.creatorUserId === user.userId ||
         parts.some((p) => p.userId === user.userId);
       if (!canCancel) {
@@ -905,7 +905,7 @@ export class EconomyGatewayService {
     });
   }
 
-  /** 内部服务标记双方上报冲突，挂起该笔订单并推送双方等待队长裁决。 */
+  /** 内部服务标记双方上报冲突，挂起该笔订单并推送双方等待经济管理员裁决。 */
   async disputeWagerInternal(
     orderId: string,
     input: InternalDisputeWagerInput,
@@ -960,7 +960,7 @@ export class EconomyGatewayService {
     return dto;
   }
 
-  /** 共享的原子结算核心事务（S2S、Nakama 内部结算、队长后台裁决统一走此零和事务）。 */
+  /** 共享的原子结算核心事务（S2S、Nakama 内部结算、经济管理员后台裁决统一走此零和事务）。 */
   private async executeWagerSettleCore(params: {
     orderId: string;
     expectedAppId?: string;
@@ -1077,10 +1077,10 @@ export class EconomyGatewayService {
     return dto;
   }
 
-  // ── 队长管理：密钥签发/轮换/吊销 & 仲裁退款 ──
+  // ── 经济管理：密钥签发/轮换/吊销 & 仲裁退款 ──
 
   async issueOrRotateCredential(
-    captain: AuthUser,
+    operator: AuthUser,
     appId: string,
     input: IssueCredentialInput,
   ): Promise<{
@@ -1118,7 +1118,7 @@ export class EconomyGatewayService {
       dailyOrderLimit: input.dailyOrderLimit,
       status: EconomyCredentialState.Active,
       rotatedAt: now,
-      createdBy: existing?.createdBy ?? captain.userId,
+      createdBy: existing?.createdBy ?? operator.userId,
       createdAt: existing?.createdAt ?? now,
       updatedAt: now,
     });
@@ -1176,7 +1176,7 @@ export class EconomyGatewayService {
     }));
   }
 
-  /** 队长查看全部处于争议挂起（disputed）状态的托管赌约单，便于后台仲裁。 */
+  /** 经济管理员查看全部处于争议挂起（disputed）状态的托管赌约单，便于后台仲裁。 */
   async listDisputedOrders(limit = 50): Promise<EconomyOrderDTO[]> {
     const safeLimit = Math.min(Math.max(limit, 1), 100);
     const orderRows = await this.dataSource.getRepository(EconomyOrderEntity).find({
@@ -1200,16 +1200,16 @@ export class EconomyGatewayService {
     return orderRows.map((o) => this.toOrderDTO(o, byOrder.get(o.id) ?? []));
   }
 
-  /** 队长仲裁锁定或争议订单（可判某方胜、平局或流局退款）。 */
+  /** 经济管理员仲裁锁定或争议订单（可判某方胜、平局或流局退款）。 */
   async adminResolveOrder(
-    captain: AuthUser,
+    operator: AuthUser,
     orderId: string,
     input: AdminResolveOrderInput,
   ): Promise<EconomyOrderDTO> {
-    const actor = captain.displayName || captain.username || captain.userId;
+    const actor = operator.displayName || operator.username || operator.userId;
     const summary = input.note?.trim()
-      ? `队长仲裁（${actor}）：${input.note.trim()}`
-      : `队长仲裁（${actor}）`;
+      ? `经济管理员仲裁（${actor}）：${input.note.trim()}`
+      : `经济管理员仲裁（${actor}）`;
     return this.executeWagerSettleCore({
       orderId,
       result: input.result,
@@ -1219,7 +1219,7 @@ export class EconomyGatewayService {
     });
   }
 
-  /** 队长强制仲裁流局退款（处理小游戏服务端宕机、争议或恶意判负等异常订单）。 */
+  /** 经济管理员强制仲裁流局退款（处理小游戏服务端宕机、争议或恶意判负等异常订单）。 */
   async adminForceRefund(orderId: string, note: string): Promise<EconomyOrderDTO> {
     const now = new Date();
     const { order, participants } = await this.dataSource.transaction(async (manager) => {
@@ -1248,7 +1248,7 @@ export class EconomyGatewayService {
         target,
         parts,
         OrderState.Refunded,
-        note.trim() || '队长仲裁流局退款',
+        note.trim() || '经济管理员仲裁流局退款',
         now,
       );
       return { order: target, participants: parts };

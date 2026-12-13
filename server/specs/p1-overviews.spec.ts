@@ -182,7 +182,7 @@ it('正式成员的在线快照隐藏测试作者作品，测试号可见自己�
   expect(await service.listActivePresence({ userId: '测试', isTestAccount: true })).toHaveLength(3);
 });
 
-it('五条路由保留既有守卫，普通成员访问两条管理聚合均返回 403', async () => {
+it('五条聚合路由使用各自守卫，普通成员访问两条管理聚合均返回 403', async () => {
   const { Reflector } = await import('@nestjs/core');
   const { PunchAuthGuard } = await import('../src/modules/punch/punch-auth.guard.js');
   const { PunchOverviewController } = await import('../src/modules/punch/punch-overview.controller.js');
@@ -195,7 +195,7 @@ it('五条路由保留既有守卫，普通成员访问两条管理聚合均返�
     { findOne: async () => null } as never,
   );
   for (const [ctor, method, path, guards] of [
-    [MiniAppsController, hub.overview, 'api/v1/hub/overview', ['SsoAuthGuard', 'CaptainGuard']],
+    [MiniAppsController, hub.overview, 'api/v1/hub/overview', ['SsoAuthGuard']],
     [AnnouncementsController, ann.inboxOverview, 'api/v1/inbox/overview', ['SsoAuthGuard', 'CaptainGuard']],
     [PunchOverviewController, PunchOverviewController.prototype.today, 'dashboard/today', ['PunchAuthGuard']],
     [
