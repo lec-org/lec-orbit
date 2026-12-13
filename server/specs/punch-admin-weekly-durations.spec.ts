@@ -12,6 +12,7 @@ import { PunchStatsAssessmentController, PunchStatsAssessmentService } from '../
 
 const captain: PunchAuthUser = {
   userId: 'captain', ssoSub: 'sso-captain', teamId: 'team', username: 'captain',
+  permissions: [],
   displayName: '队长', role: 'admin', enrollYear: 2025,
 };
 const weekKey = '2025-12-29';

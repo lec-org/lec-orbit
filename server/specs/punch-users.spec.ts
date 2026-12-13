@@ -22,6 +22,7 @@ it('队长成员列表返回每位成员的 memberKey，并保留当前用户的
 
   const result = await controller.listMembers({
     userId: 'captain', ssoSub: 'sso-captain', teamId: 'team-1', username: 'captain',
+    permissions: [],
     displayName: '队长', role: 'admin', enrollYear: 2024,
   });
 
@@ -46,6 +47,7 @@ it('禁止队长停用或降权当前登录账号', () => {
   const controller = new PunchUsersController(usersService);
   const captain = {
     userId: 'captain', ssoSub: 'sso-captain', teamId: 'team-1', username: 'captain',
+    permissions: [],
     displayName: '队长', role: 'admin' as const, enrollYear: 2024,
   };
 

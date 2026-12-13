@@ -83,6 +83,7 @@ it('考勤导出仅查询同团队的所需字段，并正确处理 CSV 转义�
     {
       userId: 'captain',
       ssoSub: 'sso-captain',
+      permissions: [],
       teamId: 'team-1',
       username: 'captain',
       displayName: '队长',

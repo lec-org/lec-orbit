@@ -55,6 +55,7 @@ test.skipIf(!dsn)('单次和批量融卡隔离回执，并在同一事务内结�
     const now = new Date();
     const actor: PunchAuthUser = {
       userId: 'player', ssoSub: 'orbit-player', teamId: 'team',
+      permissions: [],
       username: 'player', displayName: 'Player', role: 'member', enrollYear: now.getFullYear() - 1,
     };
     await db.getRepository(PunchTeamEntity).insert({ id: actor.teamId, name: 'Team', createdAt: now, updatedAt: now });

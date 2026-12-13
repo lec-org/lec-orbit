@@ -17,6 +17,7 @@ describe('PunchAttendanceService 异地安全签退与心跳计费截断', () =>
   const user: PunchAuthUser = {
     userId: 'u_zeng',
     ssoSub: 'sub_zeng',
+    permissions: [],
     username: 'zengquanjun',
     displayName: '曾权军',
     teamId: 'team_lec',
