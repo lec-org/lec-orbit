@@ -81,6 +81,8 @@ test('拒绝篡改 ZIP、清单、签名和额外资源，准备失败保留原�
   await fs.writeFile(path.join(resources, 'lec-doc-dist/额外文件'), '多余内容');
   await expect(verifyLecDocSeed(resources, trust)).rejects.toThrow(/清单外/);
   await expect(verifyLecDocSeed(resources)).rejects.toThrow(/密钥|环境/);
+  expect([...capsuleKeys('production').keys()]).toEqual(['production-v1', 'production-v2']);
+  expect([...capsuleKeys('staging').keys()]).toEqual(['staging-v1', 'staging-v2']);
   expect(capsuleKeys('production').has(a.envelope.keyId)).toBe(false);
 });
 
