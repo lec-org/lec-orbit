@@ -65,6 +65,8 @@ const RawEnvSchema = z.object({
   LEC_PUNCH_API_RESOURCE: envStr('https://api.lecpunch.lec.org'),
   /** 逗号分隔的公共 CLI 客户端标识，仅接受显式授权。 */
   LEC_CLI_CLIENT_IDS: envStr('whsupd78hpecs5susw9r9'),
+  /** 仅兼容旧桌面端不透明令牌，桌面端全量切换到 JWT 后设为 false。 */
+  LEC_ALLOW_OPAQUE_ROLE_PERMISSIONS: envBool(true),
   /** 可选逗号分隔的线上测试号 sub 或 username，用于兜底识别并隔离测试账号。 */
   ORBIT_TEST_ACCOUNT_SUBS: envStr(''),
 
@@ -194,6 +196,7 @@ export interface AppConfig {
   orbitApiResource: string;
   punchApiResource: string;
   cliClientIds: string[];
+  allowOpaqueRolePermissions: boolean;
   testAccountIdentifiers: string[];
 
   internalServiceToken: string;
@@ -312,6 +315,7 @@ export function loadAppConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     orbitApiResource: parsed.LEC_ORBIT_API_RESOURCE,
     punchApiResource: parsed.LEC_PUNCH_API_RESOURCE,
     cliClientIds: parsed.LEC_CLI_CLIENT_IDS.split(',').map((id) => id.trim()).filter(Boolean),
+    allowOpaqueRolePermissions: parsed.LEC_ALLOW_OPAQUE_ROLE_PERMISSIONS,
     testAccountIdentifiers: parsed.ORBIT_TEST_ACCOUNT_SUBS.split(/[,，\s]+/)
       .map((item) => item.trim().toLowerCase())
       .filter(Boolean),

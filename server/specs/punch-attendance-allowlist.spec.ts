@@ -9,8 +9,7 @@ import { DataSource, type Repository } from 'typeorm';
 import { OrbitHttpExceptionFilter } from '../src/common/filters/http-exception.filter.js';
 import { loadAppConfig } from '../src/config/env.config.js';
 import { ALL_ENTITIES, ALL_MIGRATIONS } from '../src/database/data-source.js';
-import { OrbitPermission } from '../src/modules/auth/auth.types.js';
-import { AuthService } from '../src/modules/auth/auth.service.js';
+import { AuthService, orbitPermissions } from '../src/modules/auth/auth.service.js';
 import { EconomyLedgerService } from '../src/modules/economy/economy-ledger.service.js';
 import {
   PunchAdjustmentBucketEntity,
@@ -65,6 +64,7 @@ describe.skipIf(!dsn)('打卡白名单 PostgreSQL / HTTP 回归', () => {
     const policyRepo = db.getRepository(PunchNetworkPolicyEntity);
     const members: Array<Partial<PunchUserEntity> & { id: string }> = [
       { id: 'captain', role: 'admin' },
+      { id: 'maintainer' },
       { id: 'tester', role: 'admin', status: 'test' },
       { id: 'member' },
       { id: 'revoke-me' },
@@ -109,7 +109,9 @@ describe.skipIf(!dsn)('打卡白名单 PostgreSQL / HTTP 回归', () => {
         { provide: AuthService, useValue: {
           verifyToken: async (id: string) => ({
             userId: id, username: id, displayName: id, avatar: '', isStudio: true, isCaptain: false,
-            permissions: ['captain', 'tester'].includes(id) ? [OrbitPermission.PunchAttendanceManage] : [],
+            permissions: orbitPermissions({
+              organization_id: cfg.ssoOrgId, organization_roles: [id === 'tester' ? 'maintainer' : id],
+            }, cfg, 'jwt'),
           }),
         } },
       ],
@@ -146,26 +148,30 @@ describe.skipIf(!dsn)('打卡白名单 PostgreSQL / HTTP 回归', () => {
     });
   }
 
-  function patch(target: string, enabled: boolean, userId = 'captain') {
+  function patch(target: string, enabled: boolean, userId = 'maintainer') {
     return request(`${allowlistPath}/${target}`, userId, 'PATCH', { enabled });
   }
 
-  it('只返回本队候选和展示字段，测试队长只读，禁用成员可移除不可加入', async () => {
+  it('只返回本队候选和展示字段，测试账号只读，禁用成员可移除不可加入', async () => {
     const expectedItems = ([
-      ['captain', 'active', false], ['disabled-listed', 'disabled', true], ['member', 'active', false],
+      ['captain', 'active', false], ['disabled-listed', 'disabled', true], ['maintainer', 'active', false],
+      ['member', 'active', false],
       ['overtime', 'active', false], ['revoke-me', 'active', false], ['tester', 'test', false],
     ] as const).map(([id, status, enabled]) => ({ id, displayName: `展示 ${id}`, username: id, status, enabled }));
-    const response = await request(allowlistPath, 'captain');
+    const response = await request(allowlistPath, 'maintainer');
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ items: expectedItems, readOnly: false });
     expect(await (await request(allowlistPath, 'tester')).json()).toEqual({ items: expectedItems, readOnly: true });
-    expect((await request(allowlistPath, 'member')).status).toBe(403);
+    for (const id of ['captain', 'member']) {
+      expect((await request(allowlistPath, id)).status).toBe(403);
+      expect((await patch('member', true, id)).status).toBe(403);
+    }
     expect((await request('/attendance/check-in', 'disabled-listed', 'POST', {})).status).toBe(403);
     expect((await patch('disabled-hidden', true)).status).toBe(404);
     expect((await patch('disabled-listed', false)).status).toBe(204);
     expect((await patch('disabled-listed', false)).status).toBe(204);
     expect((await patch('disabled-listed', true)).status).toBe(404);
-    expect(await (await request(allowlistPath, 'captain')).json()).toEqual({
+    expect(await (await request(allowlistPath, 'maintainer')).json()).toEqual({
       items: expectedItems.filter(({ id }) => id !== 'disabled-listed'), readOnly: false,
     });
     expect((await patch('tester', true)).status).toBe(204);
@@ -192,16 +198,16 @@ describe.skipIf(!dsn)('打卡白名单 PostgreSQL / HTTP 回归', () => {
     const profile = await users.findOneByOrFail({ id: 'member' });
     const [enable, reenable, otherTeam, testWrite, memberWrite] = await Promise.all([
       patch('member', true), patch('member', true),
-      request(`${allowlistPath}/outsider`, 'captain', 'PATCH', { enabled: true, teamId: 'other' }),
+      request(`${allowlistPath}/outsider`, 'maintainer', 'PATCH', { enabled: true, teamId: 'other' }),
       patch('member', false, 'tester'), patch('member', false, 'member'),
     ]);
     expect([enable.status, reenable.status, otherTeam.status, testWrite.status, memberWrite.status])
       .toEqual([204, 204, 404, 403, 403]);
     expect(await enable.text()).toBe('');
-    expect((await request(`${allowlistPath}/member`, 'captain', 'PATCH', { enabled: 'false' })).status).toBe(400);
+    expect((await request(`${allowlistPath}/member`, 'maintainer', 'PATCH', { enabled: 'false' })).status).toBe(400);
     profile.displayName = '并行资料变更';
     await users.save(profile);
-    expect(await (await request(allowlistPath, 'captain')).json()).toMatchObject({
+    expect(await (await request(allowlistPath, 'maintainer')).json()).toMatchObject({
       items: expect.arrayContaining([{
         id: 'member', username: 'member', displayName: profile.displayName, status: 'active', enabled: true,
       }]),

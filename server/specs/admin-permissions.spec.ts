@@ -16,6 +16,9 @@ import { MiniAppsController } from '../src/modules/miniapps/miniapps.controller.
 import { MiniAppsEngagementService } from '../src/modules/miniapps/miniapps-engagement.service.js';
 import { MiniAppsService } from '../src/modules/miniapps/miniapps.service.js';
 import { PunchTeamEntity, PunchUserEntity } from '../src/modules/punch/entities/punch-core.entities.js';
+import { PunchAttendanceController } from '../src/modules/punch/punch-attendance.controller.js';
+import { PunchAttendanceService } from '../src/modules/punch/punch-attendance.service.js';
+import { PunchStatsAssessmentService } from '../src/modules/punch/punch-stats-assessment.service.js';
 import { PunchNetworkPolicyController } from '../src/modules/punch/punch-network-policy.controller.js';
 import { PunchNetworkPolicyService } from '../src/modules/punch/punch-network-policy.service.js';
 import { OrbitMemberEntity } from '../src/modules/roster/entities/orbit-member.entity.js';
@@ -25,6 +28,7 @@ const id = '00000000-0000-4000-8000-000000000001';
 const appPath = '/api/v1/apps/sample';
 const economyPath = '/api/v1/admin/economy';
 const networkPath = '/network-policy/admin';
+const allowlist = '/attendance/admin/network-allowlist';
 
 function identity(token: string): AuthUser {
   const role = token.replace(/^test-/, '');
@@ -56,7 +60,7 @@ describe('工坊、经济和打卡网络的管理接口鉴权', () => {
       {} as never, {} as never,
     );
     const module = await Test.createTestingModule({
-      controllers: [MiniAppsController, FunctionsController, EconomyAdminController, PunchNetworkPolicyController],
+      controllers: [MiniAppsController, FunctionsController, EconomyAdminController, PunchNetworkPolicyController, PunchAttendanceController],
       providers: [
         { provide: AuthService, useValue: { verifyToken: identity } },
         { provide: MiniAppsService, useValue: { reviewVersion: ok, list: async () => [], getDetail: ok } },
@@ -67,6 +71,8 @@ describe('工坊、经济和打卡网络的管理接口鉴权', () => {
           issueOrRotateCredential: ok, revokeCredential: ok, adminResolveOrder: ok, adminForceRefund: ok,
         } },
         { provide: EconomyLedgerService, useValue: { mintCoins: ok, mergeLegacyAccountIfNeeded: ok } },
+        { provide: PunchAttendanceService, useValue: { getNetworkAllowlist: ok, updateNetworkAllowlist: ok } },
+        { provide: PunchStatsAssessmentService, useValue: {} },
         { provide: PunchNetworkPolicyService, useValue: {
           extractClientIp: async () => '127.0.0.1', evaluateAccess: ok, resolvePolicy: ok, updateAdminPolicy: ok,
           getWifiFingerprintConfig: ok, updateWifiFingerprintConfig: ok,
@@ -101,9 +107,11 @@ describe('工坊、经济和打卡网络的管理接口鉴权', () => {
     ['POST', economyPath + '/orders/' + id + '/refund', {}],
   ];
   const readNetwork: Route[] = [
+    ['GET', allowlist],
     ['GET', networkPath + '/current'], ['GET', networkPath + '/wifi-fingerprint'], ['GET', networkPath + '/debug'],
   ];
   const writeNetwork: Route[] = [
+    ['PATCH', allowlist + '/member', { enabled: true }],
     ['PATCH', networkPath + '/current', { allowAnyNetwork: false }],
     ['PATCH', networkPath + '/wifi-fingerprint', { enabled: false }],
   ];
@@ -114,7 +122,9 @@ describe('工坊、经济和打卡网络的管理接口鉴权', () => {
         method, url, headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
         payload: JSON.stringify(body),
       });
-      const expected = status === 200 && url === economyPath + '/grant' ? 201 : status;
+      let expected = status;
+      if (status === 200 && url === economyPath + '/grant') expected = 201;
+      if (status === 200 && url === allowlist + '/member') expected = 204;
       expect(response.statusCode, token + ' ' + method + ' ' + url).toBe(expected);
       if (message) expect(response.json().message).toBe(message);
     }

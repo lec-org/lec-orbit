@@ -124,13 +124,13 @@ export class PunchAttendanceController {
   }
 
   @Get('admin/network-allowlist')
-  @RequirePunchPermissions(OrbitPermission.PunchAttendanceManage)
+  @RequirePunchPermissions(OrbitPermission.PunchNetworkManage)
   getNetworkAllowlist(@PunchCurrentUser() user: PunchAuthUser) {
     return this.attendanceService.getNetworkAllowlist(user);
   }
 
   @Patch('admin/network-allowlist/:userId')
-  @RequirePunchPermissions(OrbitPermission.PunchAttendanceManage)
+  @RequirePunchPermissions(OrbitPermission.PunchNetworkManage)
   @HttpCode(HttpStatus.NO_CONTENT)
   async updateNetworkAllowlist(
     @PunchCurrentUser() user: PunchAuthUser,

@@ -857,12 +857,17 @@ export class MiniAppsService {
   ) {
     await this.dataSource.transaction(async (manager) => {
       const app = await this.lockApp(manager, appId);
-      if (user.isTestAccount && app.ownerId !== user.userId) {
+      const otherOwner = app.ownerId !== user.userId;
+      if (user.isTestAccount && otherOwner) {
         throw new ForbiddenException('受控测试账号仅可管理自己上传的测试作品状态');
       }
-      if ((app.ownerId !== user.userId || input.status === 'published') &&
-          !hasPermission(user, OrbitPermission.MiniappReview)) {
+      // 下架和转草稿可由管理者执行，发布及跨作者切换生效版本仍需审核权。
+      const requiresReview = input.status === 'published' || (otherOwner && input.activeVersionId);
+      if (requiresReview && !hasPermission(user, OrbitPermission.MiniappReview)) {
         throw new ForbiddenException('缺少小应用审核权限');
+      }
+      if (otherOwner && !hasAnyPermission(user, [OrbitPermission.MiniappReview, OrbitPermission.MiniappManage])) {
+        throw new ForbiddenException('缺少小应用审核或管理权限');
       }
       const versions = manager.getRepository(MiniAppVersionEntity);
       if (input.status) {
