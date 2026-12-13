@@ -95,11 +95,18 @@ test('专用桥只透传固定代次和最小协议，解除订阅后停止准�
   const boot = { attemptId: '甲', mountId: '一' };
   process.argv.push('--orbit-doc-boot=' + encodeURIComponent(JSON.stringify(boot)));
   try { await import('../electron/doc/docPreload'); } finally { process.argv.pop(); }
-  const [key, bridge] = expose.mock.calls[0] as [string, Record<string, any>];
-  expect(key).toBe('orbitDocBridge');
+  const exposed = Object.fromEntries(expose.mock.calls) as Record<string, Record<string, any>>;
+  const { orbitCapsuleBridge: common, orbitDocBridge: bridge } = exposed;
+  const methods = ['reportReady', 'reportBootFailed', 'reportEditorState', 'onPrepareForReload', 'confirmReload'];
+  expect(Object.keys(common).sort()).toEqual(['isOrbit', 'protocolVersion', ...methods].sort());
+  expect(common).toMatchObject({ protocolVersion: 1, isOrbit: true });
+  for (const method of methods) expect(bridge[method]).toBe(common[method]);
+  expect(bridge.onThemeChanged).toBeFunction();
+  common.reportReady({ attemptId: '甲' });
+  expect(ipc.send).toHaveBeenLastCalledWith('orbit:doc-bridge:ready', { attemptId: '甲' }, boot);
   expect(bridge.protocolVersion).toBe(1);
   const handler = mock(() => {});
-  const off = bridge.onPrepareForReload(handler);
+  const off = common.onPrepareForReload(handler);
   ipc.emit('orbit:doc-bridge:prepareForReload', {}, '请求一');
   off();
   ipc.emit('orbit:doc-bridge:prepareForReload', {}, '请求二');
@@ -131,9 +138,9 @@ test('消息绑定发送者、主框架、精确源和启动代次，只有主�
   expect(valid({}, { ...view.boot, attemptId: '旧' })).toBe(false);
   expect(valid({}, view.boot, { attemptId: '旧' })).toBe(false);
   expect(valid({}, null)).toBe(false);
-  expect(wm.acceptsDocControl(event as never)).toBe(false);
-  expect(wm.acceptsDocControl({ sender: main, senderFrame: main.mainFrame } as never)).toBe(true);
-  expect(wm.acceptsDocControl({ sender: main, senderFrame: wc.mainFrame } as never)).toBe(false);
+  expect(wm.acceptsMainFrame(event as never)).toBe(false);
+  expect(wm.acceptsMainFrame({ sender: main, senderFrame: main.mainFrame } as never)).toBe(true);
+  expect(wm.acceptsMainFrame({ sender: main, senderFrame: wc.mainFrame } as never)).toBe(false);
   for (const url of [local + '0/', local + '@example.org/', '无效', doc, getOrbitEndpoints().ssoEndpoint]) {
     wc.mainFrame.url = url;
     expect(valid()).toBe(false);

@@ -1,53 +1,17 @@
 import { afterEach, expect, test } from 'bun:test';
-import { createPublicKey } from 'node:crypto';
+import { a, b, fakeSource, first, manifest, rollback, second, trust, zips } from './helpers/capsule';
 import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { sha256Hex } from '../electron/archive/secureZipExtractor';
 import { CapsuleManager, type CapsuleClock } from '../electron/capsules/capsuleManager';
 import { CapsuleStore } from '../electron/capsules/capsuleStore';
-import { LecDocCapsuleSource, type CapsuleSource } from '../electron/capsules/sources/lecDocCapsuleSource';
+import { OrbitCapsuleSource, type CapsuleSource } from '../electron/capsules/sources/orbitCapsuleSource';
 import { LocalDB } from '../electron/storage/localDb';
-import vector from './fixtures/capsule/policy-vector.json';
+import vector from '../server/scripts/capsule/policy-vector.json';
 
-const scope = { environment: 'staging', channel: 'lec-doc' } as const;
-const keys = new Map([[vector.keyId, createPublicKey(vector.publicKeyPem)]]);
-const host = { orbitVersion: '1.1.0', bridgeProtocols: [1], apiContracts: [1] };
-const [a, b, rollback] = vector.samples;
-const first = a.policy.target.artifactId;
-const second = b.policy.target.artifactId;
+const { scope, keys, config } = trust;
+const host = { ...config, orbitVersion: '1.1.0' };
 const encode = (value: unknown) => Buffer.from(JSON.stringify(value));
-
-// 由 LecDoc 第一阶段 createCapsule 对签名向量 A、B 的原始入口分别生成，测试无需相邻仓库。
-const zips = new Map([
-  [first, Buffer.from('UEsDBAoAAAAIAAAAISgQXoM8IAAAACIAAAAKAAAAaW5kZXguaHRtbLNR1NUtz8xLyS/XTc7PS8tM19W1s8lNzMyzc7TRB9MAUEsBAh4DCgAAAAgAAAAhKBBegzwgAAAAIgAAAAoAAAAAAAAAAAAAAKQBAAAAAGluZGV4Lmh0bWxQSwUGAAAAAAEAAQA4AAAASAAAAAAA', 'base64')],
-  [second, Buffer.from('UEsDBAoAAAAIAAAAISjzWQyyIAAAACIAAAAKAAAAaW5kZXguaHRtbLNR1NUtz8xLyS/XTc7PS8tM19W1s8lNzMyzc7LRB9MAUEsBAh4DCgAAAAgAAAAhKPNZDLIgAAAAIgAAAAoAAAAAAAAAAAAAAKQBAAAAAGluZGV4Lmh0bWxQSwUGAAAAAAEAAQA4AAAASAAAAAAA', 'base64')],
-]);
-
-function manifest(id: string) {
-  const html = Buffer.from(`<!--window-config--><main>${id === first ? 'A' : 'B'}</main>`);
-  return encode({ schemaVersion: 1, channel: 'lec-doc', files: [
-    { path: 'index.html', size: html.length, sha256: sha256Hex(html) },
-  ] });
-}
-
-function fakeSource() {
-  return {
-    environment: scope.environment, policy: a, checks: 0, downloads: 0,
-    async fetchPolicy() {
-      this.checks++;
-      return { notModified: false as const, bytes: encode(this.policy.envelope), etag: '"测试"' };
-    },
-    async fetchFilesManifest(id: string) { return manifest(id); },
-    async downloadZip(id: string, dest: string, opts: Parameters<CapsuleSource['downloadZip']>[2]) {
-      this.downloads++;
-      const zip = zips.get(id)!;
-      await fs.writeFile(dest, zip);
-      opts.onProgress?.(zip.length);
-      return { bytes: zip.length, sha256: sha256Hex(zip) };
-    },
-  };
-}
 
 const cleanup: Array<() => Promise<void>> = [];
 afterEach(async () => {
@@ -135,8 +99,9 @@ function localServer(routes: () => Record<string, { data: string; etag?: string 
 test('本地 HTTP 拉取第三阶段信封和第一阶段 ZIP，安装、条件检查、固定挂载、排空再切换', async () => {
   let sample = a;
   const statuses: number[] = [];
+  const original = globalThis.fetch;
   const server = localServer(() => {
-    const base = '/api/lec/capsule/v1/';
+    const base = '/api/capsules/v1/lec-doc/';
     const id = sample.policy.target.artifactId;
     return {
       [base + 'policy.json']: { data: encode(sample.envelope).toString('base64'), etag: '"' + sample.policy.policySeq + '"' },
@@ -145,7 +110,13 @@ test('本地 HTTP 拉取第三阶段信封和第一阶段 ZIP，安装、条件�
     };
   }, statuses);
   try {
-    const source = new LecDocCapsuleSource({ environment: 'staging', testOrigin: server.origin });
+    const origin = 'https://staging.example';
+    const fetchLocal = globalThis.fetch;
+    globalThis.fetch = ((url: string, init: RequestInit) => {
+      expect(url.startsWith(origin + '/')).toBe(true);
+      return fetchLocal(server.origin + url.slice(origin.length), init);
+    }) as typeof fetch;
+    const source = new OrbitCapsuleSource({ ...scope, origin });
     const { manager, store } = await setup(source);
     const progress: string[] = [];
     manager.onProgress((event) => progress.push(event.phase));
@@ -180,7 +151,18 @@ test('本地 HTTP 拉取第三阶段信封和第一阶段 ZIP，安装、条件�
     expect(store.state().activeArtifactId).toBe(second);
   } finally {
     server.close();
+    globalThis.fetch = original;
   }
+});
+
+test('管理器拒绝跨环境或跨渠道分发源，无已验签缓存时拒绝 304', async () => {
+  const { manager, store, options } = await setup(fakeSource());
+  for (const patch of [{ environment: 'production' as const }, { channel: 'other' }]) {
+    expect(() => new CapsuleManager({ ...options, source: { ...options.source, ...patch } })).toThrow(/环境或渠道/);
+  }
+  options.source.fetchPolicy = async () => ({ notModified: true });
+  await expect(manager.checkForUpdate()).rejects.toThrow(/已验签策略/);
+  expect(store.state().highestPolicySeq).toBe(0);
 });
 
 test('一百次并发检查共享在途 Promise，下载中同目标复查不重复下载，撤销立即取消且迟到任务不覆盖', async () => {
@@ -328,9 +310,9 @@ test('可控时钟验证启动、唤醒、网络防抖、首次聚焦、再次�
   };
   manager.start();
   expect([...tasks.values()]).toEqual([4000, 1_800_000]);
-  manager.onDocumentFocus();
+  manager.onFocus();
   await manager.checkForUpdate();
-  manager.onDocumentFocus();
+  manager.onFocus();
   expect(manager.getState().checking).toBe(false);
   await manager.checkForUpdate();
   expect(source.checks).toBe(2);
@@ -350,7 +332,7 @@ test('可控时钟验证启动、唤醒、网络防抖、首次聚焦、再次�
   expect(manager.getState().checking).toBe(true);
   await manager.checkForUpdate();
   advance(450_000);
-  manager.onDocumentFocus();
+  manager.onFocus();
   expect(manager.getState().checking).toBe(true);
   await manager.checkForUpdate();
   advance(1_800_000 - now);

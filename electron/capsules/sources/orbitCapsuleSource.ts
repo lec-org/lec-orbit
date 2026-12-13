@@ -1,9 +1,10 @@
 import { createHash } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import { CAPSULE_ZIP_LIMITS } from '../../archive/secureZipExtractor';
+import { isCapsuleChannel } from '../../../src/shared/capsule';
 import type { CapsuleScope } from '../capsuleTypes';
 
-const prefix = '/api/lec/capsule/v1/';
+export const productionOrigin = 'https://orbit.lecspace.top';
 type Environment = CapsuleScope['environment'];
 
 export interface DownloadOptions {
@@ -12,8 +13,7 @@ export interface DownloadOptions {
   onProgress?: (bytes: number) => void;
 }
 
-export interface CapsuleSource {
-  readonly environment: Environment;
+export interface CapsuleSource extends Readonly<CapsuleScope> {
   fetchPolicy(etag?: string, signal?: AbortSignal): Promise<
     { notModified: true } | { notModified: false; bytes: Buffer; etag: string | null }
   >;
@@ -23,13 +23,13 @@ export interface CapsuleSource {
   }>;
 }
 
-type SourceConfig =
-  | { environment: 'production'; origin?: never; testOrigin?: never }
-  | { environment: 'staging'; origin: string; testOrigin?: never }
-  | { environment: 'staging'; testOrigin: string; origin?: never };
+interface SourceConfig extends CapsuleScope {
+  /** 仅预发可由宿主注入受信任的 HTTPS 源，禁止从策略或页面读取。 */
+  origin?: string;
+}
 
 function artifactPath(id: string) {
-  if (!/^[a-f0-9]{64}$/.test(id)) throw new Error('制品摘要无效');
+  if (typeof id !== 'string' || !/^[a-f0-9]{64}$/.test(id)) throw new Error('制品摘要无效');
   return 'artifacts/' + id;
 }
 
@@ -66,36 +66,39 @@ function deadline(signal?: AbortSignal) {
   return signal ? AbortSignal.any([signal, timeout]) : timeout;
 }
 
-/** 生产源随宿主固定，测试只允许显式指定预发环境的回环地址。 */
-export class LecDocCapsuleSource implements CapsuleSource {
+/** 生产和预发使用同一组只读路由，测试传输在 fetch 边界替换。 */
+export class OrbitCapsuleSource implements CapsuleSource {
   readonly environment: Environment;
-  private readonly base: string;
+  readonly channel: string;
+  readonly base: string;
 
-  constructor(config: SourceConfig) {
-    this.environment = config.environment;
-    let origin = 'https://doc.lecspace.top';
-    if (config.environment === 'production') {
-      if (config.origin || config.testOrigin) throw new Error('生产分发源禁止覆写');
-    } else if (config.environment === 'staging') {
-      origin = config.testOrigin ?? config.origin;
-    } else {
+  constructor({ environment, channel, origin }: SourceConfig) {
+    if (!isCapsuleChannel(channel)) throw new Error('胶囊渠道无效');
+    this.environment = environment;
+    this.channel = channel;
+    if (environment === 'production') {
+      if (origin !== undefined) throw new Error('生产分发源禁止覆写');
+      origin = productionOrigin;
+    } else if (environment !== 'staging') {
       throw new Error('未知的胶囊环境');
     }
-    const url = new URL(origin);
-    const local = config.testOrigin && url.protocol === 'http:' && ['127.0.0.1', '[::1]'].includes(url.hostname);
-    if (config.testOrigin && !local) throw new Error('测试分发源仅允许回环地址');
-    if ((!local && url.protocol !== 'https:') || url.username || url.password || url.href !== url.origin + '/') {
+    const url = origin && URL.parse(origin);
+    if (!url || url.protocol !== 'https:' || (origin !== url.origin && origin !== url.origin + '/')) {
       throw new Error('胶囊分发源必须是受信任的 HTTPS 基址');
     }
-    this.base = url.origin + prefix;
+    this.base = url.origin + '/api/capsules/v1/' + channel;
   }
 
   private async request(endpoint: string, signal: AbortSignal, etag?: string) {
-    const response = await fetch(this.base + endpoint, {
+    const response = await fetch(this.base + '/' + endpoint, {
       credentials: 'omit', redirect: 'manual', signal, cache: 'no-store',
       headers: etag ? { 'If-None-Match': etag } : {},
     });
-    if (response.status === 200 || (response.status === 304 && endpoint === 'policy.json')) return response;
+    if (response.status === 200) return response;
+    if (response.status === 304 && etag && endpoint === 'policy.json') {
+      const returned = response.headers.get('etag');
+      if (returned === null || returned === etag) return response;
+    }
     await response.body?.cancel().catch(() => {});
     // 即使同源也不能跳出三个固定端点。
     if (response.status >= 300 && response.status < 400) throw new Error('拒绝胶囊重定向或异常缓存响应');

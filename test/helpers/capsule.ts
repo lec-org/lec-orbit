@@ -4,36 +4,37 @@ import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { sha256Hex } from '../../electron/archive/secureZipExtractor';
+import { lecDocChannelConfig } from '../../electron/capsules/capsuleSeed';
 import { CapsuleManager, type CapsuleClock } from '../../electron/capsules/capsuleManager';
 import { CapsuleStore } from '../../electron/capsules/capsuleStore';
-import type { CapsuleSource } from '../../electron/capsules/sources/lecDocCapsuleSource';
+import type { CapsuleSource } from '../../electron/capsules/sources/orbitCapsuleSource';
 import { LocalDB } from '../../electron/storage/localDb';
-import vector from '../fixtures/capsule/policy-vector.json';
+import vector from '../../server/scripts/capsule/policy-vector.json';
 
 const scope = { environment: 'staging', channel: 'lec-doc' } as const;
 const keys = new Map([[vector.keyId, createPublicKey(vector.publicKeyPem)]]);
-const host = { orbitVersion: '1.1.0', bridgeProtocols: [1], apiContracts: [1] };
+const host = { orbitVersion: '1.1.0', ...lecDocChannelConfig };
 export const [a, b, rollback] = vector.samples;
 export const first = a.policy.target.artifactId;
 export const second = b.policy.target.artifactId;
 const encode = (value: unknown) => Buffer.from(JSON.stringify(value));
 
 // 由 LecDoc 第一阶段 createCapsule 对签名向量 A、B 的原始入口分别生成，测试无需相邻仓库。
-const zips = new Map([
+export const zips = new Map([
   [first, Buffer.from('UEsDBAoAAAAIAAAAISgQXoM8IAAAACIAAAAKAAAAaW5kZXguaHRtbLNR1NUtz8xLyS/XTc7PS8tM19W1s8lNzMyzc7TRB9MAUEsBAh4DCgAAAAgAAAAhKBBegzwgAAAAIgAAAAoAAAAAAAAAAAAAAKQBAAAAAGluZGV4Lmh0bWxQSwUGAAAAAAEAAQA4AAAASAAAAAAA', 'base64')],
   [second, Buffer.from('UEsDBAoAAAAIAAAAISjzWQyyIAAAACIAAAAKAAAAaW5kZXguaHRtbLNR1NUtz8xLyS/XTc7PS8tM19W1s8lNzMyzc7LRB9MAUEsBAh4DCgAAAAgAAAAhKPNZDLIgAAAAIgAAAAoAAAAAAAAAAAAAAKQBAAAAAGluZGV4Lmh0bWxQSwUGAAAAAAEAAQA4AAAASAAAAAAA', 'base64')],
 ]);
 
-function manifest(id: string) {
+export function manifest(id: string, channel: string = scope.channel) {
   const html = Buffer.from(`<!--window-config--><main>${id === first ? 'A' : 'B'}</main>`);
-  return encode({ schemaVersion: 1, channel: 'lec-doc', files: [
+  return encode({ schemaVersion: 1, channel, files: [
     { path: 'index.html', size: html.length, sha256: sha256Hex(html) },
   ] });
 }
 
 export function fakeSource() {
   return {
-    environment: scope.environment, policy: a, checks: 0, downloads: 0,
+    ...scope, policy: a, checks: 0, downloads: 0,
     async fetchPolicy() {
       this.checks++;
       return { notModified: false as const, bytes: encode(this.policy.envelope), etag: '"测试"' };
@@ -54,7 +55,7 @@ afterEach(async () => {
   for (const close of cleanup.splice(0)) await close();
 });
 
-export const trust = { keys, scope };
+export const trust = { keys, scope, config: lecDocChannelConfig };
 
 export async function setup(source = fakeSource(), clock?: CapsuleClock, version = host.orbitVersion) {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'orbit-manager-'));

@@ -3,7 +3,7 @@ import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { sha256Hex } from '../electron/archive/secureZipExtractor';
-import { LecDocCapsuleSource } from '../electron/capsules/sources/lecDocCapsuleSource';
+import { OrbitCapsuleSource } from '../electron/capsules/sources/orbitCapsuleSource';
 
 const id = 'a'.repeat(64);
 const original = globalThis.fetch;
@@ -14,21 +14,26 @@ afterEach(async () => {
   await fs.rm(root, { recursive: true, force: true });
 });
 
-const source = new LecDocCapsuleSource({ environment: 'production' });
+const source = new OrbitCapsuleSource({ environment: 'production', channel: 'lec-doc' });
 
 function mock(handler: (url: string, options: RequestInit) => Response) {
   globalThis.fetch = (async (url: string, options: RequestInit) => handler(url, options)) as typeof fetch;
 }
 
-test('生产源固定、预发只允许受信 HTTPS 或显式回环测试源，拒绝路径注入', async () => {
+test('生产源固定、预发只允许宿主指定的 HTTPS 基址，拒绝路径注入', async () => {
   for (const config of [
     { environment: 'production', origin: 'https://other.example' },
-    { environment: 'production', testOrigin: 'http://127.0.0.1' },
-    { environment: 'staging', testOrigin: 'http://other.example' },
+    { environment: 'production', origin: '' },
+    { environment: 'staging' },
+    { environment: 'staging', origin: 'https://other.example/?a' },
+    { environment: 'staging', origin: 'https://other.example/..' },
     { environment: 'staging', origin: 'http://127.0.0.1' },
     { environment: 'staging', origin: 'https://other.example/path' },
     { environment: 'staging', origin: 'https://user@other.example' },
-  ]) expect(() => new LecDocCapsuleSource(config as never)).toThrow();
+  ]) expect(() => new OrbitCapsuleSource({ ...config, channel: 'lec-doc' } as never)).toThrow();
+  for (const channel of ['admin', '', '-x', 'a/b', '..', 'x?y', 'A', 'x'.repeat(65)]) {
+    expect(() => new OrbitCapsuleSource({ environment: 'production', channel })).toThrow(/渠道/);
+  }
   await expect(source.fetchFilesManifest('../policy')).rejects.toThrow(/摘要/);
   await expect(source.downloadZip('A'.repeat(64), part)).rejects.toThrow(/摘要/);
 });
@@ -52,14 +57,25 @@ test('仅访问固定端点，省略凭据、手动重定向、按条件返回�
     .toEqual({ bytes: bytes.length, sha256: sha256Hex(bytes) });
   expect(await fs.readFile(part)).toEqual(bytes);
   expect(progress.at(-1)).toBe(bytes.length);
-  const prefix = 'https://doc.lecspace.top/api/lec/capsule/v1/';
+  const prefix = 'https://orbit.lecspace.top/api/capsules/v1/lec-doc/';
   expect(requests).toEqual(['policy.json', 'policy.json', `artifacts/${id}.files.json`, `artifacts/${id}.zip`]
     .map((name) => prefix + name));
 });
 
+test('虚拟渠道使用独立预发路由，无条件请求不能接受 304', async () => {
+  const staging = new OrbitCapsuleSource({ environment: 'staging', channel: 'demo-2', origin: 'https://test.example:8080' });
+  mock((url) => {
+    expect(url).toBe('https://test.example:8080/api/capsules/v1/demo-2/policy.json');
+    return new Response(null, { status: 304 });
+  });
+  await expect(staging.fetchPolicy()).rejects.toThrow(/缓存/);
+  mock(() => new Response(null, { status: 304, headers: { ETag: '"other"' } }));
+  await expect(staging.fetchPolicy('"demo"')).rejects.toThrow(/缓存/);
+});
+
 test('拒绝跨源、降级和跳出固定路径的重定向，不向新地址重发', async () => {
   let calls = 0;
-  for (const location of ['https://elsewhere.test/', 'http://doc.lecspace.top/', '/api/other']) {
+  for (const location of ['https://elsewhere.test/', 'http://orbit.lecspace.top/', '/api/other']) {
     mock(() => {
       calls++;
       return new Response(null, { status: 302, headers: { location } });

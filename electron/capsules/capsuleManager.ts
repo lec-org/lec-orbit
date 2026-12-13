@@ -4,11 +4,11 @@ import { isIntegrityFailure, loadCapsuleSeed, seedPolicy } from './capsuleSeed';
 import { checkCompatibility, evaluateIncomingPolicy, selectBootCandidate } from './capsulePolicy';
 import type { CapsuleStore } from './capsuleStore';
 import type {
-  ActiveDocMount, CapsuleArtifact, CapsuleArtifactRecord, CapsuleCandidate, CapsuleFailureRecord,
+  ActiveCapsuleMount, CapsuleArtifact, CapsuleArtifactRecord, CapsuleCandidate, CapsuleChannelConfig, CapsuleFailureRecord,
   CapsuleHost, CapsulePendingBoot, CapsuleSelectionResult, TrustedKeyRing, VerifiedCapsulePolicy,
 } from './capsuleTypes';
 import { verifyCapsulePolicy, type VerifiedAssetReader } from './capsuleVerifier';
-import type { CapsuleSource } from './sources/lecDocCapsuleSource';
+import type { CapsuleSource } from './sources/orbitCapsuleSource';
 
 export interface CapsuleClock {
   now(): number;
@@ -30,7 +30,7 @@ interface ManagerOptions {
   store: CapsuleStore;
   source: CapsuleSource;
   keys: TrustedKeyRing;
-  host: CapsuleHost;
+  host: CapsuleHost & CapsuleChannelConfig;
   clock?: CapsuleClock;
   /** 打包态传入只读资源根，策略与内容分开验证。 */
   signedSeed?: string;
@@ -44,7 +44,7 @@ export interface CapsuleProgress {
   error?: string;
 }
 
-export interface CapsuleMount extends ActiveDocMount {
+export interface CapsuleMount extends ActiveCapsuleMount {
   readonly boot: CapsulePendingBoot;
   /** 静态资源必须直接返回本读取器核验的字节。 */
   readonly reader: VerifiedAssetReader;
@@ -82,6 +82,7 @@ export class CapsuleManager {
   private nextFocus = 0;
   private initialized?: Promise<void>;
   private checking?: Promise<void>;
+  private policyCheck?: Promise<Download | undefined>;
   private checkController?: AbortController;
   private download?: Download;
   private current?: { mount: CapsuleMount; release: () => void };
@@ -92,9 +93,12 @@ export class CapsuleManager {
 
   constructor(private readonly options: ManagerOptions) {
     this.store = options.store;
-    if (options.source.environment !== this.store.scope.environment) throw new Error('胶囊分发环境不匹配');
     this.clock = options.clock ?? systemClock;
-    this.installer = new CapsuleInstaller(this.store.paths, options.source);
+    this.installer = new CapsuleInstaller(this.store.paths, options.source, options.host);
+  }
+
+  private get seedTrust() {
+    return { keys: this.options.keys, scope: this.store.scope, config: this.options.host };
   }
 
   private initialize() {
@@ -110,11 +114,10 @@ export class CapsuleManager {
 
   private async restore() {
     const { keys, signedSeed } = this.options;
-    const scope = this.store.scope;
     const persisted = this.store.trusted(keys);
     if (signedSeed) {
       // 签名无效的种子没有决策权，仍可使用独立验签的热更包。
-      this.seed = await seedPolicy(signedSeed, { keys, scope }).catch(() => undefined);
+      this.seed = await seedPolicy(signedSeed, this.seedTrust).catch(() => undefined);
       if (this.seed) {
         const decision = evaluateIncomingPolicy(this.seed, { persisted });
         if (decision === 'accept') this.store.accept(this.seed, keys, null, this.clock.now(), 'seed');
@@ -128,7 +131,7 @@ export class CapsuleManager {
     await this.store.recover(async (record) => {
       const artifact = this.historical(record);
       try {
-        await verifyInstalled(this.store.paths.artifact(record.artifactId), artifact);
+        await verifyInstalled(this.store.paths.artifact(record.artifactId), artifact, this.options.host);
       } catch (error) {
         // recover 在同一事务内移除损坏指针并保留故障记录。
         if (isIntegrityFailure(error)) this.addFailure(record, artifact, 'integrity');
@@ -138,18 +141,18 @@ export class CapsuleManager {
   }
 
   private async readSeed() {
-    const { signedSeed, keys } = this.options;
+    const { signedSeed } = this.options;
     if (!this.seed || !signedSeed) return;
     const target = this.seed.policy.target;
     this.seedValid = false;
     try {
-      const seed = await loadCapsuleSeed(signedSeed, true, { keys, scope: this.store.scope });
+      const seed = await loadCapsuleSeed(signedSeed, true, this.seedTrust);
       if (seed.kind !== 'signed' || seed.verified.payloadSha256 !== this.seed.payloadSha256) return;
       this.seedValid = true;
       return seed;
     } catch (error) {
       // 信封被替换时拒绝该来源，但不能将签名拒绝算到原制品名下。
-      const current = await seedPolicy(signedSeed, { keys, scope: this.store.scope }).catch(() => undefined);
+      const current = await seedPolicy(signedSeed, this.seedTrust).catch(() => undefined);
       if (current?.payloadSha256 === this.seed.payloadSha256 && isIntegrityFailure(error)) {
         this.saveFailure(target, 'integrity');
       }
@@ -218,7 +221,7 @@ export class CapsuleManager {
 
   onResume() { this.schedule('resume', 5000, this.background); }
   onNetworkRestored() { this.schedule('network', 2000, this.background); }
-  onDocumentFocus() {
+  onFocus() {
     if (this.clock.now() < this.nextFocus) return;
     this.nextFocus = this.clock.now() + 300_000 * (1 + this.clock.random());
     this.background();
@@ -231,7 +234,7 @@ export class CapsuleManager {
     this.checkController?.abort();
     this.download?.controller.abort();
     this.listeners.clear();
-    // 正常退出必须在 LocalDB 关闭前同步取消启动，只有异常退出才留下 pendingBoot。
+    // 正常退出必须在持久化存储关闭前同步取消启动，只有异常退出才留下 pendingBoot。
     if (this.current) {
       const { mount, release } = this.current;
       this.current = undefined;
@@ -247,17 +250,23 @@ export class CapsuleManager {
     }
   }
 
+  /** 仅等待策略请求和准入决策，尾部检查仍可在旧下载期间接收撤销策略。 */
+  async waitForPolicyCheck() {
+    await this.policyCheck;
+  }
+
   /** 手动调用不受时间节流。共享检查只覆盖请求和接受策略，返回值仍等待对应下载。 */
   checkForUpdate(): Promise<void> {
     if (this.checking) return this.checking;
     if (this.stopped || !this.store.isPersistent()) return Promise.resolve();
     const controller = new AbortController();
     this.checkController = controller;
-    const check = this.check(controller.signal).finally(() => {
+    this.policyCheck = this.check(controller.signal).finally(() => {
+      this.policyCheck = undefined;
       this.checking = undefined;
       this.checkController = undefined;
     });
-    this.checking = check.then((result) => result?.promise);
+    this.checking = this.policyCheck.then((result) => result?.promise);
     return this.checking;
   }
 
@@ -267,12 +276,15 @@ export class CapsuleManager {
       await this.initialize();
       signal.throwIfAborted();
       if (!this.download) this.report({ phase: 'Checking' });
-      const response = await source.fetchPolicy(this.store.state().etag ?? undefined, signal);
+      const etag = this.store.state().etag;
+      const response = await source.fetchPolicy(etag ?? undefined, signal);
       return await this.store.serial(() => {
         signal.throwIfAborted();
         if (response.notModified) {
           const accepted = this.store.trusted(keys);
-          if (!accepted) throw new Error('未修改响应缺少对应的已验签策略');
+          if (!accepted || !etag || etag !== this.store.state().etag) {
+            throw new Error('未修改响应缺少对应的已验签策略或 ETag');
+          }
           this.store.checked(this.clock.now(), null);
           return this.plan(accepted);
         }
@@ -421,7 +433,7 @@ export class CapsuleManager {
         let artifact: CapsuleArtifact;
         try { artifact = this.historical(record); } catch { continue; }
         try {
-          const entry = await verifyInstalled(this.store.paths.artifact(record.artifactId), artifact);
+          const entry = await verifyInstalled(this.store.paths.artifact(record.artifactId), artifact, this.options.host);
           readers.set(record.artifactId, entry);
           candidates.push({ ...this.store.scope, source: 'installed', artifact, integrityVerified: true });
         } catch (error) {

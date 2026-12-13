@@ -126,7 +126,7 @@ test('打包态拒绝开发种子、调试地址、目录覆写和邻仓回退',
 test('远端模式只访问固定发布端点，策略仅获取一次，后续按验签摘要寻址', async () => {
   const { publish, resources } = await setup();
   const { fromDir } = await publish();
-  const baseUrl = 'https://doc.lecspace.top/api/lec/capsule/v1';
+  const baseUrl = 'https://orbit.lecspace.top/api/capsules/v1/lec-doc';
   const calls: string[] = [];
   const original = globalThis.fetch;
   globalThis.fetch = (async (url: string, init: RequestInit) => {
@@ -136,7 +136,14 @@ test('远端模式只访问固定发布端点，策略仅获取一次，后续�
     return new Response(await fs.readFile(path.join(fromDir, url.slice(baseUrl.length))));
   }) as typeof fetch;
   try {
-    await expect(prepareLecDocSeed({ baseUrl: 'https://example.org/' }, resources, trust)).rejects.toThrow(/固定/);
+    for (const invalid of ['https://example.org/', 'https://doc.lecspace.top', baseUrl + '/other',
+      'https://orbit.lecspace.top@other.example', 'https://orbit.lecspace.top/api/capsules/v1/other']) {
+      await expect(prepareLecDocSeed({ baseUrl: invalid }, resources, trust)).rejects.toThrow(/固定/);
+    }
+    expect(calls).toEqual([]);
+    await prepareLecDocSeed({ baseUrl: 'https://orbit.lecspace.top' }, resources, trust);
+    expect(calls.splice(0)).toEqual([baseUrl + '/policy.json', baseUrl + '/artifacts/' + first + '.files.json',
+      baseUrl + '/artifacts/' + first + '.zip']);
     await prepareLecDocSeed({ baseUrl }, resources, trust);
     expect(calls).toEqual([baseUrl + '/policy.json', baseUrl + '/artifacts/' + first + '.files.json',
       baseUrl + '/artifacts/' + first + '.zip']);

@@ -1,10 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import type { LocalDB } from '../storage/localDb';
 import { capsulePaths, ensureDirectories, exists } from './capsuleInstaller';
 import type {
-  CapsuleArtifactRecord, CapsuleChannelState, CapsuleFailureRecord, CapsulePendingBoot, CapsuleScope,
+  CapsuleArtifactRecord, CapsuleChannelState, CapsuleFailureRecord, CapsulePendingBoot, CapsulePersistencePort, CapsuleScope,
   TrustedKeyRing, VerifiedCapsulePolicy,
 } from './capsuleTypes';
 import { verifyCapsulePolicy } from './capsuleVerifier';
@@ -35,9 +34,10 @@ export class CapsuleStore {
   private seedId?: string;
   private readonly stale = new Set<string>();
 
-  constructor(private readonly db: LocalDB, userData: string, readonly scope: CapsuleScope,
+  constructor(private readonly db: CapsulePersistencePort, userData: string, readonly scope: CapsuleScope,
     private readonly gc: GcOptions = {}) {
-    this.paths = capsulePaths(userData, scope);
+    this.scope = Object.freeze({ environment: scope.environment, channel: scope.channel });
+    this.paths = capsulePaths(userData, this.scope);
   }
 
   isPersistent() { return this.db.isPersistent(); }
@@ -75,6 +75,7 @@ export class CapsuleStore {
 
   accept(incoming: VerifiedCapsulePolicy, keys: TrustedKeyRing, etag: string | null, now: number,
     source: 'seed' | 'network' = 'network') {
+    this.assertScope(incoming.policy);
     const persisted = this.trusted(keys);
     const decision = evaluateIncomingPolicy(incoming, { persisted });
     if (decision !== 'accept' && decision !== 'idempotent') throw new Error('拒绝策略重放、冲突或未授权降级');
@@ -116,7 +117,12 @@ export class CapsuleStore {
     this.seedId = seed.policy.target.artifactId;
   }
 
+  private assertScope({ environment, channel }: CapsuleScope) {
+    if (environment !== this.scope.environment || channel !== this.scope.channel) throw new Error('胶囊作用域不匹配');
+  }
+
   private artifactRecord(verified: VerifiedCapsulePolicy, now: number): CapsuleArtifactRecord {
+    this.assertScope(verified.policy);
     const { target } = verified.policy;
     const previous = this.records().find((item) => item.artifactId === target.artifactId);
     return {

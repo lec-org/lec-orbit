@@ -8,6 +8,7 @@ import type {
   EconomyAsset, EconomyCredential, EconomyCredentialInput, EconomyGrantInput, EconomyIssuedCredential,
   EconomyLedgerItem, EconomyOrder, EconomyResolveInput, EconomyTipInput, EconomyWallet,
 } from '@shared/economy';
+import type { CapsuleUpdateHint } from '@shared/capsule';
 import { getOrbitEndpoints } from '@shared/env';
 import type { MiniAppCatalogItem, MiniAppDetail, OrbitAppManifest } from '@shared/miniapp';
 import type {
@@ -291,9 +292,13 @@ export interface FreeBusySnapshotPayload {
 
 export type OrbitRealtimeDomain = 'orbit/center' | 'hub/presence';
 
-export interface OrbitWsEvent {
+export type OrbitWsEvent = {
   domain?: OrbitRealtimeDomain;
   seq?: number;
+} & ({
+  type: 'capsule.updated';
+  payload: CapsuleUpdateHint;
+} | {
   type:
     | 'orbit.ready'
     | 'announcement.created'
@@ -305,7 +310,7 @@ export interface OrbitWsEvent {
     | 'hub.presence.updated'
     | `${CalendarSignal}`;
   payload: Record<string, unknown>;
-}
+});
 
 export type OrbitMailTemplateId = string;
 

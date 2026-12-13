@@ -1,4 +1,5 @@
 import { createPublicKey, type KeyObject } from 'node:crypto';
+import { isCapsuleChannel } from '../../src/shared/capsule';
 import type { CapsuleScope, TrustedKeyRing } from './capsuleTypes';
 
 // 发版前分别填入发布端的 keyId 和 Ed25519 公钥（SPKI PEM），空槽不授予任何信任。
@@ -27,7 +28,7 @@ const slots = {
   ],
 } as const;
 
-export function capsuleKeys(environment: CapsuleScope['environment']): TrustedKeyRing {
+function platformKeys(environment: CapsuleScope['environment']): TrustedKeyRing {
   const keys = new Map<string, KeyObject>();
   for (const { keyId, pem } of slots[environment]) {
     if (!pem) continue;
@@ -37,3 +38,17 @@ export function capsuleKeys(environment: CapsuleScope['environment']): TrustedKe
   }
   return keys;
 }
+
+type ChannelRings = Partial<Record<CapsuleScope['environment'], ReadonlyMap<string, TrustedKeyRing>>>;
+
+/** 宿主按作用域选择整环。即使专属环为空或缺少某个 keyId，也不再尝试平台公钥。 */
+export function createCapsuleKeyResolver(rings: ChannelRings) {
+  return (environment: CapsuleScope['environment'], channel?: string): TrustedKeyRing => {
+    if (channel === undefined) return platformKeys(environment);
+    if (!isCapsuleChannel(channel)) throw new Error('胶囊渠道无效');
+    return rings[environment]?.get(channel) ?? platformKeys(environment);
+  };
+}
+
+// 专属环随宿主发布，未配置的渠道沿用同环境的平台根公钥。
+export const capsuleKeys = createCapsuleKeyResolver({});

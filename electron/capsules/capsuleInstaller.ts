@@ -1,19 +1,20 @@
 import { randomUUID } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import type { CapsuleArtifact, CapsuleScope } from './capsuleTypes';
+import { isCapsuleChannel } from '../../src/shared/capsule';
+import type { CapsuleArtifact, CapsuleChannelConfig, CapsuleScope } from './capsuleTypes';
 import { extractCapsuleZip, verifyDistEntry, verifyFilesManifest } from './capsuleVerifier';
-import type { CapsuleSource, DownloadOptions } from './sources/lecDocCapsuleSource';
+import type { CapsuleSource, DownloadOptions } from './sources/orbitCapsuleSource';
 
 export function capsulePaths(userData: string, scope: CapsuleScope) {
-  if (!['production', 'staging'].includes(scope.environment) || scope.channel !== 'lec-doc') {
+  if (!['production', 'staging'].includes(scope.environment) || !isCapsuleChannel(scope.channel)) {
     throw new Error('胶囊目录作用域无效');
   }
   const base = path.join(userData, 'capsules');
   const environment = path.join(base, scope.environment);
   const root = path.join(environment, scope.channel);
   return {
-    parents: [base, environment, root],
+    scope, parents: [base, environment, root],
     staging: path.join(root, 'staging'), trash: path.join(root, 'trash'), artifacts: path.join(root, 'artifacts'),
     artifact(id: string) {
       if (!/^[a-f0-9]{64}$/.test(id)) throw new Error('制品摘要无效');
@@ -43,7 +44,8 @@ export async function ensureDirectories(paths: CapsulePaths) {
 }
 
 /** 挂载复核入口，复用已有目录时再逐项复核整个文件集合及内容。 */
-export async function verifyInstalled(dir: string, target: CapsuleArtifact, full = false, signal?: AbortSignal) {
+export async function verifyInstalled(dir: string, target: CapsuleArtifact, config: CapsuleChannelConfig,
+  full = false, signal?: AbortSignal) {
   const rootDir = path.join(dir, 'dist');
   const file = path.join(dir, 'files.json');
   if (!(await fs.lstat(dir)).isDirectory() || !(await fs.lstat(rootDir)).isDirectory()) {
@@ -51,8 +53,8 @@ export async function verifyInstalled(dir: string, target: CapsuleArtifact, full
   }
   const stat = await fs.lstat(file);
   if (!stat.isFile() || stat.size > 2 * 1024 * 1024) throw new Error('本地清单文件无效');
-  const manifest = verifyFilesManifest(await fs.readFile(file, { signal }), target);
-  const reader = await verifyDistEntry(rootDir, manifest);
+  const manifest = verifyFilesManifest(await fs.readFile(file, { signal }), target, config);
+  const reader = await verifyDistEntry(rootDir, manifest, config);
   if (full) {
     if ((await fs.readdir(dir)).length !== 2) throw new Error('制品目录含额外文件');
     const expected = new Set(manifest.files.map((item) => item.path));
@@ -84,7 +86,11 @@ interface InstallOptions extends DownloadOptions {
 }
 
 export class CapsuleInstaller {
-  constructor(private readonly paths: CapsulePaths, private readonly source: CapsuleSource) {}
+  constructor(private readonly paths: CapsulePaths, private readonly source: CapsuleSource,
+    private readonly config: CapsuleChannelConfig) {
+    if (source.environment !== paths.scope.environment || source.channel !== paths.scope.channel ||
+        config.channel !== source.channel) throw new Error('胶囊分发环境或渠道不匹配');
+  }
 
   async install(target: CapsuleArtifact, options: InstallOptions = {}) {
     const { signal } = options;
@@ -96,7 +102,7 @@ export class CapsuleInstaller {
     const part = stage + '.part';
     const commit = options.commit ?? ((publish) => publish());
     const reuse = async () => {
-      await verifyInstalled(dest, target, true, signal);
+      await verifyInstalled(dest, target, this.config, true, signal);
       signal?.throwIfAborted();
     };
     if (await exists(dest)) {
@@ -108,16 +114,16 @@ export class CapsuleInstaller {
     try {
       const files = await this.source.fetchFilesManifest(id, signal);
       signal?.throwIfAborted();
-      const manifest = verifyFilesManifest(files, target);
+      const manifest = verifyFilesManifest(files, target, this.paths.scope);
       const zip = await this.source.downloadZip(id, part, { signal, onProgress: options.onProgress });
       signal?.throwIfAborted();
       options.onPhase?.('Verifying');
       if (zip.bytes !== target.zipBytes || zip.sha256 !== id) throw new Error('胶囊 ZIP 字节数或 SHA256 不匹配');
       options.onPhase?.('Extracting');
       const dist = path.join(stage, 'dist');
-      await extractCapsuleZip(part, dist, target, files, signal);
+      await extractCapsuleZip(part, dist, target, files, this.paths.scope, signal);
       await fs.writeFile(path.join(stage, 'files.json'), files, { flag: 'wx', signal });
-      await verifyDistEntry(dist, manifest);
+      await verifyDistEntry(dist, manifest, this.config);
       signal?.throwIfAborted();
       await commit(async () => {
         if (await exists(dest)) return reuse();

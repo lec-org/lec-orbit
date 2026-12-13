@@ -1,0 +1,34 @@
+import { z } from 'zod';
+
+/** 渠道同时用于路由和本地目录，保留管理接口的路径段。 */
+export function isCapsuleChannel(value: unknown): value is string {
+  return typeof value === 'string' && value !== 'admin' && /^[a-z0-9][a-z0-9-]{0,63}$/.test(value);
+}
+
+/** WS 和主进程 IPC 分别校验，只接收触发检查所需的两个字段。 */
+export const CapsuleUpdateHintSchema = z.object({
+  channel: z.string().refine(isCapsuleChannel),
+  policySeq: z.number().int().safe().positive(),
+}).strict();
+
+export type CapsuleUpdateHint = z.infer<typeof CapsuleUpdateHintSchema>;
+
+interface CapsuleEditorState {
+  dirty: boolean;
+  pendingChanges: number;
+  pendingUploads: number;
+  composing: boolean;
+  pendingForm: boolean;
+  drawing: boolean;
+}
+
+/** 业务视图仅通过尝试标识上报生命周期，挂载身份始终来自宿主。 */
+export interface OrbitCapsuleBridgeV1 {
+  readonly isOrbit: true;
+  readonly protocolVersion: 1;
+  reportReady(payload: { attemptId: string }): void;
+  reportBootFailed(payload: { attemptId: string; reason?: string }): void;
+  reportEditorState(state: CapsuleEditorState): void;
+  onPrepareForReload(handler: (requestId: string) => void): () => void;
+  confirmReload(reply: { requestId: string; safe: boolean; reason?: string }): void;
+}

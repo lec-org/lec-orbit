@@ -3,7 +3,7 @@ import { createPublicKey, generateKeyPairSync, sign } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import vector from './fixtures/capsule/policy-vector.json';
+import vector from '../server/scripts/capsule/policy-vector.json';
 import { sha256Hex } from '../electron/archive/secureZipExtractor';
 import {
   extractCapsuleZip, verifyCapsulePolicy, verifyDistEntry, verifyFilesManifest, verifySignedSeed,
@@ -26,7 +26,7 @@ function signed(value: unknown, prefix = 'Orbit Capsule/v1\0') {
 
 describe('策略信任链', () => {
   test('跨仓样本原始字节和载荷摘要逐一对齐，拒绝篡改', () => {
-    const fixture = fs.readFileSync(new URL('./fixtures/capsule/policy-vector.json', import.meta.url));
+    const fixture = fs.readFileSync(new URL('../server/scripts/capsule/policy-vector.json', import.meta.url));
     expect(sha256Hex(fixture)).toBe('da59e2fced59d660a350aa8d823ca73e4e657d8bd8144c33f83110f22ac77324');
     for (const sample of vector.samples) {
       expect(verifyCapsulePolicy(encode(sample.envelope), keys, scope)).toEqual({
@@ -95,17 +95,17 @@ describe('文件清单与种子', () => {
     expect(verifySignedSeed(seed, keys, scope).manifest).toEqual(sample);
     expect(() => verifySignedSeed({ ...seed, kind: 'development' }, keys, scope)).toThrow();
     expect(() => verifySignedSeed({ ...seed, filesManifest: manifestFor({ x: 'x' }) }, keys, scope)).toThrow(/SHA256/);
-    expect(() => verifyFilesManifest(Buffer.from('无效'), policy.target)).toThrow(/SHA256/);
-    expect(() => verifyFilesManifest(Buffer.alloc(2 * 1024 * 1024 + 1), policy.target)).toThrow(/2 MiB/);
-    expect(() => verifyFilesManifest(encode(sample), { ...policy.target, fileCount: 2 })).toThrow(/文件数/);
-    expect(() => verifyFilesManifest(encode(sample), { ...policy.target, uncompressedBytes: 35 })).toThrow(/总字节/);
+    expect(() => verifyFilesManifest(Buffer.from('无效'), policy.target, scope)).toThrow(/SHA256/);
+    expect(() => verifyFilesManifest(Buffer.alloc(2 * 1024 * 1024 + 1), policy.target, scope)).toThrow(/2 MiB/);
+    expect(() => verifyFilesManifest(encode(sample), { ...policy.target, fileCount: 2 }, scope)).toThrow(/文件数/);
+    expect(() => verifyFilesManifest(encode(sample), { ...policy.target, uncompressedBytes: 35 }, scope)).toThrow(/总字节/);
   });
 
   test('按 UTF-8 字节排序，拒绝路径别名、非法字段和非规范序列化', () => {
     const sorted = manifestFor({ '\u{10000}': 'b', '\ue000': 'a' });
     const check = (bytes: Buffer, fileCount = 2, uncompressedBytes = 2) => verifyFilesManifest(bytes, {
       ...policy.target, filesSha256: sha256Hex(bytes), fileCount, uncompressedBytes,
-    });
+    }, scope);
     expect(check(encode(sorted))).toEqual(sorted);
     for (const invalid of [
       { ...sorted, files: [...sorted.files].reverse() }, { ...sorted, channel: 'other' },
@@ -152,7 +152,7 @@ describe('挂载入口与按需读取', () => {
       fileCount: manifest.files.length, uncompressedBytes: manifest.files.reduce((sum, item) => sum + item.size, 0),
     };
     const verified = verifyCapsulePolicy(signed({ ...policy, target }), keys, scope);
-    const extract = () => extractCapsuleZip(zipPath, stage, verified.policy.target, filesJson);
+    const extract = () => extractCapsuleZip(zipPath, stage, verified.policy.target, filesJson, scope);
     fs.writeFileSync(zipPath, zip.subarray(1));
     await expect(extract()).rejects.toThrow(/体积/);
     const tampered = Buffer.from(zip);
@@ -191,8 +191,17 @@ describe('挂载入口与按需读取', () => {
       marker + '<script src="%2e%2e/x"></script>', marker + '<script src="%xx"></script>',
     ]) {
       const { root, manifest } = dist({ 'index.html': entry });
-      await expect(verifyDistEntry(root, manifest)).rejects.toThrow();
+      await expect(verifyDistEntry(root, manifest, { entryMarker: marker })).rejects.toThrow();
     }
+  });
+
+  test('普通入口可省略标记，定制标记与本地依赖仍须复核', async () => {
+    const { root, manifest } = dist({ 'index.html': '<main>工具</main>' });
+    await verifyDistEntry(root, manifest);
+    await verifyDistEntry(root, manifest, { entryMarker: '<main>' });
+    await expect(verifyDistEntry(root, manifest, { entryMarker: marker })).rejects.toThrow(/占位符/);
+    const remote = dist({ 'index.html': '<script src="https://other.example/app.js"></script>' });
+    await expect(verifyDistEntry(remote.root, remote.manifest)).rejects.toThrow(/远端/);
   });
 
   test('首次读取拦截同大小篡改、长度变化及清单外文件', async () => {
@@ -210,7 +219,7 @@ describe('挂载入口与按需读取', () => {
 
   test('缓存返回同一份已验字节，按最近使用顺序淘汰，跨挂载和淘汰后重验', async () => {
     const { root, manifest } = dist(files);
-    const reader = await verifyDistEntry(root, manifest, 6);
+    const reader = await verifyDistEntry(root, manifest, { cacheLimit: 6 });
     const first = await reader.read('lazy.wasm');
     expect(first.toString()).toBe('123');
     fs.writeFileSync(path.join(root, 'lazy.wasm'), '321');

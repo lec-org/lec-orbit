@@ -51,7 +51,7 @@ test('从第五版迁移至第六版，旧缓存、策略信封与制品跨重�
     db = new LocalDB(dir);
     assert.equal(db.isPersistent(), true);
     assert.equal(db.getCache('旧账号', '旧记录')?.value, 5);
-    const vector = require('./fixtures/capsule/policy-vector.json').samples[0];
+    const vector = require('../server/scripts/capsule/policy-vector.json').samples[0];
     const scope = { environment: 'staging', channel: 'lec-doc' } as const;
     const { artifactId, filesSha256 } = vector.policy.target;
     const state = {

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { createPublicKey } from 'node:crypto';
-import vector from './fixtures/capsule/policy-vector.json';
+import vector from '../server/scripts/capsule/policy-vector.json';
 import { checkCompatibility, compareSemVer, evaluateIncomingPolicy, selectBootCandidate } from '../electron/capsules/capsulePolicy';
 import { verifyCapsulePolicy } from '../electron/capsules/capsuleVerifier';
 import type {
