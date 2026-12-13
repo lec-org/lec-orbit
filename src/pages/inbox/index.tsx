@@ -1,8 +1,9 @@
+import { hasOrbitPermission, OrbitPermission } from '@shared/permissions';
 import { PunchReceiptState } from '../../shared/business-enums';
 import { openMeetingDocument } from '@/services/meetingDocument';
 import { ApprovalState, NotificationKind, OrbitNavKey } from '../../shared/business-enums';
 import { GlassButton } from '@lec-space/ui/button';
-/** 统一通知与公告中心：左侧「应用图标 + 名称」竖向频道列表，右侧实时消息流 / 审批卡片 / 队长富文本公告与 IM 全员已读回执。 */
+/** 统一通知与公告中心：左侧「应用图标 + 名称」竖向频道列表，右侧实时消息流 / 审批卡片 / 富文本公告与 IM 全员已读回执。 */
 import { OrbitModalDialog } from '@/components/ui/OrbitModalDialog';
 import { SubmitReportDialog } from '@/components/SubmitReportDialog';
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type JSX, type ReactNode } from 'react';
@@ -109,7 +110,7 @@ const APP_CHANNELS: readonly AppChannelMeta[] = [
   {
     id: 'announcements',
     name: '工作室公告',
-    subtitle: '队长发布 · 已读回执',
+    subtitle: '工作室发布 · 已读回执',
     icon: <Megaphone size={15} />,
     accentClass: 'iconAnn',
     group: 'overview',
@@ -218,6 +219,7 @@ function sourceTagLabel(sourceApp: string): string {
 
 export function InboxPage(): JSX.Element {
   const auth = useOrbitStore((s) => s.auth);
+  const canManageAnnouncements = hasOrbitPermission(auth, OrbitPermission.AnnouncementManage);
   const punchNotifications = useOrbitStore((s) => s.notifications);
   const ackPunchNotification = useOrbitStore((s) => s.ackNotification);
   const orbitServerOnline = useOrbitStore((s) => s.orbitServerOnline);
@@ -250,7 +252,7 @@ export function InboxPage(): JSX.Element {
   const [receiptsTab, setReceiptsTab] = useState<'read' | 'unread'>('read');
   const [reminding, setReminding] = useState(false);
 
-  // 队长富文本公告编辑器弹窗
+  // 富文本公告编辑器弹窗
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editorTitle, setEditorTitle] = useState('');
@@ -312,7 +314,7 @@ export function InboxPage(): JSX.Element {
   };
 
   const handleRemindUnread = async () => {
-    if (!receiptsData || reminding) return;
+    if (!canManageAnnouncements || !receiptsData || reminding) return;
     setReminding(true);
     try {
       const res = await orbitServerApi.remindUnread(receiptsData.announcementId);
@@ -623,7 +625,7 @@ export function InboxPage(): JSX.Element {
               { value: 'unread', label: `未读 (${receiptsData.unreadCount})` },
             ]}
           />
-          {auth.isAdmin && receiptsData.unreadCount > 0 && (
+          {canManageAnnouncements && receiptsData.unreadCount > 0 && (
             <Button
               variant="primary"
               size="sm"
@@ -651,9 +653,9 @@ export function InboxPage(): JSX.Element {
             <Empty
               title="暂无工作室公告"
               description={
-                auth.isAdmin
+                canManageAnnouncements
                   ? '点击右上角「发布公告」，可使用富文本编辑并追踪全员已读/未读回执。'
-                  : '队长发布新公告后会第一时间推送到这里。'
+                  : '工作室发布新公告后会第一时间推送到这里。'
               }
             />
           </Card>;
@@ -678,7 +680,7 @@ export function InboxPage(): JSX.Element {
               <div className={styles.annAuthor}>
                 <MemberMention
                   size="small"
-                  name={ann.authorName || '队长'}
+                  name={ann.authorName || '工作室'}
                   avatar={ann.authorAvatar}
                   onSelectMember={setProfileSeed}
                 />
@@ -701,7 +703,7 @@ export function InboxPage(): JSX.Element {
                 <Button variant="secondary" size="sm" onClick={() => setViewingAnn(ann)}>
                   阅读全文
                 </Button>
-                {auth.isAdmin && (
+                {canManageAnnouncements && (
                   <>
                     <Button
                       variant="secondary"
@@ -1093,7 +1095,7 @@ export function InboxPage(): JSX.Element {
           <div className={styles.headerActions} onKeyDownCapture={activateSwitchOnEnter}>
             {auth.authenticated && <SubmitReportDialog />}
             {activeChannel === 'announcements' ? (
-              auth.isAdmin && (
+              canManageAnnouncements && (
                 <Button
                   variant="primary"
                   size="sm"
@@ -1360,7 +1362,7 @@ export function InboxPage(): JSX.Element {
                     查看本次 Commit
                   </Button>
                 )}
-                {detail.devtronUrl && (
+                {detail.devtronUrl && hasOrbitPermission(auth, OrbitPermission.CapsulePublish) && (
                   <Button
                     variant="secondary"
                     size="sm"
@@ -1484,9 +1486,9 @@ export function InboxPage(): JSX.Element {
         {renderReceipts()}
       </OrbitModalDialog>
 
-      {/* 队长富文本公告编辑器弹窗 */}
+      {/* 富文本公告编辑器弹窗 */}
       <OrbitModalDialog
-        open={editorOpen}
+        open={canManageAnnouncements && editorOpen}
         onOpenChange={setEditorOpen}
         size="lg"
         title={
@@ -1599,7 +1601,7 @@ export function InboxPage(): JSX.Element {
         </div>
       </OrbitModalDialog>
 
-      <OrbitAlertDialog requireSlideToConfirm open={Boolean(withdrawTarget)} title={'撤回《' + (withdrawTarget?.title ?? '') + '》'}
+      <OrbitAlertDialog requireSlideToConfirm open={canManageAnnouncements && Boolean(withdrawTarget)} title={'撤回《' + (withdrawTarget?.title ?? '') + '》'}
         description="撤回后所有成员将不可见且无法恢复。" confirmLabel="撤回公告"
         onOpenChange={(open) => { if (!open) setWithdrawTarget(null); }}
         onConfirm={async () => { if (withdrawTarget) await handleDeleteAnnouncement(withdrawTarget.id); }} />

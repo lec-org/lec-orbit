@@ -26,7 +26,10 @@ function Fixture() {
     const team = { id: 'team', calendarId, source: 'studio', creatorId: 'fixture', title: '评审会议', allDay: false,
       startDate: today, endDate: today, startTime: '14:00', endTime: '15:00', description: '', location: '' };
     useScheduleStore.setState({ loadAll: async () => {} });
-    useOrbitStore.setState({ auth: { authenticated: false, profile: { subject: 'fixture' } } });
+    useOrbitStore.setState({
+      auth: { authenticated: true, isStudioMember: true, isAdmin: false, permissions: [], profile: { subject: 'fixture' } },
+      refreshStudioMembers: async () => {},
+    });
     useCalendarStore.setState({
       viewMode: 'day', selectedDate: today, sidebarOpen: true, studioEvents: [team],
       categories: [{ id: calendarId, name: '个人日程', color: '#3469bc', visible: true, isBuiltin: true }],
@@ -39,11 +42,11 @@ function Fixture() {
   result.showMeeting = () => {
     const id = '会议场次';
     const calendarId = 'cal_studio';
-    const event = { id, occurrenceId: id, seriesId: '周期会议', calendarId, source: 'studio', creatorId: 'fixture',
+    const event = { id, occurrenceId: id, seriesId: '周期会议', calendarId, source: 'studio', creatorId: '其他成员',
       title: '开发双周会', recurrenceType: CalendarRecurrenceType.BIWEEKLY, autoDocEnabled: true,
       autoDocDueAt: '2026-12-02T09:00:00+08:00', docStatus: MeetingDocStatus.PENDING,
       startDate: today, endDate: today, startTime: '14:00', endTime: '15:00', description: '', location: '' };
-    useOrbitStore.setState({ auth: { authenticated: true, isAdmin: true, isStudioMember: true, profile: { subject: 'fixture', organizationRoles: ['lec-studio:captain'] } } });
+    useOrbitStore.setState({ auth: { authenticated: true, isAdmin: false, permissions: ['orbit:calendar:manage'], isStudioMember: true, profile: { subject: 'fixture' } } });
     useCalendarStore.setState({
       categories: [{ id: calendarId, name: '工作室', color: '#3469bc', visible: true, isBuiltin: true }],
       studioEvents: [event], syncStudioEvents: async () => {},

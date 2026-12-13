@@ -136,7 +136,7 @@ app.whenReady().then(async () => {
   await wait("!!document.querySelector('[role=alertdialog]')");
   await js("[...document.querySelectorAll('[role=alertdialog] button')].find(el => el.textContent.includes('取消本次')).click()");
   await wait("calendarFixture.change.change.cancelled === true");
-  console.log('真实日程页的队长配置、日期预览、场次改期、建页与取消确认通过。');
+  console.log('真实日程页的本人日程编辑、日程管理员配置、日期预览、场次改期、建页与取消确认通过。');
   console.log('排程器三视图、重叠布局、键盘槽位、源锚点浮层遮挡与收起展开通过。');
   app.exit(0);
 }).catch(error => { console.error(error); app.exit(1); });

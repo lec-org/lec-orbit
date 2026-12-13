@@ -1,8 +1,7 @@
 import { CalendarItemKind } from '../../shared/business-enums';
 import { AttendeeReply } from '../../shared/calendar-enums';
 import { CalendarEventSource, CalendarViewKey } from '../../shared/business-enums';
-import { hasStudioRole } from '@shared/studioRole';
-import { getOrbitEndpoints } from '@shared/env';
+import { hasOrbitPermission, OrbitPermission } from '@shared/permissions';
 import { MeetingOccurrenceCard } from './MeetingOccurrenceCard';
 import { Card } from '@lec-space/ui/plain-card';
 import { useScheduleConfirmation } from './useScheduleConfirmation';
@@ -107,8 +106,7 @@ interface RenderMeetingCard {
 export function SchedulePage(): JSX.Element {
   const { confirm, dialog } = useScheduleConfirmation();
   const auth = useOrbitStore((s) => s.auth);
-  const meetingCaptain = Boolean(auth.authenticated && auth.isStudioMember && auth.profile &&
-    hasStudioRole(auth.profile.organizationRoles, getOrbitEndpoints().ssoOrganizationId, ['captain', 'lec-captain']));
+  const canManageCalendar = hasOrbitPermission(auth, OrbitPermission.CalendarManage);
   const config = useOrbitStore((s) => s.config);
   const studioMembers = useOrbitStore((s) => s.studioMembers);
   const refreshStudioMembers = useOrbitStore((s) => s.refreshStudioMembers);
@@ -727,8 +725,8 @@ export function SchedulePage(): JSX.Element {
 
   const canManageEvent = (ev: CalendarEvent): boolean => {
     if (ev.source !== CalendarEventSource.Studio) return true;
-    if (auth.isAdmin) return true;
-    return Boolean(auth.profile?.subject && ev.creatorId === auth.profile.subject);
+    if (canManageCalendar) return true;
+    return Boolean(auth.authenticated && auth.profile?.subject && ev.creatorId === auth.profile.subject);
   };
 
   const openEditEvent = (ev: CalendarEvent) => {
@@ -736,7 +734,7 @@ export function SchedulePage(): JSX.Element {
       notifyToast({
         tone: 'info',
         title: '团队共享日程（只读）',
-        description: `由「${ev.creatorName || '团队成员'}」发起，仅发起人或工作室队长可修改。`,
+        description: `由「${ev.creatorName || '团队成员'}」发起，仅发起人或日程管理员可修改。`,
       });
       return;
     }
@@ -879,7 +877,7 @@ export function SchedulePage(): JSX.Element {
             </Button>
           </>;
         }
-        return <span className={styles.hintText}>仅发起人或工作室队长可修改</span>;
+        return <span className={styles.hintText}>仅发起人或日程管理员可修改</span>;
       };
       const renderInvitationScope = () => {
         if (!real) return null;
@@ -927,7 +925,7 @@ export function SchedulePage(): JSX.Element {
             {real?.location && <div>地点：{real.location}</div>}
             {real?.description && <div className={styles.popoverCardDesc}>{real.description}</div>}
           </div>
-          {real?.occurrenceId && <MeetingOccurrenceCard key={real.occurrenceId} event={real} editable={editable} captain={meetingCaptain} close={close} confirm={confirm} />}
+          {real?.occurrenceId && <MeetingOccurrenceCard key={real.occurrenceId} event={real} editable={editable} canManageCalendar={canManageCalendar} close={close} confirm={confirm} />}
           {real?.source === CalendarEventSource.Studio && auth.profile?.subject && (
             <div className={styles.popoverCardActions}>
               {(
@@ -1835,8 +1833,8 @@ export function SchedulePage(): JSX.Element {
       <SwpuImportDialog open={importDialogOpen} onOpenChange={setImportDialogOpen} />
 
       <EventTaskEditorDialog
-        captain={meetingCaptain}
-        open={itemDialogOpen}
+        canManageCalendar={canManageCalendar}
+        open={itemDialogOpen && (!itemDraft?.editingEvent || canManageEvent(itemDraft.editingEvent))}
         onOpenChange={setItemDialogOpen}
         draft={itemDraft}
         categories={categories}

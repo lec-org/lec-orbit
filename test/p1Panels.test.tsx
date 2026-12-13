@@ -11,6 +11,7 @@ import { invalidateAdminCache, orbitQueries, queryKey } from '../src/services/qu
 import { selectAccountScope, useOrbitStore } from '../src/stores/useOrbitStore';
 
 afterEach(() => mock.restore());
+const admin = { ...member('超管'), profile: { ...member('超管').profile!, organizationRoles: ['studio-admin'] } };
 const people = [
   {
     id: '甲',
@@ -28,7 +29,7 @@ function setupPendingAdminOverview(route: string) {
   setupDom();
   setupOrbit();
   orbitQueries.invalidate();
-  useOrbitStore.setState({ auth: member('队长', true) });
+  useOrbitStore.setState({ auth: admin });
   return holdOverview(route);
 }
 
@@ -114,7 +115,7 @@ for (const aggregate of [true, false]) {
     setupDom();
     setupOrbit();
     orbitQueries.invalidate();
-    useOrbitStore.setState({ auth: member('队长', true) });
+    useOrbitStore.setState({ auth: admin });
     const roster = spyOn(punchApi, 'fetchAdminMembers').mockResolvedValue(people as never);
     const weekly = spyOn(punchApi, 'fetchAdminWeeklyDurations').mockResolvedValue(durations as never);
     const records = spyOn(punchApi, 'fetchMemberRecords').mockResolvedValue({ items: [] } as never);
@@ -145,7 +146,7 @@ for (const aggregate of [true, false]) {
     setupDom();
     setupOrbit();
     orbitQueries.invalidate();
-    useOrbitStore.setState({ auth: member('队长', true) });
+    useOrbitStore.setState({ auth: admin });
     const summary = { incomeCents: 197, expenseCents: 0, netCents: 197, entryCount: 1 };
     const entries = [
       {
@@ -161,15 +162,12 @@ for (const aggregate of [true, false]) {
     const sum = spyOn(punchApi, 'fetchAdminLedgerSummary').mockResolvedValue(summary as never);
     const items = spyOn(punchApi, 'fetchAdminLedgerEntries').mockResolvedValue(entries as never);
     const trend = spyOn(punchApi, 'fetchAdminLedgerTrend').mockResolvedValue([]);
-    const request = spyOn(overviewTransport, 'read').mockImplementation((_client, _base, _path, params) =>
-      aggregate
-        ? Promise.resolve(
-            (params as { view: string }).view === 'entries'
-              ? { summary, entries: { items: entries } }
-              : { summary, trend: { items: [] } },
-          )
-        : undefined,
-    );
+    const request = spyOn(overviewTransport, 'read').mockImplementation((_client, _base, _path, params) => {
+      if (!aggregate) return undefined;
+      return Promise.resolve((params as { view: string }).view === 'entries'
+        ? { summary, entries: { items: entries } }
+        : { summary, trend: { items: [] } });
+    });
     const page = await mount(<LedgerAdminPanel />);
     try {
       expect(page.el.textContent).toContain('1.97');
@@ -194,7 +192,7 @@ test('账本旧服务汇总失败仍可核查明细', async () => {
   setupDom();
   setupOrbit();
   orbitQueries.invalidate();
-  useOrbitStore.setState({ auth: member('队长', true) });
+  useOrbitStore.setState({ auth: admin });
   spyOn(punchApi, 'fetchAdminLedgerSummary').mockRejectedValue(new Error('汇总暂不可用'));
   spyOn(punchApi, 'fetchAdminLedgerEntries').mockResolvedValue([
     { id: '一', type: 'income', amountCents: 199, status: 'active', category: '独立明细' },
@@ -212,7 +210,7 @@ test('账本日期倒置时零读取，恢复有效日期及记账、作废、�
   setupDom();
   setupOrbit();
   orbitQueries.invalidate();
-  useOrbitStore.setState({ auth: member('队长', true) });
+  useOrbitStore.setState({ auth: admin });
   const dates = await import('@lec-space/ui/date-picker');
   const controls = await import('@lec-space/ui/input');
   const dialogs = await import('../src/components/ui');
@@ -285,7 +283,7 @@ test('成员变更后在二十秒内重访时长页仍重新读取，回填新�
   setupDom();
   setupOrbit();
   orbitQueries.invalidate();
-  useOrbitStore.setState({ auth: member('队长', true) });
+  useOrbitStore.setState({ auth: admin });
   const request = spyOn(overviewTransport, 'read').mockResolvedValue({
     members: { items: people },
     weeklyDurations: durations,

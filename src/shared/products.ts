@@ -2,6 +2,8 @@
  * LEC 软件工作室产品导航清单（纯数据定义，零 Electron/React 耦合，后续可直接复用到独立 Web 导航站）。
  */
 
+import { OrbitPermission } from './permissions';
+
 export type ProductGroupId = 'daily' | 'dev' | 'admin';
 
 export type ProductBadgeTone = 'info' | 'warning' | 'success' | 'neutral';
@@ -38,7 +40,8 @@ export interface StudioProductItem {
   icon: ProductIconKey;
   /** 仅用于卡片配色点缀 */
   accent: string;
-  /** 可选身份/性质角标（全员可见，管理员/运维向产品显式标注） */
+  permission?: OrbitPermission;
+  /** 可选身份或性质角标 */
   badge?: {
     label: string;
     tone: ProductBadgeTone;
@@ -148,6 +151,7 @@ export const STUDIO_PRODUCTS: readonly StudioProductItem[] = [
   // ── 研发与部署 ──
   {
     id: 'devtron',
+    permission: OrbitPermission.CapsulePublish,
     name: 'Devtron 发布平台',
     subtitle: 'CI/CD · K3s 运维',
     description: '统一管理 lec-org 业务项目的构建流水线、容器镜像发布、健康检查与版本回滚。',
@@ -208,7 +212,6 @@ export const STUDIO_PRODUCTS: readonly StudioProductItem[] = [
     keywords: ['orbit', '工坊', 'hub', 'miniapp', '小程序', '小游戏', '开发文档', 'sdk', '云函数', 'godot', 'unity', 'cocos', 'nakama'],
   },
 
-  // ── 管理后台 ──
   {
     id: 'logto',
     name: 'Logto 统一身份',
@@ -216,13 +219,14 @@ export const STUDIO_PRODUCTS: readonly StudioProductItem[] = [
     description: '工作室统一账号登录、个人安全设置与 OIDC 身份认证入口。',
     url: 'https://sso.lecspace.top',
     hostLabel: 'sso.lecspace.top',
-    group: 'admin',
+    group: 'daily',
     icon: 'logto',
     accent: '#14b8a6',
     keywords: ['logto', 'sso', 'lecsso', '统一身份', '登录', '认证', 'oidc', '账号'],
   },
   {
     id: 'logto-admin',
+    permission: OrbitPermission.PunchMemberManage,
     name: 'Logto Admin 控制台',
     subtitle: '身份与权限管理',
     description: '管理工作室成员账号、组织角色（管理员/队长/成员）与各应用 OIDC 权限配置。',

@@ -1,10 +1,11 @@
+import { hasOrbitPermission, OrbitPermission } from '@shared/permissions';
 import { Tag } from '@lec-space/ui/tag';
 import { Switch } from '@lec-space/ui/plain-switch';
 import { SegmentedControl } from '@lec-space/ui/segmented-control';
 import { Callout } from '@lec-space/ui/callout';
 import { Card } from '@lec-space/ui/plain-card';
 import { Button } from '@lec-space/ui/plain-button';
-/** 队长专属：工作室周边 Wi-Fi 环境指纹（BSSID + RSSI）采集、合并与阈值管理卡片。 */
+/** 网络策略管理：工作室周边 Wi-Fi 环境指纹（BSSID + RSSI）采集、合并与阈值管理卡片。 */
 import { useCallback, useEffect, useMemo, useRef, useState, type JSX } from 'react';
 
 import { RefreshCw, Trash2 } from '@lec-space/icons';
@@ -25,7 +26,12 @@ function formatRssiLabel(rssi?: number): string {
   return `${rssi} dBm · 较弱`;
 }
 
-export function WifiFingerprintCard(): JSX.Element {
+export function WifiFingerprintCard() {
+  const allowed = useOrbitStore(s => hasOrbitPermission(s.auth, OrbitPermission.PunchNetworkManage));
+  return allowed ? <WifiFingerprintCardContent /> : null;
+}
+
+function WifiFingerprintCardContent(): JSX.Element {
   const refreshNetworkStatus = useOrbitStore((s) => s.refreshNetworkStatus);
 
   const [config, setConfig] = useState<WifiFingerprintConfig | null>(null);
@@ -171,7 +177,7 @@ export function WifiFingerprintCard(): JSX.Element {
           defaultSelected.add(item.bssid);
         }
       }
-      // 若全部被启发式过滤，则默认勾选前 5 个最强信号供队长手动确认
+      // 若全部被启发式过滤，则默认勾选前 5 个最强信号供管理员手动确认
       if (defaultSelected.size === 0) {
         for (const item of res.networks.slice(0, 5)) {
           defaultSelected.add(item.bssid);
@@ -275,7 +281,7 @@ export function WifiFingerprintCard(): JSX.Element {
   };
   return (
     <Card
-      title="工作室环境指纹校验（队长管理）"
+      title="工作室环境指纹校验"
       action={
         <div className={styles.wifiHeaderTags}>
           {config && (

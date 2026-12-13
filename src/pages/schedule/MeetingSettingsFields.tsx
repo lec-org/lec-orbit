@@ -46,8 +46,8 @@ function parseValidDateParts(date: string): [number, number, number] | null {
 }
 
 /** 归档预览使用当前表单的首次开会日期，后续场次按照实际改期日期生成。 */
-export function MeetingSettingsFields({ date, captain, values, onChange }: {
-  date: string; captain: boolean; values: FormValues; onChange: (next: FormValues) => void;
+export function MeetingSettingsFields({ date, canManageCalendar, values, onChange }: {
+  date: string; canManageCalendar: boolean; values: FormValues; onChange: (next: FormValues) => void;
 }) {
   const set = <K extends keyof FormValues>(key: K, value: FormValues[K]) => onChange({ ...values, [key]: value });
   const dateParts = parseValidDateParts(date);
@@ -57,9 +57,9 @@ export function MeetingSettingsFields({ date, captain, values, onChange }: {
     {values.recurrenceType !== Frequency.NONE && <label className={styles.field}>重复截止日期
       <DatePicker aria-label="重复截止日期" min={dateParts ? date : undefined} value={values.recurrenceUntilDate} clearable
         onValueChange={v => set('recurrenceUntilDate', v || null)} /></label>}
-    {captain && <label className={styles.inlineRow}><Switch aria-label="会前自动创建云文档" checked={values.autoDocEnabled}
+    {canManageCalendar && <label className={styles.inlineRow}><Switch aria-label="会前自动创建云文档" checked={values.autoDocEnabled}
       onCheckedChange={v => set('autoDocEnabled', v)} />会前自动创建云文档</label>}
-    {captain && values.autoDocEnabled && <>
+    {canManageCalendar && values.autoDocEnabled && <>
       <div className={styles.fieldRow}>
         <label className={styles.field}>提前创建日<Select aria-label="提前创建日" options={weekdays}
           value={String(values.autoDocCreateWeekday)} onValueChange={v => v && set('autoDocCreateWeekday', Number(v))} /></label>

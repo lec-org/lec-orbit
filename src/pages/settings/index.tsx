@@ -1,4 +1,5 @@
 import { DesktopUpdateStage } from '../../shared/business-enums';
+import { canAccessAdminWorkspace, hasOrbitPermission, OrbitPermission, orbitRoleLabel } from '@shared/permissions';
 import { OrbitNavKey } from '../../shared/business-enums';
 import { GlassButton } from '@lec-space/ui/button';
 import { GlassSlider } from '@lec-space/ui/slider';
@@ -393,7 +394,7 @@ export function SettingsPage({ theme }: { theme: BackdropTheme }): JSX.Element {
   const resolveSettingsPage = () => {
     if (auth.authenticated) {
       return `${auth.profile?.username ?? auth.profile?.subject ?? ''} · ${
-                        auth.isStudioMember ? 'lec-studio 正式成员' : '外部账号 / Applicant'
+                        orbitRoleLabel(auth)
         }`;
     }
     return `身份中心：${endpoints.ssoEndpoint}`;
@@ -406,14 +407,14 @@ export function SettingsPage({ theme }: { theme: BackdropTheme }): JSX.Element {
           <p className={styles.subheading}>账号与身份、外观与桌面行为、全局快捷键、存储与版本</p>
         </div>
         {auth.authenticated && <SubmitReportDialog />}
-        {auth.authenticated && auth.isAdmin && (
+        {canAccessAdminWorkspace(auth) && (
           <GlassButton
             material="tinted"
             size="sm"
             iconPosition="start" icon={<ShieldCheck size={14} />}
             onClick={() => setActiveTab(OrbitNavKey.CaptainAdmin)}
           >
-            前往队长管理
+            前往管理中心
           </GlassButton>
         )}
       </header>
@@ -487,7 +488,7 @@ export function SettingsPage({ theme }: { theme: BackdropTheme }): JSX.Element {
         {auth.authenticated && (
           <SocialBindingsCard key={auth.profile?.subject ?? 'guest'} />
         )}
-        {auth.authenticated && auth.isStudioMember && auth.isAdmin && auth.profile && (
+        {auth.authenticated && auth.isStudioMember && hasOrbitPermission(auth, OrbitPermission.PunchMemberManage) && auth.profile && (
           <StudioInvitesCard key={auth.profile.subject} />
         )}
 

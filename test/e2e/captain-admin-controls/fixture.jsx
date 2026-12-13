@@ -2,6 +2,7 @@ import React from 'react';
 import { createRoot } from 'react-dom/client';
 import '@lec-space/ui/styles';
 import '../../../src/styles/global.css';
+import { resolveEffectivePermissions } from '../../../src/shared/permissions';
 import { App } from '../../../src/app/App';
 import { useOrbitStore } from '../../../src/stores/useOrbitStore';
 import { punchApi } from '../../../src/services/punchApi';
@@ -38,7 +39,7 @@ useOrbitStore.setState({
   ready: true, bootstrap: noop, syncStaleData: noop, refreshStudioMembers: noop, studioMembers: studioMembers.slice(0, 7),
   auth: { authenticated: true, isStudioMember: true, isAdmin: true,
     profile: { subject: 'fixture', name: members[0].realName, username: members[0].username,
-      avatar: members[0].avatarUrl, organizationRoles: ['lec-studio:captain'] } },
+      avatar: members[0].avatarUrl, organizationRoles: ['lec-studio:studio-admin'] } },
   config: { ...config, theme: 'light' }, activeTab: 'captain-admin', captainAdminSection: 'attendance',
 });
 window.adminChecks.theme = (theme) => useOrbitStore.setState(({ config }) => ({ config: { ...config, theme } }));
@@ -55,7 +56,21 @@ punchApi.fetchAdminWeeklyDurations = async ({ week }) => {
     entertainmentSeconds: 1800, manualAdjustmentSeconds: 900, qualifiedCount: 4, requiredCount: 8 } };
 };
 punchApi.fetchTeamWeeklyRanking = async () => [];
-orbitServerApi.getMailStatus = async () => null;
+window.adminChecks.mailReads = 0;
+orbitServerApi.getMailStatus = async () => {
+  window.adminChecks.mailReads++;
+  return null;
+};
+window.adminChecks.switchRole = role => {
+  const { auth } = useOrbitStore.getState();
+  const identity = { ...auth, isAdmin: false, permissions: undefined,
+    profile: { ...auth.profile, organizationRoles: ['lec-studio:' + role] } };
+  useOrbitStore.setState({
+    auth: { ...identity, permissions: resolveEffectivePermissions(identity) },
+    activeTab: role === 'member' ? 'products' : 'captain-admin',
+    captainAdminSection: null,
+  });
+};
 orbitServerApi.getEditableDutySchedule = async () => ({
   groups: [[roster[0][0], roster[2][0]], [roster[1][0], roster[3][0]], [roster[4][0], roster[5][0]]],
   anchor: '2026-11-30', version: '1',

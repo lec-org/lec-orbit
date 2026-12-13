@@ -49,7 +49,7 @@ test('邮件状态拒绝访问展示权限提示，卸载前的迟到结果不�
   spyOn(orbitServerApi, 'listMailTemplates').mockResolvedValue([]);
   spyOn(orbitServerApi, 'getMailStatus').mockRejectedValueOnce(new OrbitHttpError('拒绝', 403)).mockReturnValueOnce(gate.promise);
   const page = await mount(<MailAdminPanel />);
-  expect(page.el.textContent).toContain('仅工作室现任队长有权调用发信接口');
+  expect(page.el.textContent).toContain('当前账号没有邮件管理权限');
   await page.unmount();
   const late = await mount(<MailAdminPanel />);
   await late.unmount();
@@ -158,7 +158,7 @@ test('换账号或撤销队长权限立即清掉旧通道状态，迟到读取�
   await act(async () => { gate.resolve({provider:'smtp', counts:{}} as never); await flush(); });
   expect(page.el.textContent).not.toContain('已连通');
   await act(async () => { useOrbitStore.getState().setAuthState(member('乙', false)); await flush(); });
-  expect(page.el.textContent).toContain('仅工作室现任队长可访问');
+  expect(page.el.textContent).toContain('暂无管理权限');
   expect(status).toHaveBeenCalledTimes(2);
   await page.unmount();
   useOrbitStore.getState().setAuthState(useOrbitStore.getInitialState().auth);
@@ -188,7 +188,8 @@ for (const code of [401, 403, 503]) test(`管理查询后台返回 ${code} 时�
   const first = await mount(<Panel />); await first.unmount(); now += 60_000;
   load.mockRejectedValueOnce(new OrbitHttpError('暂时不可用', code));
   const second = await mount(<Panel />);
-  expect(second.el.textContent).toBe(code === 401 ? '登录已失效，请重新登录后再试。' : code === 403 ? '暂时不可用' : '已授权的数据');
+  const expected = code === 403 ? '暂时不可用' : '已授权的数据';
+  expect(second.el.textContent).toBe(code === 401 ? '登录已失效，请重新登录后再试。' : expected);
   await second.unmount();
   const retry = await mount(<Panel />);
   expect(load).toHaveBeenCalledTimes(3);

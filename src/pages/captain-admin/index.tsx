@@ -4,7 +4,7 @@ import { Button } from '@lec-space/ui/plain-button';
 import { Tag } from '@lec-space/ui/tag';
 import { Empty } from '@lec-space/ui/empty';
 /**
- * 队长管理中枢（仅工作室现任队长可见）：
+ * 管理中心：
  * - 一级视图：平铺展开全部管理模块卡片与快捷后台入口；
  * - 二级视图：点击任一内置管理模块后，切换为「左侧纵向二级导航栏 + 右侧独立工作区」双栏布局，支持随时切模块或返回总览。
  */
@@ -29,8 +29,7 @@ import {
   Users,
   Wifi,
 } from 'lucide-react';
-import { getOrbitEndpoints } from '@shared/env';
-import { hasStudioRole } from '@shared/studioRole';
+import { ADMIN_PANEL_PERMISSIONS, canAccessAdminWorkspace, hasOrbitPermission, OrbitPermission } from '@shared/permissions';
 import { getOrbitClient } from '@/services/orbitClient';
 import { useMailStatus } from './useMailStatus';
 import {
@@ -66,6 +65,7 @@ interface AdminModuleEntry {
 }
 
 interface AdminShortcutItem {
+  permission: OrbitPermission;
   id: string;
   title: string;
   desc: string;
@@ -82,7 +82,10 @@ const adminGroups = [
 
 export function CaptainAdminPage(): JSX.Element {
   const auth = useOrbitStore((s) => s.auth);
-  const section = useOrbitStore((s) => s.captainAdminSection);
+  const requested = useOrbitStore((s) => s.captainAdminSection);
+  const allowed = (key: CaptainAdminSection) => hasOrbitPermission(auth, ADMIN_PANEL_PERMISSIONS[key]);
+  // 同一帧拦截无权深链，避免子面板在重置导航之前就发出请求。
+  const section = requested && allowed(requested) ? requested : null;
   const setSection = useOrbitStore((s) => s.setCaptainAdminSection);
   const setActiveTab = useOrbitStore((s) => s.setActiveTab);
 
@@ -97,32 +100,17 @@ export function CaptainAdminPage(): JSX.Element {
     }
   }, [section]);
 
-  const endpoints = getOrbitEndpoints();
-  const canManageDuty = Boolean(
-    auth.authenticated &&
-      auth.isStudioMember &&
-      auth.profile &&
-      hasStudioRole(auth.profile.organizationRoles, endpoints.ssoOrganizationId, [
-        'captain',
-        'lec-captain',
-      ]),
-  );
-
-  const showOverview = section === null;
   useEffect(() => {
-    if (!showOverview || !auth.authenticated || !auth.isAdmin) return;
-    void readMailStatus().catch(() => undefined);
-  }, [showOverview, auth.authenticated, auth.isAdmin, readMailStatus]);
+    if (!auth.permissionsPending && requested !== section) setSection(null);
+  }, [auth.permissionsPending, requested, section, setSection]);
 
-  if (!auth.authenticated || !auth.isAdmin) {
-    return (
-      <div className={styles.page}>
-        <Empty
-          title="仅工作室现任队长可访问"
-          description="「队长管理」聚合了招新发信、考勤环境指纹与值日排班等高权限行政入口，普通成员与往届队长角色不包含该权限。"
-        />
-      </div>
-    );
+  const canReadMail = allowed(CaptainPanelKey.Mail);
+  useEffect(() => {
+    if (section === null && canReadMail) void readMailStatus().catch(() => undefined);
+  }, [section, canReadMail, readMailStatus]);
+
+  if (!auth.authenticated || !canAccessAdminWorkspace(auth)) {
+    return <div className={styles.page}><Empty title="暂无管理权限" /></div>;
   }
 
   const resolveBadgeTone = () => {
@@ -160,7 +148,7 @@ export function CaptainAdminPage(): JSX.Element {
       : '支持 Offer / 面试 / 结果 / 通知 4 套官方模板',
   };
 
-  const modules: AdminModuleEntry[] = [
+  const allModules: AdminModuleEntry[] = [
     {
       id: CaptainPanelKey.Attendance,
       title: '考勤与调时',
@@ -203,8 +191,8 @@ export function CaptainAdminPage(): JSX.Element {
     },
     {
       id: CaptainPanelKey.Wifi,
-      title: '考勤网络风控',
-      navLabel: '考勤风控',
+      title: '网络策略',
+      navLabel: '网络策略',
       subtitle: '打卡白名单 · IP 策略 · Wi-Fi 指纹',
       description: '管理异地打卡测试白名单，配置 IP 和 Wi-Fi 检查规则，诊断当前网络。',
       accent: 'var(--lg-brand)',
@@ -224,8 +212,8 @@ export function CaptainAdminPage(): JSX.Element {
       accent: 'var(--lg-brand)',
       icon: <CalendarClock size={20} />,
       navIcon: <CalendarClock size={16} />,
-      badgeText: canManageDuty ? '可编辑' : '仅 captain 角色',
-      badgeTone: canManageDuty ? 'success' : 'neutral',
+      badgeText: '可编辑',
+      badgeTone: 'success',
       metaText: '按行分组 · 支持多设备并发版本核对',
     },
     mailModule,
@@ -241,8 +229,8 @@ export function CaptainAdminPage(): JSX.Element {
     },
     {
       id: CaptainPanelKey.Ledger,
-      title: '财务账本',
-      navLabel: '财务账本',
+      title: '队内账本',
+      navLabel: '队内账本',
       subtitle: '明细 · 收支趋势 · CSV',
       description: '登记团队收支、管理凭证和冲正流水。',
       accent: 'var(--orbit-accent)',
@@ -251,8 +239,8 @@ export function CaptainAdminPage(): JSX.Element {
     },
     {
       id: CaptainPanelKey.Economy,
-      title: '乐币与经济中枢',
-      navLabel: '乐币与经济中枢',
+      title: '乐币管理',
+      navLabel: '乐币管理',
       subtitle: '应用凭证 · 争议订单 · 活动发奖',
       description: '管理工坊经济权限、处理争议订单和发放乐币。',
       accent: 'var(--orbit-accent)',
@@ -261,9 +249,13 @@ export function CaptainAdminPage(): JSX.Element {
     },
   ];
 
-  const shortcuts: AdminShortcutItem[] = [
+  const modules = allModules.filter(item => allowed(item.id));
+  const groups = adminGroups.map(group => ({ ...group, ids: group.ids.filter(allowed) }))
+    .filter(group => group.ids.length > 0);
+  const allShortcuts: AdminShortcutItem[] = [
     {
       id: 'announcements',
+      permission: OrbitPermission.AnnouncementManage,
       title: '团队公告发布与回执',
       desc: '前往通知中心发布置顶公告、查看未读成员与一键提醒',
       icon: <Bell size={16} />,
@@ -271,6 +263,7 @@ export function CaptainAdminPage(): JSX.Element {
     },
     {
       id: 'hub-review',
+      permission: OrbitPermission.MiniappReview,
       title: '工坊应用审核队列',
       desc: '审核成员提交的小程序与小游戏构建包及云函数源码',
       icon: <Gamepad2 size={16} />,
@@ -278,6 +271,7 @@ export function CaptainAdminPage(): JSX.Element {
     },
     {
       id: 'sso-admin',
+      permission: OrbitPermission.PunchMemberManage,
       title: 'LecSSO 身份控制台',
       desc: '管理工作室成员、招新转正与角色分配',
       icon: <KeyRound size={16} />,
@@ -285,12 +279,15 @@ export function CaptainAdminPage(): JSX.Element {
     },
     {
       id: 'devtron',
+      permission: OrbitPermission.CapsulePublish,
       title: 'Devtron 发布平台',
       desc: '查看校园 K3s 构建流水线、健康检查与版本回滚',
       icon: <Rocket size={16} />,
       externalUrl: 'https://devtron.lecspace.top/dashboard/',
     },
   ];
+
+  const shortcuts = allShortcuts.filter(item => hasOrbitPermission(auth, item.permission));
 
   // ── 二级导航工作区：左侧纵向二级侧栏 + 右侧主内容区（模板画板编辑态自动进入全宽沉浸模式） ──
   if (section !== null) {
@@ -301,7 +298,7 @@ export function CaptainAdminPage(): JSX.Element {
         className={`${styles.splitShell} ${hideChromeForImmersive ? styles.splitShellImmersive : ''}`}
       >
         {!hideChromeForImmersive && (
-          <aside className={styles.subSidebar} aria-label="队长管理二级导航">
+          <aside className={styles.subSidebar} aria-label="管理中心二级导航">
             <Button
               type="button"
               className={styles.subBackBtn}
@@ -311,7 +308,7 @@ export function CaptainAdminPage(): JSX.Element {
               <span>全部管理</span>
             </Button>
 
-            {adminGroups.map((group) => (
+            {groups.map((group) => (
               <div key={group.title} className={styles.subGroup}>
                 <div className={styles.subGroupTitle}>{group.title}</div>
                 {group.ids.map((id) => {
@@ -329,29 +326,31 @@ export function CaptainAdminPage(): JSX.Element {
               </div>
             ))}
 
-            <div className={styles.subNavDividerLine} />
+            {shortcuts.length > 0 && <>
+              <div className={styles.subNavDividerLine} />
 
-            <div className={styles.subGroup}>
-              <div className={styles.subGroupTitle}>快捷入口</div>
-              {shortcuts.map((item) => (
-                <Button
-                  key={item.id}
-                  type="button"
-                  className={styles.subNavItem}
-                  onClick={() => {
-                    if (item.inAppTab) {
-                      setActiveTab(item.inAppTab);
-                    } else if (item.externalUrl) {
-                      void getOrbitClient().system.openExternal(item.externalUrl);
-                    }
-                  }}
-                >
-                  <span className={styles.subNavItemIcon}>{item.icon}</span>
-                  <span className={styles.subNavItemLabel}>{item.title}</span>
-                  {item.externalUrl && <ExternalLink size={12} className={styles.hubArrow} />}
-                </Button>
-              ))}
-            </div>
+              <div className={styles.subGroup}>
+                <div className={styles.subGroupTitle}>快捷入口</div>
+                {shortcuts.map((item) => (
+                  <Button
+                    key={item.id}
+                    type="button"
+                    className={styles.subNavItem}
+                    onClick={() => {
+                      if (item.inAppTab) {
+                        setActiveTab(item.inAppTab);
+                      } else if (item.externalUrl) {
+                        void getOrbitClient().system.openExternal(item.externalUrl);
+                      }
+                    }}
+                  >
+                    <span className={styles.subNavItemIcon}>{item.icon}</span>
+                    <span className={styles.subNavItemLabel}>{item.title}</span>
+                    {item.externalUrl && <ExternalLink size={12} className={styles.hubArrow} />}
+                  </Button>
+                ))}
+              </div>
+            </>}
           </aside>
         )}
 
@@ -366,7 +365,7 @@ export function CaptainAdminPage(): JSX.Element {
                 <p className={styles.subContentDesc}>{activeMeta.description}</p>
               </div>
               <Tag tone="warning" icon={<ShieldCheck size={13} />}>
-                队长管理
+                管理中心
               </Tag>
             </header>
           )}
@@ -384,15 +383,7 @@ export function CaptainAdminPage(): JSX.Element {
               {section === 'economy' && <EconomyAdminPanel />}
             </div>
           )}
-          {section === CaptainPanelKey.Duty &&
-            (canManageDuty && auth.profile ? (
-              <DutyScheduleCard key={scope} />
-            ) : (
-              <Empty
-                title="当前账号未授予 captain 排班角色"
-                description="值日排班接口要求组织角色为 captain 或 lec-captain。"
-              />
-            ))}
+          {section === CaptainPanelKey.Duty && <DutyScheduleCard key={scope} />}
         </div>
       </div>
     );
@@ -404,13 +395,13 @@ export function CaptainAdminPage(): JSX.Element {
       <header className={styles.header}>
         <div>
           <div className={styles.headingRow}>
-            <h1 className={styles.heading}>队长管理</h1>
+            <h1 className={styles.heading}>管理中心</h1>
             <Tag tone="warning" icon={<ShieldCheck size={13} />}>
-              现任队长专属
+              已授权
             </Tag>
           </div>
           <p className={styles.subheading}>
-            在 Orbit 内管理考勤、周报、成员、团队活动、值日与招新发信。
+            选择要管理的工作区。
           </p>
         </div>
       </header>
@@ -459,7 +450,7 @@ export function CaptainAdminPage(): JSX.Element {
         </div>
       </section>
 
-      <section className={styles.section} aria-label="其他管理入口">
+      {shortcuts.length > 0 && <section className={styles.section} aria-label="其他管理入口">
         <div className={styles.sectionHead}>
           <h2 className={styles.sectionTitle}>其他管理快捷入口</h2>
           <span className={styles.sectionCaption}>快速跳转应用内模块或外部控制台</span>
@@ -492,7 +483,7 @@ export function CaptainAdminPage(): JSX.Element {
             </Button>
           ))}
         </div>
-      </section>
+      </section>}
     </div>
   );
 }

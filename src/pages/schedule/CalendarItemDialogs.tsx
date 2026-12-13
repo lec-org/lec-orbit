@@ -1,3 +1,4 @@
+import { isStudioCaptain } from '@shared/permissions';
 import { CalendarItemKind, CalendarSubscriptionSource } from '../../shared/business-enums';
 import { CalendarEventSource } from '@shared/business-enums';
 import { CalendarRecurrenceType, AttendeeReply, BusyBlockKind } from '../../shared/calendar-enums';
@@ -99,7 +100,7 @@ export interface EditorCurrentUser {
 }
 
 interface EventTaskEditorDialogProps {
-  captain?: boolean;
+  canManageCalendar?: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   draft: ItemEditorDraft | null;
@@ -133,12 +134,12 @@ type MeetingSettingsFormState = ReturnType<typeof meetingFormValues>;
 /** 校验工作室日程重复周期与会议云文档配置字段，拦截空值、非法路径分隔符与倒挂截止日。 */
 export function validateStudioMeetingSettings(params: {
   isStudioTarget: boolean;
-  captain: boolean;
+  canManageCalendar: boolean;
   startDate: string;
   meetingSettings: MeetingSettingsFormState;
 }): string | null {
   if (!params.isStudioTarget) return null;
-  const { meetingSettings, startDate, captain } = params;
+  const { meetingSettings, startDate, canManageCalendar } = params;
   if (
     meetingSettings.recurrenceType !== CalendarRecurrenceType.NONE &&
     meetingSettings.recurrenceUntilDate &&
@@ -146,7 +147,7 @@ export function validateStudioMeetingSettings(params: {
   ) {
     return '重复截止日期不能早于首次日程日期';
   }
-  if (!captain || !meetingSettings.autoDocEnabled) {
+  if (!canManageCalendar || !meetingSettings.autoDocEnabled) {
     return null;
   }
   const rootFolder = meetingSettings.autoDocRootFolder.trim();
@@ -168,19 +169,19 @@ export function validateStudioMeetingSettings(params: {
 
 /**
  * 构造提交给工作室日程接口的周期与自动文档字段：
- * - 仅在正式队长开启 autoDocEnabled 时提交完整 autoDoc* 字段；
+ * - 仅在日程管理员开启 autoDocEnabled 时提交完整 autoDoc* 字段；
  * - 关闭状态不提交隐藏的根目录/标题前缀，仅当编辑原已开启的日程并关闭时显式提交 autoDocEnabled: false。
  */
 export function buildStudioMeetingSettingsPayload(params: {
   isStudioTarget: boolean;
-  captain: boolean;
+  canManageCalendar: boolean;
   meetingSettings: MeetingSettingsFormState;
   previouslyAutoDocEnabled: boolean;
   attendeeUserIds: string[];
   attendeeGrades: number[];
 }): Partial<UpsertCalendarEventInput> {
   if (!params.isStudioTarget) return {};
-  const { meetingSettings, captain, previouslyAutoDocEnabled, attendeeUserIds, attendeeGrades } = params;
+  const { meetingSettings, canManageCalendar, previouslyAutoDocEnabled, attendeeUserIds, attendeeGrades } = params;
   const base: Partial<UpsertCalendarEventInput> = {
     recurrenceType: meetingSettings.recurrenceType,
     recurrenceUntilDate:
@@ -190,7 +191,7 @@ export function buildStudioMeetingSettingsPayload(params: {
     attendeeUserIds,
     attendeeGrades,
   };
-  if (!captain) {
+  if (!canManageCalendar) {
     return base;
   }
   if (meetingSettings.autoDocEnabled) {
@@ -217,7 +218,7 @@ export function EventTaskEditorDialog({
   onOpenChange,
   draft,
   categories,
-  captain = false,
+  canManageCalendar = false,
   studioMembers = [],
   currentUser = null,
   activeScheduleDetail = null,
@@ -293,7 +294,7 @@ export function EventTaskEditorDialog({
         displayName: m.name || m.username || m.id,
         avatar: m.avatar ?? '',
         enrollYear: m.enrollYear ?? null,
-        isCaptain: (m.roles ?? []).some((r) => /captain|admin|leader/i.test(r)),
+        isCaptain: isStudioCaptain(m.roles ?? []),
       });
     }
     if (currentUser?.userId && !byId.has(currentUser.userId)) {
@@ -762,7 +763,7 @@ export function EventTaskEditorDialog({
       const isStudioTarget = evCalendarId === DEFAULT_STUDIO_CALENDAR_ID;
       const meetingError = validateStudioMeetingSettings({
         isStudioTarget,
-        captain,
+        canManageCalendar,
         startDate: evStartDate,
         meetingSettings,
       });
@@ -774,7 +775,7 @@ export function EventTaskEditorDialog({
       try {
         const studioSettings = buildStudioMeetingSettingsPayload({
           isStudioTarget,
-          captain,
+          canManageCalendar,
           meetingSettings,
           previouslyAutoDocEnabled: Boolean(draft?.editingEvent?.autoDocEnabled),
           attendeeUserIds: selectedUserIds,
@@ -907,7 +908,7 @@ export function EventTaskEditorDialog({
           </div>
         </div>
 
-        {evCalendarId === DEFAULT_STUDIO_CALENDAR_ID && <MeetingSettingsFields date={evStartDate} captain={captain}
+        {evCalendarId === DEFAULT_STUDIO_CALENDAR_ID && <MeetingSettingsFields date={evStartDate} canManageCalendar={canManageCalendar}
           values={meetingSettings} onChange={setMeetingSettings} />}
 
         {/* 参与人选择（按年级批量 + 单独挑人，自动展开右侧时间轴） */}

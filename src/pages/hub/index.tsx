@@ -1,3 +1,4 @@
+import { hasOrbitPermission, OrbitPermission } from '@shared/permissions';
 import { MiniAppInstallStage, MiniAppKind, MiniAppPublicationState } from '../../shared/business-enums';
 import { AppLaunchState, AppReviewState, WorkspaceDisplayMode } from '../../shared/business-enums';
 import { GlassButton } from '@lec-space/ui/button';
@@ -5,7 +6,7 @@ import { GlassButton } from '@lec-space/ui/button';
  * Orbit「工坊（Hub）」页面：
  * - 统一承载工作室内部小程序与小游戏（支持 Web / Cocos / Unity / Godot）
  * - 支持三态启动与切换：右侧伴随栏（sidepanel）、主区全幅（workspace）、独立窗口（standalone）
- * - 内置本地目录/DevServer 实时调试台 + ZIP 上传（<=100MB RustFS）& GitHub Releases 大包导入 + 队长审核流
+ * - 内置本地目录/DevServer 实时调试台 + ZIP 上传（<=100MB RustFS）& GitHub Releases 大包导入 + 审核流
  */
 import { useEffect, useMemo, useRef, useState, type FormEvent, type JSX } from 'react';
 import { Button, IconButton } from '@lec-space/ui/plain-button';
@@ -113,7 +114,7 @@ function describeWorkshopAction(action: WorkshopAction): string {
   if (action.type === 'reject') return build + ' 将被移出审核队列，作者需要重新提交审核。';
   return action.type === 'withdraw'
     ? `撤回后，${build} 将移出待审核队列。你可以从「我的作品」重新送审或上传新版本。`
-    : `将 ${build} 的原构建包提交给队长审核。`;
+    : `将 ${build} 的原构建包提交审核。`;
 }
 
 function formatPlayingAgo(iso: string): string {
@@ -318,6 +319,8 @@ export function HubPage(): JSX.Element {
 
 function HubWorkspace({ scope }: { scope: string }): JSX.Element {
   const auth = useOrbitStore((s) => s.auth);
+  const canReview = hasOrbitPermission(auth, OrbitPermission.MiniappReview);
+  const canManageApps = hasOrbitPermission(auth, OrbitPermission.MiniappManage);
   const hubRuntime = useOrbitStore((s) => s.hubRuntime);
   const hubBuiltins = useOrbitStore((s) => s.hubBuiltins);
   const hubInstalled = useOrbitStore((s) => s.hubInstalled);
@@ -674,7 +677,7 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
         targetAppId: uploadTarget?.appId,
         channel: uploadTarget ? 'release' as const : uploadChannel,
         changelog: uploadChangelog.trim(),
-        directPublish: !uploadTarget && auth.isAdmin && directPublish,
+        directPublish: !uploadTarget && canReview && uploadChannel === 'release' && directPublish,
       };
       if (uploadSource === 'zip') {
         if (!zipInfo) {
@@ -733,7 +736,7 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
         description:
           submission.directPublish
             ? '全员现在即可在工坊中启动体验。'
-            : '已提交至工坊版本队列，队长审核通过后全员可见。',
+            : '已提交至工坊版本队列，审核通过后全员可见。',
       });
     } catch (err) {
       setUploadErr(err instanceof Error ? err.message : '上传失败，请检查网络或配置');
@@ -744,7 +747,7 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
 
   const approveVersion = async (card: UnifiedHubCard) => {
     const ver = getPendingRelease(card.catalogItem);
-    if (!ver) return;
+    if (!canReview || !ver) return;
     try {
       await orbitServerApi.reviewMiniAppVersion(
         card.appId,
@@ -774,6 +777,7 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
 
   const submitWorkshopAction = async () => {
     if (!workshopAction || workshopActionSubmitting) return;
+    if (workshopAction.type === 'reject' && !canReview) return;
     setWorkshopActionSubmitting(true);
     setWorkshopActionError('');
     try {
@@ -814,7 +818,7 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
   };
 
   const resolveSegItems = () => {
-    if (auth.isAdmin) {
+    if (canReview) {
       return [{ value: 'pending', label: `待审核${pendingCount ? ` (${pendingCount})` : ''}` }];
     }
     return [];
@@ -1147,20 +1151,24 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
     return <div className={styles.grid}>
       {filteredCards.map((card) => {
         const pendingVersion = getPendingRelease(card.catalogItem);
-        const isMyWork = tab === 'mine' && card.catalogItem?.ownerId === auth.profile?.subject;
+        const isOwner = Boolean(auth.authenticated && auth.profile?.subject && card.catalogItem?.ownerId === auth.profile.subject);
+        const isMyWork = tab === 'mine' && isOwner;
+        const canManageFunctions = isOwner || canManageApps;
         const isPublished = card.catalogItem?.status === MiniAppPublicationState.Published;
         // 旧版服务端下架时可能保留待审构建，管理按钮须兼容这一状态。
         const canManageWork = isMyWork && card.catalogItem?.pendingVersion !== undefined;
         const recoveryVersion = card.catalogItem?.recoveryVersion;
         const canUploadNewVersion = !pendingVersion && (recoveryVersion || card.catalogItem?.status === MiniAppPublicationState.Suspended);
-        const isReviewTab = auth.isAdmin && tab === 'pending';
+        const isReviewTab = canReview && tab === 'pending';
         const launchVersion = card.catalogItem ? getCardVersion(card.catalogItem, tab) : undefined;
         const hasCloudFunctions = Boolean(
           launchVersion?.manifest?.functions ||
           launchVersion?.manifest?.permissions?.scopes?.includes('cloud.functions'),
         );
         const opensPendingBuild = pendingVersion && launchVersion?.id === pendingVersion.id;
-        const canOpen = !auth.isAdmin || isReviewTab || isMyWork || !opensPendingBuild;
+        const canOpen = isReviewTab || isOwner || !opensPendingBuild;
+        const showFunctions = Boolean(launchVersion) && canManageFunctions && !isReviewTab && (isMyWork || hasCloudFunctions);
+        const canDelete = card.catalogItem?.canDeleteGame && (isOwner || canManageApps);
         const running = hubRuntime.apps.find((a) => a.appId === card.appId);
         const task = launchTasks.get(card.appId);
         const hasLaunchTask = task && task.status !== AppLaunchState.Cancelled;
@@ -1383,9 +1391,9 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
 
               {installProgress && <InstallProgress progress={installProgress} />}
 
-              {canManageWork && (
+              {(canManageWork || showFunctions || canDelete) && (
                 <div className={styles.reviewBar}>
-                  {launchVersion && (
+                  {showFunctions && launchVersion && (
                     <Button
                       variant="secondary"
                       size="sm"
@@ -1394,6 +1402,7 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
                         setFnDialogTarget({
                           appId: card.appId,
                           appName: card.name,
+                          canManage: canManageFunctions,
                           versionId: launchVersion.id,
                           versionLabel: launchVersion.version,
                           initialTab: hasCloudFunctions ? 'source' : 'secrets',
@@ -1403,7 +1412,7 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
                       云函数管理
                     </Button>
                   )}
-                  {pendingVersion && (
+                  {canManageWork && pendingVersion && (
                     <Button
                       variant="secondary"
                       size="sm"
@@ -1418,7 +1427,7 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
                       撤回送审
                     </Button>
                   )}
-                  {isPublished && (
+                  {canManageWork && isPublished && (
                     <Button
                       variant="destructive"
                       size="sm"
@@ -1427,7 +1436,7 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
                       下架作品
                     </Button>
                   )}
-                  {recoveryVersion && (
+                  {canManageWork && recoveryVersion && (
                     <Button
                       variant="primary"
                       size="sm"
@@ -1442,14 +1451,14 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
                       重新送审
                     </Button>
                   )}
-                  {canUploadNewVersion && (
+                  {canManageWork && canUploadNewVersion && (
                     <Button variant="secondary" size="sm"
                       onClick={() => openUploadDialog({ appId: card.appId, name: card.name })}
                     >
                       上传新版本
                     </Button>
                   )}
-                  {card.catalogItem?.canDeleteGame && (
+                  {canDelete && (
                     <Button
                       variant="destructive"
                       size="sm"
@@ -1472,6 +1481,7 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
                         setFnDialogTarget({
                           appId: card.appId,
                           appName: card.name,
+                          canManage: canManageFunctions,
                           versionId: pendingVersion.id,
                           versionLabel: pendingVersion.version,
                           initialTab: 'source',
@@ -1746,7 +1756,7 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
         size="md"
         title={uploadTarget ? `上传《${uploadTarget.name}》的新版本` : '发布作品到 Orbit 工坊'}
         description={uploadTarget
-          ? `请保留清单里的作品 ID「${uploadTarget.appId}」，建议提高 version 后重新打包。新版本由队长审核，历史版本和存档保留。`
+          ? `请保留清单里的作品 ID「${uploadTarget.appId}」，建议提高 version 后重新打包。新版本需审核，历史版本和存档保留。`
           : '≤ 100 MB 构建包支持直传校园 RustFS；超过 100 MB 的重型小游戏可通过 GitHub Releases 链接零校园带宽导入。'}
       >
         <form className={styles.dialogBody} onSubmit={handleSubmitUpload}>
@@ -1779,14 +1789,14 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
             onValueChange={setUploadChangelog}
           />
 
-          {!uploadTarget && auth.isAdmin && uploadChannel === 'release' && (
+          {!uploadTarget && canReview && uploadChannel === 'release' && (
             <label className={styles.checkboxRow}>
               <input
                 type="checkbox"
                 checked={directPublish}
                 onChange={(e) => setDirectPublish(e.target.checked)}
               />
-              <span>队长免审直接上架</span>
+              <span>免审直接上架</span>
             </label>
           )}
 

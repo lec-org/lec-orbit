@@ -17,6 +17,7 @@ import {
   type ProductIconKey,
   type StudioProductItem,
 } from '@shared/products';
+import { hasOrbitPermission } from '@shared/permissions';
 import { getOrbitClient } from '@/services/orbitClient';
 import { useOrbitStore } from '@/stores/useOrbitStore';
 import styles from './ProductNav.module.css';
@@ -83,7 +84,12 @@ function renderProductIcon(icon: ProductIconKey): { node: JSX.Element; isBrandIm
 
 export function ProductNavPage(): JSX.Element {
   const setActiveTab = useOrbitStore((s) => s.setActiveTab);
-  const [groupFilter, setGroupFilter] = useState<FilterGroup>('all');
+  const auth = useOrbitStore(s => s.auth);
+  const products = useMemo(() => STUDIO_PRODUCTS.filter(item =>
+    !item.permission || hasOrbitPermission(auth, item.permission)), [auth]);
+  const groups = STUDIO_PRODUCT_GROUPS.filter(group => products.some(item => item.group === group.id));
+  const [selectedGroup, setGroupFilter] = useState<FilterGroup>('all');
+  const groupFilter = groups.some(group => group.id === selectedGroup) ? selectedGroup : 'all';
   const [query, setQuery] = useState('');
   const searchRef = useRef<HTMLInputElement>(null);
 
@@ -107,7 +113,7 @@ export function ProductNavPage(): JSX.Element {
 
   const filteredProducts = useMemo(() => {
     const needle = query.trim().toLowerCase();
-    return STUDIO_PRODUCTS.filter((item) => {
+    return products.filter((item) => {
       if (groupFilter !== 'all' && item.group !== groupFilter) return false;
       if (!needle) return true;
       const haystack = [
@@ -122,7 +128,7 @@ export function ProductNavPage(): JSX.Element {
         .toLowerCase();
       return haystack.includes(needle);
     });
-  }, [groupFilter, query]);
+  }, [groupFilter, query, products]);
 
   const groupedSections = useMemo(() => {
     return STUDIO_PRODUCT_GROUPS.map((group) => ({
@@ -148,7 +154,7 @@ export function ProductNavPage(): JSX.Element {
       return <div className={styles.emptyWrap}>
         <Empty
           title="没有找到匹配的产品入口"
-          description={`未找到包含「${query}」的工作室产品，试试搜索 Devtron、Logto、Line 或 OJ。`}
+          description={`未找到包含「${query}」的工作室产品，试试搜索 Logto、Line 或 OJ。`}
         >
           <Button
             variant="secondary"
@@ -243,7 +249,7 @@ export function ProductNavPage(): JSX.Element {
         <div>
           <h1 className={styles.heading}>应用导航</h1>
           <p className={styles.subheading}>
-            乐程工作室全部产品、研发设施与后台入口 · 共 {STUDIO_PRODUCTS.length} 项服务
+            乐程工作室产品与研发设施 · 共 {products.length} 项服务
           </p>
         </div>
       </header>
@@ -254,9 +260,7 @@ export function ProductNavPage(): JSX.Element {
           onValueChange={(value) => setGroupFilter(value as FilterGroup)}
           options={[
             { value: 'all', label: '全部' },
-            { value: 'daily', label: '日常协作' },
-            { value: 'dev', label: '研发与部署' },
-            { value: 'admin', label: '管理后台' },
+            ...groups.map(group => ({ value: group.id, label: group.label })),
           ]}
         />
 

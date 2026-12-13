@@ -1,3 +1,4 @@
+import { OrbitPermission } from '@shared/permissions';
 import { LedgerDirection } from '../../shared/business-enums';
 import { LedgerEntryState } from '../../shared/business-enums';
 import { invalidateAdminCache, orbitQueries, queryKey } from '@/services/queryCache';
@@ -94,9 +95,9 @@ export function LedgerAdminPanel() {
   const loadSummary = useCallback(async () => unwrapLedgerPart((await load())[0]), [load]);
   const loadEntries = useCallback(async () => unwrapLedgerPart((await load())[1]) ?? [], [load]);
   const loadTrend = useCallback(async () => unwrapLedgerPart((await load())[2]) ?? [], [load]);
-  const summary = useAdminQuery(loadSummary, '加载账本汇总失败', validRange, { cacheKey: ['ledger/summary', ...filters] });
-  const entries = useAdminQuery(loadEntries, '加载账本明细失败', validRange && view === 'entries', { cacheKey: ['ledger/entries', ...filters] });
-  const trend = useAdminQuery(loadTrend, '加载收支趋势失败', validRange && view === 'trend', { cacheKey: ['ledger/trend', ...filters] });
+  const summary = useAdminQuery(loadSummary, '加载账本汇总失败', validRange, { permission: OrbitPermission.PunchLedgerManage, cacheKey: ['ledger/summary', ...filters] });
+  const entries = useAdminQuery(loadEntries, '加载账本明细失败', validRange && view === 'entries', { permission: OrbitPermission.PunchLedgerManage, cacheKey: ['ledger/entries', ...filters] });
+  const trend = useAdminQuery(loadTrend, '加载收支趋势失败', validRange && view === 'trend', { permission: OrbitPermission.PunchLedgerManage, cacheKey: ['ledger/trend', ...filters] });
   const action = useAdminAction();
   const refresh = () => { invalidateAdminCache('ledger'); };
   const rows = trend.data ?? [];

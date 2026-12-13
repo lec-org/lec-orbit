@@ -1,5 +1,5 @@
 /**
- * Orbit 工坊「托管云函数工作台」弹窗（仅作品作者与队长可见）：
+ * Orbit 工坊「托管云函数工作台」弹窗（按作品归属和管理权限展示）：
  * - 源码审查：查看某版本随包提交的 functions/ 源码、路由、超时/流式声明与 .wasm 产物；
  * - 加密 Secrets：作者自助配置 AES-256-GCM 静态加密环境变量，保存后永不回显明文；
  * - 调用日志：实时查看最近 50 次调用状态码、耗时与 console 输出，便于线上排错。
@@ -39,6 +39,8 @@ export type FunctionsDialogTab = 'source' | 'secrets' | 'logs';
 export interface MiniAppFunctionsDialogTarget {
   appId: string;
   appName: string;
+  /** 仅作者和拥有管理权限的成员可读写密钥、读取日志。 */
+  canManage: boolean;
   versionId?: string;
   versionLabel?: string;
   initialTab?: FunctionsDialogTab;
@@ -147,13 +149,15 @@ export function MiniAppFunctionsDialog({
     setSourceData(null);
     setSelectedFilePath('');
     void loadSource(target.appId, target.versionId);
-    void loadSecrets(target.appId);
-    void loadLogs(target.appId);
+    if (target.canManage) {
+      void loadSecrets(target.appId);
+      void loadLogs(target.appId);
+    }
   }, [target, loadSource, loadSecrets, loadLogs]);
 
   const handleSaveSecret = async (e: FormEvent) => {
     e.preventDefault();
-    if (!target) return;
+    if (!target?.canManage) return;
     const cleanName = secretName.trim().toUpperCase();
     if (!SECRET_NAME_RE.test(cleanName)) {
       notifyToast({
@@ -190,7 +194,7 @@ export function MiniAppFunctionsDialog({
   };
 
   const handleDeleteSecret = async (name: string) => {
-    if (!target) return;
+    if (!target?.canManage) return;
     setDeletingSecret(name);
     try {
       await orbitServerApi.deleteMiniAppSecret(target.appId, name);
@@ -211,6 +215,7 @@ export function MiniAppFunctionsDialog({
   const handleRefreshCurrent = () => {
     if (!target) return;
     if (activeTab === 'source') void loadSource(target.appId, target.versionId);
+    else if (!target.canManage) return;
     else if (activeTab === 'secrets') void loadSecrets(target.appId);
     else void loadLogs(target.appId);
   };
@@ -395,7 +400,7 @@ export function MiniAppFunctionsDialog({
       }
       description={
         target
-          ? `应用 ID：${target.appId} · 基于 supabase/edge-runtime 隔离运行，仅作品作者与队长可见`
+          ? `应用 ID：${target.appId} · 基于 supabase/edge-runtime 隔离运行，按作品归属和管理权限展示`
           : undefined
       }
     >
@@ -406,8 +411,10 @@ export function MiniAppFunctionsDialog({
             onValueChange={(v) => setActiveTab(v as FunctionsDialogTab)}
             options={[
               { value: 'source', label: '源码审查' },
-              { value: 'secrets', label: `加密密钥 (${secrets.length})` },
-              { value: 'logs', label: `调用日志 (${logs.length})` },
+              ...(target?.canManage ? [
+                { value: 'secrets', label: `加密密钥 (${secrets.length})` },
+                { value: 'logs', label: `调用日志 (${logs.length})` },
+              ] : []),
             ]}
           />
 
@@ -435,7 +442,7 @@ export function MiniAppFunctionsDialog({
         )}
 
         {/* 2. 加密环境变量 Secrets */}
-        {activeTab === 'secrets' && (
+        {target?.canManage && activeTab === 'secrets' && (
           <>
             <Callout tone="info">
               密钥在服务端以 AES-256-GCM 静态加密保存，写入后永不回显明文（队长也仅可看到变量名）。云函数内通过{' '}
@@ -473,7 +480,7 @@ export function MiniAppFunctionsDialog({
         )}
 
         {/* 3. 调用日志 */}
-        {activeTab === 'logs' && (
+        {target?.canManage && activeTab === 'logs' && (
           <>
             {logsError && <Callout tone="danger">{logsError}</Callout>}
             {renderFunctionLogs()}

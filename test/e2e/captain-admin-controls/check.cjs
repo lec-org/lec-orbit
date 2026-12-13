@@ -125,7 +125,7 @@ app.whenReady().then(async () => {
   await key('Enter',13);
   assert.equal(await js(find(selector)+'.closest("section").querySelectorAll(\'[class*="memberChip"]\').length'), 8);
 
-  await click('考勤风控');
+  await click('网络策略');
   await click('打卡白名单');
   const list = find('ul[aria-label="白名单成员"]');
   await wait(list + '?.querySelector("button[title]") != null');
@@ -151,7 +151,7 @@ app.whenReady().then(async () => {
   await click('查看反馈');
   await wait('document.querySelector("[role=dialog]")?.innerText.includes("反馈 · 唐韵梅")');
   await key('Escape', 27);
-  await click('财务账本');
+  await click('队内账本');
   const trigger = find('button[aria-label="打开日历面板"]');
   await wait(trigger + ' != null');
   await js(trigger + '.click()');
@@ -161,6 +161,22 @@ app.whenReady().then(async () => {
   await wait(find('input[aria-label="开始日期"]') + '.value.length > 0');
   await js(find('button[aria-label="清除日期"]') + '.click()');
   await wait(find('input[aria-label="开始日期"]') + '.value === ""');
+  await js(find('button[aria-label="展开侧栏"]') + '?.click()');
+  const sidebar = find('aside[data-nav-mode="sidebar"]');
+  await wait(sidebar + ' != null');
+  for (const [role, label, count, mail] of [
+    ['economy-admin', '财务专员', 2, 0], ['maintainer', '维护者', 1, 0], ['release-ops', '发布运维', 1, 0],
+    ['captain', '队长', 7, 1], ['studio-admin', '超管', 10, 2], ['member', '正式成员', 0, 2],
+  ]) {
+    await js('adminChecks.switchRole(' + JSON.stringify(role) + ')');
+    await wait(sidebar + '.innerText.includes(' + JSON.stringify(label) + ')');
+    assert.equal(await js(sidebar + '.innerText.includes("管理中心")'), count > 0);
+    const cards = '[aria-label="核心管理模块"] h3';
+    await wait('document.querySelectorAll(' + JSON.stringify(cards) + ').length === ' + count);
+    await wait('adminChecks.mailReads === ' + mail);
+    await shot('角色-' + role, sidebar, find('main'));
+  }
+  console.log('六种角色的主导航、身份标签、管理卡片数量和邮件请求次数均符合预期。');
   const peak = await js('adminChecks.peak');
   assert(peak <= 1, '主窗存活 WebGL2 峰值不应超过 1，实际为 ' + peak);
   assert.deepEqual(errors, []);

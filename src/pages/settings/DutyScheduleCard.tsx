@@ -1,3 +1,4 @@
+import { hasOrbitPermission, OrbitPermission } from '@shared/permissions';
 import { OrbitAlertDialog } from '@/components/ui';
 import { Tag } from '@lec-space/ui/tag';
 import { GlassTabs } from '@lec-space/ui/tabs';
@@ -49,7 +50,12 @@ interface RosterCandidate {
   avatar?: string;
 }
 
-export function DutyScheduleCard(): JSX.Element {
+export function DutyScheduleCard() {
+  const allowed = useOrbitStore(s => hasOrbitPermission(s.auth, OrbitPermission.DutyManage));
+  return allowed ? <DutyScheduleCardContent /> : null;
+}
+
+function DutyScheduleCardContent(): JSX.Element {
   const scope = useOrbitStore(selectAccountScope);
   const key = queryKey(scope, 'admin/duty');
   const readSchedule = () => orbitServerApi.getEditableDutySchedule();

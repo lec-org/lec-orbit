@@ -9,6 +9,7 @@ import type {
   EconomyLedgerItem, EconomyOrder, EconomyResolveInput, EconomyTipInput, EconomyWallet,
 } from '@shared/economy';
 import type { CapsuleUpdateHint } from '@shared/capsule';
+import type { OrbitPermission } from '@shared/permissions';
 import { getOrbitEndpoints } from '@shared/env';
 import type { MiniAppCatalogItem, MiniAppDetail, OrbitAppManifest } from '@shared/miniapp';
 import type {
@@ -419,6 +420,10 @@ client.interceptors.response.use(
 );
 
 export const orbitServerApi = {
+  async fetchCurrentUser() {
+    const { data } = await client.get<{ userId: string; permissions?: OrbitPermission[] }>('/api/v1/me');
+    return data;
+  },
   async listEconomyCredentials() {
     const { data } = await client.get<{ items: EconomyCredential[] }>('/api/v1/admin/economy/credentials');
     return data.items;
@@ -878,7 +883,7 @@ export const orbitServerApi = {
     return data;
   },
 
-  // ── 队长专属：招新发信与官方邮件发件箱（MailModule）──
+  // ── 招新发信与官方邮件发件箱（MailModule）──
 
   async getMailStatus(): Promise<OrbitMailServiceStatus> {
     const { data } = await client.get<OrbitMailServiceStatus>('/api/v1/mail/status');

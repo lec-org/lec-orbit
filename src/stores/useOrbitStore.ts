@@ -1,7 +1,8 @@
 import { NotificationSignal, DesktopUpdateStage, PunchReceiptState } from '../shared/business-enums';
 import { ApprovalState, CaptainPanelKey, GrowthPanelKey, NotificationKind, OrbitNavKey } from '../shared/business-enums';
 /** Orbit 全局状态管理（Zustand）：协调身份、配置、弹窗避让与本地缓存。 */
-import { accountScope, orbitQueries, queryKey } from '@/services/queryCache';
+import { accountScope, orbitQueries, permissionDenied, queryKey } from '@/services/queryCache';
+import { resolveEffectivePermissions } from '@shared/permissions';
 import { DEFAULT_WEEK_TARGET_SECONDS, getCurrentPunchIsoWeek } from '@shared/punch';
 import { create } from 'zustand';
 import { useScheduleStore } from './useScheduleStore';
@@ -143,7 +144,7 @@ interface OrbitStoreState {
   captainAdminSection: CaptainAdminSection | null;
   growthSegment: GrowthSegment;
   config: OrbitConfigSnapshot;
-  auth: AuthState;
+  auth: AuthState & { permissionsPending?: boolean };
   authRestoreRetrying: boolean;
   docState: DocViewState;
   docRecents: DocRecentItem[];
@@ -315,6 +316,41 @@ export function selectAccountScope(state: OrbitStoreState) {
 let initializedEpoch: number | undefined;
 let restoring: { epoch: number; started: Set<string> } | undefined;
 let pendingAuth: AuthState | undefined;
+
+/** 明确拒绝时不得用另一资源的角色扩大授权，旧服务才允许回退。 */
+async function readPermissions(auth: AuthState) {
+  let legacy = false;
+  try {
+    const me = await orbitServerApi.fetchCurrentUser();
+    if (me.userId && me.userId !== auth.profile?.subject) return [];
+    if (me.permissions !== undefined) return Array.isArray(me.permissions) ? me.permissions : [];
+    legacy = true;
+  } catch (error) {
+    if (permissionDenied(error)) return [];
+  }
+  try {
+    const me = await punchApi.fetchCurrentUser();
+    if (!me || (me.lecUserId && me.lecUserId !== auth.profile?.subject)) return [];
+    if (me.permissions === undefined) return undefined;
+    return Array.isArray(me.permissions) ? me.permissions : [];
+  } catch (error) {
+    if (permissionDenied(error)) return [];
+    return legacy ? undefined : [];
+  }
+}
+
+/** IPC 先到时暂缓管理入口，切号或更新身份后抛弃旧请求。 */
+function syncPermissions(auth: AuthState): OrbitStoreState['auth'] {
+  if (!auth.authenticated) return { ...auth, permissions: undefined };
+  if (auth.permissions !== undefined) return auth;
+  const pending = { ...auth, permissionsPending: true };
+  void readPermissions(auth).then(permissions => {
+    if (useOrbitStore.getState().auth !== pending) return;
+    useOrbitStore.setState({ auth: permissions === undefined ? auth : { ...auth, permissions } });
+  });
+  return pending;
+}
+
 let hubVisit = 0;
 let hubOverviewRequest = 0;
 let hubLocalRequest = 0;
@@ -512,7 +548,7 @@ export const useOrbitStore = create<OrbitStoreState>((set, get) => ({
       ready: true,
       config,
       authEpoch: epoch,
-      auth,
+      auth: syncPermissions(auth),
       docState,
       blogState,
       docRecents: accountScope(auth, 0) === accountScope(authSnapshot, 0) ? docRecents : [],
@@ -622,6 +658,16 @@ export const useOrbitStore = create<OrbitStoreState>((set, get) => ({
 
   setAuthState: (auth) => {
     const previous = get().auth;
+    // 同一身份的头像更新、令牌续期不会携带权限，保留当前快照，只有实际变更才重置账号缓存。
+    if (auth.authenticated && auth.permissions === undefined && previous.permissions !== undefined &&
+        accountScope(auth, 0) === accountScope({ ...previous, permissions: undefined }, 0)) {
+      const snapshot = { ...auth, permissions: previous.permissions };
+      set({ auth: snapshot });
+      void readPermissions(auth).then(permissions => {
+        if (get().auth === snapshot) get().setAuthState({ ...auth, permissions: permissions ?? resolveEffectivePermissions(auth) });
+      });
+      return;
+    }
     const changed = accountScope(auth, 0) !== accountScope(previous, 0);
     const epoch = get().authEpoch + Number(changed);
     if (changed) {
@@ -640,7 +686,7 @@ export const useOrbitStore = create<OrbitStoreState>((set, get) => ({
     }
     if (!get().ready) {
       pendingAuth = auth;
-      set({ auth, authEpoch: epoch });
+      set({ auth: { ...auth, permissionsPending: auth.authenticated && auth.permissions === undefined }, authEpoch: epoch });
       return;
     }
     if (changed) {
@@ -691,7 +737,7 @@ export const useOrbitStore = create<OrbitStoreState>((set, get) => ({
         orbitNotifications: [],
       });
     }
-    set({ auth, authEpoch: epoch, loginModalOpen: !auth.authenticated });
+    set({ auth: syncPermissions(auth), authEpoch: epoch, loginModalOpen: !auth.authenticated });
     syncOverlayWithMain(get());
     startInitialReads(get());
     if (auth.authenticated) void get().refreshDocRecents();
@@ -715,12 +761,12 @@ export const useOrbitStore = create<OrbitStoreState>((set, get) => ({
   },
 
   signOut: async () => {
-    const previousAuth = get().auth;
+    const previousEpoch = get().authEpoch;
     try {
       const auth = await getOrbitClient().auth.signOut();
       const currentAuth = get().auth;
       // 等待撤销期间可能已重新登录，不用退出结果覆盖新会话。
-      if (auth.authenticated || (currentAuth.authenticated && currentAuth !== previousAuth)) return;
+      if (auth.authenticated || (currentAuth.authenticated && get().authEpoch !== previousEpoch)) return;
       get().setAuthState(auth);
       if (auth.notice !== 'remote-revoke-failed' && auth.notice !== 'local-clear-failed' &&
           auth.notice !== 'local-clear-and-device-revoke-failed') {
