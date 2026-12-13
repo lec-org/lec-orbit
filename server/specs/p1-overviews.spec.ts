@@ -187,7 +187,7 @@ it('五条路由保留既有守卫，普通成员访问两条管理聚合均返�
   const { PunchAuthGuard } = await import('../src/modules/punch/punch-auth.guard.js');
   const { PunchOverviewController } = await import('../src/modules/punch/punch-overview.controller.js');
   const guard = new PunchAuthGuard(
-    { verifyToken: async () => ({ userId: '甲', isStudio: true }) } as never,
+    { verifyToken: async () => ({ userId: '甲', permissions: [], isStudio: true }) } as never,
     new Reflector(),
     { findOne: async () => ({ id: '甲', role: 'member', status: 'active' }) } as never,
     {} as never,
@@ -258,7 +258,7 @@ it('通过 Nest HTTP 入口验证五个聚合路由、旧路径与队长权限',
       {
         verifyToken: async (token: string) => {
           if (!token) throw new UnauthorizedException('缺少凭证');
-          return { userId: '成员', isStudio: true, isCaptain: token === 'captain' };
+          return { userId: '成员', permissions: [], isStudio: true, isCaptain: token === 'captain' };
         },
       },
     ],

@@ -1,0 +1,111 @@
+import 'reflect-metadata';
+import { describe, expect, it, spyOn } from 'bun:test';
+import { type ExecutionContext, ForbiddenException, UnauthorizedException } from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
+import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from 'jose';
+import { ORBIT_AUTH_USER_KEY } from '../src/common/decorators/current-user.decorator.js';
+import { RequireActionPermissions, RequirePermissions } from '../src/common/decorators/require-permissions.decorator.js';
+import { PermissionsGuard } from '../src/common/guards/permissions.guard.js';
+import { loadAppConfig } from '../src/config/env.config.js';
+import { AuthService, platformPermissions } from '../src/modules/auth/auth.service.js';
+import { PlatformPermission as P } from '../src/modules/auth/auth.types.js';
+
+const cfg = loadAppConfig({ LEC_ORBIT_API_RESOURCE: 'orbit', LEC_SSO_ORG_ID: 'studio' });
+const all = [P.CapsuleRead, P.CapsulePublish, P.CapsuleRollback];
+const claims = { aud: ['orbit', 'other'], organization_id: 'studio', organizations: ['studio'] };
+
+describe('平台权限独立于队长身份', () => {
+  it('经真实 JWT 验签后映射组织角色，保留原队长和旧作用域逻辑', async () => {
+    const auth = new AuthService(cfg);
+    const { privateKey, publicKey } = await generateKeyPair('ES256');
+    Object.assign(auth, { jwks: createLocalJWKSet({ keys: [await exportJWK(publicKey)] }) });
+    for (const [role, scope, captain, permissions] of [
+      ['studio:studio-admin', '', false, all],
+      ['maintainer', '', false, all.slice(0, 2)],
+      ['studio:release-ops', '', false, all],
+      ['studio:captain', '', true, []],
+      ['lec-captain', '', true, []],
+      ['other:studio-admin', '', false, []],
+      ['member', 'studio:admin:access', true, []],
+      ['maintainer', 'unknown\tplatform:capsule:rollback\nplatform:capsule:read', false, all],
+    ] as const) {
+      const token = await new SignJWT({ ...claims, organization_roles: [role], scope })
+        .setIssuer(cfg.ssoIssuer).setSubject('user').setProtectedHeader({ alg: 'ES256' }).sign(privateKey);
+      expect(await auth.verifyToken(token)).toMatchObject({ isCaptain: captain, permissions });
+    }
+  });
+
+  it('受众缺失、组织冲突或多组织授权归属不明时拒绝，精确前缀只适用于所属组织', () => {
+    const base = { ...claims, scope: P.CapsuleRollback, organization_roles: ['maintainer'] };
+    for (const patch of [
+      { aud: undefined }, { aud: 'orbit2' }, { organization_id: 'other' }, { organizations: ['other'] },
+      { organization_id: undefined, organizations: ['studio', 'other'] },
+      { organization_id: undefined, organizations: undefined },
+    ]) {
+      expect(platformPermissions({ ...base, ...patch }, cfg, 'jwt')).toEqual([]);
+    }
+    expect(platformPermissions(base, { ...cfg, orbitApiResource: '' }, 'jwt')).toEqual([]);
+    expect(platformPermissions({ aud: 'orbit', organizations: ['studio', 'other'],
+      organization_roles: 'other:studio-admin studio:maintainer studio2:release-ops',
+      scope: 'platform:capsule:rollback' }, cfg, 'jwt')).toEqual(all.slice(0, 2));
+    expect(platformPermissions({ ...claims, scope: 'platform:capsule:read platform:admin platform:capsule:read' },
+      cfg, 'jwt')).toEqual([P.CapsuleRead]);
+  });
+
+  it('不透明令牌从可信组织提取授权，缓存不会被调用方改写', async () => {
+    const fetch = spyOn(globalThis, 'fetch');
+    try {
+      const auth = new AuthService(cfg);
+      const user = { sub: 'user', organizations: ['studio'], organization_roles: ['studio:maintainer'],
+        organization_permissions: [P.CapsuleRollback] };
+      fetch.mockResolvedValueOnce(Response.json(user));
+      const first = await auth.verifyToken('opaque');
+      expect(first.permissions).toEqual(all);
+      first.permissions.length = 0;
+      expect((await auth.verifyToken('opaque')).permissions).toEqual(all);
+      expect(fetch).toHaveBeenCalledTimes(1);
+      fetch.mockResolvedValueOnce(Response.json({ sub: 'user', organization_id: 'studio', permissions: [P.CapsuleRead] }));
+      expect(await auth.verifyToken('scoped')).toMatchObject({ isStudio: true, permissions: [P.CapsuleRead] });
+      for (const [index, data] of [
+        { sub: 'user', organization_roles: ['maintainer'] },
+        { ...user, organizations: ['other'] },
+        { sub: 'user', organizations: ['studio'], organization_roles: ['other:studio-admin', 'captain'] },
+      ].entries()) {
+        fetch.mockResolvedValueOnce(Response.json(data));
+        expect((await auth.verifyToken('opaque' + index)).permissions).toEqual([]);
+      }
+    } finally {
+      fetch.mockRestore();
+    }
+  });
+});
+
+class Routes {
+  @RequirePermissions(P.CapsuleRead, P.CapsulePublish)
+  readAndPublish() {}
+
+  @RequireActionPermissions({ publish: P.CapsulePublish, rollback: P.CapsuleRollback })
+  submit() {}
+
+  undeclared() {}
+}
+
+it('静态权限取交集，动态动作单独授权，未声明权限或未知动作一律拒绝', () => {
+  const guard = new PermissionsGuard(new Reflector());
+  function access(route: keyof Routes, permissions?: P[], action?: string) {
+    const req = { [ORBIT_AUTH_USER_KEY]: permissions && { permissions, isCaptain: true }, body: { action } };
+    return guard.canActivate({
+      getHandler: () => Routes.prototype[route], getClass: () => Routes,
+      switchToHttp: () => ({ getRequest: () => req }),
+    } as unknown as ExecutionContext);
+  }
+  expect(() => access('submit')).toThrow(UnauthorizedException);
+  expect(() => access('undeclared', all)).toThrow(ForbiddenException);
+  expect(() => access('readAndPublish', [P.CapsuleRead])).toThrow(ForbiddenException);
+  expect(access('readAndPublish', all)).toBe(true);
+  expect(access('submit', [P.CapsulePublish], 'publish')).toBe(true);
+  expect(access('submit', [P.CapsuleRollback], 'rollback')).toBe(true);
+  for (const action of ['rollback', 'unknown', 'toString', undefined]) {
+    expect(() => access('submit', [P.CapsulePublish], action)).toThrow(ForbiddenException);
+  }
+});

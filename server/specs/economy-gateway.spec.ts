@@ -23,6 +23,7 @@ const FORMAL_USER: AuthUser = {
   avatar: '',
   organizations: ['lec-studio'],
   roles: ['lec-studio:member'],
+  permissions: [],
   isStudio: true,
   isCaptain: false,
   isTestAccount: false,

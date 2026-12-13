@@ -68,8 +68,8 @@ function createMockFunctionsService(appStatus = 'published') {
 describe('Orbit FaaS（方案 E）核心安全与平台底座能力', () => {
   it('让作者和队长访问已删除游戏的云函数时返回 404', async () => {
     const { service } = createMockFunctionsService('deleted');
-    const author = { userId: 'test-author', isCaptain: false } as AuthUser;
-    const captain = { userId: 'captain', isCaptain: true } as AuthUser;
+    const author = { permissions: [] as string[], userId: 'test-author', isCaptain: false } as AuthUser;
+    const captain = { permissions: [] as string[], userId: 'captain', isCaptain: true } as AuthUser;
     const app = 'test-app';
     const version = '00000000-0000-4000-8000-000000000001';
     const calls = [
@@ -90,7 +90,7 @@ describe('Orbit FaaS（方案 E）核心安全与平台底座能力', () => {
 
   it('测试队长不可访问他人的云函数，调用本人应用时只得到普通权限', async () => {
     const { service, cfg, versionId } = createMockFunctionsService();
-    const tester = { userId: 'tester', isCaptain: true, isTestAccount: true, displayName: '测试' } as AuthUser;
+    const tester = { permissions: [] as string[], userId: 'tester', isCaptain: true, isTestAccount: true, displayName: '测试' } as AuthUser;
     const appId = 'test-app';
     const denied = await Promise.allSettled([
       service.invokeFunction(tester, appId, 'test', null),
@@ -288,6 +288,7 @@ describe('Orbit FaaS（方案 E）核心安全与平台底座能力', () => {
       avatar: '',
       organizations: ['lec-studio'],
       roles: [],
+      permissions: [] as string[],
       isStudio: true,
       isCaptain: false,
     };
@@ -298,6 +299,7 @@ describe('Orbit FaaS（方案 E）核心安全与平台底座能力', () => {
       avatar: '',
       organizations: ['lec-studio'],
       roles: [],
+      permissions: [] as string[],
       isStudio: true,
       isCaptain: false,
     };
