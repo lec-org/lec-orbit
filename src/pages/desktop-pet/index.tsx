@@ -89,32 +89,41 @@ export function DesktopPetPage() {
   const sendFrame = useRef<SendPetFrame | null>(null);
   const cursor = useRef<{ x: number; y: number } | null>(null);
   const ignored = useRef<boolean | undefined>(undefined);
+  const menuElement = useRef<HTMLDivElement>(null);
+  const outsideSince = useRef<number | undefined>(undefined);
   const checkHit = useCallback(() => {
     const point = cursor.current;
     if (!point) return;
     const hit = document.elementFromPoint(point.x, point.y)?.closest('[data-pet-interactive="true"]');
     setHover(Boolean(hit && (hit === avatar.current || hit === pills.current)));
-    const ignore = panel.current?.dataset.menu !== 'true' && !drag.current && !hit;
+    const ignore = !drag.current && !hit;
     if (ignore !== ignored.current) {
       ignored.current = ignore;
       void pet.setIgnoreMouseEvents(ignore);
     }
+    // checkHit also runs every animation frame, including while the cursor is stationary.
+    if (!menuElement.current || !avatar.current || hit) {
+      outsideSince.current = undefined;
+      return;
+    }
+    const a = avatar.current.getBoundingClientRect();
+    const b = menuElement.current.getBoundingClientRect();
+    outsideSince.current ??= performance.now();
+    if (point.x < Math.min(a.left, b.left) - 96 || point.x > Math.max(a.right, b.right) + 96
+      || point.y < Math.min(a.top, b.top) - 96 || point.y > Math.max(a.bottom, b.bottom) + 96
+      || performance.now() - outsideSince.current >= 1500) setMenu(false);
   }, [pet]);
 
   useEffect(() => {
     if (!menu) return;
     const close = () => setMenu(false);
-    const outside = (event: PointerEvent) => {
-      if (!(event.target instanceof Element && event.target.closest('.' + styles.menu))) close();
-    };
     const escape = (event: KeyboardEvent) => {
       if (event.key === 'Escape') close();
     };
-    window.addEventListener('pointerdown', outside, true);
     window.addEventListener('keydown', escape);
     window.addEventListener('blur', close);
     return () => {
-      window.removeEventListener('pointerdown', outside, true);
+      outsideSince.current = undefined;
       window.removeEventListener('keydown', escape);
       window.removeEventListener('blur', close);
     };
@@ -135,7 +144,7 @@ export function DesktopPetPage() {
   }, [reaction]);
   const pack: DesktopPetWindowState['pack'] = state?.pack ?? BUILTIN_DEFAULT_PET_PACK;
   const preference = state?.petTheme ?? 'system';
-  const theme = preference !== 'system' ? preference : state && state.theme !== 'system' ? state.theme : dark ? 'dark' : 'light';
+  const theme = preference !== 'system' ? preference : dark ? 'dark' : 'light';
   const item = reaction ?? queue[0];
   const mood = asleep ? 'sleep' : mode === 'dizzy' ? 'dizzy' : food ? 'idle' : chewing ? 'eating'
     : tray || menu || !item ? 'idle' : item.mood ?? resolveMoodForLevel(item.level);
@@ -397,10 +406,13 @@ export function DesktopPetPage() {
     }}>
       <div ref={panel} className={styles.panel} data-menu={menu} data-pet-interactive="true">
         {item && !chewing && <Speech key={item.id} item={item} paused={tray || menu} dismiss={dismiss} />}
-        {menu && <div className={styles.menu} role="group" aria-label="桌宠快捷菜单" onClick={e => {
+        {menu && <div ref={menuElement} className={styles.menu} role="group" aria-label="桌宠快捷菜单" onClick={e => {
           if ((e.target as HTMLElement).closest('button')) setMenu(false);
         }}>
-          <div className={styles.row}><i /><strong>{pack.name}</strong><span>{status}</span></div>
+          <div className={styles.row}>
+            <i /><strong>{pack.name}</strong><span>{status}</span>
+            <button type="button" aria-label="关闭菜单">×</button>
+          </div>
           <div className={styles.grid}>
             <button onClick={() => { physics.current?.wakeUp(); setTray(true); }}>🍪 投喂</button>
             <button onClick={stroll}>🚶 散步</button>
@@ -461,7 +473,7 @@ export function DesktopPetPage() {
           e.preventDefault();
           if (feeding || chewing || drag.current) return;
           setTray(false);
-          setMenu(true);
+          setMenu(open => !open);
         }}
         onPointerLeave={() => { stroke.current.time = 0; }}
         onDoubleClick={() => { if (!feeding && !chewing && !guard.current) poke(); }}
