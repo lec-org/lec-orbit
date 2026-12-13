@@ -135,6 +135,25 @@
   background: linear-gradient(135deg, #14b8a6, #0d9488);
 }
 
+.iconBot {
+  background: var(--lg-brand);
+  color: var(--lg-brand-fg);
+}
+
+.botMeta .botName {
+  color: var(--lg-fg);
+  max-width: 100%;
+  white-space: normal;
+}
+
+.botMeta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+
 .iconOrbit {
   background: transparent;
   box-shadow: none;
