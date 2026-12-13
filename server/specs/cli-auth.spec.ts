@@ -1,5 +1,5 @@
 import 'reflect-metadata';
-import { afterAll, beforeAll, describe, expect, it, mock } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, it, mock, spyOn } from 'bun:test';
 import { type ExecutionContext, type INestApplication, UnauthorizedException } from '@nestjs/common';
 import { PATH_METADATA } from '@nestjs/common/constants.js';
 import { NodeAdapter } from '@nestjs/platform-node';
@@ -7,8 +7,8 @@ import { Test } from '@nestjs/testing';
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT, type JWTPayload } from 'jose';
 import { SsoAuthGuard } from '../src/common/guards/sso-auth.guard.js';
 import { loadAppConfig } from '../src/config/env.config.js';
-import { AuthService } from '../src/modules/auth/auth.service.js';
-import { OrbitPermission as O, PlatformPermission as P } from '../src/modules/auth/auth.types.js';
+import { AuthService, orbitPermissions } from '../src/modules/auth/auth.service.js';
+import { OrbitPermission as O, PlatformPermission as P, PRESERVE_ROSTER_ROLES } from '../src/modules/auth/auth.types.js';
 import { CalendarOccurrenceService } from '../src/modules/calendar/calendar-occurrence.service.js';
 import { StudioCalendarController } from '../src/modules/calendar/studio-calendar.controller.js';
 import { StudioCalendarService } from '../src/modules/calendar/studio-calendar.service.js';
@@ -47,6 +47,33 @@ describe('资源令牌受众与身份', () => {
     const unconfigured = new AuthService(loadAppConfig({}));
     Object.assign(unconfigured, { jwks });
     await expect(unconfigured.verifyToken(await sign())).rejects.toMatchObject({ status: 401 });
+  });
+
+  it('关闭不透明令牌角色兼容后只接受伴程显式授权，桌面端签名令牌仍按角色授权', async () => {
+    const strict = loadAppConfig({ LEC_ORBIT_API_RESOURCE: orbit, LEC_ALLOW_OPAQUE_ROLE_PERMISSIONS: 'false' });
+    const grant = {
+      organization_id: 'lec-studio', organization_roles: ['lec-studio:studio-admin'], permissions: [O.EconomyAdmin],
+    };
+    expect(cfg.allowOpaqueRolePermissions).toBe(true);
+    expect(orbitPermissions(grant, cfg, 'userinfo')).toContain(O.PunchNetworkManage);
+    expect(orbitPermissions(grant, strict, 'userinfo')).toEqual([]);
+    expect(orbitPermissions({ ...grant, aud: orbit }, strict, 'userinfo')).toEqual([]);
+    const explicit = { ...grant, scope: O.MailManage, organization_permissions: [O.PunchReportManage] };
+    for (const aud of [undefined, punch, doc]) {
+      expect(orbitPermissions({ ...explicit, aud }, strict, 'userinfo')).toEqual([]);
+    }
+    expect(orbitPermissions({ ...explicit, aud: orbit }, strict, 'userinfo')).toEqual([O.MailManage, O.PunchReportManage]);
+    const auth = new AuthService(strict);
+    const fetch = spyOn(globalThis, 'fetch');
+    try {
+      fetch.mockResolvedValueOnce(Response.json({ ...grant, sub: 'member' }));
+      expect((await auth.verifyToken('opaque')).permissions).toEqual([]);
+    } finally {
+      fetch.mockRestore();
+    }
+    Object.assign(auth, { jwks });
+    const token = await sign({ ...grant, client_id: 'desktop-app' });
+    expect((await auth.verifyToken(token)).permissions).toEqual(Object.values(O));
   });
 
   it('仅凭当前组织识别工作室成员，公共客户端的角色不能放大显式权限', async () => {
@@ -118,6 +145,29 @@ describe('客户端访问受保护接口', () => {
       expect(params[9]).toBe(preserve);
       expect(params[4]).toBe(isCaptain);
       expect(params[8]).toBe(JSON.stringify(roles));
+    }
+  });
+
+  it('不透明令牌首次校验与缓存命中均保留缺失或不完整的花名册角色，空数组可清空角色', async () => {
+    const fetch = spyOn(globalThis, 'fetch');
+    try {
+      const opaque = new AuthService(cfg);
+      for (const [token, organization_roles, preserve] of [
+        ['missing', undefined, true], ['invalid', ['lec-studio:captain', null], true], ['empty', [], false],
+      ] as const) {
+        fetch.mockClear();
+        fetch.mockResolvedValueOnce(Response.json({ sub: 'member', organization_id: 'lec-studio', organization_roles }));
+        query.mockClear();
+        for (let i = 0; i < 2; i++) {
+          const user = await opaque.verifyToken(token);
+          expect(user[PRESERVE_ROSTER_ROLES]).toBe(preserve);
+          await roster.upsertFromAuth(user);
+          expect(query.mock.calls[i]![1][9]).toBe(preserve);
+        }
+        expect(fetch).toHaveBeenCalledTimes(1);
+      }
+    } finally {
+      fetch.mockRestore();
     }
   });
 
