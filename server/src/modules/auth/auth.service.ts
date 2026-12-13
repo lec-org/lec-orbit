@@ -5,10 +5,10 @@
  * - 与原 Go 版 internal/auth/jwks.go 保持完全一致的身份提取与队长角色判定规则。
  */
 import { createHash } from 'node:crypto';
-import { Inject, Injectable, UnauthorizedException } from '@nestjs/common';
+import { ForbiddenException, Inject, Injectable, UnauthorizedException } from '@nestjs/common';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 import { APP_CONFIG, type AppConfig } from '../../config/env.config.js';
-import { PlatformPermission, type AuthUser } from './auth.types.js';
+import { PlatformPermission, PRESERVE_ROSTER_ROLES, type AuthUser } from './auth.types.js';
 
 interface CachedOpaqueEntry {
   user: AuthUser;
@@ -66,6 +66,35 @@ function extractStringArray(raw: unknown): string[] {
   return raw.filter((item): item is string => typeof item === 'string' && item.length > 0);
 }
 
+function isCliClient(clientId: unknown, cfg: AppConfig): boolean {
+  return typeof clientId === 'string' && cfg.cliClientIds.includes(clientId);
+}
+
+/**
+ * 校验 JWT 受众边界：
+ * - 公共 CLI 仅允许精确指向 Orbit API 资源，禁止混用 LecDoc、LecPunch 或组织令牌。
+ * - 非 CLI 客户端（现网 Orbit 桌面端等）除 Orbit API 外，兼容既有 LecPunch 受众与当前工作室组织受众，
+ *   仍拒绝 LecDoc 等跨平台资源令牌；胶囊等平台权限仍由 platformPermissions() 单独要求 Orbit API 受众。
+ */
+function verifyResourceAudience(aud: unknown, clientId: unknown, cfg: AppConfig): boolean {
+  if (aud === undefined) return false;
+  const resource = cfg.orbitApiResource;
+  const allowedResources = new Set<string>();
+  if (resource) allowedResources.add(resource);
+  if (!isCliClient(clientId, cfg)) {
+    if (cfg.punchApiResource) allowedResources.add(cfg.punchApiResource);
+    if (cfg.ssoOrgId) allowedResources.add(`urn:logto:organization:${cfg.ssoOrgId}`);
+  }
+  const audiences = Array.isArray(aud) ? aud : [aud];
+  for (const value of audiences) {
+    if (typeof value !== 'string' || !value || value !== value.trim() ||
+        (/^[a-z][a-z0-9+.-]*:/i.test(value) && !allowedResources.has(value))) {
+      throw new UnauthorizedException('令牌受众与当前服务不匹配');
+    }
+  }
+  return Boolean(resource) && audiences.includes(resource);
+}
+
 const rolePermissions = new Map<string, PlatformPermission[]>([
   ['studio-admin', [PlatformPermission.CapsuleRead, PlatformPermission.CapsulePublish, PlatformPermission.CapsuleRollback]],
   ['release-ops', [PlatformPermission.CapsuleRead, PlatformPermission.CapsulePublish, PlatformPermission.CapsuleRollback]],
@@ -101,11 +130,14 @@ export function platformPermissions(
   if (source === 'userinfo' && current === org) {
     for (const value of extractStringArray(claims.permissions)) granted.add(scoped(value));
   }
-  const roles = typeof claims.organization_roles === 'string'
-    ? claims.organization_roles.split(/\s+/)
-    : extractStringArray(claims.organization_roles);
-  for (const role of roles) {
-    for (const permission of rolePermissions.get(scoped(role)) ?? []) granted.add(permission);
+  // 公共 CLI 的资源令牌只能使用本次显式授权，组织角色不能扩大申请范围。
+  if (source !== 'jwt' || !isCliClient(claims.client_id, cfg)) {
+    const roles = typeof claims.organization_roles === 'string'
+      ? claims.organization_roles.split(/\s+/)
+      : extractStringArray(claims.organization_roles);
+    for (const role of roles) {
+      for (const permission of rolePermissions.get(scoped(role)) ?? []) granted.add(permission);
+    }
   }
   return Object.values(PlatformPermission).filter(permission => granted.has(permission));
 }
@@ -126,22 +158,23 @@ export class AuthService {
   }
 
   /** 校验 Bearer Token（自动区分 JWT 与 Opaque Token）。 */
-  async verifyToken(rawToken: string): Promise<AuthUser> {
+  async verifyToken(rawToken: string, { requireOrbitRead = false } = {}): Promise<AuthUser> {
     const token = rawToken.trim();
     if (!token) {
       throw new UnauthorizedException('缺少认证令牌');
     }
     if (token.split('.').length === 3) {
-      return this.verifyJwt(token);
+      return this.verifyJwt(token, requireOrbitRead);
     }
     return this.verifyOpaqueViaUserinfo(token);
   }
 
-  private async verifyJwt(token: string): Promise<AuthUser> {
+  private async verifyJwt(token: string, requireOrbitRead: boolean): Promise<AuthUser> {
     try {
       const { payload } = await jwtVerify(token, this.getJwks(), {
         issuer: this.cfg.ssoIssuer,
       });
+      const isOrbitResource = verifyResourceAudience(payload.aud, payload.client_id, this.cfg);
       const sub = typeof payload.sub === 'string' ? payload.sub : '';
       if (!sub) {
         throw new UnauthorizedException('JWT 缺少 sub');
@@ -153,6 +186,10 @@ export class AuthService {
       }
       const roles = extractStringArray(payload.organization_roles);
       const scopeStr = typeof payload.scope === 'string' ? payload.scope : '';
+      if (requireOrbitRead && isOrbitResource && isCliClient(payload.client_id, this.cfg) &&
+          !scopeStr.split(/\s+/).includes('orbit:read')) {
+        throw new ForbiddenException('缺少 orbit:read 权限');
+      }
       const isCaptain =
         isCaptainRole(roles, this.cfg.ssoOrgId) || ` ${scopeStr} `.includes(' studio:admin:access ');
 
@@ -173,13 +210,16 @@ export class AuthService {
         avatar,
         organizations: orgs,
         roles,
+        // 明确声明空数组表示卸任，缺失或无法完整解析时保留库内角色。
+        [PRESERVE_ROSTER_ROLES]: !Array.isArray(payload.organization_roles) ||
+          roles.length !== payload.organization_roles.length,
         permissions: platformPermissions(payload, this.cfg, 'jwt'),
         isStudio: orgId === this.cfg.ssoOrgId || orgs.includes(this.cfg.ssoOrgId),
         isCaptain,
         isTestAccount,
       };
     } catch (err) {
-      if (err instanceof UnauthorizedException) throw err;
+      if (err instanceof UnauthorizedException || err instanceof ForbiddenException) throw err;
       throw new UnauthorizedException('JWT 验签失败或已过期');
     }
   }

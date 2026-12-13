@@ -10,7 +10,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { type EntityManager, Repository } from 'typeorm';
 import { APP_CONFIG, type AppConfig } from '../../config/env.config.js';
 import { isCaptainRole, isTestAccountIdentity } from '../auth/auth.service.js';
-import type { AuthUser } from '../auth/auth.types.js';
+import { PRESERVE_ROSTER_ROLES, type AuthUser } from '../auth/auth.types.js';
 import { PunchAttendanceSessionEntity } from '../punch/entities/punch-attendance.entities.js';
 import { PunchUserEntity } from '../punch/entities/punch-core.entities.js';
 import {
@@ -185,6 +185,14 @@ export class RosterService implements OnModuleInit {
     return undefined;
   }
 
+  /** 仅查询当前成员的展示资料，花名册中的角色不参与本次鉴权。 */
+  async getMemberProfile(userId: string): Promise<Pick<AuthUser, 'username' | 'displayName' | 'avatar'> | null> {
+    return this.memberRepo.findOne({
+      where: { userId },
+      select: { username: true, displayName: true, avatar: true },
+    });
+  }
+
   async isUserTestAccount(userId: string): Promise<boolean> {
     if (!userId) return false;
     const now = Date.now();
@@ -349,13 +357,16 @@ export class RosterService implements OnModuleInit {
          username = CASE WHEN EXCLUDED.username <> '' THEN EXCLUDED.username ELSE orbit_members.username END,
          display_name = CASE WHEN EXCLUDED.display_name <> '' THEN EXCLUDED.display_name ELSE orbit_members.display_name END,
          avatar = CASE WHEN EXCLUDED.avatar <> '' THEN EXCLUDED.avatar ELSE orbit_members.avatar END,
-         is_captain = EXCLUDED.is_captain,
-         roles_json = EXCLUDED.roles_json,
+         is_captain = CASE WHEN $10::boolean THEN orbit_members.is_captain ELSE EXCLUDED.is_captain END,
+         roles_json = CASE WHEN $10::boolean THEN orbit_members.roles_json ELSE EXCLUDED.roles_json END,
          is_test_account = orbit_members.is_test_account OR EXCLUDED.is_test_account,
          is_active = CASE WHEN (orbit_members.is_test_account OR EXCLUDED.is_test_account) THEN FALSE ELSE TRUE END,
          updated_at = EXCLUDED.updated_at
        RETURNING is_test_account`,
-      [user.userId, user.username, display, user.avatar, user.isCaptain, !isTest, isTest, now, JSON.stringify(user.roles)],
+      [
+        user.userId, user.username, display, user.avatar, user.isCaptain, !isTest, isTest, now,
+        JSON.stringify(user.roles), Boolean(user[PRESERVE_ROSTER_ROLES]),
+      ],
     )) as Array<{ is_test_account?: boolean }> | undefined;
 
     const effectiveIsTest = Boolean(isTest || upserted?.[0]?.is_test_account);

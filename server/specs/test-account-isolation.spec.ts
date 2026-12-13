@@ -17,6 +17,7 @@ import { PunchTeamEntity, PunchUserEntity } from '../src/modules/punch/entities/
 import { PunchAuthGuard } from '../src/modules/punch/punch-auth.guard.js';
 import { PunchTeamOpsController } from '../src/modules/punch/punch-team-ops.controller.js';
 import { OrbitMemberEntity } from '../src/modules/roster/entities/orbit-member.entity.js';
+import { RosterController } from '../src/modules/roster/roster.controller.js';
 import { RosterService } from '../src/modules/roster/roster.service.js';
 
 /** 创建绑定真实 TypeORM 实体元数据的记录型 DataSource，确保每条 Repository/QueryBuilder SQL 都经真实 PostgreSQL 编译器校验。 */
@@ -319,6 +320,7 @@ describe('受控测试账号隔离（Logto customData.isTestAccount + ORBIT_TEST
     };
     const guard = new SsoAuthGuard(authService as never, rosterService as never);
     const ctx = {
+      getClass: () => RosterController,
       switchToHttp: () => ({
         getRequest: () => ({
           headers: { authorization: 'Bearer test-token' },
