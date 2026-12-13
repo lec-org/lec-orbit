@@ -1,5 +1,6 @@
 import 'reflect-metadata';
 import { expect, it, mock } from 'bun:test';
+import { OrbitPermission } from '../src/modules/auth/auth.types.js';
 import { MiniAppsController } from '../src/modules/miniapps/miniapps.controller.js';
 import { AnnouncementsController } from '../src/modules/announcements/announcements.controller.js';
 import { NotificationsController } from '../src/modules/notifications/notifications.controller.js';
@@ -127,7 +128,6 @@ it('今日摘要的每段与旧接口相同，局部鉴权失败保留其余八�
     members: { items: [] },
     weeklyDurations: durations,
   });
-  expect<unknown>(Reflect.getMetadata('punchAdminOnly', api.attendanceOverview)).toBe(true);
   expect<unknown>(Reflect.getMetadata('__guards__', PunchOverviewController).map((g: Function) => g.name)).toEqual(
     ['PunchAuthGuard'],
   );
@@ -148,7 +148,6 @@ it('账本聚合只计算当前视图，汇总沿用有效流水口径', async (
     trend: { items: ['趋势'] },
   });
   expect<unknown>(ctl.listLedger).toHaveBeenCalledTimes(1);
-  expect<unknown>(Reflect.getMetadata('punchAdminOnly', ctl.ledgerOverview)).toBe(true);
 });
 
 it('正式成员的在线快照隐藏测试作者作品，测试号可见自己且不抬高摘要计数', async () => {
@@ -196,7 +195,7 @@ it('五条聚合路由使用各自守卫，普通成员访问两条管理聚合�
   );
   for (const [ctor, method, path, guards] of [
     [MiniAppsController, hub.overview, 'api/v1/hub/overview', ['SsoAuthGuard']],
-    [AnnouncementsController, ann.inboxOverview, 'api/v1/inbox/overview', ['SsoAuthGuard', 'CaptainGuard']],
+    [AnnouncementsController, ann.inboxOverview, 'api/v1/inbox/overview', ['SsoAuthGuard']],
     [PunchOverviewController, PunchOverviewController.prototype.today, 'dashboard/today', ['PunchAuthGuard']],
     [
       PunchOverviewController,
@@ -220,7 +219,7 @@ it('五条聚合路由使用各自守卫，普通成员访问两条管理聚合�
   }
 });
 
-it('通过 Nest HTTP 入口验证五个聚合路由、旧路径与队长权限', async () => {
+it('通过 Nest HTTP 入口验证五个聚合路由、旧路径与考勤、账本权限隔离', async () => {
   const { Test } = await import('@nestjs/testing');
   const { NodeAdapter } = await import('@nestjs/platform-node');
   const { getRepositoryToken } = await import('@nestjs/typeorm');
@@ -258,7 +257,10 @@ it('通过 Nest HTTP 入口验证五个聚合路由、旧路径与队长权限',
       {
         verifyToken: async (token: string) => {
           if (!token) throw new UnauthorizedException('缺少凭证');
-          return { userId: '成员', permissions: [], isStudio: true, isCaptain: token === 'captain' };
+          const permissions = [];
+          if (token === 'captain') permissions.push(OrbitPermission.PunchAttendanceManage);
+          if (token === 'economy-admin') permissions.push(OrbitPermission.PunchLedgerManage);
+          return { userId: '成员', permissions, isStudio: true, isCaptain: token === 'captain' };
         },
       },
     ],
@@ -315,7 +317,8 @@ it('通过 Nest HTTP 入口验证五个聚合路由、旧路径与队长权限',
     ]) {
       expect((await read(path, '')).status).toBe(401);
       expect((await read(path)).status).toBe(path.includes('/admin/') ? 403 : 200);
-      expect((await read(path, 'captain')).status).toBe(200);
+      expect((await read(path, 'captain')).status).toBe(path.includes('team-ledger') ? 403 : 200);
+      expect((await read(path, 'economy-admin')).status).toBe(path.includes('admin/attendance') ? 403 : 200);
     }
     expect(await (await read('/api/v1/apps')).json()).toEqual({ items: catalog });
     expect(await (await read('/api/v1/apps/leaderboard')).json()).toEqual(board);

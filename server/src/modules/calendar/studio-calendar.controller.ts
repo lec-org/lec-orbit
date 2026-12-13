@@ -179,7 +179,7 @@ const QueryFreeBusySchema = z
     '请至少指定一名成员或一个年级进行忙闲查询',
   );
 
-/** 工作室共享日历与成员公开忙闲接口（全员可读可发起，仅发起人或队长可修改/删除）。 */
+/** 工作室共享日历与成员公开忙闲接口（全员可读可发起，仅发起人或日历管理员可修改/删除）。 */
 @Controller('api/v1/studio-calendar')
 @UseGuards(SsoAuthGuard)
 export class StudioCalendarController {

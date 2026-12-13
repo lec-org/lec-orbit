@@ -12,8 +12,9 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { z } from 'zod';
+import { OrbitPermission } from '../auth/auth.types.js';
 import {
-  PunchAdminOnly,
+  RequirePunchPermissions,
   PunchAuthGuard,
   PunchCurrentUser,
   type PunchAuthUser,
@@ -55,7 +56,7 @@ export class PunchUsersController {
   }
 
   @Get('users/admin/members')
-  @PunchAdminOnly()
+  @RequirePunchPermissions(OrbitPermission.PunchMemberManage)
   async listMembers(@PunchCurrentUser() authUser: PunchAuthUser) {
     const members = await this.usersService.listTeamMembers(authUser.teamId);
     return {
@@ -68,7 +69,7 @@ export class PunchUsersController {
   }
 
   @Patch('users/admin/members/:userId')
-  @PunchAdminOnly()
+  @RequirePunchPermissions(OrbitPermission.PunchMemberManage)
   updateMember(
     @PunchCurrentUser() authUser: PunchAuthUser,
     @Param('userId') userId: string,
@@ -86,7 +87,7 @@ export class PunchUsersController {
   }
 
   @Delete('users/admin/members/:userId')
-  @PunchAdminOnly()
+  @RequirePunchPermissions(OrbitPermission.PunchMemberManage)
   deleteMember(@PunchCurrentUser() authUser: PunchAuthUser, @Param('userId') userId: string) {
     if (authUser.isTestAccount) {
       throw new ForbiddenException('受控测试账号不可删除正式成员');

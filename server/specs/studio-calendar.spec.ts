@@ -2,7 +2,7 @@ import type { CalendarOccurrenceService } from '../src/modules/calendar/calendar
 import { describe, expect, it, spyOn } from 'bun:test';
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import type { Repository } from 'typeorm';
-import type { AuthUser } from '../src/modules/auth/auth.types.js';
+import { OrbitPermission, type AuthUser } from '../src/modules/auth/auth.types.js';
 import type { RealtimeEvent, RealtimeHub } from '../src/modules/realtime/realtime.hub.js';
 import type { MemberDTO, RosterService } from '../src/modules/roster/roster.service.js';
 import type { MemberBusySnapshotEntity } from '../src/modules/calendar/entities/member-busy-snapshot.entity.js';
@@ -216,7 +216,7 @@ describe('StudioCalendarService 工作室共享日历与多人忙闲', () => {
     username: 'captain',
     displayName: '王队长',
     avatar: '',
-    permissions: [],
+    permissions: [OrbitPermission.CalendarManage],
     isStudio: true,
     isCaptain: true,
     organizations: ['lec-studio'],
@@ -257,7 +257,6 @@ describe('StudioCalendarService 工作室共享日历与多人忙闲', () => {
   ];
 
   const rosterService = {
-    hasCurrentCaptainRole: (roles: string[]) => roles.includes('captain'),
     listActive: async () => mockMembers,
   } as unknown as RosterService;
 

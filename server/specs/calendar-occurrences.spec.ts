@@ -5,8 +5,8 @@ import { randomUUID } from 'node:crypto';
 import { ConflictException, ForbiddenException } from '@nestjs/common';
 import type { DataSource, FindOperator, Repository } from 'typeorm';
 import type { AppConfig } from '../src/config/env.config.js';
-import type { AuthUser } from '../src/modules/auth/auth.types.js';
-import { CalendarOccurrenceService, resolveMeetingMemberName } from '../src/modules/calendar/calendar-occurrence.service.js';
+import { OrbitPermission, type AuthUser } from '../src/modules/auth/auth.types.js';
+import { CalendarOccurrenceService, MAX_AUTO_DOC_RETRIES, resolveMeetingMemberName } from '../src/modules/calendar/calendar-occurrence.service.js';
 import { CalendarRecurrenceType as Frequency, MeetingDocStatus } from '../src/modules/calendar/calendar.enums.js';
 import { CalendarOccurrenceEntity } from '../src/modules/calendar/entities/calendar-occurrence.entity.js';
 import { StudioCalendarEventEntity } from '../src/modules/calendar/entities/studio-calendar-event.entity.js';
@@ -14,12 +14,11 @@ import { StudioCalendarService } from '../src/modules/calendar/studio-calendar.s
 import { applySettings, calendarSettings, meetingDetails, originalDates } from '../src/modules/calendar/recurrence.js';
 import { DocBridgeError, DocBridgeService, type EnsureMeetingDocInput } from '../src/modules/notifications/docbridge.service.js';
 import { NotificationEntity } from '../src/modules/notifications/entities/notification.entity.js';
-import { isCaptainRole } from '../src/modules/auth/auth.service.js';
 import type { MemberBusySnapshotEntity } from '../src/modules/calendar/entities/member-busy-snapshot.entity.js';
-import type { RosterService } from '../src/modules/roster/roster.service.js';
+import { RosterService } from '../src/modules/roster/roster.service.js';
 import type { RealtimeHub } from '../src/modules/realtime/realtime.hub.js';
 
-const captain = { userId: '队长', isCaptain: true, permissions: [] as string[], isStudio: true, roles: ['studio:captain'] } as AuthUser;
+const captain = { userId: '队长', isCaptain: true, permissions: [OrbitPermission.CalendarManage], isStudio: true, roles: ['studio:captain'] } as AuthUser;
 const member = { userId: '甲', isCaptain: false, permissions: [] as string[], isStudio: true, roles: ['member'] } as AuthUser;
 const before = new Date('2026-12-01T09:00:00+08:00');
 const due = new Date('2026-12-02T09:00:00+08:00');
@@ -134,12 +133,14 @@ function setup() {
     { userId: '乙', username: 'b', enrollYear: 2025 },
     { userId: '丙', username: 'c', enrollYear: null },
   ];
-  const roster = { listActive: mock(async () => members), hasCurrentCaptainRole: (roles: string[]) => isCaptainRole(roles ?? [], 'studio', false) };
+  const roster = Object.assign(new RosterService({} as never, { ssoOrgId: 'studio' } as AppConfig), {
+    listActive: mock(async () => members),
+  });
   const { bridge, hub } = mockMeetingDelivery();
   const events = { findBy: async () => event.autoDocEnabled ? [event] : [] };
   const service = new CalendarOccurrenceService(repo as unknown as Repository<CalendarOccurrenceEntity>,
     events as unknown as Repository<StudioCalendarEventEntity>, db as unknown as DataSource,
-    roster as unknown as RosterService, bridge as unknown as DocBridgeService, hub as unknown as RealtimeHub);
+    roster, bridge as unknown as DocBridgeService, hub as unknown as RealtimeHub);
   const first = async () => (await service.expand(event, event.startDate, event.startDate))[0]!;
   return { service, event, first, notices, rows, bridge, roster, hub, members, getActiveTransactions: () => activeTransactions };
 }
@@ -271,16 +272,16 @@ describe('会议场次与文档', () => {
   });
 
   it('校验配置人、手动触发人、改期人及队长权限回收，允许普通成员配置重复周期', async () => {
-    const { event, service, first, bridge, members, roster } = setup();
+    const { event, service, first, bridge, members } = setup();
     const { occurrenceId } = await first();
-    expect(() => applySettings(member, event, { autoDocRootFolder: '其它' }, false)).toThrow(ForbiddenException);
-    expect(() => applySettings(member, event, { recurrenceType: Frequency.WEEKLY }, false)).not.toThrow();
-    expect(() => applySettings({ ...captain, isTestAccount: true }, event, { autoDocEnabled: true }, true)).toThrow(ForbiddenException);
+    expect(() => applySettings(member, event, { autoDocRootFolder: '其它' })).toThrow(ForbiddenException);
+    expect(() => applySettings(member, event, { recurrenceType: Frequency.WEEKLY })).not.toThrow();
+    expect(() => applySettings({ ...captain, isTestAccount: true }, event, { autoDocEnabled: true })).toThrow(ForbiddenException);
     await expect(service.synchronize(occurrenceId, member)).rejects.toThrow(ForbiddenException);
     await expect(service.synchronize(occurrenceId, { ...member, userId: '其他人' }, { cancelled: true })).rejects.toThrow(ForbiddenException);
-    for (const role of ['studio:admin', 'other:captain', 'studio:senior-captain']) {
-      const admin = { ...captain, roles: [role] };
-      expect(() => applySettings(admin, event, { autoDocEnabled: true }, roster.hasCurrentCaptainRole(admin.roles))).toThrow(ForbiddenException);
+    for (const role of ['studio:admin', 'other:captain', 'studio:economy-admin']) {
+      const admin = { ...captain, roles: [role], permissions: [] };
+      expect(() => applySettings(admin, event, { autoDocEnabled: true })).toThrow(ForbiddenException);
       await expect(service.synchronize(occurrenceId, admin)).rejects.toThrow(ForbiddenException);
     }
     members[0].roles = ['studio:admin'];
@@ -407,32 +408,24 @@ describe('会议场次与文档', () => {
     const pushAfterLostRole = hub.pushToUser.mock.calls.length + hub.broadcast.mock.calls.length;
     await service.scanDue(new Date(due2.getTime() + 120_000));
     expect(hub.pushToUser.mock.calls.length + hub.broadcast.mock.calls.length).toBe(pushAfterLostRole);
-    expect(rows.get(occ2.occurrenceId)?.docError).toContain('失去权限');
+    expect(rows.get(occ2.occurrenceId)).toMatchObject({
+      docError: expect.stringContaining('失去权限'), docStatus: MeetingDocStatus.FAILED,
+      docNextRetryAt: null, docRetryCount: MAX_AUTO_DOC_RETRIES,
+    });
   });
 
-  it('studio:admin 可改期/取消他人场次，但无权配置 autoDoc 或手动建页', async () => {
-    const { service, event, first, roster } = setup();
+  it('旧管理员标记不授予改期权限，日历管理员可改期、配置、建页与取消', async () => {
+    const { service, event, first, members } = setup();
     const { occurrenceId } = await first();
-    const studioAdmin = {
-      userId: '管理员',
-      username: 'admin',
-      isCaptain: true,
-      permissions: [] as string[],
-      isStudio: true,
-      roles: ['studio:admin'],
-    } as AuthUser;
-
-    // 可改期与取消
-    const moved = await service.synchronize(occurrenceId, studioAdmin, { startDate: '2026-12-06' }, before);
+    const oldAdmin = { ...captain, roles: ['studio:admin'], permissions: [] };
+    await expect(service.synchronize(occurrenceId, oldAdmin, { cancelled: true }, before)).rejects.toThrow(ForbiddenException);
+    const admin = { ...captain, isCaptain: false, roles: ['studio:studio-admin'] };
+    members[0].roles = admin.roles;
+    const moved = await service.synchronize(occurrenceId, admin, { startDate: '2026-12-06' }, before);
     expect(moved.startDate).toBe('2026-12-06');
-    // 仍不可手动生成会议文档或配置 autoDoc*
-    await expect(service.synchronize(occurrenceId, studioAdmin, undefined, due)).rejects.toThrow(ForbiddenException);
-    expect(() =>
-      applySettings(studioAdmin, event, { autoDocEnabled: true }, roster.hasCurrentCaptainRole(studioAdmin.roles)),
-    ).toThrow(ForbiddenException);
-    // 取消也允许
-    const cancelled = await service.synchronize(occurrenceId, studioAdmin, { cancelled: true }, before);
-    expect(cancelled.cancelled).toBe(true);
+    applySettings(admin, event, { autoDocEnabled: true });
+    expect((await service.synchronize(occurrenceId, admin, undefined, due)).docStatus).toBe(MeetingDocStatus.READY);
+    expect((await service.synchronize(occurrenceId, admin, { cancelled: true }, before)).cancelled).toBe(true);
   });
 
   it('meetingDetails 同星期且时间相等严格提前 7 天，成员空白 displayName 自动兜底', async () => {
@@ -493,11 +486,11 @@ describe('会议场次与文档', () => {
       username: 'admin',
       displayName: '管理员',
       avatar: '',
-      isCaptain: true,
-      permissions: [] as string[],
+      isCaptain: false,
+      permissions: [OrbitPermission.CalendarManage],
       isStudio: true,
       organizations: ['studio'],
-      roles: ['studio:admin'],
+      roles: ['studio:studio-admin'],
     } as AuthUser;
 
     const updated = await studioService.update(studioAdmin, event.id, {

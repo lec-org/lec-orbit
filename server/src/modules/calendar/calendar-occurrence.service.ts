@@ -4,7 +4,7 @@ import { BadGatewayException, BadRequestException, ConflictException, ForbiddenE
 import { Interval } from '@nestjs/schedule';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Between, DataSource, type EntityManager, In, IsNull, LessThanOrEqual, MoreThanOrEqual, Not, Repository } from 'typeorm';
-import type { AuthUser } from '../auth/auth.types.js';
+import { hasPermission, OrbitPermission, type AuthUser } from '../auth/auth.types.js';
 import { RosterService, type MemberDTO } from '../roster/roster.service.js';
 import { DocBridgeError, DocBridgeService } from '../notifications/docbridge.service.js';
 import { NotificationEntity } from '../notifications/entities/notification.entity.js';
@@ -34,10 +34,10 @@ const DOC_SYNC_LEASE_MS = 45_000;
 /** 失败后指数退避间隔（分钟）：1m -> 5m -> 15m -> 60m -> 6h。 */
 export const DOC_RETRY_BACKOFF_MINUTES = [1, 5, 15, 60, 360] as const;
 
-/** 自动重试最大次数上限，达到后停止自动扫描，需队长重存配置或手动重试恢复。 */
+/** 自动重试最大次数上限，达到后停止自动扫描，需日历管理员重存配置或手动重试恢复。 */
 export const MAX_AUTO_DOC_RETRIES = 6;
 
-const CAPTAIN_LOST_ROLE_ERROR = '配置会议文档的队长已失去权限，请现任队长重新保存配置';
+const DOC_PERMISSION_LOST_ERROR = '会议文档配置人或建页人已失去权限，请日历管理员重新保存配置';
 
 interface OccurrenceMaterialSnapshot {
   overrideStartDate: string | null;
@@ -380,7 +380,7 @@ export class CalendarOccurrenceService {
 
   /**
    * 日程主表更新后的场次状态收敛：
-   * - 队长重存 autoDoc* 配置时清空失败退避状态，让扫描/同步立即恢复；
+   * - 日历管理员重存 autoDoc* 配置时清空失败退避状态，让扫描/同步立即恢复；
    * - 单次文档会议转为周期日程时清理未建页场次的旧覆盖字段；
    * - 修改标题前缀后对已建页场次标记待校准并尝试同步新标题。
    */
@@ -503,21 +503,18 @@ export class CalendarOccurrenceService {
         throw new NotFoundException('本场次已移除');
       }
 
-      // 权限统一：场次改期/取消允许发起人或 user.isCaptain（含 studio:admin）；手动建页严格限定正式现任队长
+      // 发起人可改期或取消自己的场次，手动建页另需日历管理权限。
       if (user) {
         if (user.isTestAccount) {
           throw new ForbiddenException('当前账号无权操作本场次');
         }
         if (change) {
-          const canEditOccurrence = event.creatorId === user.userId || user.isCaptain;
+          const canEditOccurrence = event.creatorId === user.userId || hasPermission(user, OrbitPermission.CalendarManage);
           if (!canEditOccurrence) {
             throw new ForbiddenException('当前账号无权操作本场次');
           }
-        } else {
-          const formalCaptain = user.isStudio && this.roster.hasCurrentCaptainRole(user.roles);
-          if (!formalCaptain) {
-            throw new ForbiddenException('仅正式现任队长可手动生成会议文档');
-          }
+        } else if (!user.isStudio || !hasPermission(user, OrbitPermission.CalendarManage)) {
+          throw new ForbiddenException('仅具有日历管理权限的正式成员可手动生成会议文档');
         }
       }
 
@@ -599,16 +596,16 @@ export class CalendarOccurrenceService {
         };
       }
 
-      // 需要外部同步且无活跃租约：检查授权队长身份
+      // 需要外部同步且无活跃租约：在同一事务内复核建页人或配置人的花名册权限
       const members = await this.roster.listActive(manager, true);
       const scope = collectInvitedMembers(event, members);
       const actorId = manual ? user!.userId : (event.autoDocActorId ?? row.docActorId);
-      const actor = members.find((m) => m.userId === actorId && this.roster.hasCurrentCaptainRole(m.roles));
+      const actor = members.find((m) => m.userId === actorId && this.roster.hasStoredPermission(m.roles, OrbitPermission.CalendarManage));
 
       if (!actor) {
-        // 队长失权属于不可自愈业务错误：直接停止自动重试，无需发起外部 HTTP
+        // 日历管理权限被回收属于不可自愈业务错误：直接停止自动重试，无需发起外部 HTTP
         row.docStatus = MeetingDocStatus.FAILED;
-        row.docError = CAPTAIN_LOST_ROLE_ERROR;
+        row.docError = DOC_PERMISSION_LOST_ERROR;
         row.docUpdatedAt = now;
         row.docSyncingUntil = null;
         row.docRetryCount = MAX_AUTO_DOC_RETRIES;
