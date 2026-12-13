@@ -36,6 +36,7 @@ describe.skipIf(!dsn)('PR #27 PostgreSQL 并发回归', () => {
   const config = loadAppConfig({ NODE_ENV: 'test', MAIL_WORKER_ENABLED: 'false' });
   const captain: PunchAuthUser = {
     userId: 'captain', ssoSub: 'sender', teamId: 'team', username: 'captain',
+    permissions: [],
     displayName: '队长', role: 'admin', enrollYear: 2025,
   };
   let db: DataSource;

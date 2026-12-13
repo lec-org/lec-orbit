@@ -17,6 +17,7 @@ function createFixture(options?: { source?: PunchGitHubSourceEntity | null }) {
   const member: PunchAuthUser = {
     userId: 'user-1',
     ssoSub: 'sso-1',
+    permissions: [],
     teamId: 'team-1',
     username: 'zengquanjun',
     displayName: '曾权军',
@@ -26,6 +27,7 @@ function createFixture(options?: { source?: PunchGitHubSourceEntity | null }) {
   const captain: PunchAuthUser = {
     userId: 'captain-1',
     ssoSub: 'sso-captain',
+    permissions: [],
     teamId: 'team-1',
     username: 'captain',
     displayName: '队长',

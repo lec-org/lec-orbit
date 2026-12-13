@@ -8,7 +8,7 @@ import { createHash } from 'node:crypto';
 import { ForbiddenException, Inject, Injectable, UnauthorizedException } from '@nestjs/common';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 import { APP_CONFIG, type AppConfig } from '../../config/env.config.js';
-import { PlatformPermission, PRESERVE_ROSTER_ROLES, type AuthUser } from './auth.types.js';
+import { isCapsulePermission, OrbitPermission, type PlatformPermission, PRESERVE_ROSTER_ROLES, type AuthUser } from './auth.types.js';
 
 interface CachedOpaqueEntry {
   user: AuthUser;
@@ -71,17 +71,18 @@ function isCliClient(clientId: unknown, cfg: AppConfig): boolean {
 }
 
 /**
- * 校验 JWT 受众边界：
+ * 校验令牌受众边界：
  * - 公共 CLI 仅允许精确指向 Orbit API 资源，禁止混用 LecDoc、LecPunch 或组织令牌。
  * - 非 CLI 客户端（现网 Orbit 桌面端等）除 Orbit API 外，兼容既有 LecPunch 受众与当前工作室组织受众，
- *   仍拒绝 LecDoc 等跨平台资源令牌；胶囊等平台权限仍由 platformPermissions() 单独要求 Orbit API 受众。
+ *   仍拒绝 LecDoc 等跨平台资源令牌；胶囊等平台权限仍由 orbitPermissions() 单独要求 Orbit API 受众。
  */
 function verifyResourceAudience(aud: unknown, clientId: unknown, cfg: AppConfig): boolean {
-  if (aud === undefined) return false;
+  const cli = isCliClient(clientId, cfg);
+  if (aud === undefined && !cli) return false;
   const resource = cfg.orbitApiResource;
   const allowedResources = new Set<string>();
   if (resource) allowedResources.add(resource);
-  if (!isCliClient(clientId, cfg)) {
+  if (!cli) {
     if (cfg.punchApiResource) allowedResources.add(cfg.punchApiResource);
     if (cfg.ssoOrgId) allowedResources.add(`urn:logto:organization:${cfg.ssoOrgId}`);
   }
@@ -92,24 +93,44 @@ function verifyResourceAudience(aud: unknown, clientId: unknown, cfg: AppConfig)
       throw new UnauthorizedException('令牌受众与当前服务不匹配');
     }
   }
-  return Boolean(resource) && audiences.includes(resource);
+  const isOrbitResource = Boolean(resource) && audiences.includes(resource);
+  if (cli && !isOrbitResource) throw new UnauthorizedException('令牌受众与当前服务不匹配');
+  return isOrbitResource;
 }
 
-const rolePermissions = new Map<string, PlatformPermission[]>([
-  ['studio-admin', [PlatformPermission.CapsuleRead, PlatformPermission.CapsulePublish, PlatformPermission.CapsuleRollback]],
-  ['release-ops', [PlatformPermission.CapsuleRead, PlatformPermission.CapsulePublish, PlatformPermission.CapsuleRollback]],
-  ['maintainer', [PlatformPermission.CapsuleRead, PlatformPermission.CapsulePublish]],
+const captainPermissions = [
+  OrbitPermission.AnnouncementManage, OrbitPermission.CalendarManage,
+  OrbitPermission.DutyManage, OrbitPermission.MailManage,
+  OrbitPermission.PunchAttendanceManage, OrbitPermission.PunchMemberManage,
+  OrbitPermission.PunchReportManage, OrbitPermission.PunchNoticeSend,
+];
+
+const rolePermissions = new Map<string, readonly OrbitPermission[]>([
+  ['captain', captainPermissions],
+  ['senior-captain', captainPermissions],
+  ['maintainer', [
+    OrbitPermission.MiniappReview, OrbitPermission.MiniappManage, OrbitPermission.PunchNetworkManage,
+    OrbitPermission.CapsuleRead, OrbitPermission.CapsulePublish,
+  ]],
+  ['release-ops', [
+    OrbitPermission.PunchNetworkManage, OrbitPermission.CapsuleRead,
+    OrbitPermission.CapsulePublish, OrbitPermission.CapsuleRollback,
+  ]],
+  ['economy-admin', [OrbitPermission.EconomyAdmin, OrbitPermission.PunchLedgerManage]],
+  ['studio-admin', Object.values(OrbitPermission)],
 ]);
 
 /** 仅提取能归属目标组织的授权。多组织且未指定当前组织时必须带组织前缀。 */
-export function platformPermissions(
+export function orbitPermissions(
   claims: Record<string, unknown>, cfg: AppConfig, source: 'jwt' | 'userinfo',
-): PlatformPermission[] {
+): OrbitPermission[] {
   const { ssoOrgId: org, orbitApiResource: resource } = cfg;
-  if (!resource) return [];
-  // 不透明令牌也必须由 /me 明确声明目标受众，组织身份不能代替资源授权。
+  const cli = isCliClient(claims.client_id, cfg);
+  // 桌面端的旧受众和不透明令牌可承载业务权限，胶囊和公共客户端必须明确指向伴程资源。
   const audiences = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
-  if (!audiences.every(value => typeof value === 'string') || !audiences.includes(resource)) return [];
+  const orbitAudience = Boolean(resource) && audiences.every(value => typeof value === 'string') &&
+    audiences.includes(resource);
+  if (cli && !orbitAudience) return [];
   const current = claims.organization_id;
   const memberships = extractStringArray(claims.organizations);
   if (!org || (current !== undefined && current !== org)) return [];
@@ -127,11 +148,11 @@ export function platformPermissions(
     granted.add(scoped(value));
   }
   // /me 的普通 permissions 只有在响应明确指定组织时才具有组织归属。
-  if (source === 'userinfo' && current === org) {
+  if (!cli && source === 'userinfo' && current === org) {
     for (const value of extractStringArray(claims.permissions)) granted.add(scoped(value));
   }
   // 公共 CLI 的资源令牌只能使用本次显式授权，组织角色不能扩大申请范围。
-  if (source !== 'jwt' || !isCliClient(claims.client_id, cfg)) {
+  if (!cli) {
     const roles = typeof claims.organization_roles === 'string'
       ? claims.organization_roles.split(/\s+/)
       : extractStringArray(claims.organization_roles);
@@ -139,7 +160,16 @@ export function platformPermissions(
       for (const permission of rolePermissions.get(scoped(role)) ?? []) granted.add(permission);
     }
   }
-  return Object.values(PlatformPermission).filter(permission => granted.has(permission));
+  return Object.values(OrbitPermission).filter(permission =>
+    granted.has(permission) && (orbitAudience || !isCapsulePermission(permission)),
+  );
+}
+
+/** 旧调用方只接收满足资源受众限制的胶囊权限。 */
+export function platformPermissions(
+  claims: Record<string, unknown>, cfg: AppConfig, source: 'jwt' | 'userinfo',
+): PlatformPermission[] {
+  return orbitPermissions(claims, cfg, source).filter(isCapsulePermission);
 }
 
 @Injectable()
@@ -213,7 +243,7 @@ export class AuthService {
         // 明确声明空数组表示卸任，缺失或无法完整解析时保留库内角色。
         [PRESERVE_ROSTER_ROLES]: !Array.isArray(payload.organization_roles) ||
           roles.length !== payload.organization_roles.length,
-        permissions: platformPermissions(payload, this.cfg, 'jwt'),
+        permissions: orbitPermissions(payload, this.cfg, 'jwt'),
         isStudio: orgId === this.cfg.ssoOrgId || orgs.includes(this.cfg.ssoOrgId),
         isCaptain,
         isTestAccount,
@@ -255,6 +285,10 @@ export class AuthService {
       throw new UnauthorizedException('userinfo 缺少 sub');
     }
 
+    // 通过不透明令牌登录的公共客户端也必须满足相同的资源受众限制。
+    if (isCliClient(payload.client_id, this.cfg)) {
+      verifyResourceAudience(payload.aud, payload.client_id, this.cfg);
+    }
     const orgs = extractStringArray(payload.organizations);
     if (typeof payload.organization_id === 'string' && !orgs.includes(payload.organization_id)) {
       orgs.push(payload.organization_id);
@@ -271,7 +305,7 @@ export class AuthService {
       avatar,
       organizations: orgs,
       roles,
-      permissions: platformPermissions(payload, this.cfg, 'userinfo'),
+      permissions: orbitPermissions(payload, this.cfg, 'userinfo'),
       isStudio: orgs.includes(this.cfg.ssoOrgId),
       isCaptain: isCaptainRole(roles, this.cfg.ssoOrgId),
       isTestAccount: isTestAccountIdentity({
