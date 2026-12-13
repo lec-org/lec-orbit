@@ -81,6 +81,8 @@ describe('TypeORM 真实实体 Schema 与 SQL 物理列名一致性门禁', () =
     expect(memberCols).toBeDefined();
     expect(memberCols!.has('user_id')).toBe(true);
     expect(memberCols!.has('is_active')).toBe(true);
+    expect(memberCols!.has('is_captain')).toBe(true);
+    expect(memberCols!.has('roles_json')).toBe(true);
     expect(memberCols!.has('is_test_account')).toBe(true);
 
     const mailCols = tableColumns.get('mail_messages');

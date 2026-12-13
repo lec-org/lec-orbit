@@ -61,6 +61,10 @@ const RawEnvSchema = z.object({
   LEC_SSO_M2M_CLIENT_SECRET: envStr(''),
   LEC_SSO_M2M_RESOURCE: envStr('https://default.logto.app/api'),
   LEC_ORBIT_API_RESOURCE: envStr(''),
+  /** 兼容现网 Orbit 桌面端登录与考勤链路携带的 LecPunch API 受众标识。 */
+  LEC_PUNCH_API_RESOURCE: envStr('https://api.lecpunch.lec.org'),
+  /** 逗号分隔的公共 CLI 客户端标识，仅接受显式授权。 */
+  LEC_CLI_CLIENT_IDS: envStr('whsupd78hpecs5susw9r9'),
   /** 可选逗号分隔的线上测试号 sub 或 username，用于兜底识别并隔离测试账号。 */
   ORBIT_TEST_ACCOUNT_SUBS: envStr(''),
 
@@ -188,6 +192,8 @@ export interface AppConfig {
   ssoM2mClientSecret: string;
   ssoM2mResource: string;
   orbitApiResource: string;
+  punchApiResource: string;
+  cliClientIds: string[];
   testAccountIdentifiers: string[];
 
   internalServiceToken: string;
@@ -304,6 +310,8 @@ export function loadAppConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     ssoM2mClientSecret: parsed.LEC_SSO_M2M_CLIENT_SECRET,
     ssoM2mResource: parsed.LEC_SSO_M2M_RESOURCE,
     orbitApiResource: parsed.LEC_ORBIT_API_RESOURCE,
+    punchApiResource: parsed.LEC_PUNCH_API_RESOURCE,
+    cliClientIds: parsed.LEC_CLI_CLIENT_IDS.split(',').map((id) => id.trim()).filter(Boolean),
     testAccountIdentifiers: parsed.ORBIT_TEST_ACCOUNT_SUBS.split(/[,，\s]+/)
       .map((item) => item.trim().toLowerCase())
       .filter(Boolean),
