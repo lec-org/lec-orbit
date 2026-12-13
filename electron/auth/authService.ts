@@ -15,6 +15,7 @@ import { hostname } from 'node:os';
 import path from 'node:path';
 import { z } from 'zod';
 import { getOrbitEndpoints } from '../../src/shared/env';
+import { hasOrbitPermission, OrbitPermission } from '../../src/shared/permissions';
 import { hasStudioRole } from '../../src/shared/studioRole';
 import type {
   AccountActionResult,
@@ -1642,7 +1643,7 @@ export class AuthService {
 
   private async requestStudioInvites<T>(method: 'GET' | 'POST', schema: z.ZodType<T>, suffix = '', input?: CreateStudioInvite): Promise<T> {
     const state = this.getState();
-    if (!state.isStudioMember || !state.isAdmin) throw new Error('仅工作室队长可管理邀请码。');
+    if (!state.isStudioMember || !hasOrbitPermission(state, OrbitPermission.PunchMemberManage)) throw new Error('当前账号没有成员管理权限。');
     const token = await this.getApiToken('orbit');
     if (!token) throw new Error('登录状态已失效，请重新登录 LecSSO。');
     const res = await fetch(`${getOrbitEndpoints().ssoEndpoint}/api/lec/studio-invites${suffix}`, {

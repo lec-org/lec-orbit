@@ -57,9 +57,9 @@ export function validateOccurrenceTimes(times: OccurrenceTimesState, allDay: boo
 }
 
 /** 所有操作均绑定卡片的场次 ID。取消需要确认，改期保留当前文档链接。 */
-export function MeetingOccurrenceCard({ event, editable, captain, close, confirm }: {
+export function MeetingOccurrenceCard({ event, editable, canManageCalendar, close, confirm }: {
   confirm: ReturnType<typeof useScheduleConfirmation>['confirm'];
-  event: CalendarEvent; editable: boolean; captain: boolean; close: () => void;
+  event: CalendarEvent; editable: boolean; canManageCalendar: boolean; close: () => void;
 }) {
   const id = event.occurrenceId!;
   const [editing, setEditing] = useState(false);
@@ -109,7 +109,7 @@ export function MeetingOccurrenceCard({ event, editable, captain, close, confirm
     }}>打开会议文档</Button></>}
     {event.autoDocEnabled && !event.linkedDoc && due && <span>预计于{due}（北京时间）自动生成</span>}
     {event.docError && <span role="alert">{event.docError}</span>}
-    {captain && (!event.linkedDoc || event.docStatus === MeetingDocStatus.FAILED) &&
+    {canManageCalendar && (!event.linkedDoc || event.docStatus === MeetingDocStatus.FAILED) &&
       <Button size="sm" disabled={busy} onClick={() => void save(() => orbitServerApi.generateMeetingDocument(id))}>
         {event.docStatus === MeetingDocStatus.FAILED ? '重试生成' : '立即生成文档'}</Button>}
     {editable && <div className={styles.inlineRow}>
@@ -117,7 +117,7 @@ export function MeetingOccurrenceCard({ event, editable, captain, close, confirm
       <Button size="sm" variant="destructive" disabled={busy} onClick={() => confirm('取消本次日程',
         `取消 ${event.startDate} 的「${event.title}」？`, () => save(() => orbitServerApi.changeStudioOccurrence(id, { cancelled: true })))}>取消本次</Button>
     </div>}
-    {editing && <>
+    {editable && editing && <>
       <DatePicker aria-label="本次开始日期" value={times.startDate} clearable={false} onValueChange={v => {
         if (v) setTimes((prev) => shiftOccurrenceStartDate(prev, v));
       }} />

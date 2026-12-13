@@ -1,9 +1,10 @@
+import { hasOrbitPermission, OrbitPermission } from '@shared/permissions';
 import { GlassTabs } from '@lec-space/ui/tabs';
 import { Tag } from '@lec-space/ui/tag';
 import { Callout } from '@lec-space/ui/callout';
 import { Button } from '@lec-space/ui/plain-button';
 /**
- * 队长专属：招新发信与官方邮件中心协调壳（轻量容器，只负责三大独立子视图的切换与模板列表同步）：
+ * 招新发信与官方邮件中心协调壳（轻量容器，只负责三大独立子视图的切换与模板列表同步）：
  * - 「发信」：MailComposeView —— 极简发信工作台（单人 / 批量一体 + 动态关键信息 + 实时预览）；
  * - 「模板管理」：MailTemplatesView —— 独立维护模板库（新建 / 编辑 / 复制 / 删除 / 恢复系统默认）；
  * - 「发件箱记录」：MailOutboxView —— 投递审计、失败重投与取消。
@@ -51,7 +52,12 @@ interface MailAdminPanelProps {
   onImmersiveChange?: (immersive: boolean) => void;
 }
 
-export function MailAdminPanel({ onImmersiveChange }: MailAdminPanelProps): JSX.Element {
+export function MailAdminPanel(props: MailAdminPanelProps) {
+  const allowed = useOrbitStore(s => hasOrbitPermission(s.auth, OrbitPermission.MailManage));
+  return allowed ? <MailAdminPanelContent {...props} /> : null;
+}
+
+function MailAdminPanelContent({ onImmersiveChange }: MailAdminPanelProps): JSX.Element {
   const userSubject = useOrbitStore((s) => s.auth.profile?.subject ?? 'guest');
   const draftScope = useMemo(() => {
     const apiBase = getOrbitEndpoints().orbitApiBase;
@@ -114,7 +120,7 @@ export function MailAdminPanel({ onImmersiveChange }: MailAdminPanelProps): JSX.
           '当前连接的线上服务端尚未升级 MailModule，模板编辑暂存本机、可完整预览排版；升级后将提示一键同步至云端。',
         );
       } else if (err instanceof OrbitHttpError && err.status === 403) {
-        setServiceNotice('仅工作室现任队长有权调用发信接口。');
+        setServiceNotice('当前账号没有邮件管理权限。');
       } else {
         setServiceNotice(
           err instanceof Error ? err.message : '暂未连接到邮件服务，请检查网络或重新登录后重试。',
@@ -378,7 +384,7 @@ const executeMigrateLocalDrafts = async () => {
           </div>
 
           {serviceNotice && <Callout tone="info">{serviceNotice}</Callout>}
-          {readOnly && <Callout tone="info">受控测试账号仅可查看及预览邮件模板。发信和发件箱仅对正式队长开放。</Callout>}
+          {readOnly && <Callout tone="info">受控测试账号仅可查看及预览邮件模板。发信和发件箱不可用。</Callout>}
           {!readOnly && !isLocalTemplateFallback && pendingLocalDrafts.length > 0 && (
             <Callout
               tone="info"

@@ -44,9 +44,9 @@ test('异常成功响应不能变成可复制的无效注册链接或导致列�
 
 test('普通成员的列表、创建和作废请求不会取令牌或发起网络调用', async () => {
   const { service, token, http } = setup(false);
-  await expect(service.listStudioInvites()).rejects.toThrow('队长');
-  await expect(service.createStudioInvite({label: '秋招', maxUses: null, expiresInDays: null, allowedStudentNumbers: null})).rejects.toThrow('队长');
-  await expect(service.revokeStudioInvite('test')).rejects.toThrow('队长');
+  await expect(service.listStudioInvites()).rejects.toThrow('成员管理权限');
+  await expect(service.createStudioInvite({label: '秋招', maxUses: null, expiresInDays: null, allowedStudentNumbers: null})).rejects.toThrow('成员管理权限');
+  await expect(service.revokeStudioInvite('test')).rejects.toThrow('成员管理权限');
   expect(token).not.toHaveBeenCalled();
   expect(http).not.toHaveBeenCalled();
 });

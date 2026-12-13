@@ -1,4 +1,5 @@
-import { OrbitNavKey, StudioRole } from '../shared/business-enums';
+import { canAccessAdminWorkspace } from '@shared/permissions';
+import { OrbitNavKey } from '../shared/business-enums';
 import type { AuthState, DocRecentItem, ThemePreference } from '@shared/ipc';
 import { getOrbitClient } from '@/services/orbitClient';
 import { useOrbitStore, type OrbitNavTab } from '@/stores/useOrbitStore';
@@ -11,12 +12,12 @@ interface OrbitCommand {
   run: () => void | Promise<void>;
 }
 
-const pages: readonly [OrbitNavTab, string, 'public' | 'member' | 'captain'][] = [
+const pages: readonly [OrbitNavTab, string, 'public' | 'member' | 'admin'][] = [
   [OrbitNavKey.PunchToday, '今日专注', 'public'], [OrbitNavKey.Schedule, '日程课表', 'public'],
   [OrbitNavKey.PunchGrowth, '成长记录', 'member'], [OrbitNavKey.PunchCards, '卡牌工坊', 'member'],
   [OrbitNavKey.PunchStudio, '工作室', 'member'], [OrbitNavKey.Blogs, '成员博客', 'member'],
   [OrbitNavKey.Doc, '团队文档', 'member'], [OrbitNavKey.Hub, '工坊', 'public'], [OrbitNavKey.Inbox, '通知中心', 'public'],
-  [OrbitNavKey.Products, '应用导航', 'public'], [OrbitNavKey.Settings, '设置', 'public'], [OrbitNavKey.CaptainAdmin, '队长管理', 'captain'],
+  [OrbitNavKey.Products, '应用导航', 'public'], [OrbitNavKey.Settings, '设置', 'public'], [OrbitNavKey.CaptainAdmin, '管理中心', 'admin'],
 ];
 
 const themes: readonly [ThemePreference, string][] = [
@@ -29,7 +30,7 @@ export function getOrbitCommands(auth: AuthState, recents: DocRecentItem[], coll
   const state = useOrbitStore.getState();
   return [
     { label: '页面导航', items: pages
-      .filter(([, , access]) => access === 'public' || (auth.authenticated && (access === StudioRole.Member || auth.isAdmin)))
+      .filter(([, , access]) => access === 'public' || (auth.authenticated && (access === 'member' || canAccessAdminWorkspace(auth))))
       .map(([tab, label]) => ({ id: tab, label, run: () => state.setActiveTab(tab) })) },
     { label: '最近文档', items: auth.authenticated ? recents.map(({ url, title }) => ({
       id: `recent:${url}`, label: title || url, keywords: [url],

@@ -116,7 +116,7 @@ export function StudioInvitesCard() {
     finally { finish(); }
   }
 
-  return <Card title="工作室邀请码（队长专属）" description="为录取批次生成注册链接，复制后发送给受邀人。">
+  return <Card title="工作室邀请码" description="为录取批次生成注册链接，复制后发送给受邀人。">
     <div className={styles.settingList}>
     <form className={styles.dialogForm} onSubmit={create}>
       <label className={styles.field}>批次名称<Input required maxLength={128} value={label} disabled={busy} placeholder="例如：2026 级秋季招新" onValueChange={setLabel} /></label>

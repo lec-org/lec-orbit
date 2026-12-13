@@ -1,3 +1,4 @@
+import { hasOrbitPermission, OrbitPermission } from '@shared/permissions';
 import { ManagedMemberState } from '../../shared/business-enums';
 import { AttendanceState } from '../../shared/business-enums';
 import { invalidateAdminCache, orbitQueries, queryKey } from '@/services/queryCache';
@@ -88,6 +89,7 @@ function formatTotalDuration(seconds: number) {
 export function AttendanceAdminPanel() {
   const [section, setSection] = useState('durations');
   const scope = useOrbitStore(selectAccountScope);
+  const canReadMembers = useOrbitStore(s => hasOrbitPermission(s.auth, OrbitPermission.PunchMemberManage));
   const membersKey = queryKey(scope, 'admin/members', []);
   // 时长页通过聚合读取名单，切换到其他子页时由成员查询接续订阅。
   useEffect(() => {
@@ -95,8 +97,8 @@ export function AttendanceAdminPanel() {
   }, [section, membersKey]);
   const snapshot = () => orbitQueries.peek<AdminMemberItem[]>(membersKey);
   const cachedMembers = useSyncExternalStore(orbitQueries.subscribe, snapshot, snapshot);
-  const members = useAdminQuery(punchApi.fetchAdminMembers, '加载正式成员失败', section !== 'durations', { cacheKey: ['members'], ttlMs: 60_000 });
-  const memberList = section === 'durations' ? cachedMembers?.value : members.data;
+  const members = useAdminQuery(punchApi.fetchAdminMembers, '加载正式成员失败', canReadMembers && section !== 'durations', { permission: OrbitPermission.PunchAttendanceManage, cacheKey: ['members'], ttlMs: 60_000 });
+  const memberList = section === 'durations' || !canReadMembers ? cachedMembers?.value : members.data;
   const studioMembers = useOrbitStore((s) => s.studioMembers);
   const [adjustmentMemberId, setAdjustmentMemberId] = useState('');
   const [adjusting, setAdjusting] = useState(false);
@@ -124,7 +126,7 @@ export function AttendanceAdminPanel() {
     const week = exportAll ? undefined : exportWeek;
     const content = await punchApi.exportAdminRecordsCsv(week);
     let enriched = content.startsWith('\ufeff') ? content.slice(1) : content;
-    if (needsAttendanceCsvMemberEnrichment(content)) {
+    if (needsAttendanceCsvMemberEnrichment(content) && (membersRef.current || canReadMembers)) {
       let memberList = membersRef.current;
       if (!memberList) {
         try {
@@ -146,7 +148,7 @@ export function AttendanceAdminPanel() {
 
   const resolveAttendanceAdminPanel = () => {
     if (section === 'adjustments') {
-      return <Adjustments userId={adjustmentMemberId} members={members.data ?? []} onBusyChange={setAdjusting} />;
+      return <Adjustments userId={adjustmentMemberId} members={memberList ?? []} onBusyChange={setAdjusting} />;
     }
     const renderMemberRecords = () => {
       if (recordMember) {
@@ -209,6 +211,7 @@ function WeeklyDurations({ active, members, membersKey, onAdjust, onReview }: {
   onAdjust: (userId: string) => void;
   onReview: (userId: string) => void;
 }) {
+  const canReadMembers = useOrbitStore(s => hasOrbitPermission(s.auth, OrbitPermission.PunchMemberManage));
   const studioMembers = useOrbitStore((s) => s.studioMembers);
   const [profile, setProfile] = useState<MemberProfileSeed | null>(null);
   const [week, setWeek] = useState(getCurrentPunchIsoWeek);
@@ -220,17 +223,18 @@ function WeeklyDurations({ active, members, membersKey, onAdjust, onReview }: {
     const parts = punchApi.fetchAttendanceOverview(week,
       (read, refresh) => orbitQueries.read(membersKey, async membersCurrent => {
         const current = () => membersCurrent() && sameAccount();
-        try { return await read(current); }
+        // 考勤聚合自带名单，回退到独立成员接口才需要成员管理权限。
+        try { return await read(() => canReadMembers && current()); }
         catch (error) {
-          if (current()) notifyAdminError('加载正式成员失败', error);
+          if (canReadMembers && current()) notifyAdminError('加载正式成员失败', error);
           throw error;
         }
       }, 60_000, refresh), () => isCurrent() && sameAccount());
     // 名单错误已单独提示，周时长仍可正常展示。
     void parts.members.catch(() => undefined);
     return parts.weeklyDurations;
-  }, [membersKey, week]);
-  const durations = useAdminQuery(load, '加载时长统计失败', active, { cacheKey: ['attendance/durations', week], ttlMs: 20_000 });
+  }, [membersKey, week, canReadMembers]);
+  const durations = useAdminQuery(load, '加载时长统计失败', active, { permission: OrbitPermission.PunchAttendanceManage, cacheKey: ['attendance/durations', week], ttlMs: 20_000 });
   if (!active) return null;
 
   const data = durations.data;
@@ -365,8 +369,8 @@ function Adjustments({ userId, members, onBusyChange }: { userId: string; member
   const pending = useRef<{ payload: string; requestKey: string } | null>(null);
   const loadContext = useCallback(() => punchApi.fetchAdminAdjustmentContext(userId), [userId]);
   const loadAdjustments = useCallback(() => punchApi.fetchAdminWeeklyAdjustments(week), [week]);
-  const context = useAdminQuery(loadContext, '加载成员调时数据失败', Boolean(userId), { cacheKey: ['attendance/context', userId] });
-  const adjustments = useAdminQuery(loadAdjustments, '加载调时流水失败', true, { cacheKey: ['attendance/adjustments', week] });
+  const context = useAdminQuery(loadContext, '加载成员调时数据失败', Boolean(userId), { permission: OrbitPermission.PunchAttendanceManage, cacheKey: ['attendance/context', userId] });
+  const adjustments = useAdminQuery(loadAdjustments, '加载调时流水失败', true, { permission: OrbitPermission.PunchAttendanceManage, cacheKey: ['attendance/adjustments', week] });
   const action = useAdminAction();
   const durationSeconds = Number(minutes) * 60;
   const validMinutes = Number.isInteger(Number(minutes)) && durationSeconds >= 1 && durationSeconds <= 36_000;
@@ -482,7 +486,7 @@ function MemberRecords({ member }: { member: AdminMemberItem }) {
   const [page, setPage] = useState(1);
   const [confirm, setConfirm] = useState<{ kind: 'mark' | 'delete'; record: AdminAttendanceRecord } | null>(null);
   const load = useCallback(() => punchApi.fetchMemberRecords(member.memberKey, page), [member.memberKey, page]);
-  const records = useAdminQuery(load, '加载成员打卡记录失败', true, { cacheKey: ['attendance/records', member.memberKey, page] });
+  const records = useAdminQuery(load, '加载成员打卡记录失败', true, { permission: OrbitPermission.PunchAttendanceManage, cacheKey: ['attendance/records', member.memberKey, page] });
   const action = useAdminAction();
 
   const mark = (record: AdminAttendanceRecord, marked: boolean) => action.run(async () => {

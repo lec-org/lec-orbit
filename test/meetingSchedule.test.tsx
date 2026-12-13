@@ -24,10 +24,10 @@ const event = CalendarEventSchema.parse({
 });
 
 describe('周期日程的配置与场次卡片', () => {
-  it('队长看到归档预览，修改日期与前缀后同步更新；空或非法日期不渲染 NaN；成员只配置重复周期', () => {
+  it('日程管理员看到归档预览，修改日期与前缀后同步更新；空或非法日期不渲染 NaN；成员只配置重复周期', () => {
     const values = meetingFormValues(event);
-    const render = (date: string, captain: boolean, title: string) => renderToStaticMarkup(
-      <MeetingSettingsFields date={date} captain={captain} values={{ ...values, autoDocTitlePrefix: title }} onChange={() => {}} />,
+    const render = (date: string, canManageCalendar: boolean, title: string) => renderToStaticMarkup(
+      <MeetingSettingsFields date={date} canManageCalendar={canManageCalendar} values={{ ...values, autoDocTitlePrefix: title }} onChange={() => {}} />,
     );
     expect(render('2026-12-06', true, '乐程双周会')).toContain('团队空间 / 双周会 / 2026年 / 12月 / 乐程双周会-2026.12.6');
     expect(render('2027-01-09', true, '评审')).toContain('团队空间 / 双周会 / 2027年 / 1月 / 评审-2027.1.9');
@@ -42,9 +42,9 @@ describe('周期日程的配置与场次卡片', () => {
   });
 
   it('按角色和场次状态提供预计生成时间、调整、取消、生成、重试及打开入口', () => {
-    function render(captain: boolean, overrides = {}) {
-      return renderToStaticMarkup(<MeetingOccurrenceCard event={{ ...event, ...overrides }} captain={captain}
-        editable={captain} close={mock(() => {})} confirm={mock(() => {})} />);
+    function render(canManageCalendar: boolean, overrides = {}) {
+      return renderToStaticMarkup(<MeetingOccurrenceCard event={{ ...event, ...overrides }} canManageCalendar={canManageCalendar}
+        editable={canManageCalendar} close={mock(() => {})} confirm={mock(() => {})} />);
     }
     expect(render(false)).toContain('预计于');
     expect(render(false)).not.toContain('立即生成文档');
@@ -69,7 +69,7 @@ describe('周期日程的配置与场次卡片', () => {
     expect(
       validateStudioMeetingSettings({
         isStudioTarget: true,
-        captain: true,
+        canManageCalendar: true,
         startDate: '2026-12-06',
         meetingSettings: disabledWithBadHidden,
       }),
@@ -77,7 +77,7 @@ describe('周期日程的配置与场次卡片', () => {
 
     const payloadNew = buildStudioMeetingSettingsPayload({
       isStudioTarget: true,
-      captain: true,
+      canManageCalendar: true,
       meetingSettings: disabledWithBadHidden,
       previouslyAutoDocEnabled: false,
       attendeeUserIds: [],
@@ -89,7 +89,7 @@ describe('周期日程的配置与场次卡片', () => {
 
     const payloadDisableExisting = buildStudioMeetingSettingsPayload({
       isStudioTarget: true,
-      captain: true,
+      canManageCalendar: true,
       meetingSettings: disabledWithBadHidden,
       previouslyAutoDocEnabled: true,
       attendeeUserIds: [],
@@ -102,7 +102,7 @@ describe('周期日程的配置与场次卡片', () => {
     expect(
       validateStudioMeetingSettings({
         isStudioTarget: true,
-        captain: true,
+        canManageCalendar: true,
         startDate: '2026-12-06',
         meetingSettings: { ...disabledWithBadHidden, autoDocEnabled: true },
       }),
@@ -110,7 +110,7 @@ describe('周期日程的配置与场次卡片', () => {
     expect(
       validateStudioMeetingSettings({
         isStudioTarget: true,
-        captain: true,
+        canManageCalendar: true,
         startDate: '2026-12-06',
         meetingSettings: { ...meetingFormValues(), autoDocEnabled: true, autoDocTitlePrefix: '   ' },
       }),
@@ -118,7 +118,7 @@ describe('周期日程的配置与场次卡片', () => {
     expect(
       validateStudioMeetingSettings({
         isStudioTarget: true,
-        captain: false,
+        canManageCalendar: false,
         startDate: '2026-12-10',
         meetingSettings: {
           ...meetingFormValues(),

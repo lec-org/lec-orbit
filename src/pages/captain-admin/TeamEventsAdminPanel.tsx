@@ -1,3 +1,4 @@
+import { OrbitPermission } from '@shared/permissions';
 import { TeamEventState } from '../../shared/business-enums';
 import { invalidateAdminCache } from '@/services/queryCache';
 import { GlassButton } from '@lec-space/ui/button';
@@ -23,7 +24,7 @@ const statuses = Object.entries(eventLabels).map(([value, label]) => ({ value, l
 export function TeamEventsAdminPanel() {
   const [status, setStatus] = useState('all');
   const [editor, setEditor] = useState<AdminTeamEventItem | 'new' | null>(null);
-  const events = useAdminQuery(punchApi.fetchAdminTeamEvents, '加载团队活动失败', true, { cacheKey: ['events'] });
+  const events = useAdminQuery(punchApi.fetchAdminTeamEvents, '加载团队活动失败', true, { permission: OrbitPermission.PunchMemberManage, cacheKey: ['events'] });
   const action = useAdminAction();
   const refreshPunchData = useOrbitStore((state) => state.refreshPunchData);
   const visible = events.data?.filter((event) => status === 'all' || event.status === status) ?? [];

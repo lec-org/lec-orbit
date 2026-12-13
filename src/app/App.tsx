@@ -1,3 +1,4 @@
+import { canAccessAdminWorkspace, orbitRoleLabel } from '@shared/permissions';
 import { DesktopUpdateStage, PunchReceiptState } from '../shared/business-enums';
 import { AttendeeReply } from '../shared/calendar-enums';
 import { OrbitNavKey, WorkspaceDisplayMode } from '../shared/business-enums';
@@ -55,7 +56,7 @@ import { useHubLaunchStore } from '@/stores/useHubLaunchStore';
 import { useOrbitStore, type OrbitNavTab } from '@/stores/useOrbitStore';
 import { useScheduleStore } from '@/stores/useScheduleStore';
 import { ApprovePage } from '@/pages/approve';
-// 队长管理页包含 TipTap 富文本邮件编辑器，按需懒加载避免拖累非队长用户的首屏渲染与包体
+// 管理中心页包含 TipTap 富文本邮件编辑器，按需懒加载避免拖累其他用户的首屏渲染与包体
 const CaptainAdminPage = lazy(() =>
   import('@/pages/captain-admin').then((m) => ({ default: m.CaptainAdminPage })),
 );
@@ -183,6 +184,7 @@ export function App(): JSX.Element {
   const activeTab = useOrbitStore((s) => s.activeTab);
   const config = useOrbitStore((s) => s.config);
   const auth = useOrbitStore((s) => s.auth);
+  const canAccessAdmin = canAccessAdminWorkspace(auth);
   const authEpoch = useOrbitStore((s) => s.authEpoch);
   const attendance = useOrbitStore((s) => s.attendance);
   const weeklyStats = useOrbitStore((s) => s.weeklyStats);
@@ -883,29 +885,28 @@ export function App(): JSX.Element {
         badgeCount: hubRuntime.apps.length || undefined,
       },
       { id: OrbitNavKey.Inbox, startsGroup: true, label: '通知中心', icon: <Bell size={16} />, badgeCount: unreadCount },
-      // 仅工作室现任队长展示「队长管理」独立一级导航入口，避免普通成员界面冗余
-      ...(auth.authenticated && auth.isAdmin
+      ...(canAccessAdmin
         ? [
             {
               id: OrbitNavKey.CaptainAdmin as OrbitNavTab,
-              label: '队长管理',
+              label: '管理中心',
               icon: <ShieldCheck size={16} />,
             },
           ]
         : []),
       { id: OrbitNavKey.Products, label: '应用导航', icon: <Compass size={16} /> },
     ],
-    [unreadCount, hubRuntime.apps.length, auth.authenticated, auth.isAdmin],
+    [unreadCount, hubRuntime.apps.length, canAccessAdmin],
   );
 
-  // 账号退出或切换为非队长身份时，自动离开队长管理页避免停留无权限视图；等待 ready 避免重载瞬间误跳回首页
+  // 等权限恢复后再判断深链，避免重载时误跳回首页。
   useEffect(() => {
     if (!ready) return;
-    if (activeTab === OrbitNavKey.CaptainAdmin && (!auth.authenticated || !auth.isAdmin)) {
+    if (activeTab === OrbitNavKey.CaptainAdmin && !auth.permissionsPending && !canAccessAdmin) {
       setCaptainAdminSection(null);
       setActiveTab(OrbitNavKey.PunchToday);
     }
-  }, [ready, activeTab, auth.authenticated, auth.isAdmin, setActiveTab, setCaptainAdminSection]);
+  }, [ready, activeTab, auth.permissionsPending, canAccessAdmin, setActiveTab, setCaptainAdminSection]);
 
   const isMac = getOrbitClient().platform === 'darwin';
 
@@ -934,20 +935,7 @@ export function App(): JSX.Element {
   }
 
   const displayName = auth.profile?.name || auth.profile?.username || '未登录';
-  const resolveRoleLabel = () => {
-    if (auth.authenticated) {
-      if (auth.isAdmin) {
-        return '工作室队长';
-      }
-      if (auth.isStudioMember) {
-        return '正式成员';
-      }
-      return 'Applicant';
-    }
-    return '点击登录 LecSSO';
-  };
-  const roleLabel = resolveRoleLabel();
-
+  const roleLabel = orbitRoleLabel(auth);
   const profileLabel = auth.authenticated ? `${displayName} 的账号菜单` : '登录 LecSSO';
   const profileIdentity = (
     <span className={styles.profileIdentity}>
@@ -1207,7 +1195,7 @@ export function App(): JSX.Element {
                       <div className={styles.popoverIdentity}>
                         <div className={styles.popoverNameRow}>
                           <span className={styles.popoverName}>{displayName}</span>
-                          <Tag tone={auth.isAdmin ? 'warning' : 'brand'}>{roleLabel}</Tag>
+                          <Tag tone={canAccessAdmin ? 'warning' : 'brand'}>{roleLabel}</Tag>
                         </div>
                         {auth.profile?.username && (
                           <span className={styles.popoverHandle}>@{auth.profile.username}</span>
@@ -1292,8 +1280,8 @@ export function App(): JSX.Element {
                   {activeTab === OrbitNavKey.Doc && <DocWorkspacePage />}
                   {activeTab === OrbitNavKey.Hub && <HubPage />}
                   {activeTab === OrbitNavKey.Inbox && <InboxPage />}
-                  {activeTab === OrbitNavKey.CaptainAdmin && (
-                    <Suspense fallback={<div className={styles.loadingState}>正在加载队长管理中心…</div>}>
+                  {activeTab === OrbitNavKey.CaptainAdmin && canAccessAdmin && (
+                    <Suspense fallback={<div className={styles.loadingState}>正在加载管理中心…</div>}>
                       <CaptainAdminPage />
                     </Suspense>
                   )}

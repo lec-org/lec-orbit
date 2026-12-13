@@ -1,5 +1,6 @@
 import { DesktopUpdateStage, InviteCodeState } from './business-enums';
 import { ChallengeState, DocHostMode } from './business-enums';
+import { OrbitPermission } from './permissions';
 import { z } from 'zod';
 import { GlobalShortcutsSchema, type GlobalShortcutAction } from './shortcuts';
 import type {
@@ -157,6 +158,7 @@ export const AuthStateSchema = z.object({
   profile: AuthUserProfileSchema.nullable(),
   isStudioMember: z.boolean(),
   isAdmin: z.boolean(),
+  permissions: z.array(z.nativeEnum(OrbitPermission)).optional(),
   canRememberDevice: z.boolean().optional(),
   restoreStatus: z.enum(['restoring', 'unavailable', 'ended', 'invalid', 'legacy-unreadable']).optional(),
   notice: z.enum([

@@ -1,3 +1,4 @@
+import { canAccessAdminWorkspace, hasOrbitPermission, type OrbitPermission } from '@shared/permissions';
 import { orbitQueries, queryKey } from '@/services/queryCache';
 import { selectAccountScope, useOrbitStore } from '@/stores/useOrbitStore';
 import { Spinner } from '@lec-space/ui/progress';
@@ -40,6 +41,7 @@ export function notifyAdminError(title: string, error: unknown): string {
 }
 
 interface AdminQueryOptions {
+  permission?: OrbitPermission;
   /** 第一项是可定向失效的业务域，其余项是周次、分页等请求参数。 */
   cacheKey?: readonly [string, ...unknown[]];
   /** 省略时只合并在途读取，不保存结果。 */
@@ -47,10 +49,12 @@ interface AdminQueryOptions {
 }
 
 export function useAdminQuery<T>(
-  load: (isCurrent: () => boolean) => Promise<T>, errorTitle: string, enabled = true, { cacheKey, ttlMs = 0 }: AdminQueryOptions = {},
+  load: (isCurrent: () => boolean) => Promise<T>, errorTitle: string, requested = true, { permission, cacheKey, ttlMs = 0 }: AdminQueryOptions = {},
 ) {
   const scope = useOrbitStore(selectAccountScope);
-  const authorized = useOrbitStore(s => s.auth.authenticated && s.auth.isAdmin);
+  const authorized = useOrbitStore(({ auth }) =>
+    permission ? hasOrbitPermission(auth, permission) : canAccessAdminWorkspace(auth));
+  const enabled = requested && authorized;
   const domain = authorized && cacheKey ? 'admin/' + cacheKey[0] : undefined;
   const key = domain && cacheKey && queryKey(scope, domain, cacheKey.slice(1));
   const [revision, setRevision] = useState(0);

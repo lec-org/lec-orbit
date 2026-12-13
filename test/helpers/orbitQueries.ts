@@ -32,6 +32,8 @@ export function holdOverview(path: string) {
 
 /** 使用真实 Store 和只读接口的固定结果；屏障由各用例按需替换。 */
 export function setupOrbit() {
+  spyOn(orbitServerApi, 'fetchCurrentUser').mockResolvedValue({ userId: '' });
+  spyOn(punchApi, 'fetchCurrentUser').mockResolvedValue({ id: '旧服务成员' });
   // 旧服务的已知能力基线，保持散接口同步启动。
   spyOn(overviewTransport, 'read').mockReturnValue(undefined);
   spyOn(orbitServerApi, 'getMiniAppLeaderboard').mockResolvedValue({ sort: 'composite', items: [] });

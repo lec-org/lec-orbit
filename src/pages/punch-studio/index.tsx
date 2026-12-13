@@ -1,3 +1,4 @@
+import { hasOrbitPermission, OrbitPermission } from '@shared/permissions';
 import { OrbitNavKey } from '../../shared/business-enums';
 /**
  * LecPunch 工作室动态页（高密度双栏总览）：
@@ -178,6 +179,7 @@ function formatCompactHours(seconds: number): string {
 
 export function PunchStudioPage(): JSX.Element {
   const auth = useOrbitStore((s) => s.auth);
+  const canManageEvents = hasOrbitPermission(auth, OrbitPermission.PunchMemberManage);
   const ranking = useOrbitStore((s) => s.teamRanking);
   const teamActive = useOrbitStore((s) => s.teamActive);
   const events = useOrbitStore((s) => s.teamEvents);
@@ -683,14 +685,14 @@ export function PunchStudioPage(): JSX.Element {
           >
             刷新名录
           </Button>
-          {auth.isAdmin && (
+          {hasOrbitPermission(auth, OrbitPermission.PunchAttendanceManage) && (
             <Button
               variant="default"
               size="sm"
               icon={<ShieldCheck size={14} />}
               onClick={() => openCaptainWorkspace('attendance')}
             >
-              管理后台
+              考勤管理
             </Button>
           )}
         </div>
@@ -739,7 +741,7 @@ export function PunchStudioPage(): JSX.Element {
 
         {/* 右栏：近期活动与工作室成员名录 */}
         <div className={styles.rightColumn}>
-          {(events.length > 0 || auth.isAdmin) && (
+          {(events.length > 0 || canManageEvents) && (
             <Card className={`${styles.panel} ${styles.eventsPanel}`}>
               <div className={styles.panelHeadRow}>
                 <div className={styles.panelTitle}>
@@ -748,7 +750,7 @@ export function PunchStudioPage(): JSX.Element {
                   </span>
                   <span className={`${styles.litePill} ${styles.pillInfo}`}>{events.length}</span>
                 </div>
-                {auth.isAdmin && <Button size="sm" onClick={() => openCaptainWorkspace('events')}>管理活动</Button>}
+                {canManageEvents && <Button size="sm" onClick={() => openCaptainWorkspace('events')}>管理活动</Button>}
               </div>
               {events.length === 0 && <p className={styles.eventDesc}>暂无团队活动</p>}
               <ul className={styles.eventList}>
