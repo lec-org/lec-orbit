@@ -128,7 +128,9 @@
 }
 .bubble [data-footer="auto"] { opacity: 0; transition: opacity .16s; }
 .bubble:hover [data-footer], .bubble:focus-within [data-footer] { opacity: 1; }
-.panel[data-menu="true"] { padding-bottom: 18px; width: min(246px, 100vw - 32px); }
+.panel[data-menu="true"] { padding-bottom: 18px; width: min(246px, 100vw - 32px); pointer-events: none; }
+.panel[data-menu="true"] .menu { pointer-events: auto; }
+.menu .row button { width: 24px; height: 24px; padding: 0; border-radius: 50%; font-size: 16px; }
 .menu, .pills button {
   background: var(--lg-surface);
   border: 1px solid var(--lg-border);
