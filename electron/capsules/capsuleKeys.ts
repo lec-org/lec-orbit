@@ -6,12 +6,24 @@ import type { CapsuleScope, TrustedKeyRing } from './capsuleTypes';
 // 均不再依赖旧钥后，将下一把移到当前槽，补入新的后备公钥。私钥只保存在签名服务。
 const slots = {
   production: [
-    { keyId: 'production-v1', pem: '' },
-    { keyId: 'production-v2', pem: '' },
+    {
+      keyId: 'production-v1',
+      pem: '-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAfrFTibSYxbbxlyMYcshpYmwCK71PrInxjli4k3rPvq0=\n-----END PUBLIC KEY-----\n',
+    },
+    {
+      keyId: 'production-v2',
+      pem: '-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAIaex89nJ+w+bwrKyPECKH/SSuu/Z/x5u6YHcGeGgp/E=\n-----END PUBLIC KEY-----\n',
+    },
   ],
   staging: [
-    { keyId: 'staging-v1', pem: '' },
-    { keyId: 'staging-v2', pem: '' },
+    {
+      keyId: 'staging-v1',
+      pem: '-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAt60yGec8uSMOfkgz4bOPpNUXrqn0dFenMNls8iUd+e0=\n-----END PUBLIC KEY-----\n',
+    },
+    {
+      keyId: 'staging-v2',
+      pem: '-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAi5YSYvAd43DIiAw5sfHqz39/SVJUOPGP2MflCqKZp/Y=\n-----END PUBLIC KEY-----\n',
+    },
   ],
 } as const;
 
