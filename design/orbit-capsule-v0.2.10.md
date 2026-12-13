@@ -1,205 +1,172 @@
 # Orbit Capsule（资源胶囊）架构设计 · v0.2.10
 
-**阶段 0 · 主架构师评审稿**　Orbit 基线 `release/v0.2.10@1a42a76`，LecDoc 只读核对点 `05fa1e2`。本文记录两轮研讨定稿与实施建议。第 1 节描述现状，其余为拟实施设计。阶段 0 只升级桌面版本号并落盘本稿。
+**本期决策**　Orbit Server 统一分发桌面资源胶囊，PostgreSQL 是策略提交与审计的唯一权威源。业务子平台从同一次 Web 构建导出制品，前端通过统一桥接报告就绪和编辑状态。Orbit 桌面端按渠道独立验签、安装和恢复，用户编辑期间保留当前挂载。
 
-LecDoc 一次构建，同时交付 Web 前端和可独立发布的签名资源胶囊。Orbit 启动时优先打开本地可信版本，后台下载更新。用户编辑期间继续使用原版本，安全刷新或下次新建视图时才切换。新版本启动失败时，Orbit 只回退到当前策略允许的健康版本。
+**本期范围**　交付多渠道注册、发布与回滚、平台权限、更新通知和桌面运行时，只启用 `lec-doc`。后续 LecDrive（`lec-drive`）、博客、工具等可复用同一套分发协议，无需给业务后端增加胶囊模块。
 
-**评审重点**　建议 Phase 1 从 LecDoc 离线制品生成起步。签名前须确定校园 RustFS 条件写能力，生产启用前须通过编辑保护、签名种子与故障恢复验收。见[发布决策](#22-发布与回滚)、[验收矩阵](#7-v10-验收矩阵)和[实施拆解](#8-v10-渐进实施)。
+**非目标**　不接入第二个真实业务渠道，不做移动端或其他宿主端，不建运维台 UI、灰度分桶、遥测大盘或自动止损。本期只做整包更新，不做差分、双编辑视图或完整离线编辑。主程序、原生模块、Preload 与小程序沿用各自的发布链路。
 
-## 1. 背景、源码基线与非目标
+## 1. 源码基线与迁移起点
 
-当前 Orbit 发版要另行构建 LecDoc，桌面内置前端受客户端发版节奏约束。第一轮样本有 440 个文件，原始大小 17,016,662 字节，ZIP 约 6.6 MiB。V1.0 采用整包下载，保留文件摘要供完整性验证和后续增量收益测算。样本数据不作为新构建的固定断言。
+Orbit 基线为 `release/v0.2.10@6ed6fe2`。源码链接与行号均指向该提交。未标明仓库的路径相对 `lec-orbit` 根目录。LecDoc 路径相对 `lec-doc` 仓库根目录，核对点为 `feat/orbit-capsule-v1@e5a5225`。本节记录代码现状，后文描述目标架构与验收条件，不推断线上部署状态。
 
-### 1.1 Orbit 接入点
+| 接入点 | 已有实现与待改处 |
+| --- | --- |
+| [服务端模块](../server/src/app.module.ts#L32)、[环境配置](../server/src/config/env.config.ts#L72)、[数据源](../server/src/database/data-source.ts#L138) | 已有数据库、认证、存储与实时模块。尚未注册胶囊模块，`LEC_S3_*`、`PUNCH_S3_*` 各有用途。迁移列表末项为 `AddCalendarOccurrences1765900000000`。 |
+| [AuthService](../server/src/modules/auth/auth.service.ts#L96)、[AuthUser](../server/src/modules/auth/auth.types.ts#L2)、[CaptainGuard](../server/src/common/guards/captain.guard.ts#L17) | JWT 从组织角色和 `studio:admin:access` 判定 `isCaptain`，不透明令牌走 `/me` 和角色判断。队长守卫只检查 `isCaptain`，尚无平台权限集合。 |
+| [主进程](../electron/main.ts#L1358)、[旧分发源](../electron/capsules/sources/lecDocCapsuleSource.ts#L74)、[发布工作流](../.github/workflows/release.yml#L169) | 打包态直接构造一套 Doc 管理器与健康检查。运行时和 CI 均指向 LecDoc。CI 已固定同一份签名种子供双平台打包。 |
+| [类型](../electron/capsules/capsuleTypes.ts#L3)、[验签](../electron/capsules/capsuleVerifier.ts#L20)、[安装](../electron/capsules/capsuleInstaller.ts#L8)、[种子](../electron/capsules/capsuleSeed.ts#L7)、[公钥](../electron/capsules/capsuleKeys.ts#L7) | 渠道字面量、入口标记和种子路径写死。四把公钥已填入，当前只按环境选取。 |
+| [CapsuleStore](../electron/capsules/capsuleStore.ts#L38)、[LocalDB](../electron/storage/localDb.ts#L57)、[SQLite 迁移](../electron/storage/localDb.ts#L384) | Store 引用具体 `LocalDB` 类型，后者引用胶囊领域类型。SQLite 已在 `user_version = 6` 建立按环境和渠道隔离的两张表。 |
+| [策略选择](../electron/capsules/capsulePolicy.ts#L99)、[管理器](../electron/capsules/capsuleManager.ts#L207)、[健康观察](../electron/capsules/capsuleHealth.ts#L90)、[视图](../electron/windows/windowManager.ts#L784)、[本地宿主](../electron/doc/localDocHost.ts#L537)、[桥接](../electron/doc/docPreload.ts#L40) | 已有后台检查、固定挂载、按读验证、安全刷新和健康回退。当前只暴露 `window.orbitDocBridge`。 |
+| LecDoc 的 `services/lec-doc/scripts/capsule/build.mjs`、`deploy/lec-doc/Dockerfile`、`services/lec-doc/src/core/lec/capsule/` | 已有 `--channel` 和 `capsule-export`，入口仍强制要求 Doc 占位符。三条分发路由和依赖对象存储条件写的发布脚本均在 LecDoc。 |
 
-下表行号均以 `1a42a76` 为准。按 `git rev-list --count 367bdeb..1a42a76` 计算，研讨基线至本次核对点有 53 个新增可达提交。该区间与分支同步批次的统计口径分开。
+## 2. 分发与发布中枢
 
-| 源码与行号 | 当前行为和相对 `367bdeb` 的变化 | 接入约束 |
-| --- | --- | --- |
-| [localDocHost.ts](../electron/doc/localDocHost.ts#L27) 27–37、76–99、153–168、232–299 | `LocalDocHostMode` 改用 [DocHostMode](../src/shared/business-enums.ts#L75) 的模板字面量类型，仍为 `dev / bundled / remote`。目录候选改为函数。`start()` 返回 `Promise<{ mode, origin }>`，会读开发变量，找不到目录时直接返回远端源，监听成功时为 `127.0.0.1:随机端口`，入口默认短等配置 800 ms。 | 复用模式枚举。生产选源改由胶囊管理器控制，保留开发入口和配置等待机制。 |
-| [localDocHost.ts](../electron/doc/localDocHost.ts#L383) 370–391、437–455、462–553、591–663、670–725 | `invalidateSessionCookies()` 推进 Cookie 代次并等待已发出的写入。当前 HTTP 分流把 `distDir` 传给 `serveStaticFile`，入口注入配置，其他文件直接流式发送，`/assets/` 长缓存。WS 独立走 `handleUpgrade`。 | 仅替换静态文件读取和挂载选择。保留 POST 暂停与恢复、Cookie 代次、SSO 重定向及协作隧道。 |
-| [windowManager.ts](../electron/windows/windowManager.ts#L120) 120–157、178–215、320–340、505–530 | 构造器在 `docAuthOptions?` 后新增 `healthStorageDir?: string`，供饮水、久坐提醒使用。主题解析改写，主窗口导航与崩溃路径新增快捷键录制清理。`resetDocSession()` 仍先失效 Cookie 并销毁旧视图。 | 保留尾参及现有清理顺序。资源健康检查独立于 `HealthReminderTimer`。主窗口崩溃不能直接记成 Doc 坏包。 |
-| [windowManager.ts](../electron/windows/windowManager.ts#L591) 579–724、726–765、773–825、848–880 | `ensureDocView(targetUrl?)` 同步创建或复用单一视图。`deactivateDoc()` 隐藏视图并启动休眠计时，超时走 `destroyDocView(true)`，796 行跳过 `beforeunload`。`docReload()` 直接 `reloadIgnoringCache()`。核心语义未变。 | 将异步准入放在创建或重建之前，覆盖激活、导航、鉴权恢复、刷新和休眠。默认 15 分钟，配置范围 3～120 分钟，见 [ipc.ts 第 140 行](../src/shared/ipc.ts#L140)。 |
-| [main.ts](../electron/main.ts#L529) 529–553、708–736、1093–1119、1271–1298、1317–1344、1395–1437 | Doc IPC 和桥接负载校验仍在，旧桥接处理器忽略事件来源。先建 `LocalDB` 和共享会话宿主，再建 `WindowManager`，新增末参 `userDataDir`、快捷键与快速打卡清理、提醒启动。账号变化改为比较登录状态和主体，仍调用 `onAuthSessionUpdated`。现有 CSP 挂在默认 Session。 | 按实际 `authService.getSharedSession()` 注入，不能假定一定是持久分区。胶囊调度在宿主和数据库关闭前停止，避免复用主程序更新器或提醒计时器。 |
-| [localDb.ts](../electron/storage/localDb.ts#L119) 70–100、119–142、340–406 | 本轮改动为课程表、日历来源枚举。`engine` 支持 SQLite 或内存回退，数据库句柄私有，WAL 迁移仍到 `user_version = 5`，`withWriteTx` 可重入、同步提交。 | 当前预留迁移 6，落地时复查。新增窄读写接口，事务内不等待网络或文件 I/O。 |
-| [zipExtractor.ts](../electron/miniapp/zipExtractor.ts#L396) 59–83、119、197–217、278、396–405、480–588 | 两提交间文件无变化。同步检查与解压、异步 `extractZipFileSafelyAsync` 都有小程序语义。异步路径先处理 `orbit.manifest.json`，支持 `expectedAppId`、进度、取消、提交钩子和旧目录备份。 | 抽出通用解压内核，保留小程序适配层及 [packageManager.ts 第 305 行](../electron/miniapp/packageManager.ts#L305) 调用约定。胶囊使用外置清单，禁止覆盖已发布目录。 |
-
-[docPreload.ts 第 23–39 行](../electron/doc/docPreload.ts#L23) 已暴露页面上下文、编辑权申请和主题订阅。新增握手须保持旧调用可用。[docRoute.ts 第 208–247 行](../electron/doc/docRoute.ts#L208) 在首绘前注入主题与公开配置并移除 `COLLAB_URL`，继续让协作走本机 WS。现有 [release.yml 第 155–230 行](../.github/workflows/release.yml#L155) 单独检出并构建 LecDoc，[打包脚本第 137–214 行](../scripts/bundle-lec-doc.mjs#L137) 还支持邻仓构建、跳过和占位目录，生产迁移要覆盖两条路径。
-
-以下按旧行号 → 新行号列出研讨稿中的接入点。`LocalDocHost.start` 227 → 232，`serveStaticFile` 586 → 591，`ensureDocView` 501 → 591，`deactivateDoc` 728 → 818，`docReload` 781 → 871，主进程 `pageContext` 633 → 709，`new LocalDocHost` 1165 → 1296，`new WindowManager` 1186 → 1317，`withWriteTx` 381 → 382。
-
-### 1.2 LecDoc 约束
-
-- `apps/lec-doc/vite.config.ts:27–55` 注入构建标记，`apps/lec-doc/src/lib/orbit-bridge.ts:25–49` 的 `isOrbit()` 同时识别运行时桥接。当前未发现仅靠 `IS_ORBIT_BUILD` 做业务裁剪的分支。沿用普通 Web 构建，用同一份产物验证两种宿主。
-- `deploy/lec-doc/Dockerfile:20–40` 构建并复制原始 `dist`。`apps/lec-doc/index.html:24` 含 `<!--window-config-->`。`services/lec-doc/src/integrations/static/static.module.ts:20–61` 启动时保存模板，再原地改写入口。必须在改写前取包，拒绝已经注入线上 `window.CONFIG` 的产物。
-- `apps/lec-doc/src/main.tsx:79–125` 有 Router、Provider 和根 ErrorBoundary。`features/editor/page-editor.tsx:430–473`（相对 `apps/lec-doc/src/`）已接入 `IndexeddbPersistence`、同步事件和隐藏时断连。目前未读取 Provider 提供的 `hasUnsyncedChanges`，须补入握手。`services/lec-doc/src/collaboration/collaboration.gateway.ts:55–57` 配置 10 秒防抖、最长 45 秒，协作确认不能充当数据库落盘回执。
-- `services/lec-doc/src/main.ts:44、131–166` 已加全局 `api` 前缀、工作区检查和响应包装，`services/lec-doc/src/core/core.module.ts:55–73` 还注册域名和审计中间件。分发控制器使用 `lec/capsule/v1`，三个 GET 方法精确匹配公开路由，逐方法使用 `@SkipTransform()` 并发送原始字节，避免清单被包装后摘要改变。
-
-### 1.3 非目标
-
-V1.0 只接入 `lec-doc` 渠道。主程序、原生模块、Preload 和小程序继续走各自发布链路。暂不建设统一发布后台、灰度、二进制差分、双编辑视图或完整离线编辑。进程重启后端口可能变化，不承诺恢复未同步的 Yjs 草稿。若要求切换前确认 PostgreSQL 已持久化，需另行设计服务端确认协议。
-
-## 2. 总体架构与发布拓扑
-
-### 2.1 职责分配
+### 2.1 职责与数据流
 
 ```mermaid
 flowchart LR
-    subgraph Doc["LecDoc"]
-        API["同源只读分发"] --> Objects["RustFS 制品与策略"]
-        API -. "条件写不可用时读策略" .-> PG["PostgreSQL 发布记录"]
-        Business["业务 API、SSO 与协作"]
+    Build["业务前端原始 dist"] --> Web["业务 Web 镜像"]
+    Build -->|确定性打包| CLI["受保护的发布 CLI"]
+    Web -->|部署完成与契约证明| CLI
+    CLI -->|上传 ZIP 与清单| S3["RustFS 不可变制品"]
+    subgraph Server["Orbit Server"]
+        Admin["管理接口与权限校验"] --> Release["发布与回滚服务"]
+        Release -->|锁渠道行并追加| PG["PostgreSQL 渠道与发布记录"]
+        Release -->|提交成功后| Hub["RealtimeHub"]
+        Read["公开只读接口"] -->|最新已提交策略| PG
     end
-    subgraph Orbit["Orbit 主进程"]
-        Source["LecDocCapsuleSource"] -->|HTTPS| API
-        Manager["CapsuleManager"] --> Source
-        Manager --> Verify["验签与安全安装"]
-        Verify --> Store["SQLite 与不可变目录"]
-        Manager --> Store
-        Manager --> Health["CapsuleHealth"]
-        Health --> Store
-        WM["WindowManager"] --> Manager
-        WM --> View["单一 Doc View"]
-        View --> Host["LocalDocHost 固定挂载"]
-        Host --> Store
-        Host -->|HTTP 与 WS| Business
-        View -->|受限桥接| WM
-    end
+    CLI -->|签名候选与预期序号| Admin
+    Read -->|原始字节| S3
+    Hub -.->|提示检查| Registry["桌面渠道注册表"]
+    Registry --> Manager["各渠道独立管理器"]
+    Manager -->|HTTPS 拉取| Read
+    Manager --> Local["本地验签、安装、挂载与恢复"]
+    Local --> View["业务视图与受限桥接"]
+    View -->|业务 API 与协作| Business["业务后端"]
 ```
 
-| Orbit 拟增文件 | 职责 |
+在 `server/src/app.module.ts` 注册拟增的 `server/src/modules/capsules/` 模块。公开读取和受保护管理使用独立控制器。按 [Nest 启动入口](../server/src/main.ts#L16) 的现有方式显式声明 `api/capsules/v1` 前缀。正式分发源固定为 **`https://orbit.lecspace.top`**。`doc.lecspace.top` 继续承载 LecDoc Web、业务 API 和协作，不再分发胶囊。胶囊模块不代理各平台的业务请求。
+
+### 2.2 公开只读接口
+
+| 路由 | 响应 |
 | --- | --- |
-| `electron/archive/secureZipExtractor.ts` | 限额、路径和文件类型检查、流式解压、取消及临时目录清理 |
-| `electron/capsules/capsuleTypes.ts` | 线协议、种子、挂载、启动尝试与持久化类型 |
-| `electron/capsules/capsuleManager.ts` | 合并检查与下载、串行提交、分配和释放挂载 |
-| `electron/capsules/capsulePolicy.ts` | 防回放、兼容性、撤销、强制准入和回退选择，保持为纯判定 |
-| `electron/capsules/capsuleVerifier.ts` | 公钥验签、哈希、入口复核和按需验证读取 |
-| `electron/capsules/capsuleInstaller.ts` | 下载、清单比对、同卷原子安装，报告进度 |
-| `electron/capsules/capsuleStore.ts` | 通过 LocalDB 管理策略、制品、引用及延迟回收 |
-| `electron/capsules/capsuleHealth.ts` | 启动观察、归因、隔离、有限重试和回滚 |
-| `electron/capsules/sources/lecDocCapsuleSource.ts` | 固定环境与域名、请求路径、ETag 和超时，不接受策略下发的 URL |
+| `GET /api/capsules/v1/:channel/policy.json` | 返回该环境、渠道最大已提交 `policy_seq` 对应的原始签名信封。`Cache-Control: no-cache, must-revalidate`，按信封字节生成 ETag。304 仅复用同一作用域、同一 ETag 的已验签缓存。 |
+| `GET /api/capsules/v1/:channel/artifacts/:artifactId.zip` | 原始 ZIP，`Cache-Control: public, max-age=31536000, immutable`。 |
+| `GET /api/capsules/v1/:channel/artifacts/:artifactId.files.json` | 同一制品的原始清单字节，缓存策略同 ZIP。禁止 JSON 包装、重排或补换行。 |
 
-### 2.2 发布与回滚
+- 三条 GET 不要求登录，不携带用户 Cookie。环境取自服务端部署配置 `CAPSULE_ENVIRONMENT`（`production` 或 `staging`）。渠道只允许小写字母、数字和中划线组成的单个安全路径段，保留 `admin`，并须命中已启用注册项。`artifactId` 必须为 64 位小写十六进制 SHA-256。服务端拼接对象键，拒绝自定义路径、跨环境读取和重定向。
+- 未知或停用渠道、缺失策略或对象返回 404，依赖故障返回 5xx，不返回 SPA 页面。允许按确切摘要回读待发布制品，以便提交前验证。对象可读不代表获准安装。停用渠道无法撤回已缓存资源，需要撤销时先发布签名策略。
+- 在 `server/src/config/env.config.ts` 的 `RawEnvSchema`、`AppConfig` 和 `loadAppConfig` 接入独立的 `CAPSULE_S3_*` 配置，包含端点、桶、区域和访问凭据。分发副本对制品桶只读，受保护的制品上传任务单独授权。不得回落到公共存储、LecPunch 或业务附件凭据。RustFS 只存 `capsules/<env>/<channel>/artifacts/<id>.zip` 与 `capsules/<env>/<channel>/artifacts/<id>.files.json`，不存当前策略、历史策略或序号。
 
-```mermaid
-flowchart TD
-    V["同一次 Vite 构建的原始 dist"] --> Web["Web 镜像"]
-    V --> Zip["ZIP 与 files.json"]
-    Zip --> R["RustFS 不可变制品"]
-    Web --> Deploy["Devtron / K3s 完成滚动部署"]
-    R --> Read["从正式分发路径回读并核验摘要"]
-    Old["回滚选取历史 artifactId，保留 revision"] --> Read
-    Read --> Gate["核对部署身份、API 契约与目标可用性"]
-    Deploy --> Gate
-    Gate --> Sign["受保护发布环境分配新 policySeq 并签名"]
-    Key["独立 Ed25519 私钥"] --> Sign
-    Sign --> Commit{"策略唯一提交点"}
-    Commit -->|条件写已验证| CAS["RustFS 条件更新 policy.json"]
-    Commit -->|否则| DB["PG 事务追加发布记录"]
-    CAS --> Serve["所有 LecDoc 副本读取同一已提交策略"]
-    DB --> Serve
-    Serve --> Client["Orbit 客户端及安装包构建任务"]
-```
+### 2.3 PostgreSQL 注册表与不可变发布记录
 
-同一个环境、渠道只使用一个权威策略源。对象前缀为 `capsules/<environment>/<channel>/`，下设 `artifacts/<artifactId>.zip`、`artifacts/<artifactId>.files.json`。由服务端生成对象键。线上域名 `https://doc.lecspace.top` 只提供下列读取操作，无须用户 Cookie，不向客户端暴露桶凭据、目录列表或发布能力。
+新增幂等 TypeORM 迁移 `server/src/database/migrations/1766000000000-AddCapsuleRegistryTables.ts`。在新模块下定义两个实体，通过 `TypeOrmModule.forFeature([CapsuleChannelEntity, CapsuleReleaseEntity])` 注册，并将实体、迁移分别加入 [ALL_ENTITIES](../server/src/database/data-source.ts#L84) 和 [ALL_MIGRATIONS](../server/src/database/data-source.ts#L138)。生产保持 `synchronize: false`。
 
-| 端点 | 响应约束 |
+| 表与实体 | 字段和约束 |
 | --- | --- |
-| `GET /api/lec/capsule/v1/policy.json` | 已提交签名信封，`Cache-Control: no-cache, must-revalidate` 和 ETag。304 仅复用对应的已验证缓存。 |
-| `GET /api/lec/capsule/v1/artifacts/:artifactId.zip` | 原始 ZIP，按摘要寻址，`public, max-age=31536000, immutable` |
-| `GET /api/lec/capsule/v1/artifacts/:artifactId.files.json` | 原始清单字节，与 ZIP 同缓存策略。缺失对象返回 404，禁止回落到 SPA HTML。 |
+| `capsule_channels` · `CapsuleChannelEntity` | `channel text` 主键，`name text`、`enabled boolean`、`allowed_key_ids text[]`、`supported_bridge_protocols integer[]`、`supported_api_contracts integer[]`、`created_at`、`updated_at`。预置并启用 `lec-doc`（云文档），桥协议和 API 契约初值均为 `[1]`。密钥白名单初始包含第 4.1 节的四个 ID，验签时与当前环境、渠道的可信公钥环取交集。 |
+| `capsule_releases` · `CapsuleReleaseEntity` | 联合主键 `(environment, channel, policy_seq)`，`channel` 外键指向注册表。`policy_seq`、`revision` 为正 `bigint` 且 `revision ≤ policy_seq`。保存 `artifact_id`、`signed_policy`（原始信封文本）、`payload_sha256`、`action`、`mode`、`git_sha`、`operator`、`deployment_name`、`image_digest`、`created_at`。按 `(environment, channel, artifact_id, policy_seq)` 建历史查询索引。 |
 
-1. **首次启用**先让所有接流量副本支持三个端点。上传只写一次的 ZIP 和清单，从公开路径回读并核对字节。后续发布要等目标镜像完成 rollout，核对 Deployment、镜像摘要和 API 支持范围，单次健康请求不足以证明全量部署。
-2. **日常发布**按环境和渠道互斥，验证现行策略与预期前序，分配 `policySeq + 1`。制品首次正式发布的序号即 `revision`，相同摘要始终复用原清单、兼容元数据和 revision。仅受保护的发布脚本持有私钥，运行副本只读。成功后归档签名策略及操作者、镜像身份，保留制品与审计备份。归档缺失先从当前已提交策略补齐，再允许下一次发布。
-3. **紧急回滚**回读历史制品，确认当前后端仍兼容，重新签发 `action: 'rollback'`，按需同时撤销坏包。例，A 首发 100，B 首发 101，回滚 A 用 102，A 的 revision 仍为 100。回滚后端镜像不会自动回滚策略，历史制品不随副本更换而删除。
-4. **并发提交**先在同版本 RustFS 隔离前缀实测首次 `If-None-Match: *`、更新 `PutObject + If-Match: ETag`、旧 ETag 失败和并发写入后跨副本一致读取。只允许一个胜者。冲突即中止，重新判断发布意图，禁止重试覆盖或公开失败的签名候选。当前策略对象保护删除，历史保存在 `policies/<policySeq>.json`，不另维护序号文件。
-5. **PG 备选**若条件写不支持或不能确认，改用 LecDoc PostgreSQL 的 `lec_capsule_releases`。按渠道事务加锁，重读前序、验证期望值后追加，读最大已提交序号，直接返回原信封。RustFS 仍保存制品，不双写当前策略。附件驱动默认 `local`，现有 S3 上传使用 `Upload`，两者均不足以证明生产条件写能力，单独配置胶囊只读凭据。
+迁移可重复建表、建索引和插入初始渠道，已有行冲突时跳过，保留运维调整过的启用态和白名单。时间字段用 `timestamptz`。发布表只允许追加和读取，禁止更新或删除历史行。策略和审计同一行提交，无需另写“当前版本”指针。所有序号进入线协议前检查 JavaScript 安全整数范围。
 
-```sql
--- PostgreSQL 备选草案。首次发布时也须按环境和渠道串行化。
-CREATE TABLE lec_capsule_releases (
-  environment text NOT NULL, channel text NOT NULL,
-  policy_seq bigint NOT NULL CHECK (policy_seq > 0),
-  revision bigint NOT NULL CHECK (revision BETWEEN 1 AND policy_seq),
-  artifact_id char(64) NOT NULL, signed_policy text NOT NULL,
-  action text NOT NULL CHECK (action IN ('publish', 'rollback')),
-  git_sha text NOT NULL, published_by text NOT NULL,
-  created_at timestamptz NOT NULL DEFAULT now(),
-  PRIMARY KEY (environment, channel, policy_seq)
-);
-CREATE INDEX lec_capsule_releases_artifact
-  ON lec_capsule_releases (environment, channel, artifact_id, policy_seq);
-```
+### 2.4 平台权限与管理接口
 
-## 3. 数据契约与四状态模型
+在 `server/src/modules/auth/` 定义 `PlatformPermission` 枚举、`@RequirePermissions(...)` 和 `PermissionsGuard`，通过 [AuthModule](../server/src/modules/auth/auth.module.ts#L9) 注册并导出守卫。`AuthUser` 新增必填 `permissions: string[]`。保留 `isCaptain`、`@RequireCaptain()` 与 `CaptainGuard` 的既有逻辑，旧接口行为不变。胶囊管理不要求队长身份，单凭 `isCaptain` 也不能获得平台权限。
 
-### 3.1 线协议与种子
+1. `AuthService` 在 LecSSO JWT 验签后，按空白拆分 `scope`，提取目标组织的可信组织权限和 `organization_roles`。仅对匹配 Orbit API 受众与配置组织的授权生效，受众与组织分别取自 `LEC_ORBIT_API_RESOURCE` 和 `LEC_SSO_ORG_ID`。带组织前缀的角色须精确匹配，无前缀角色须能确认所属组织。显式权限与角色映射取并集，按枚举白名单过滤、去重。旧 `studio:admin:access` 不自动扩展为胶囊写权限。
+2. 不透明令牌沿用 `/me` 身份校验和缓存。仅采信可确认归属的权限或角色，缺少可信授权时返回 `[]`。未识别角色和其他组织的授权均不授予权限。以下为本期建议的默认映射，具体角色由 LecSSO 分配。
 
-以下为 V1.0 拟实现契约。协议前缀、清单序列化细节在 Phase 1 和 Phase 3 分别通过固定样本确认，跨仓共用同一组字节和预期摘要。
+| 目标组织角色 | `platform:capsule:read` | `platform:capsule:publish` | `platform:capsule:rollback` |
+| --- | --- | --- | --- |
+| `studio-admin` | 允许 | 允许 | 允许 |
+| `maintainer` | 允许 | 允许 | — |
+| `release-ops` | 允许 | 允许 | 允许 |
+| 仅 `captain` 或无映射角色 | — | — | — |
+
+管理接口先经 [SsoAuthGuard](../server/src/common/guards/sso-auth.guard.ts#L25) 认证，再由 `PermissionsGuard` 检查声明的权限。多个静态权限须全部满足。缺少有效身份返回 401，权限不足返回 403。管理路由未声明权限时拒绝访问。
+
+| 预留管理路由 | 授权与行为 |
+| --- | --- |
+| `GET /api/capsules/v1/admin/channels` | `platform:capsule:read`，列出渠道、启用态与兼容范围。 |
+| `GET /api/capsules/v1/admin/channels/:channel/releases` | `platform:capsule:read`，按当前环境和渠道分页倒序读取发布历史与审计信息。 |
+| `POST /api/capsules/v1/admin/channels/:channel/releases` | `action=publish` 需要 `platform:capsule:publish`，`action=rollback` 需要 `platform:capsule:rollback`。传入 `expectedSeq`、签名候选和部署证明，返回已提交序号及制品摘要。 |
+
+两个 GET 用 `@RequirePermissions(PlatformPermission.CapsuleRead)` 声明读权限。POST 使用按动作匹配的权限声明，分别映射到 `PlatformPermission.CapsulePublish`、`PlatformPermission.CapsuleRollback`，不能把两个写权限静态叠加。守卫先检查请求动作，发布服务再校对验签后的 `action` 并复查对应授权。未知动作、请求与签名不一致、以发布名义降低修订号均拒绝。`operator` 取自已认证主体，禁止从请求体指定。CLI 经同一管理接口调用发布服务，后续运维台沿用该入口，不另设绕过授权的数据库写入路径。
+
+### 2.5 发布、回滚与并发
+
+1. **准备制品。** 业务流水线从未注入运行配置的原始 `dist` 同时生成 Web 镜像和胶囊。发布任务上传 ZIP 和清单，按内容寻址，已有对象只校验复用，不同字节立即中止。通过 Orbit 公开路径回读，核对两份摘要、大小和清单渠道。确认业务镜像已完成滚动部署，核对 Deployment、镜像摘要、构建提交和在役 API 契约。
+2. **构造候选。** 读取同一环境和渠道的最近记录，首次 `expectedSeq = 0`。受保护签名环境以 `expectedSeq + 1` 作为候选 `policySeq`。新摘要的 `revision` 等于首次发布序号，同摘要必须复用原始目标元数据。回滚仅选取本渠道历史制品，重新回读并确认当前后端兼容，保留原 `revision`，以新序号签发 `rollback`。例如 A 首发 100、B 首发 101，回滚 A 的序号为 102，修订号仍为 100。
+3. **提交前校验。** 服务端独立验签并复核作用域、目标、部署证明、制品与兼容性。网络 I/O、上传和签名均在事务外完成。Ed25519 私钥仅在受保护签名环境使用，不进入业务镜像、分发副本、桌面包和日志。
+4. **原子追加。** 使用 `DataSource.transaction(async manager => …)`，所有库操作经事务内的 `manager`。先按 `channel` 对 `capsule_channels` 行加 `pessimistic_write` 锁，再确认启用态、许可密钥、桥协议与 API 契约。按 `(environment, channel)` 重读最大已提交序号，须等于 `expectedSeq`，签名序号须等于该值加一。复核历史目标、撤销列表和修订下限，原子插入一行 `capsule_releases`。首发同样锁注册行，不能依赖锁定尚不存在的发布记录。
+5. **处理结果。** 前序冲突返回 409，重新读取后由操作者判断，禁止自动重签覆盖。失败不公开候选、不广播，孤立制品不能推进策略。响应丢失时查询已提交序号和载荷摘要确认结果。所有副本从 PostgreSQL 读取已提交记录，数据库不可用时不切换权威源。策略提交完全不依赖 RustFS `If-Match` 或 ETag 条件写。
+6. **通知。** 事务成功返回后调用 [RealtimeHub.broadcast](../server/src/modules/realtime/realtime.hub.ts#L181)，发送 `{ type: 'capsule.updated', payload: { channel, policySeq } }`。沿用 `/api/v1/ws`。配置 `REDIS_URL` 时复用 Redis 跨副本转发，否则只投递本机连接。推送失败记录告警，由轮询补齐，不能回滚已提交发布。回滚业务镜像、发布回滚策略和桌面本地故障回退是三个独立动作。
+
+## 3. 制品协议与跨仓交付
+
+### 3.1 构建、发布与测试向量
+
+| 归属 | 本期调整 |
+| --- | --- |
+| LecDoc 构建 | 保留 `services/lec-doc/scripts/capsule/build.mjs` 和 `build.test.mjs`。沿用 `--dist`、`--out`、`--git-sha` 和 `--channel`，新增可选 `--entry-marker`。通用 Vite 构建省略标记时只跳过占位符检查，仍验证非空入口、本地依赖、路径与字节上限。 |
+| LecDoc 镜像 | `deploy/lec-doc/Dockerfile` 的 `capsule-build` 显式传 `--channel lec-doc --entry-marker '<!--window-config-->'`，`capsule-export` 导出 ZIP、清单和构建摘要。默认目标仍是 Web 运行镜像。输出在 `dist` 之外，拒绝已注入 `window.CONFIG` 或含 `index-template.html` 的 Doc 产物。 |
+| LecDoc 前端 | `apps/lec-doc/src/lib/orbit-bridge.ts`、`apps/lec-doc/src/lib/orbit-lifecycle.ts` 和 `apps/lec-doc/src/components/shell/OrbitBootReporter.tsx` 仅承担桥接适配、编辑保护和就绪探针。普通 Web 无桥可运行。 |
+| Orbit 发布 | 将 LecDoc 的 `services/lec-doc/scripts/capsule/release.mjs` 迁为 `server/scripts/capsule/release.mjs`，同步迁移 `release.test.mjs`。发布和回滚都支持 `--channel`，校对计划、清单、签名和路由中的渠道。CLI 负责准备、签名、调用管理接口，唯一提交逻辑见第 2.5 节。移除旧条件写探测脚本 `probe-storage.mjs`，上传逻辑改用独立胶囊存储配置，测试改用固定构建样本，消除对邻仓脚本的导入。 |
+| Orbit 测试 | `server/scripts/capsule/policy-vector.json` 为迁入后的唯一固定向量。当前 LecDoc 的 `services/lec-doc/scripts/capsule/policy-vector.json` 与 Orbit 的 `test/fixtures/capsule/policy-vector.json` 字节一致。统一修改桌面测试及辅助函数的导入和读盘路径，移除两处旧副本。保留原始字节摘要、测试公钥、发布、回滚和篡改用例，另用虚拟渠道验证隔离。 |
+
+LecDoc 服务端删除 `services/lec-doc/src/core/lec/capsule/` 整个模块及测试，从 `services/lec-doc/src/core/core.module.ts` 移除 `CapsuleModule` 和中间件排除项，从 `services/lec-doc/src/main.ts` 移除 `isPublicCapsuleGet` 例外。清理 `deploy/lec-doc/.env.example` 及部署中的胶囊配置、凭据和旧发布任务。构建脚本只在构建期运行，业务后端不承担胶囊鉴权、存储、分发、签名或迁移。
+
+### 3.2 V1 线协议
+
+沿用 [现有字段](../electron/capsules/capsuleTypes.ts#L8) 和 [验签字节约定](../electron/capsules/capsuleVerifier.ts#L81)。将 `CapsuleScope`、清单及开发种子的渠道从字面量改成经注册表校验的字符串，`LecDocSeed` 改为通用 `CapsuleSeed`。扩展渠道无需改变协议版本。
+
+| 对象 | 字段与语义 |
+| --- | --- |
+| `SignedCapsulePolicy` | `keyId`、`algorithm: 'Ed25519'`、`payload`、`signature`。后两项使用无填充 Base64URL。签名输入为 UTF-8 的 `Orbit Capsule/v1`、一个零字节和原始策略 JSON 字节。`payload_sha256` 覆盖这段完整输入。先验原字节，再核对协议域并解析，禁止重排后验签。 |
+| `CapsulePolicy` | `schemaVersion: 1`、`environment`、`channel`、`policySeq`、`issuedAt`、`action`（`publish / rollback`）、`mode`（`background / force`）、`target`、`revokedArtifactIds`、可选 `minAllowedRevision`、`remoteAllowed`。 |
+| `CapsuleArtifact` | `revision`、`artifactId`（完整 ZIP 摘要）、`gitSha`、`zipBytes`、`filesSha256`（原始清单摘要）、`fileCount`、`uncompressedBytes`、`minOrbitVersion`、可选 `maxOrbitVersion`、`bridgeProtocol`、`apiContract`。 |
+| `CapsuleFileManifest` | `{ schemaVersion: 1, channel, files: [{ path, size, sha256 }] }`。清单在 ZIP 外，不含发布序号。种子内嵌清单按同一规则还原字节后核验。 |
+| `CapsuleSeed` | `schemaVersion: 1`。`kind: 'signed'` 含 `policy` 签名信封和 `filesManifest`。`kind: 'development'` 含 `channel`、`builtAt`、可选 `gitSha`，只允许未打包开发态使用。 |
+
+ZIP 根为原始 `dist` 内容。相对路径使用正斜线、NFC，按 UTF-8 字节升序。固定 ZIP 时间、权限、条目顺序和压缩参数。清单按表中字段顺序编码为紧凑 UTF-8 JSON，无 BOM 和尾换行。摘要均为小写十六进制 SHA-256。宿主版本按 SemVer 闭区间检查。业务后端升级要兼容仍获准运行的资源，破坏性变更前评估离线旧端。
+
+## 4. 桌面多渠道运行时
+
+### 4.1 注册表与依赖方向
+
+新增 `electron/capsules/capsuleRegistry.ts`。主进程在 `LocalDB` 与共享会话就绪后创建 `CapsuleRegistry`，以 `(environment, channel)` 为键，每项持有独立的源、`CapsuleStore`、`CapsuleManager` 和 `CapsuleHealth`。首期仅注册 `lec-doc`。服务端注册表控制哪些渠道可分发，桌面内置注册表控制宿主可运行哪些渠道。服务端响应或推送不能动态注册代码、指定挂载目录或改变信任根。
+
+| 部件 | 目标行为 |
+| --- | --- |
+| 分发源 | 用 `electron/capsules/sources/orbitCapsuleSource.ts` 替换 `electron/capsules/sources/lecDocCapsuleSource.ts`。`OrbitCapsuleSource` 接受 `{ environment, channel, origin? }`，生产固定 `https://orbit.lecspace.top/api/capsules/v1/:channel`，禁止覆写。预发仅允许受信 HTTPS 源，回环测试通过测试注入。保留超时、取消、流式限额、无凭据和拒绝重定向。管理器同时核对源和 Store 的环境与渠道。 |
+| 参数与校验 | `capsuleTypes.ts`、`capsuleVerifier.ts`、`capsuleInstaller.ts`、`capsuleManager.ts` 和 `capsuleHealth.ts` 去掉 Doc 专用类型、路径断言、入口标记和文案。所有下载、复用、安装、种子和挂载校验均显式传递作用域，要求策略与本地作用域一致、清单渠道匹配。Doc 入口规则、展示名和业务能力由渠道配置或宿主适配器提供。 |
+| 密钥环 | `capsuleKeys.ts` 按 `(environment, channel)` 查找专属公钥环，未配置时回落到**同环境**的平台根公钥环。原样保留 `production-v1`、`production-v2`、`staging-v1`、`staging-v2` 四把 Ed25519 公钥。已配专属环却找不到 `keyId` 时拒绝，禁止跨环试钥。先随宿主分发新钥，再切签名，待种子和可回退包不再依赖旧钥时退役。 |
+| 种子 | `capsuleSeed.ts` 不再导出固定的 Doc 生产作用域。注册项指定资源目录名、元数据文件名、入口标记、支持的桥协议和 API 契约。Doc 沿用 `lec-doc-dist`、`lec-doc-seed.json`、`<!--window-config-->` 和两组 `[1]`。资源名限可信根下的单个安全名称，禁止渠道间重用目录。 |
+| 生命周期 | `electron/main.ts` 统一启动、转发唤醒与网络恢复，按渠道路由聚焦、检查和挂载。`WindowManager` 仅使用 Doc 注册项，`LocalDocHost` 保留会话、路由、配置注入与协作代理。退出时先解除监听、取消检查和健康观察、释放挂载，再关闭宿主与数据库。 |
+
+在 `electron/capsules/` 内声明以下持久化端口，复用现有领域类型和 [LocalDB 方法](../electron/storage/localDb.ts#L413)。`electron/storage/localDb.ts` 实现端口，`CapsuleStore` 构造器只接收端口，主进程负责注入。这样胶囊模块不再导入具体数据库，存储层也无需引用 Store。
 
 ```ts
-interface SignedCapsulePolicy {
-  keyId: string
-  algorithm: 'Ed25519'
-  payload: string       // Base64URL 编码的原始签名字节，包含协议域前缀
-  signature: string     // Base64URL 编码的签名
+interface CapsulePersistencePort {
+  isPersistent(): boolean
+  getCapsuleChannel(scope: CapsuleScope): CapsuleChannelState | null
+  listCapsuleArtifacts(scope: CapsuleScope): CapsuleArtifactRecord[]
+  /** 同步事务内提交同一作用域的渠道状态、制品记录和可选删除项。 */
+  saveCapsuleChannel(state: CapsuleChannelState, records?: CapsuleArtifactRecord[], removeId?: string): void
 }
-
-interface CapsulePolicy {
-  schemaVersion: 1
-  environment: 'production' | 'staging'
-  channel: string       // 首期只接受 lec-doc
-  policySeq: number
-  issuedAt: string      // UTC 时间，仅用于审计
-  action: 'publish' | 'rollback'
-  mode: 'background' | 'force'
-  target: CapsuleArtifact
-  revokedArtifactIds: string[]
-  minAllowedRevision?: number
-  remoteAllowed: boolean
-}
-
-interface CapsuleArtifact {
-  revision: number      // 首次正式发布的 policySeq
-  artifactId: string    // 完整 ZIP 的 SHA256
-  gitSha: string
-  zipBytes: number
-  filesSha256: string   // 原始 files.json 的 SHA256
-  fileCount: number
-  uncompressedBytes: number
-  minOrbitVersion: string
-  maxOrbitVersion?: string
-  bridgeProtocol: number
-  apiContract: number
-}
-
-interface CapsuleFileManifest {
-  schemaVersion: 1
-  channel: string
-  files: Array<{ path: string, size: number, sha256: string }>
-}
-
-type LecDocSeed =
-  | {
-      schemaVersion: 1
-      kind: 'signed'
-      policy: SignedCapsulePolicy
-      filesManifest: CapsuleFileManifest
-    }
-  | {
-      schemaVersion: 1
-      kind: 'development'
-      channel: 'lec-doc'
-      builtAt: string
-      gitSha?: string
-    }
 ```
 
-- **字节约定**　建议签名输入为 UTF-8 编码的 `Orbit Capsule/v1`、一个零字节及原始策略 JSON 字节。先验原字节再去前缀解析，禁止重排字段后验签。所有 SHA256 统一为 64 位小写十六进制。序号和计数须为安全整数，序号为正，`revision ≤ policySeq`。
-- **确定性制品**　ZIP 根为原始 `dist` 内容，清单在包外。相对路径用正斜线和 NFC，按路径 UTF-8 字节升序，字段依上方声明顺序，紧凑 JSON、UTF-8、无 BOM 和尾换行。固定 ZIP 时间、权限、条目顺序与压缩参数。种子内的 `filesManifest` 按同一规则恢复原字节复核，清单不含尚未分配的 revision。
-- **兼容性**　宿主版本按 SemVer 闭区间判定，缺上界表示不限。宿主须支持目标 `bridgeProtocol`，LecDoc 发布端确认在役后端支持 `apiContract`，Orbit 按已知可支持的契约集合校验。后端滚动升级须覆盖仍放行的历史资源，破坏性升级前先收紧策略并评估离线旧端。
+本地 SQLite 的 `capsule_channels` 以 `(environment, channel)` 为主键，保存防回放下限、策略信封、载荷摘要、ETag、启动记录和检查结果。`capsule_artifacts` 再以 `artifact_id` 区分制品，保存历史信封、修订号、健康、隔离和回收状态。复用现有第 6 版迁移。与 PostgreSQL 同名的本地渠道表仅保存设备状态。同步事务内不等待网络或文件 I/O。持久化不可用或记录冲突时停止自动推进，禁止以内存状态重置可信下限。
 
-### 3.2 四种状态各自回答一个问题
+### 4.2 更新提示与调度
+
+- 沿用 [主窗口 WS 连接](../src/app/App.tsx#L406)，在 [OrbitWsEvent](../src/services/orbitServerApi.ts#L294) 增加 `capsule.updated`，由 [applyOrbitWsEvent](../src/stores/useOrbitStore.ts#L1614) 通过受限 IPC 转交注册表。仅接受当前主窗口主框架，校验事件结构、渠道及序号（正安全整数）。当前环境由宿主确定，未知渠道忽略。
+- 注册表按渠道节流，短时重复事件合并为一次 `checkForUpdate()`。在途检查期间的新提示最多追加一次尾部检查。`policySeq` 只作提示，不能提升本地序号、解除隔离、触发直接安装或强制刷新。所有变化都必须重新拉取并验签。推送丢失、未登录或断线时仍可更新。
+- 沿用启动后 3～5 秒、后台每 30 分钟加 ±20% 抖动、唤醒后 5 秒、网络恢复后 2 秒、聚焦间隔 5～10 分钟的调度。手动检查跳过时间节流。同作用域合并检查和相同目标的下载，安装提交、激活、回退和回收按渠道串行。新策略可取消旧下载，提交前复查完整目标和准入状态。
+
+### 4.3 四种状态与策略优先级
 
 | 状态 | 字段 | 写入时机 |
 | --- | --- | --- |
@@ -210,108 +177,24 @@ type LecDocSeed =
 
 例如 A 正在编辑，B 下载完成时，目标与待激活均为 B，运行与健康均为 A。切换后运行变为 B，健康仍为 A。B 观察期崩溃时可恢复 A，客户端不会因此自行改写线上目标。
 
-### 3.3 本地 SQLite 草案
-
-按环境和渠道隔离应用代码，账号数据继续使用现有业务作用域。草案在 `LocalDB.initSchema()` 的下一次迁移中创建，保留已有 1～5 迁移。每次写入校验指针指向同一环境、渠道的可用记录。签名种子可登记为只读制品，目录由受信根和摘要推导。
-
-```sql
-CREATE TABLE capsule_channels (
-  environment TEXT NOT NULL, channel TEXT NOT NULL,
-  highest_policy_seq INTEGER NOT NULL DEFAULT 0,
-  accepted_policy TEXT, payload_sha256 TEXT, etag TEXT,
-  staged_artifact_id TEXT, active_artifact_id TEXT,
-  last_known_good_id TEXT, previous_good_id TEXT,
-  pending_boot TEXT,  -- 含 attemptId、mountId、artifactId、启动时间和阶段
-  last_successful_check_at INTEGER, last_policy_changed_at INTEGER,
-  last_check_error TEXT,
-  PRIMARY KEY (environment, channel)
-);
-
-CREATE TABLE capsule_artifacts (
-  environment TEXT NOT NULL, channel TEXT NOT NULL,
-  artifact_id TEXT NOT NULL, revision INTEGER NOT NULL,
-  signed_policy TEXT NOT NULL, files_sha256 TEXT NOT NULL,
-  installed_at INTEGER NOT NULL, healthy_at INTEGER,
-  failed_versions TEXT,  -- 按宿主版本、桥协议记录失败原因、次数、时间窗和隔离状态
-  gc_pending INTEGER NOT NULL DEFAULT 0,
-  PRIMARY KEY (environment, channel, artifact_id),
-  UNIQUE (environment, channel, revision)
-);
-```
-
-`accepted_policy` 保存完整签名信封，制品行另存绑定该制品的历史信封，支持离线回退复核。每次启动重新验证签名和清单。历史信封用来证明内容，当前策略决定是否允许使用。运行引用计数只在进程内维护。数据库不可用或防回放记录异常时停止自动推进，不能把内存回退当成持久化成功，无法确定准入时进入恢复页。
-
-### 3.4 策略优先级
-
 1. 按环境、渠道验证签名种子和持久化策略。以 `max(seedPolicySeq, persistedPolicySeq)` 为下限，取可信的最高序号策略。种子下限取自签名策略，禁止用资源 revision 替代。低序号拒绝，同序号同载荷摘要幂等，同序号异摘要拒绝并告警。更高序号仅显式 `rollback` 可降低目标 revision。目标自身不得落入撤销列表或低于下限。
-2. 按最新可信策略，对所有候选统一检查 `revokedArtifactIds`、`minAllowedRevision`、兼容性、完整性和隔离记录。新策略不再允许的下载或暂存立即失效。目标不兼容仍须执行该策略的撤销限制。宿主过旧引导 `OrbitUpdater`，过新或协议不支持则保留允许的兼容版本或显示恢复页，停止重复下载。
+2. 按最新可信策略，对所有候选统一检查 `revokedArtifactIds`、`minAllowedRevision`、兼容性、完整性和隔离记录。新策略不再允许的下载或暂存立即失效。目标不兼容仍须执行该策略的撤销限制。宿主过旧引导升级 Orbit，过新或协议不支持则保留允许的兼容版本或显示恢复页，停止重复下载。
 3. 优先复用已在本地且允许的目标。新版 Orbit 带来的更新种子优先于旧缓存，更新的已知策略也可要求保留较新健康包或退回旧制品。`background` 目标未就绪时先用允许的本地健康版本或种子，首次离线安装可直接启动签名种子。
 4. `force` 独立于下载状态持久生效。下一次新建或安全切换须满足强制目标，未就绪时显示进度、重试和获准的浏览器入口。现有编辑会话提示先同步，禁止强杀。目标故障时若当前策略仍强制该目标，则进入恢复流程。只有新的可信策略放行其他版本，才能恢复本地启动。撤销和版本下限对种子、健康包、重试一律有效。
-5. V1.0 不设硬性 `expiresAt`。`issuedAt` 不参与准入。请求失败保留已验证决策，分别记录成功检查时间、策略改变时间和最后错误。签名和序号可以拒绝已知旧策略，无法发现持续返回的合法旧策略背后是否已有新撤销。
+5. 本期不设硬性 `expiresAt`。`issuedAt` 不参与准入。请求失败保留已验证决策，分别记录成功检查时间、策略改变时间和最后错误。签名和序号可以拒绝已知旧策略，无法发现持续返回的合法旧策略背后是否已有新撤销。
 
-## 4. 调度、零白屏切换与编辑保护
+## 5. 视图、桥接与故障恢复
 
-### 4.1 状态机
+### 5.1 统一前端桥接
 
-```mermaid
-stateDiagram-v2
-    [*] --> Idle
-    Idle --> Checking
-    Checking --> Idle: 无变化或暂时离线
-    Checking --> Rejected: 签名或序号异常
-    Checking --> Incompatible: 宿主或协议不兼容
-    Incompatible --> Idle: 保留允许版本或引导升级
-    Checking --> Downloading: 需要新制品
-    Checking --> Staged: 已有可用目标
-    Downloading --> Verifying
-    Downloading --> Idle: 网络失败或取消
-    Verifying --> Extracting: 摘要正确
-    Verifying --> Rejected: 摘要错误
-    Extracting --> Rejected: 路径或清单异常
-    Rejected --> Idle
-    Extracting --> Staged: 完整安装且目标仍有效
-    Staged --> Staged: 编辑未确认
-    Staged --> Booting: 首开或安全重建
-    Booting --> Observing: H2 有效就绪
-    Observing --> Healthy: H3 观察通过
-    Healthy --> Idle
-    Booting --> Booting: 受限重试
-    Booting --> Quarantined: 确定损坏或达到阈值
-    Observing --> Quarantined: 确定故障或达到阈值
-    Quarantined --> Rollback
-    Rollback --> Booting: 仍允许的健康包或种子
-    Rollback --> Recovery: 缺少合格候选
-    Recovery --> Checking: 用户重试
-```
-
-图示单次更新流程，准入约束和策略检查独立运行。建议启动后 3～5 秒异步检查，首次打开异步检查，后台每 30 分钟加 ±20% 抖动，唤醒等待 5 秒，网络恢复防抖，切回文档节流 5～10 分钟。手动检查跳过时间节流。同渠道检查合并，同摘要下载共用任务。下载中、待激活时仍可收到撤销，新策略取消过时任务。安装提交、激活、回退和 GC 按渠道串行，提交前复查序号及摘要，旧任务不得覆盖新决策。
-
-### 4.2 固定挂载与呈现
+在专用 Preload 挂载 `window.orbitCapsuleBridge`，所有渠道共享 `OrbitCapsuleBridgeV1`。LecDoc 保留 `window.orbitDocBridge` 兼容别名，生命周期方法指向同一实现，页面上下文、申请编辑权、浮层和主题等原有能力由 Doc 适配器保留。前端优先检测新桥，缺失时使用旧桥，避免重复注册或上报。普通浏览器无桥时跳过探针。
 
 ```ts
-interface ActiveDocMount {
-  mountId: string
-  artifactId: string
-  rootDir: string
-  activeRequests: number
-  draining: boolean
-}
-```
-
-1. `LocalDocHost` 在进程内只启动一次。每个 Doc View 固定一个不可变挂载。静态请求在首次异步等待前捕获挂载并加引用，响应结束、异常或中止时只释放一次。后台安装不能修改正在服务的根目录。动态导入 Mermaid、Excalidraw 时仍命中旧制品。
-2. 切换标签、SPA 路由、hash 变化、隐藏浮层或下载结束都不触发重建。工作区显示「云文档已更新，刷新后生效」与「立即刷新」。提示条占用宿主布局空间，同步缩小原生视图 bounds，避免被遮盖。
-3. 首开、休眠后重建、用户安全刷新时复核目标和入口。已有视图先完成握手，再保存规范 URL，显示宿主骨架，隐藏并关闭旧视图。旧挂载进入 `draining`，拒绝新静态请求，等待旧视图销毁并排空已有请求，再绑定新挂载。释放超时保留引用并进入可重试恢复态，禁止把旧请求改投新目录。
-4. 保持同一端口、同一共享 Session、同一 Origin，不清理 IndexedDB。启动前写 `pendingBoot`，注入新的 `attemptId` 并按规范 URL 恢复本地路由。新视图在 H2 前隐藏，H2 后满足激活、尺寸与浮层条件才显示。失败留在宿主骨架或恢复页，SSO 交互须单独可见。原生工作区持续提供反馈，避免白屏。
-5. `activateDoc` 仍可同步返回 `DocViewState` 的准备状态，通过现有 `stateChanged` 推送进展。所有异步回调校验当前视图代次。切走、重新激活、账号重置或关闭窗口时作废过时操作。登出优先执行原有销毁与 Cookie 排空，不能让旧身份因等待编辑响应而继续访问新会话。
-
-### 4.3 orbitDocBridge 安全握手
-
-拟在现有桥接上增加以下最小接口。LecDoc 对旧 Preload 进行能力检测，普通浏览器不依赖桥接。
-
-```ts
-interface OrbitDocBridgeV1 {
+interface OrbitCapsuleBridgeV1 {
+  readonly isOrbit: true
   readonly protocolVersion: 1
   reportReady(payload: { attemptId: string }): void
+  reportBootFailed(payload: { attemptId: string, reason?: string }): void
   reportEditorState(state: {
     dirty: boolean, pendingChanges: number, pendingUploads: number,
     composing: boolean, pendingForm: boolean, drawing: boolean
@@ -321,158 +204,79 @@ interface OrbitDocBridgeV1 {
 }
 ```
 
-- **准备**　主动刷新、普通重载和定时休眠共用 `prepareForReload`。主进程生成一次性 `requestId`，绑定视图、挂载及触发原因。`reportEditorState` 仅用于提示，不能代替本次确认。
-- **判定**　LecDoc 汇总所有编辑器、标题防抖、表单、上传、输入法组合、绘图弹窗。协作编辑器确认已同步、无待确认操作且 `provider.hasUnsyncedChanges === false`。对断连且无法确认的变更保守延后。纯只读且无待处理操作的页面无需等待不存在的 Provider。
-- **提交**　短暂冻结输入后复查，回传当次 `safe`。主进程再次核对挂载、策略、请求和视图状态，休眠还须确认仍未激活。否决、无响应、旧桥、超时或状态变化均取消销毁，解除冻结并稍后重试。页面端设自动解冻期限，主进程丢弃过期确认。旧视图迟到的 `ready` 和确认不能作用于新视图。
-- **身份**　新旧 Doc IPC 统一校验 `event.sender` 为当前 Doc WebContents、`senderFrame` 为活跃主框架、解析后的 `URL.origin` 精确等于允许源，并绑定主进程记录的挂载代次和本次启动。SSO、子框架和远端恢复页不得报告本地胶囊健康。宿主操作 IPC 仅接受主窗口。禁止把令牌、签名能力、文件路径或通用 IPC 暴露给页面。
+- **身份校验。** 沿用 [主进程桥接入口](../electron/main.ts#L220) 和 [视图校验](../electron/windows/windowManager.ts#L655)。宿主将渠道、WebContents、主框架、精确本地 Origin、`mountId` 和 `attemptId` 绑定。页面只回传宿主注入的尝试标识，不能指定渠道或挂载。拒绝过期视图、子框架、SSO 和远端页面的健康报告。桥接不暴露令牌、文件路径、签名能力或通用 IPC。
+- **编辑保护。** 刷新、可交互视图的故障恢复及休眠共用 [一次性握手](../electron/windows/windowManager.ts#L1102)。状态上报只用于提示。主进程生成 `requestId`，页面汇总编辑器、标题防抖、表单、上传、输入法组合和绘图。LecDoc 的 `apps/lec-doc/src/features/editor/orbit-editor.ts` 要求本地同步完成、已与远端同步、无本地变更且 `provider.hasUnsyncedChanges === false`。断连无法判断时否决。只读页面无需等待不存在的协作连接。
+- **确认与取消。** 页面短暂冻结输入并复查，主进程收到 `safe: true` 后再核对视图、挂载、路由、策略、暂存目标和激活状态。否决、缺失握手能力、3 秒超时或状态变化都保留原视图，页面最迟 4 秒自动解冻。协作确认不保证数据库已落盘，进程重启后不承诺恢复未同步草稿。
 
-## 5. 信任链、Health Gate 与磁盘生命周期
+### 5.2 固定挂载与安全切换
 
-### 5.1 V1.0 安全底线
+1. 每个视图固定一份不可变挂载。后台安装只更新暂存状态，工作区提示「云文档已更新，刷新后生效」。切换标签、SPA 导航和下载结束均不重建。静态请求在首次异步等待前取得引用，结束、中止或异常时只释放一次。旧视图首次加载绘图等资源仍读取旧包。
+2. 首开、休眠后重建或安全刷新时复核准入。已有视图通过握手后保存规范 URL，显示宿主骨架，停止接收旧挂载的新请求。销毁旧视图并排空已有请求后再绑定新挂载。排空超时保留引用，进入可重试恢复态，禁止旧请求改读新目录。
+3. Doc 在同一进程内保持同一回环端口、Origin 和共享 Session，不清理 IndexedDB。新视图在 H2 前隐藏，授权页面单独展示。视图代次变化时丢弃迟到回调。登出或切换账号优先失效旧会话、销毁视图并排空 Cookie 写入，避免旧身份进入新会话。
+
+### 5.3 安装、读取与回收
 
 | 关口 | 必须满足的条件 |
 | --- | --- |
-| 来源与签名 | 固定 HTTPS 主机和路径，禁止跨源重定向和任意 URL。预置当前、下一把 Ed25519 公钥，按 `keyId` 选取，拒绝未知密钥、算法或环境。先随宿主分发新公钥，再切签名，确认旧端覆盖后退役旧钥。私钥不进镜像、桌面包或日志。 |
 | 安装前 | 限制响应实际字节。校验策略信封、协议域和业务结构。先核对 `filesSha256` 再解析清单，核对渠道、路径、文件数、总大小。ZIP 流式写入临时文件，核对 `zipBytes` 和 `artifactId`，中断不提交。 |
 | 解压与发布 | 检查中央目录和本地头一致性。拒绝绝对路径、穿越、空段、NUL、盘符、Windows 设备名及路径别名、大小写或 Unicode 折叠冲突、链接、特殊文件、加密和不支持的压缩。限制声明值和实际输出。逐文件比对大小、摘要与完整集合，额外文件也拒绝。 |
-| 挂载与读取 | 每次挂载复核签名、清单、非空入口、占位符和本地 JS、CSS、modulepreload，拒绝未授权远端入口。仅在验证后的 HTML 上注入主题、白名单配置和启动参数。动态 chunk、Worker、WASM、字体等首次读取须校验并返回**同一份 Buffer**。按挂载代次限量缓存，淘汰后重读重验。禁止只缓存校验标记再按路径开流。 |
-| 本机 HTTP / WS | 仅监听 IPv4 回环，精确检查 Host 和端口。在读取 Cookie 前校验 Origin、请求上下文和方法，拒绝跨站敏感请求，保留明确的 SSO 回调。代理限定 `/api`、`/socket.io`、`/collab` 路径边界。静态只允许 GET、HEAD，规范化后查清单，SPA 回退仅限前端导航。胶囊响应采用 `no-store`，杜绝同源旧缓存跨代复用。 |
-| 视图隔离 | 保留 `contextIsolation: true`、`sandbox: true`、`nodeIntegration: false` 和专用 Preload。桥接适用第 4.3 节全部检查，拒绝仅凭 URL 前缀或页面声称的身份放行。 |
+| 挂载与读取 | 每次挂载复核签名、清单、非空入口、渠道声明的占位符和本地 JS、CSS、modulepreload，拒绝未授权远端入口。仅在验证后的 HTML 上注入主题、白名单配置和启动参数。动态 chunk、Worker、WASM、字体等首次读取须校验并返回**同一份 Buffer**。按挂载代次限量缓存，淘汰后重读重验。禁止只缓存校验标记再按路径开流。 |
+| 本机 HTTP / WS | 仅监听 IPv4 回环，精确检查 Host 和端口。在读取 Cookie 前校验 Origin、请求上下文和方法，拒绝跨站敏感请求，保留明确的 SSO 回调。Doc 代理限定 `/api`、`/socket.io`、`/collab` 路径边界。静态只允许 GET、HEAD，规范化后查清单，SPA 回退仅限前端导航。胶囊响应采用 `no-store`，杜绝同源旧缓存跨代复用。 |
+| 视图隔离 | 保留 `contextIsolation: true`、`sandbox: true`、`nodeIntegration: false` 和专用 Preload。桥接适用第 5.1 节全部检查，拒绝仅凭 URL 前缀或页面声称的身份放行。 |
 
-建议初始上限为策略 64 KiB、清单 2 MiB、ZIP 32 MiB、单文件 32 MiB、展开合计 128 MiB、3,000 个文件、20 层路径。以真实构建样本复核后再调整，策略不得抬高宿主上限。
+策略信封上限为 64 KiB，清单为 2 MiB。沿用[解压限额](../electron/archive/secureZipExtractor.ts#L11)，ZIP 和单文件各限 32 MiB，展开合计不超过 128 MiB、3,000 个文件和 20 层路径。策略不得抬高宿主上限。
 
-### 5.2 签名种子与首次上线
+`userData/capsules/<environment>/<channel>/` 下分 `staging/`、`artifacts/<artifactId>/` 和 `trash/`。每份制品目录保存 `dist/` 与原始 `files.json`。同卷临时目录完成全量验证后关闭文件句柄，原子改名到未占用的目标路径，再提交数据库指针。同摘要已存在则复核复用，禁止就地覆盖。启动时清理半包，复核无记录目录或不存在的引用，绝不凭目录存在自动激活。
 
-1. 先部署分发能力，生产发布首份包含握手代码的签名制品并回读验证。旧 Orbit 沿用已有内置资源。首份签名制品未就绪时不发布启用胶囊的新版 Orbit。
-2. 生产 CI 和本地 `pack:dir`、`package:mac`、`package:win` 均执行拟增的 `bundle:doc:seed` 与 `bundle:doc:verify`。同一次发布固定策略快照和制品摘要，两个平台共用。可复用已固定且重新验签的离线制品。`electron-builder.yml` 同时复制 `resources/lec-doc-dist/` 和 `resources/lec-doc-seed.json`。
-3. `app.isPackaged` 为真时只信任 `kind: 'signed'`。禁用 `ORBIT_DOC_DEV_URL`、`ORBIT_DOC_DIST_DIR`、相邻仓库、任意路径或环境覆写，打包前禁止跳过校验或容许缺失。运行中缺损只尝试其他合格签名制品或恢复页，不静默回退未经验证的目录或线上页面。
-4. 未打包开发态保留 Vite HMR、`bundle:doc` 与 `kind: 'development'`。开发数据与正式策略序号、目录、失败记录隔离。
+稳态保留当前健康、上一健康、待激活最多三个热更目录，随包种子单独只读。渠道软上限 150 MiB。运行视图、启动尝试、排空中的请求及安装任务持有引用，暂时超限时先推迟下载或清理。回收前串行复查所有指针和引用，先移至 `trash/` 再异步删除。Windows 遇 `EBUSY`、`EPERM`，若改名失败则原地标记 `gc_pending`，删除失败则保留回收目录。启动或空闲时退避重试，不阻塞新包安装。
 
-### 5.3 Health Gate 与自动回滚
+### 5.4 健康检查与本地回退
 
 | 关口 | 成功信号 | 失败与取消 |
 | --- | --- | --- |
 | H0 制品完整 | 安装完成、入口即时复核通过 | 安装前拒绝异常数据，已安装文件确定损坏立即隔离 |
-| H1 本地加载 | 主框架入口与关键资源加载成功，建议时限 10 秒 | 监听 Doc 自身加载失败和渲染进程退出，排除主动取消与正常导航 |
-| H2 应用就绪 | Router、Provider 初始化，正常应用壳首绘后由当前尝试报告 `ready`，建议时限 20 秒，允许展示 | 禁止在 `root.render()` 后直接报告。根 ErrorBoundary 兜底不报就绪。登录、离线或无权限提供对应界面，不据此判坏包 |
+| H1 本地加载 | 主框架入口与关键资源加载成功，时限 10 秒 | 监听 Doc 自身加载失败和渲染进程退出，排除主动取消与正常导航 |
+| H2 应用就绪 | Router、Provider 初始化，正常应用壳首绘后由当前尝试报告 `ready`，时限 20 秒，允许展示 | 禁止在 `root.render()` 后直接报告。根 ErrorBoundary 兜底不报就绪。登录、离线或无权限提供对应界面，不据此判坏包 |
 | H3 稳定运行 | H2 后观察 15 秒无致命故障才晋升健康 | 观察期崩溃不晋升。系统睡眠、实际切到后台、SSO 与授权停留暂停计时，启动骨架遮挡不暂停 |
 
-- **启动事务**　创建视图前写 `pendingBoot`，以 `attemptId + mountId + artifactId` 关联事件。H3 在一次同步事务内滚动健康指针、确认运行版本、清理待激活及本次临时失败和启动记录。主动退出或销毁取消对应尝试。重启发现未完成记录，优先恢复允许的健康版本，单次异常退出不永久隔离。
-- **故障归因**　入口或懒加载资源确定损坏立即隔离。可归因的启动超时、致命渲染错误或崩溃在 10 分钟内累计 2 次进入 `failedVersions`，记录摘要、宿主版本、桥协议、策略序号、原因与时间窗。单次打开最多自动恢复 2 次。签名拒绝、断网、磁盘不足、OOM、401/403、API 500、Yjs 故障及 SSO 重定向分别诊断，避免误封。仍有可交互编辑器时，恢复重建也须经过握手。
-- **回退顺序**　排除故障摘要，依次选允许的最近健康版本、上一健康版本、兼容且未撤销的签名种子。若均无效，只有 `remoteAllowed=true` 且用户明确选择时才进入独立远端模式或打开浏览器，否则呈现 Orbit 原生恢复页，提供重试或升级。远端运行不写本地健康记录。
+- **启动事务**　创建视图前写 `pendingBoot`，以 `attemptId + mountId + artifactId` 关联事件。H3 在一次同步事务内滚动健康指针、确认运行版本、清理本次临时失败和启动记录，保留期间新到的暂存目标。主动退出或销毁取消对应尝试。重启发现未完成记录，优先恢复允许的健康版本，单次异常退出不永久隔离。
+- **故障归因**　入口或懒加载资源确定损坏立即隔离。可归因的启动超时、致命渲染错误或崩溃在 10 分钟内累计 2 次即隔离，在 `failedVersions` 中记录摘要、宿主版本、桥协议、策略序号、原因与时间窗。单次打开最多自动恢复 2 次。签名拒绝、断网、磁盘不足、OOM、401/403、API 500、Yjs 故障及 SSO 重定向分别诊断，避免误封。仍有可交互编辑器时，恢复重建也须经过握手。
+- **回退顺序**　排除故障摘要，依次选允许的最近健康版本、上一健康版本、兼容且未撤销的签名种子。若均无效，只有 `remoteAllowed=true` 且用户明确选择时才打开浏览器，否则呈现 Orbit 原生恢复页，提供重试或升级。远端运行不写本地健康记录。
 - **防循环**　同摘要同宿主被隔离后，轮询和单纯提高策略序号均不解除。新摘要独立判定。协议或宿主发生变化时仅对相关兼容故障允许一次复测，手工恢复仍须满足最新准入规则。
 
-### 5.4 原子安装与 Windows 延迟 GC
+## 6. 本期改造清单与上线顺序
 
-`userData/capsules/<environment>/<channel>/` 下分 `staging/`、`artifacts/<artifactId>/` 和 `trash/`。每份制品目录保存 `dist/` 与原始 `files.json`。同卷临时目录完成全量验证后关闭文件句柄，原子改名到未占用的目标路径，再提交数据库指针。同摘要已存在则复核复用，禁止就地覆盖。启动时清理半包，复核无记录目录或不存在的引用，绝不凭目录存在自动激活。
+现有单渠道实现是改造起点。以下 Step 2–4 均属于 v0.2.10，验收用例是后续实施门槛。
 
-稳态保留当前健康、上一健康、待激活最多三个热更目录，按样本约 50 MiB，随包种子单独只读。建议渠道软上限 150 MiB。运行视图、启动尝试、排空中的请求及安装任务持有引用，暂时超限时先推迟下载或清理。回收前串行复查所有指针和引用，先移至 `trash/` 再异步删除。Windows 遇 `EBUSY`、`EPERM`，若改名失败则原地标记 `gc_pending`，删除失败则保留回收目录。启动或空闲时退避重试，不阻塞新包安装。
+### Step 2 · 建立 Orbit Server 中枢和平台权限
 
-## 6. 分期路线图与风险边界
+- [ ] 注册第 2 节模块、配置、实体和幂等迁移。接入三条公开 GET、三条管理路由、权限映射、事务发布服务与提交后广播。验证正式入口能将 `/api/capsules/v1/` 转发至 Orbit Server。
+- [ ] 将发布脚本、测试和向量迁到 `server/scripts/capsule/`，让 CLI 通过受保护的管理接口提交。用隔离 PostgreSQL、制品存储和测试密钥验证首次发布、并发冲突、回滚、权限和多副本读取。
+- [ ] 在 `server/` 执行 `bun run typecheck`、`bun run test`、`bun run build`，覆盖 `server/specs/schema-sql-integrity.spec.ts`，另执行迁入的 `node --test scripts/capsule/release.test.mjs`。
 
-| 版本 | 交付与退出条件 |
+### Step 3 · 收窄 LecDoc 职责，改造桌面通用运行时
+
+- [ ] LecDoc 完成参数化构建和桥接兼容，移除服务端胶囊模块、例外路由、存储配置与旧发布脚本。运行 `node --test services/lec-doc/scripts/capsule/build.test.mjs`，验证默认 Web 镜像与 `capsule-export` 的同源构建、无桥 Web 和新旧桥握手。代码改造与线上撤除顺序分开，按 Step 4 切流。
+- [ ] Orbit 完成通用分发源、注册表、持久化端口、渠道密钥环、种子和入口校验。更新 `electron/main.ts`、`electron/preload.ts`、`src/shared/ipc.ts` 及 WS 事件处理。迁移 `test/lecDocCapsuleSource.test.ts`，补齐注册表、端口、桥接和虚拟渠道隔离测试。
+- [ ] 同步调整 `scripts/prepare-lec-doc-seed.ts`、`scripts/verify-lec-doc-seed.ts` 和 `.github/workflows/release.yml`。生产源、渠道配置和校验逻辑与运行时共用。保留 `package.json` 中的 `bundle:doc:seed`、`bundle:doc:verify` 入口和 `electron-builder.yml` 资源映射。执行 `bun run typecheck`、`bun run test`、`bun run build`。
+
+### Step 4 · 切换分发源并验收双平台
+
+- [ ] 冻结旧发布入口，核对各环境是否有既有签名历史。若有，逐条验签并导入 PostgreSQL，保留序号、原始信封、载荷摘要、修订号和审计信息，复核历史制品可读。历史断档或同序冲突先核对，禁止重置客户端防回放下限。无历史时才从 `expectedSeq = 0` 首发。全程只有一个写入口。
+- [ ] 先上线 Orbit 读取与管理能力，在预发完成 A→B→A 回滚演练，经正式源完成发布和回读验签。确认新策略、ZIP 和清单可用后切换桌面与 CI，再下线 LecDoc 旧端点、撤销旧凭据。仍固定使用旧源的客户端无法从新源获取更新，需随 Orbit 主程序升级迁移。
+- [ ] 在 CI 固定同一份签名快照，执行 `bun run bundle:doc:seed` 和 `bun run bundle:doc:verify`。macOS 和 Windows 复用同一快照，解包复核 `resources/lec-doc-dist/` 与 `resources/lec-doc-seed.json` 对应内容。离线快照也须重新验签。打包态只接受签名种子，禁止开发地址、目录或环境覆写，缺失或损坏阻止打包。运行时种子损坏仍须遵守可验签的撤销和强制策略，仅允许其他合格签名制品或恢复页。未打包开发态保留 HMR 与 `bundle:doc`。
+- [ ] 在两端安装后回归第 7 节。各仓执行 `git diff --check`，Orbit 另执行 `node scripts/check-nested-ternaries.mjs`。记录检查时间、序号、摘要、耗时、隔离与回退原因，不记录页面内容、URL、令牌或密钥。
+
+## 7. 验收矩阵
+
+| 场景 | 必须观察到的结果 |
 | --- | --- |
-| V1.0 | LecDoc 自主发布、共享不可变制品与签名策略，Orbit 通用底座、签名种子、整包更新、安全切换与休眠、自动回退和延迟 GC。完成第 7 节全部验收。 |
-| V1.1 | 通过 `webRequest` 对 HTTP / WS 注入凭据并绑定请求身份，统一 Cookie 权威源、取消镜像。Doc 独立 nonce CSP 先用报告模式覆盖主题、编辑器、Mermaid、Excalidraw、Draw.io、Worker、附件和 SSO。接入 Orbit Server `RealtimeHub` 的 `capsule.updated`，仅触发重新拉取。 |
-| V2 | 多应用接入后建设 Orbit Server 统一 Capsule Registry，支持 LecDrive 等渠道、设备灰度、集中健康监控和自动止损。多版本平均压缩下载节省达到 60% 才引入 CAS 文件级增量，同卷硬链接组装，不支持时复制，保留整包回退。 |
-
-V1.0 记录序号、摘要、结果、检查时间、下载字节与耗时、激活耗时、隔离和回滚原因，避免采集页面内容、URL 或凭据。构建侧按相邻版本统计相同摘要文件数、复用字节、变更文件压缩体积，按 `1 − 预计增量下载字节 / 整包 ZIP 字节` 估算收益。
-
-**需评审确认的边界**　Host 和 Origin 无法证明请求一定来自指定视图。若首版必须抵御不受信任的本机进程调用代理，需将请求身份绑定提前。另需接受策略冻结风险及跨进程未同步草稿恢复限制。RustFS 实测结果决定唯一策略存储，阶段 0 未访问生产环境。
-
-## 7. V1.0 验收矩阵
-
-以下是实施后的验收目标。阶段列指首次可验证关键行为的阶段，Phase 7 统一回归全表。
-
-| 编号 | 场景 | 必须观察到的结果 | 阶段 |
-| --- | --- | --- | --- |
-| 01 | 首装且断网 | 签名种子可打开本地应用壳并呈现离线提示，不等待网络检查 | 7 |
-| 02 | Orbit 升级，残留较旧热更包 | 签名种子策略更新且允许时选种子，旧缓存不覆盖下限 | 4 |
-| 03 | 本地健康热更包比种子新 | 已知策略仍允许时继续使用较新热更包 | 4 |
-| 04 | 服务端从 revision 10 回滚到 9 | 更高序号的签名回滚生效，9 的原摘要和 revision 不变 | 3、4 |
-| 05 | 回滚后重放旧策略 | 拒绝低序号及同序号不同载荷，同序号同载荷幂等 | 4 |
-| 06 | 编辑中下载完成 | 光标、页面、协作连接保持，只有更新提示 | 6 |
-| 07 | 暂存完成后首次打开 Excalidraw | 旧挂载读取并校验旧 chunk，切换后仅使用新挂载 | 6 |
-| 08 | 切走标签且有未同步编辑 | 休眠和刷新都被否决，输入法、表单、上传及绘图同样受保护 | 2、6 |
-| 09 | 解压或目录改名后、事务前强退 | 重启不运行半包，清理残留或复核复用，健康版本可启动 | 5 |
-| 10 | ZIP、策略或清单被篡改 | 在相应验证关口拒绝，不提升策略或制品到未经验证的状态 | 4、5 |
-| 11 | 安装后修改入口 JS 或懒加载资源 | 挂载前或首次读取拒绝，绝不返回被改字节，转入恢复 | 6 |
-| 12 | 新版 React 启动失败或观察期崩溃 | 不晋升健康，按阈值隔离并回退到允许版本 | 7 |
-| 13 | 新版无法完成 SSO | 呈现鉴权恢复，可继续交互，不误记为制品损坏 | 7 |
-| 14 | 强制更新且下载失败 | 旧编辑会话受保护，新开阻塞，撤销版本不可重启 | 5、7 |
-| 15 | 目标要求更高 Orbit 版本 | 停止无效下载，保留允许版本或引导升级宿主 | 4 |
-| 16 | Windows 锁住旧文件 | 新包仍能提交，解锁后启动或空闲 GC 清理成功 | 5 |
-| 17 | 下载中收到撤销或新策略 | 旧任务取消或提交被拒绝，不覆盖新暂存状态 | 5 |
-| 18 | K3s 新旧副本混合或并发发布 | 任一副本可读取同一策略对应制品，旧流水线不能覆盖新目标 | 3 |
-| 19 | 切换账号时代理请求尚未结束 | 旧视图失效，等待已发出的 Cookie 写入，迟到响应不污染新账号 | 6 |
-| 20 | 多次检查命中同一坏版本 | 相同摘要不反复下载、启动和崩溃，超限显示恢复页 | 7 |
-
-## 8. V1.0 渐进实施
-
-以下是后续拟改文件清单，均相对各阶段所属仓库根目录。命令在对应仓库根执行，新增脚本和测试随所在阶段交付。每阶段单独汇报改动、测试结果、失败样本和待决项。Phase 1～6 保持现有生产 Orbit 启动路径，Phase 7 统一启用。当前阶段不执行下列实施操作。
-
-### Phase 1 · 从原始 dist 生成可复验制品
-
-**仓库与前置**　`lec-doc`，阶段 0 评审通过即可。推荐先做这一阶段，直接验证普通 Web 构建能否承担两端交付，后续签名、安装和桥接都可使用真实输入。
-
-- 新增 `services/lec-doc/scripts/capsule/build.mjs`、`services/lec-doc/scripts/capsule/build.test.mjs`。
-- 修改 `deploy/lec-doc/Dockerfile`，复用已有 `build` 阶段和服务端依赖 `jszip`，增加可导出的 `capsule-export` 阶段，保留最终 Web 运行镜像为默认目标。
-- 交付 ZIP、清单和构建摘要，输出到 `dist` 之外，不触碰运行时 HTML、生产凭据、上传或策略。固定输入打包两次字节一致，拒绝被注入配置的入口、路径冲突、缺失入口依赖。比较同一构建的 Web 目录与解包目录文件集合和摘要。
-- **门槛**　`node --test services/lec-doc/scripts/capsule/build.test.mjs`、`pnpm build`、`docker build --target capsule-export --output type=local,dest=/tmp/lec-capsule -f deploy/lec-doc/Dockerfile .` 和 `docker build -f deploy/lec-doc/Dockerfile -t lec-doc:capsule-local .` 均成功。汇报文件数量、压缩前后字节数与两份 SHA256。
-
-### Phase 2 · 让同一份前端安全响应宿主
-
-**仓库与前置**　`lec-doc`，依赖 Phase 1 的普通 Web 构建样本。以模拟桥接验证，不依赖新版 Orbit 或线上策略。
-
-- 新增 `apps/lec-doc/src/lib/orbit-lifecycle.ts`、`apps/lec-doc/src/lib/orbit-lifecycle.test.ts`、`apps/lec-doc/src/components/shell/OrbitBootReporter.tsx`、`apps/lec-doc/src/components/shell/OrbitBootReporter.test.tsx`。
-- 修改 `apps/lec-doc/src/lib/orbit-bridge.ts`、`apps/lec-doc/src/main.tsx`、`apps/lec-doc/src/App.tsx`、`apps/lec-doc/src/components/shell/WorkspaceShell.tsx`、`apps/lec-doc/src/pages/auth/login.tsx`。
-- 修改 `apps/lec-doc/src/features/editor/page-editor.tsx`、`apps/lec-doc/src/features/editor/title-editor.tsx`、`apps/lec-doc/src/features/attachments/services/attachment-service.ts`、`apps/lec-doc/src/features/editor/components/excalidraw/excalidraw-menu.tsx`、`apps/lec-doc/src/features/editor/components/excalidraw/excalidraw-view.tsx`、`apps/lec-doc/src/features/editor/components/drawio/drawio-menu.tsx`、`apps/lec-doc/src/features/editor/components/drawio/drawio-view.tsx`。
-- 交付应用壳探针、表单和编辑状态汇总、冻结复查与超时解冻。覆盖无桥、旧桥、首屏异常、协作未确认、输入法、标题、上传、绘图和迟到请求。普通 Web 和旧 Orbit 均保持可用。
-- **门槛**　`pnpm --dir deploy/lec-doc --filter client test`、`pnpm --dir deploy/lec-doc --filter client build`，并用 Phase 1 脚本复验新产物。覆盖 08 的页面侧条件。
-
-### Phase 3 · 只读分发、受保护发布与回滚
-
-**仓库与前置**　`lec-doc`，依赖 Phase 1 和 2。先用临时密钥与隔离存储验证，实际发布前确认 RustFS 条件写、发布环境和部署身份来源。
-
-- 修改 `services/lec-doc/src/core/core.module.ts`、`services/lec-doc/src/main.ts`、`deploy/lec-doc/.env.example`。注册模块，仅为三个公开 GET 路由处理工作区检查例外，保持其他路由原有鉴权。环境样例只列配置名称。
-- 新增 `services/lec-doc/src/core/lec/capsule/capsule.module.ts`、`services/lec-doc/src/core/lec/capsule/capsule.controller.ts`、`services/lec-doc/src/core/lec/capsule/capsule.service.ts`、`services/lec-doc/src/core/lec/capsule/capsule.spec.ts`。
-- 新增 `services/lec-doc/scripts/capsule/probe-storage.mjs`、`services/lec-doc/scripts/capsule/release.mjs`、`services/lec-doc/scripts/capsule/release.test.mjs`、`services/lec-doc/scripts/capsule/policy-vector.json`。由受保护环境调用同一脚本执行上传、发布或回滚，导出仅含测试公钥的跨仓验签样本。
-- 仅 PG 分支新增 `services/lec-doc/src/database/migrations/20261214T120000-lec-capsule-releases.ts`、`services/lec-doc/src/core/lec/capsule/capsule-release.repo.ts`，由 `pnpm --dir deploy/lec-doc --filter server migration:codegen` 更新 `services/lec-doc/src/database/types/db.d.ts`。迁移文件时间戳为拟用值，实施时校验排序。
-- **门槛**　`node --test services/lec-doc/scripts/capsule/release.test.mjs`、`pnpm --dir deploy/lec-doc --filter server exec jest --runInBand --testPathPatterns=/src/core/lec/capsule/`、`pnpm --dir deploy/lec-doc --filter server build` 及 Phase 1 默认镜像构建。隔离环境执行 `node services/lec-doc/scripts/capsule/probe-storage.mjs`，保留条件写结果。两副本验证 ETag、非法 ID、404、并发单胜、A→B→A 和旧任务拒绝。PG 分支另验空库迁移、事务竞争与回退。覆盖 04、18。
-
-### Phase 4 · 验签、选择策略与安全解压
-
-**仓库与前置**　`lec-orbit`，依赖 Phase 1 制品格式和 Phase 3 签名样本。只接入纯逻辑与小程序适配器，不注册下载任务。
-
-- 新增 `electron/archive/secureZipExtractor.ts`、`electron/capsules/capsuleTypes.ts`、`electron/capsules/capsulePolicy.ts`、`electron/capsules/capsuleVerifier.ts`。修改 `electron/miniapp/zipExtractor.ts`，保留同步、异步导出和小程序 manifest、前缀与备份恢复语义。
-- 新增 `test/fixtures/capsule/policy-vector.json`、`test/secureZipExtractor.test.ts`、`test/capsulePolicy.test.ts`、`test/capsuleVerifier.test.ts`。固定样本与 Phase 3 逐字节对齐，覆盖密钥轮换、错误环境、同序冲突、种子优先级、撤销、版本区间、路径别名与真实输出超限。
-- **门槛**　`bun test --isolate test/secureZipExtractor.test.ts test/capsulePolicy.test.ts test/capsuleVerifier.test.ts test/miniappZip.test.ts test/zipExtractorAsync.test.ts` 和 `bun run typecheck`。覆盖 02～05、10、15。
-
-### Phase 5 · 安装、持久化与延迟回收
-
-**仓库与前置**　`lec-orbit`，依赖 Phase 4。使用可控时钟、临时 SQLite 和 HTTP 测试源，不替换运行中的视图。
-
-- 新增 `electron/capsules/sources/lecDocCapsuleSource.ts`、`electron/capsules/capsuleInstaller.ts`、`electron/capsules/capsuleStore.ts`、`electron/capsules/capsuleManager.ts`。修改 `electron/storage/localDb.ts`。
-- 新增 `test/lecDocCapsuleSource.test.ts`、`test/capsuleInstaller.test.ts`、`test/capsuleStore.test.ts`、`test/capsuleManager.test.ts`，修改 `test/localDb.test.ts`。
-- 交付节流与请求合并、流式限额下载、原子安装、四状态读写、断点清理和引用保护。验证旧数据库升级、内存回退、改名后断电、撤销竞态、下载失败后强制约束仍有效、Windows 锁文件退避。
-- **门槛**　`bun test --isolate test/lecDocCapsuleSource.test.ts test/capsuleInstaller.test.ts test/capsuleStore.test.ts test/capsuleManager.test.ts test/localDb.test.ts` 和 `bun run typecheck`。在 Windows 实机或 CI 复测占用、解锁和回收。覆盖 09、10、14、16、17。
-
-### Phase 6 · 固定挂载、安全刷新与休眠
-
-**仓库与前置**　`lec-orbit`，依赖 Phase 2、4、5。通过测试注入签名挂载和模拟编辑器，保留旧启动入口，待 Phase 7 成套切换。
-
-- 修改 `electron/doc/localDocHost.ts`、`electron/doc/docRoute.ts`、`electron/doc/docPreload.ts`、`electron/windows/windowManager.ts`、`electron/main.ts`、`electron/preload.ts`、`src/shared/ipc.ts`、`src/services/orbitClient.ts`、`src/stores/useOrbitStore.ts`、`src/pages/doc-workspace/index.tsx`、`src/pages/doc-workspace/DocWorkspace.module.css`。
-- 新增 `test/docCapsuleMount.test.ts`、`test/docCapsuleBridge.test.ts`、`test/docCapsuleWorkspace.test.tsx`。修改 `test/localDocHost.test.ts`、`test/docRoute.test.ts`。
-- 交付按读验证、排空、请求来源校验、桥接握手、骨架与提示。验证相同端口切换、延迟 chunk、错误 frame、过期确认、休眠中重新激活、登录跳转、账号切换、HTTP / WS Cookie 和浮层避让。未启用新版协议的生产路径不得等待不存在的 ready。
-- **门槛**　`bun test --isolate test/docCapsuleMount.test.ts test/docCapsuleBridge.test.ts test/docCapsuleWorkspace.test.tsx test/localDocHost.test.ts test/docRoute.test.ts`、`bun run typecheck`、`bun run build`。覆盖 06～08、11、19。
-
-### Phase 7 · 健康自愈、正式种子与生产启用
-
-**仓库与前置**　`lec-orbit`，依赖 Phase 3 已提供可回读的正式签名胶囊，Phase 4～6 通过。先完成故障注入和双平台打包校验，再启用生产启动路径。
-
-- 新增 `electron/capsules/capsuleHealth.ts`，修改 `electron/capsules/capsuleManager.ts`、`electron/capsules/capsuleStore.ts`、`electron/main.ts`、`electron/windows/windowManager.ts`、`electron/doc/localDocHost.ts`、`src/pages/doc-workspace/index.tsx`、`src/pages/doc-workspace/DocWorkspace.module.css`。
-- 新增 `scripts/prepare-lec-doc-seed.ts`、`scripts/verify-lec-doc-seed.ts`。修改 `scripts/bundle-lec-doc.mjs`、`package.json`、`electron-builder.yml`、`.github/workflows/release.yml`、`.gitignore`。构建生成 `resources/lec-doc-seed.json` 和 `resources/lec-doc-dist/`，不手工提交产物。
-- 新增 `test/capsuleHealth.test.ts`、`test/capsuleSeed.test.ts`、`test/capsuleRecovery.test.ts`，修改 `test/bundleLecDoc.test.ts`。验证未完成启动、H2 与 H3 分离、SSO 暂停、崩溃隔离、强制准入、离线首开、生产拒绝开发种子与环境覆写。
-- **门槛**　`bun test --isolate test/capsuleHealth.test.ts test/capsuleSeed.test.ts test/capsuleRecovery.test.ts test/bundleLecDoc.test.ts`、`bun run bundle:doc:seed`、`bun run bundle:doc:verify`、`bun run typecheck`、`bun run test`、`bun run build`。分别在 macOS 和 Windows 执行 `bun run package:mac`、`bun run package:win`，解包复核两个资源路径、策略和摘要，安装后走完 01～20，重点验证 01、12～14、20。发布与回滚演练通过后再放行。
-
-**共同门槛**　各阶段执行 `git diff --check`。Orbit 各阶段另执行 `node scripts/check-nested-ternaries.mjs`，目标为 0 处。独立报告基线问题，不通过缩小扫描范围、跳过测试或降低签名要求放行。
+| 迁移与并发 | 空库可建表，重复迁移不改既有渠道配置。两个副本以相同 `expectedSeq` 首发或更新时仅一个提交，另一个收到 409。失败无新记录或推送。RustFS 不支持条件写时结果相同。 |
+| 权限与审计 | 未登录 401，无权限 403。非队长按角色或显式权限操作。仅队长、其他组织同名角色、只读令牌不能写。仅发布权无法伪装回滚。CLI 与管理接口的审计主体、部署及镜像信息可追溯，旧队长接口回归通过。 |
+| 分发与制品 | 三条公开 GET 无需登录，多副本返回相同信封和原始字节。验证 ETag、304、非法路径、停用渠道、缺失对象和拒绝重定向。LecDoc 后端无胶囊路由或凭据。相同输入两次构建字节一致。 |
+| 渠道隔离 | 用测试注册项和 `lec-doc` 同时运行，即使序号或 ZIP 摘要相同，密钥、清单、种子、目录、ETag、指针、隔离和回收也不串用。拒绝跨渠道签名、预发密钥进入生产及专属环未知密钥。 |
+| 通知与离线 | 重复、乱序、伪造大序号只触发本渠道节流检查，未知渠道无任务。漏推由轮询恢复。无已验签缓存不能接受 304。首次断网可从签名种子打开本地应用壳。 |
+| 版本与准入 | 种子和缓存取可信最高序号。拒绝重放及同序异载荷，同序同载荷幂等。回滚序号前进、修订号保留。宿主过旧提示升级。撤销或强制更新后即使下载失败也阻止不合格版本重启，保护现有编辑。 |
+| 安装与磁盘 | 拒绝篡改、路径别名、超限解压和清单外文件。安装中撤销、解压中断、改名后事务前强退都不激活半包。入口或延迟资源损坏不返回坏字节。Windows 锁文件不阻塞新包，解锁后可回收。 |
+| 编辑与身份 | 暂存不打断光标、路由和协作。未同步、输入法、表单、绘图、上传、超时或休眠时重新激活均否决销毁。旧请求排空后才能换包。拒绝子框架和迟到确认，账号切换无旧 Cookie 回写。 |
+| 健康回退 | 首屏失败或观察期崩溃不晋升健康，达到阈值后隔离并有限回退。登录、离线及服务异常不误封。重复检查不反复启动同一坏包，无允许候选时进入恢复页。 |
