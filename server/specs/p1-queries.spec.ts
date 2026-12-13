@@ -4,6 +4,7 @@ import { expect, it } from 'bun:test';
 import { AnnouncementsService } from '../src/modules/announcements/announcements.service.js';
 import { PunchTeamOpsController } from '../src/modules/punch/punch-team-ops.controller.js';
 import { MailService } from '../src/modules/mail/mail.service.js';
+import { OrbitPermission } from '../src/modules/auth/auth.types.js';
 import { MiniAppsService } from '../src/modules/miniapps/miniapps.service.js';
 
 it('邮件摘要与详情逐字段一致，保留重试资格、批次计数和完整正文', async () => {
@@ -155,16 +156,20 @@ it('全是未发布草稿时不绑定活跃版本，仍返回最新、待审和�
 });
 
 for (const history of [1, 10, 50]) {
-  it(`工坊从 ${history} 条历史中按时间与编号选取版本并区分作者、队长和成员`, async () => {
+  it(`工坊从 ${history} 条历史中按时间与编号选取版本并区分作者、审核人、管理员与普通成员`, async () => {
     const db = new Database(':memory:');
     try {
       db.exec('CREATE TABLE mini_app_versions(id TEXT, app_id TEXT, channel TEXT, status TEXT, created_at INT)');
+      function versionStatus(i: number) {
+        if (i === 0 || i === history - 2) return 'approved';
+        return i === history - 1 ? 'withdrawn' : 'pending';
+      }
       const versions = Array.from({ length: history }, (_, i) => ({
         id: String(i).padStart(3, '0'),
         appId: '游戏',
         createdAt: new Date(i < history - 3 ? i : history),
         channel: 'release',
-        status: i === 0 || i === history - 2 ? 'approved' : i === history - 1 ? 'withdrawn' : 'pending',
+        status: versionStatus(i),
       })).reverse();
       const add = db.prepare('INSERT INTO mini_app_versions VALUES(?,?,?,?,?)');
       for (const v of versions) add.run(v.id, v.appId, v.channel, v.status, v.createdAt.getTime());
@@ -237,7 +242,11 @@ for (const history of [1, 10, 50]) {
         appRepo: { createQueryBuilder: () => apps },
         versionRepo: { createQueryBuilder: () => versionsQb },
       });
-      for (const user of [{ userId: '甲' }, { userId: '乙', isCaptain: true }, { userId: '丙' }]) {
+      const captain = { userId: '队长', isCaptain: true, permissions: [] };
+      const reviewer = { userId: '审核人', permissions: [OrbitPermission.MiniappReview] };
+      const manager = { userId: '管理员', permissions: [OrbitPermission.MiniappManage] };
+      expect(await service.list(captain as never, {})).toEqual([]);
+      for (const user of [{ userId: '甲' }, reviewer, manager, { userId: '丙' }]) {
         app.status = user.userId === '丙' ? 'published' : 'suspended';
         db.query('UPDATE mini_apps SET status=?').run(app.status);
         const [item] = await service.list(user as never, {});
@@ -250,19 +259,20 @@ for (const history of [1, 10, 50]) {
         expect<unknown>(item!.latestVersion?.id).toBe(
           history === 1 || user.userId !== '丙' ? versions[0]!.id : undefined,
         );
-        expect<unknown>(item!.canDeleteGame).toBe(user.userId === '甲' ? true : undefined);
+        expect<unknown>(item!.canDeleteGame).toBe(user.userId === '甲' || user === manager ? true : undefined);
         expect<unknown>(item!.recoveryVersion?.id).toBe(user.userId === '甲' ? versions[0]!.id : undefined);
       }
       db.exec('UPDATE orbit_members SET is_test_account=1');
-      expect(await service.list({ userId: '队长', isCaptain: true } as never, {})).toEqual([]);
+      expect(await service.list(reviewer as never, {})).toEqual([]);
       expect(await service.list({ userId: '测试', isTestAccount: true } as never, {})).toHaveLength(1);
       db.exec('UPDATE orbit_members SET is_test_account=0');
       if (history > 1) {
         versions[0]!.status = 'pending';
         db.query('UPDATE mini_app_versions SET status=? WHERE id=?').run('pending', versions[0]!.id);
-        expect<unknown>(
-          (await service.list({ userId: '甲' } as never, { pending: true }))[0]?.pendingVersion?.id,
-        ).toBe(versions[0]!.id);
+        expect(await service.list(captain as never, { pending: true })).toEqual([]);
+        for (const user of [{ userId: '甲' }, reviewer, manager]) {
+          expect((await service.list(user as never, { pending: true }))[0]?.pendingVersion?.id).toBe(versions[0]!.id);
+        }
       }
     } finally {
       db.close();

@@ -6,7 +6,7 @@
  *   2. ctx.realtime（复用 RealtimeHub /api/v1/ws 实现发暗牌点对点推送与房间广播）
  *   3. ctx.kv（PostgreSQL 应用级持久化全局 KV）
  *   4. ctx.economy（仅限本应用订单的赌约核验与零和结算）
- *   5. ctx.secrets（AES-256-GCM 加密托管环境变量，作者自助配置、队长可查名不可窃取明文）
+ *   5. ctx.secrets（AES-256-GCM 加密托管环境变量，作者自助配置、小应用管理员可查名不可窃取明文）
  */
 import { randomUUID } from 'node:crypto';
 import {
@@ -30,7 +30,7 @@ import { Redis } from 'ioredis';
 import { DataSource, Repository, type EntityManager } from 'typeorm';
 import { openAppSecret, sealAppSecret } from '../../common/utils/crypto-secret.js';
 import { APP_CONFIG, type AppConfig } from '../../config/env.config.js';
-import type { AuthUser } from '../auth/auth.types.js';
+import { hasAnyPermission, hasPermission, OrbitPermission, type AuthUser } from '../auth/auth.types.js';
 import { EconomyGatewayService } from '../economy/economy-gateway.service.js';
 import type { InternalSettleWagerInput } from '../economy/economy.types.js';
 import { MiniAppEntity } from '../miniapps/entities/mini-app.entity.js';
@@ -178,21 +178,26 @@ export class FunctionsService implements OnModuleInit, OnModuleDestroy {
     await manager.save(MiniAppFunctionBundleEntity, copy);
   }
 
-  /** 作者或队长查看某版本的云函数源码（用于队长审核代码与作者自查）。 */
   private async requireAvailableApp(appId: string): Promise<MiniAppEntity> {
     const app = await this.appRepo.findOne({ where: { id: appId } });
     if (!app || app.status === 'deleted') throw new NotFoundException('工坊应用不存在');
     return app;
   }
 
+  // 审稿人可以查看源码并调试预览，环境变量与运行日志仍需管理权限。
+  private canInspectApp(user: AuthUser, app: MiniAppEntity): boolean {
+    return app.ownerId === user.userId || (!user.isTestAccount &&
+      hasAnyPermission(user, [OrbitPermission.MiniappReview, OrbitPermission.MiniappManage]));
+  }
+
   private canManageApp(user: AuthUser, app: MiniAppEntity): boolean {
-    return app.ownerId === user.userId || (user.isCaptain && !user.isTestAccount);
+    return app.ownerId === user.userId || (!user.isTestAccount && hasPermission(user, OrbitPermission.MiniappManage));
   }
 
   async getVersionFunctionsSource(user: AuthUser, appId: string, versionId: string) {
     const app = await this.requireAvailableApp(appId);
-    if (!this.canManageApp(user, app)) {
-      throw new ForbiddenException('仅作品作者或队长可查看云函数源码');
+    if (!this.canInspectApp(user, app)) {
+      throw new ForbiddenException('仅作者、审核人或小应用管理员可查看云函数源码');
     }
 
     const bundle = await this.bundleRepo.findOne({ where: { versionId, appId } });
@@ -287,11 +292,11 @@ export class FunctionsService implements OnModuleInit, OnModuleDestroy {
       );
     }
 
-    // 2. 校验应用与目标版本（普通成员仅能调用已上架的 activeVersion；作者/队长可测试指定 previewVersionId）
+    // 2. 校验应用与目标版本（普通成员仅能调用已上架的 activeVersion；作者、审核人和小应用管理员可测试指定 previewVersionId）
     let targetVersionId = app.activeVersionId;
     if (opts?.previewVersionId) {
-      if (!this.canManageApp(user, app)) {
-        throw new ForbiddenException('仅作者或队长可调试未上架的预览版本云函数');
+      if (!this.canInspectApp(user, app)) {
+        throw new ForbiddenException('仅作者、审核人或小应用管理员可调试未上架的预览版本云函数');
       }
       targetVersionId = opts.previewVersionId;
     } else if (app.status !== 'published' || !targetVersionId) {
@@ -712,7 +717,7 @@ export class FunctionsService implements OnModuleInit, OnModuleDestroy {
   async listSecrets(user: AuthUser, appId: string) {
     const app = await this.requireAvailableApp(appId);
     if (!this.canManageApp(user, app)) {
-      throw new ForbiddenException('仅作品作者或队长可管理环境变量');
+      throw new ForbiddenException('仅作品作者或小应用管理员可管理环境变量');
     }
     const rows = await this.secretRepo.find({
       where: { appId },
@@ -730,7 +735,7 @@ export class FunctionsService implements OnModuleInit, OnModuleDestroy {
   async upsertSecret(user: AuthUser, appId: string, name: string, value: string) {
     const app = await this.requireAvailableApp(appId);
     if (!this.canManageApp(user, app)) {
-      throw new ForbiddenException('仅作品作者或正式队长可配置环境变量');
+      throw new ForbiddenException('仅作品作者或小应用管理员可配置环境变量');
     }
     const cleanName = name.trim().toUpperCase();
     if (!SECRET_NAME_RE.test(cleanName)) {
@@ -761,7 +766,7 @@ export class FunctionsService implements OnModuleInit, OnModuleDestroy {
   async deleteSecret(user: AuthUser, appId: string, name: string) {
     const app = await this.requireAvailableApp(appId);
     if (!this.canManageApp(user, app)) {
-      throw new ForbiddenException('仅作品作者或正式队长可删除环境变量');
+      throw new ForbiddenException('仅作品作者或小应用管理员可删除环境变量');
     }
     await this.secretRepo.delete({ appId, name: name.trim().toUpperCase() });
     return { ok: true };
@@ -776,7 +781,7 @@ export class FunctionsService implements OnModuleInit, OnModuleDestroy {
   ): Promise<{ items: FnInvocationLogEntry[] }> {
     const app = await this.requireAvailableApp(appId);
     if (!this.canManageApp(user, app)) {
-      throw new ForbiddenException('仅作品作者或队长可查看云函数运行日志');
+      throw new ForbiddenException('仅作品作者或小应用管理员可查看云函数运行日志');
     }
     return { items: this.ringLogger.list(appId, limit) };
   }

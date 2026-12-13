@@ -10,7 +10,7 @@ import {
 import { FunctionsService } from '../src/modules/functions/functions.service.js';
 import { validateZipBundle } from '../src/modules/miniapps/miniapp-validator.util.js';
 import { loadAppConfig } from '../src/config/env.config.js';
-import type { AuthUser } from '../src/modules/auth/auth.types.js';
+import { OrbitPermission, type AuthUser } from '../src/modules/auth/auth.types.js';
 
 function createMockFunctionsService(appStatus = 'published') {
   const versionId = '00000000-0000-4000-8000-000000000001';
@@ -56,7 +56,10 @@ function createMockFunctionsService(appStatus = 'published') {
     cfg,
     { findOne: async () => ({ id: 'test-app', ownerId: 'test-author', status: appStatus, activeVersionId: versionId }) } as never,
     { findOne: async () => ({ id: versionId, status: 'approved', manifestJson: { permissions: { scopes: ['cloud.functions'] } } }) } as never,
-    { findOne: async () => ({ routesJson: ['test'], timeoutMs: 1000, allowStreaming: false }) } as never,
+    { findOne: async () => ({
+      routesJson: ['test'], timeoutMs: 1000, allowStreaming: false,
+      filesJson: [{ path: 'test.ts', isBinary: false, contentBase64: Buffer.from('示例源码').toString('base64') }],
+    }) } as never,
     {} as never,
     { find: async () => [] } as never,
     economyMock as never,
@@ -66,20 +69,20 @@ function createMockFunctionsService(appStatus = 'published') {
 }
 
 describe('Orbit FaaS（方案 E）核心安全与平台底座能力', () => {
-  it('让作者和队长访问已删除游戏的云函数时返回 404', async () => {
+  it('作者和小应用管理员访问已删除游戏的云函数时返回 404', async () => {
     const { service } = createMockFunctionsService('deleted');
     const author = { permissions: [] as string[], userId: 'test-author', isCaptain: false } as AuthUser;
-    const captain = { permissions: [] as string[], userId: 'captain', isCaptain: true } as AuthUser;
+    const manager = { permissions: [OrbitPermission.MiniappManage], userId: 'manager', isCaptain: false } as AuthUser;
     const app = 'test-app';
     const version = '00000000-0000-4000-8000-000000000001';
     const calls = [
       service.getVersionFunctionsSource(author, app, version),
-      service.invokeFunction(captain, app, 'test', null, { previewVersionId: version }),
+      service.invokeFunction(manager, app, 'test', null, { previewVersionId: version }),
       service.getInternalBundle(app, version),
       service.listSecrets(author, app),
       service.upsertSecret(author, app, 'TEST_VALUE', 'placeholder'),
       service.deleteSecret(author, app, 'TEST_VALUE'),
-      service.getInvocationLogs(captain, app),
+      service.getInvocationLogs(manager, app),
     ];
     const results = await Promise.allSettled(calls);
     for (const result of results) {
@@ -88,9 +91,34 @@ describe('Orbit FaaS（方案 E）核心安全与平台底座能力', () => {
     }
   });
 
-  it('测试队长不可访问他人的云函数，调用本人应用时只得到普通权限', async () => {
+  it('仅有审核权可看他人源码和调试预览，不能读写或删除环境变量及查看日志', async () => {
+    const { service, versionId } = createMockFunctionsService('draft');
+    const app = 'test-app';
+    const reviewer = { userId: 'reviewer', permissions: [OrbitPermission.MiniappReview], isCaptain: false } as AuthUser;
+    const preview = (user: AuthUser) => service.invokeFunction(user, app, 'test', null, { previewVersionId: versionId });
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = (async (_url, _init) => Response.json({ ok: true })) as typeof fetch;
+    try {
+      for (const user of [reviewer, { ...reviewer, permissions: [OrbitPermission.MiniappManage] }]) {
+        expect((await service.getVersionFunctionsSource(user, app, versionId)).files[0]?.source).toBe('示例源码');
+        expect((await preview(user)).status).toBe(200);
+      }
+      for (const user of [{ ...reviewer, isCaptain: true, permissions: [] }, { ...reviewer, isTestAccount: true }]) {
+        await expect(service.getVersionFunctionsSource(user, app, versionId)).rejects.toMatchObject({ status: 403 });
+        await expect(preview(user)).rejects.toMatchObject({ status: 403 });
+      }
+      await expect(service.listSecrets(reviewer, app)).rejects.toMatchObject({ status: 403 });
+      await expect(service.upsertSecret(reviewer, app, 'DEMO', '示例')).rejects.toMatchObject({ status: 403 });
+      await expect(service.deleteSecret(reviewer, app, 'DEMO')).rejects.toMatchObject({ status: 403 });
+      await expect(service.getInvocationLogs(reviewer, app)).rejects.toMatchObject({ status: 403 });
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  it('有管理权限的测试队长不可访问他人的云函数，调用本人应用时只得到普通权限', async () => {
     const { service, cfg, versionId } = createMockFunctionsService();
-    const tester = { permissions: [] as string[], userId: 'tester', isCaptain: true, isTestAccount: true, displayName: '测试' } as AuthUser;
+    const tester = { permissions: [OrbitPermission.MiniappManage], userId: 'tester', isCaptain: true, isTestAccount: true, displayName: '测试' } as AuthUser;
     const appId = 'test-app';
     const denied = await Promise.allSettled([
       service.invokeFunction(tester, appId, 'test', null),
@@ -111,6 +139,18 @@ describe('Orbit FaaS（方案 E）核心安全与平台底座能力', () => {
       return Response.json({ ok: true });
     }) as typeof fetch;
     try {
+      // 第三方脚本仍读取队长身份，管理权限不能改变运行时身份。
+      for (const isCaptain of [true, false]) {
+        const user = {
+          ...tester, userId: 'member', isTestAccount: false, isCaptain,
+          permissions: isCaptain ? [] : [OrbitPermission.MiniappManage],
+        };
+        expect((await service.invokeFunction(user, appId, 'test', null)).status).toBe(200);
+        const token = requestHeaders?.get('X-Orbit-Fn-Context-Token') ?? '';
+        expect(verifyFnContextToken(cfg.internalServiceToken, token)?.isCaptain).toBe(isCaptain);
+        const meta = JSON.parse(Buffer.from(requestHeaders?.get('X-Orbit-Fn-Meta') ?? '', 'base64').toString());
+        expect(meta.user.isCaptain).toBe(isCaptain);
+      }
       const author = { ...tester, userId: 'test-author' };
       expect((await service.invokeFunction(author, appId, 'test', null, { previewVersionId: versionId })).status).toBe(200);
       const claims = verifyFnContextToken(cfg.internalServiceToken, requestHeaders?.get('X-Orbit-Fn-Context-Token') ?? '');
