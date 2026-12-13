@@ -11,6 +11,7 @@ import {
   Optional,
   ServiceUnavailableException,
 } from '@nestjs/common';
+import { PATH_METADATA } from '@nestjs/common/constants.js';
 import { ORBIT_AUTH_USER_KEY } from '../decorators/current-user.decorator.js';
 import { AuthService } from '../../modules/auth/auth.service.js';
 import { RosterService } from '../../modules/roster/roster.service.js';
@@ -31,7 +32,12 @@ export class SsoAuthGuard implements CanActivate {
     }>();
 
     const token = this.extractToken(req);
-    const user = await this.authService.verifyToken(token);
+    // 依据已匹配的控制器区分业务接口与胶囊管理接口，避免原始 URL 编码影响权限判定。
+    const path: unknown = Reflect.getMetadata(PATH_METADATA, context.getClass());
+    const paths = Array.isArray(path) ? path : [path];
+    const user = await this.authService.verifyToken(token, {
+      requireOrbitRead: paths.some((item) => typeof item === 'string' && /^\/?api\/v1(?:\/|$)/.test(item)),
+    });
     if (!user.isStudio && !user.isCaptain) {
       throw new ForbiddenException('仅限工作室正式成员访问');
     }

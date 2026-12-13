@@ -123,3 +123,18 @@ it('静态权限取交集，动态动作单独授权，未声明权限或未知�
     expect(() => access('submit', [P.CapsulePublish], action)).toThrow(ForbiddenException);
   }
 });
+
+it('多个受控客户端仅采用显式作用域和组织权限，其他客户端及不透明令牌保留角色映射', () => {
+  const custom = loadAppConfig({
+    LEC_ORBIT_API_RESOURCE: 'orbit', LEC_SSO_ORG_ID: 'studio', LEC_CLI_CLIENT_IDS: 'one, two , ',
+  });
+  const grant = {
+    ...claims, organization_roles: ['studio:release-ops'], scope: P.CapsuleRead,
+    organization_permissions: ['studio:' + P.CapsulePublish], permissions: [P.CapsuleRollback],
+  };
+  for (const client_id of ['one', 'two']) {
+    expect(platformPermissions({ ...grant, client_id }, custom, 'jwt')).toEqual([P.CapsuleRead, P.CapsulePublish]);
+    expect(platformPermissions({ ...grant, client_id }, custom, 'userinfo')).toEqual(all);
+  }
+  expect(platformPermissions({ ...grant, client_id: 'other' }, custom, 'jwt')).toEqual(all);
+});

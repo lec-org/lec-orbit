@@ -1,0 +1,197 @@
+import 'reflect-metadata';
+import { afterAll, beforeAll, describe, expect, it, mock } from 'bun:test';
+import { type ExecutionContext, type INestApplication, UnauthorizedException } from '@nestjs/common';
+import { PATH_METADATA } from '@nestjs/common/constants.js';
+import { NodeAdapter } from '@nestjs/platform-node';
+import { Test } from '@nestjs/testing';
+import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT, type JWTPayload } from 'jose';
+import { SsoAuthGuard } from '../src/common/guards/sso-auth.guard.js';
+import { loadAppConfig } from '../src/config/env.config.js';
+import { AuthService } from '../src/modules/auth/auth.service.js';
+import { PlatformPermission as P } from '../src/modules/auth/auth.types.js';
+import { CalendarOccurrenceService } from '../src/modules/calendar/calendar-occurrence.service.js';
+import { StudioCalendarController } from '../src/modules/calendar/studio-calendar.controller.js';
+import { StudioCalendarService } from '../src/modules/calendar/studio-calendar.service.js';
+import { CapsuleAdminController } from '../src/modules/capsules/capsule-admin.controller.js';
+import { CapsuleRegistryService } from '../src/modules/capsules/capsule-registry.service.js';
+import { RosterController } from '../src/modules/roster/roster.controller.js';
+import { RosterService } from '../src/modules/roster/roster.service.js';
+
+const orbit = 'https://orbit.lecspace.top/api';
+const doc = 'https://doc.lecspace.top/api';
+const cli = 'whsupd78hpecs5susw9r9';
+const cfg = loadAppConfig({ LEC_ORBIT_API_RESOURCE: orbit });
+const { privateKey, publicKey } = await generateKeyPair('ES256');
+const jwks = createLocalJWKSet({ keys: [await exportJWK(publicKey)] });
+const auth = new AuthService(cfg);
+Object.assign(auth, { jwks });
+const me = '/api/v1/me';
+const events = '/api/v1/studio-calendar/events';
+const channels = '/api/capsules/v1/admin/channels';
+const releases = channels + '/lec-doc/releases';
+
+function sign(patch: JWTPayload = {}) {
+  return new SignJWT({
+    aud: orbit, client_id: cli, organization_id: 'lec-studio', scope: 'orbit:read', ...patch,
+  }).setIssuer(cfg.ssoIssuer).setSubject('member').setProtectedHeader({ alg: 'ES256' }).sign(privateKey);
+}
+
+describe('资源令牌受众与身份', () => {
+  it('签名有效的其他资源、混合资源或未配置受众的资源令牌均被拒绝', async () => {
+    for (const aud of [doc, 'urn:logto:organization:lec-studio', [orbit, doc], ['app', doc], orbit + '/']) {
+      const denied = auth.verifyToken(await sign({ aud }));
+      await expect(denied).rejects.toBeInstanceOf(UnauthorizedException);
+      await expect(denied).rejects.toThrow('令牌受众与当前服务不匹配');
+    }
+    const unconfigured = new AuthService(loadAppConfig({}));
+    Object.assign(unconfigured, { jwks });
+    await expect(unconfigured.verifyToken(await sign())).rejects.toMatchObject({ status: 401 });
+  });
+
+  it('仅凭当前组织识别工作室成员，公共客户端的角色不能放大显式权限', async () => {
+    for (const organization_roles of [undefined, ['lec-studio:release-ops']]) {
+      const user = await auth.verifyToken(await sign({ organization_roles }));
+      expect(user).toMatchObject({ isStudio: true, organizations: ['lec-studio'], permissions: [] });
+      const reader = await auth.verifyToken(await sign({ organization_roles, scope: 'orbit:read ' + P.CapsuleRead }));
+      expect(reader.permissions).toEqual([P.CapsuleRead]);
+    }
+  });
+});
+
+describe('客户端访问受保护接口', () => {
+  const adapter = new NodeAdapter();
+  let app: INestApplication;
+  const profile = { username: 'member-login', displayName: '成员甲', avatar: 'avatar' };
+  const findOne = mock(async (): Promise<object | null> => ({ ...profile, isCaptain: true, socialJson: {} }));
+  const query = mock(async (_sql: string, _params: unknown[]) => [{ is_test_account: false }]);
+  const roster = new RosterService({ findOne, query } as never, cfg);
+
+  beforeAll(async () => {
+    const module = await Test.createTestingModule({
+      controllers: [RosterController, StudioCalendarController, CapsuleAdminController],
+      providers: [
+        { provide: AuthService, useValue: auth },
+        { provide: RosterService, useValue: {
+          isUserTestAccount: async () => false, upsertFromAuth: roster.upsertFromAuth.bind(roster),
+          getMemberProfile: (userId: string) => roster.getMemberProfile(userId),
+        } },
+        { provide: StudioCalendarService, useValue: { list: async () => [] } },
+        { provide: CalendarOccurrenceService, useValue: {} },
+        { provide: CapsuleRegistryService, useValue: { listChannels: async () => [] } },
+      ],
+    }).compile();
+    app = module.createNestApplication(adapter, { logger: false });
+    await app.init();
+  });
+  afterAll(async () => { await app.close(); });
+
+  function request(url: string, token: string, action?: string) {
+    return adapter.inject({
+      url, method: action ? 'POST' : 'GET',
+      headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
+      payload: action ? JSON.stringify({ action }) : undefined,
+    });
+  }
+
+  it('角色声明缺失时保留花名册角色，桌面端显式授予及清空角色仍能同步', async () => {
+    const desktop = { aud: 'desktop-app', client_id: 'desktop-app', scope: 'openid' };
+    const captain = ['lec-studio:captain'];
+    for (const [path, patch, preserve, isCaptain, roles] of [
+      [me, {}, true, false, []],
+      [events, {}, true, false, []],
+      [me, { ...desktop, organization_roles: [null] }, true, false, []],
+      [me, { ...desktop, organization_roles: captain }, false, true, captain],
+      [me, { ...desktop, organization_roles: [] }, false, false, []],
+    ] as const) {
+      query.mockClear();
+      const response = await request(path, await sign(patch));
+      expect(response.statusCode).toBe(200);
+      expect(query).toHaveBeenCalledTimes(1);
+      const [sql, params] = query.mock.calls[0]!;
+      expect(sql).toContain('is_captain = CASE WHEN $10::boolean THEN orbit_members.is_captain ELSE EXCLUDED.is_captain END');
+      expect(sql).toContain('roles_json = CASE WHEN $10::boolean THEN orbit_members.roles_json ELSE EXCLUDED.roles_json END');
+      expect(params[9]).toBe(preserve);
+      expect(params[4]).toBe(isCaptain);
+      expect(params[8]).toBe(JSON.stringify(roles));
+    }
+  });
+
+  it('数组路由任一别名属于业务接口都要求读取权限，并安全忽略非字符串元数据', async () => {
+    class MultiPathController {}
+    const token = await sign({ scope: P.CapsuleRead });
+    const guard = new SsoAuthGuard(auth);
+    const context = {
+      getClass: () => MultiPathController,
+      switchToHttp: () => ({ getRequest: () => ({ headers: { authorization: 'Bearer ' + token } }) }),
+    } as unknown as ExecutionContext;
+    Reflect.defineMetadata(PATH_METADATA, ['other', '/api/v1/studio-calendar'], MultiPathController);
+    await expect(guard.canActivate(context)).rejects.toMatchObject({ status: 403 });
+    for (const path of [Symbol('未知路径'), [null, 'api/capsules/v1/admin']]) {
+      Reflect.defineMetadata(PATH_METADATA, path, MultiPathController);
+      expect(await guard.canActivate(context)).toBe(true);
+    }
+  });
+
+  it('文档令牌访问个人信息、日历、胶囊管理读写接口均返回 401', async () => {
+    const token = await sign({ aud: doc, scope: 'doc:read doc:create' });
+    for (const path of [me, events, channels, releases]) {
+      expect((await request(path, token)).statusCode).toBe(401);
+    }
+    expect((await request(releases, token, 'publish')).statusCode).toBe(401);
+  });
+
+  it('个人信息和日历严格要求独立的 orbit:read，胶囊管理仍独立授权', async () => {
+    for (const patch of [
+      { scope: undefined }, { scope: '' }, { scope: P.CapsuleRead }, { scope: 'orbit:reader' },
+      { scope: P.CapsuleRead, aud: ['app', orbit] },
+    ]) {
+      const token = await sign(patch);
+      for (const path of [me, events]) {
+        const response = await request(path, token);
+        expect(response.statusCode).toBe(403);
+        expect(response.body).toContain('orbit:read');
+      }
+    }
+    expect((await request(channels, await sign({ scope: P.CapsuleRead }))).statusCode).toBe(200);
+    const reader = await sign({ scope: 'orbit:read ' + P.CapsuleRead, organization_roles: ['lec-studio:release-ops'] });
+    expect((await request(events, reader)).statusCode).toBe(200);
+    expect((await request(channels, reader)).statusCode).toBe(200);
+    for (const action of ['publish', 'rollback']) {
+      expect((await request(releases, reader, action)).statusCode).toBe(403);
+    }
+  });
+
+  it('桌面端应用受众、无受众登录和机器客户端保持原有访问与角色授权', async () => {
+    for (const aud of ['desktop-app', undefined]) {
+      const token = await sign({ aud, client_id: 'desktop-app', scope: 'openid', username: 'desktop', name: '桌面成员' });
+      expect((await request(me, token)).statusCode).toBe(200);
+      expect((await request(events, token)).statusCode).toBe(200);
+    }
+    const token = await sign({ client_id: '7toqbspr0d0dcgcdfko3n', scope: '', organization_roles: ['lec-studio:release-ops'] });
+    expect((await auth.verifyToken(token)).permissions).toEqual([P.CapsuleRead, P.CapsulePublish, P.CapsuleRollback]);
+    expect((await request(events, token)).statusCode).toBe(200);
+  });
+
+  it('按本人标识仅查询缺失的基础资料，保留令牌身份和已有字段，查无记录仍可返回', async () => {
+    findOne.mockClear();
+    const token = await sign();
+    const identity = {
+      userId: 'member', username: '', displayName: '', avatar: '', organizations: ['lec-studio'],
+      roles: [], permissions: [], isStudio: true, isCaptain: false, isTestAccount: false,
+    };
+    const response = await request(me, token);
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({ ...identity, ...profile });
+    expect(findOne).toHaveBeenCalledWith({
+      where: { userId: 'member' }, select: { username: true, displayName: true, avatar: true },
+    });
+    const partial = await sign({ name: '令牌姓名', picture: 'picture' });
+    expect((await request(me, partial)).json()).toMatchObject({ ...profile, displayName: '令牌姓名', avatar: 'picture' });
+    findOne.mockResolvedValueOnce(null);
+    expect((await request(me, token)).json()).toEqual(identity);
+    findOne.mockClear();
+    const complete = await sign({ name: '令牌姓名', username: 'member-login' });
+    expect((await request(me, complete)).json()).toEqual({ ...identity, displayName: '令牌姓名', username: 'member-login' });
+    expect(findOne).not.toHaveBeenCalled();
+  });
+});

@@ -8,6 +8,9 @@ export enum PlatformPermission {
   CapsuleRollback = 'platform:capsule:rollback',
 }
 
+// 内部同步标记使用符号键，避免随 /me 的 JSON 响应返回。
+export const PRESERVE_ROSTER_ROLES = Symbol('保留花名册角色');
+
 /** 通过 LecSSO 校验后的当前工作室成员身份。 */
 export interface AuthUser {
   userId: string;
@@ -16,6 +19,8 @@ export interface AuthUser {
   avatar: string;
   organizations: string[];
   roles: string[];
+  /** JWT 缺少有效角色声明时，不能用本次请求的空角色覆盖花名册。 */
+  readonly [PRESERVE_ROSTER_ROLES]?: boolean;
   permissions: string[];
   isStudio: boolean;
   isCaptain: boolean;
