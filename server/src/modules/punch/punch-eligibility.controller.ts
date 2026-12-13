@@ -14,9 +14,10 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { z } from 'zod';
+import { OrbitPermission } from '../auth/auth.types.js';
 import { PunchMemberEligibilityEntity } from './entities/punch-core.entities.js';
 import {
-  PunchAdminOnly,
+  RequirePunchPermissions,
   PunchAuthGuard,
   PunchCurrentUser,
   type PunchAuthUser,
@@ -38,7 +39,7 @@ const UpdateEligSchema = z.object({
 
 @Controller('member-eligibility')
 @UseGuards(PunchAuthGuard)
-@PunchAdminOnly()
+@RequirePunchPermissions(OrbitPermission.PunchMemberManage)
 export class PunchEligibilityController {
   constructor(
     @InjectRepository(PunchMemberEligibilityEntity)

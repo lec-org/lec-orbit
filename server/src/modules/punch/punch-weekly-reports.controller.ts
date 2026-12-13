@@ -18,6 +18,7 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { z } from 'zod';
+import { OrbitPermission } from '../auth/auth.types.js';
 import { PunchDurationAdjustmentEntity } from './entities/punch-attendance.entities.js';
 import {
   PunchGitHubSourceEntity,
@@ -26,7 +27,7 @@ import {
 import { PunchUserEntity } from './entities/punch-core.entities.js';
 import { PunchAttendanceService } from './punch-attendance.service.js';
 import {
-  PunchAdminOnly,
+  RequirePunchPermissions,
   PunchAuthGuard,
   PunchCurrentUser,
   type PunchAuthUser,
@@ -280,7 +281,7 @@ export class PunchWeeklyReportsController {
   }
 
   @Get('weekly-reports/admin')
-  @PunchAdminOnly()
+  @RequirePunchPermissions(OrbitPermission.PunchReportManage)
   async listAdminWeeklyReports(
     @PunchCurrentUser() user: PunchAuthUser,
     @Query('week') week?: string,

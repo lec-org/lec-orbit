@@ -7,7 +7,7 @@ import { DataSource } from 'typeorm';
 import { loadAppConfig } from '../src/config/env.config.js';
 import { ALL_ENTITIES, ALL_MIGRATIONS } from '../src/database/data-source.js';
 import { AddCalendarOccurrences1765900000000 } from '../src/database/migrations/1765900000000-AddCalendarOccurrences.js';
-import type { AuthUser } from '../src/modules/auth/auth.types.js';
+import { OrbitPermission, type AuthUser } from '../src/modules/auth/auth.types.js';
 import { CalendarRecurrenceType, MeetingDocStatus } from '../src/modules/calendar/calendar.enums.js';
 import { CalendarOccurrenceService } from '../src/modules/calendar/calendar-occurrence.service.js';
 import { CalendarOccurrenceEntity } from '../src/modules/calendar/entities/calendar-occurrence.entity.js';
@@ -76,8 +76,8 @@ test.skipIf(!dsn)('真实 PostgreSQL 下迁移可重复，场次与单篇会议�
 
     const cfg = loadAppConfig({ NODE_ENV: 'test' });
     const captain: AuthUser = { userId: '队长', username: 'captain', isCaptain: true, displayName: '队长', avatar: '',
-      organizations: [cfg.ssoOrgId], roles: [cfg.ssoOrgId + ':captain'], permissions: [], isStudio: true };
-    const member: AuthUser = { ...captain, userId: '甲', username: 'a', displayName: '甲', isCaptain: false, roles: ['member'] };
+      organizations: [cfg.ssoOrgId], roles: [cfg.ssoOrgId + ':captain'], permissions: [OrbitPermission.CalendarManage], isStudio: true };
+    const member: AuthUser = { ...captain, userId: '甲', username: 'a', displayName: '甲', isCaptain: false, roles: ['member'], permissions: [] };
     const roster = new RosterService(db.getRepository(OrbitMemberEntity), cfg);
     await roster.upsertFromAuth(captain);
     await roster.upsertFromAuth(member);

@@ -21,6 +21,7 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { z } from 'zod';
+import { OrbitPermission } from '../auth/auth.types.js';
 import { EconomyLedgerService } from '../economy/economy-ledger.service.js';
 import {
   PunchAttendanceSessionEntity,
@@ -29,7 +30,7 @@ import {
 import { PunchNotificationEntity } from './entities/punch-collab.entities.js';
 import { PunchUserEntity } from './entities/punch-core.entities.js';
 import {
-  PunchAdminOnly,
+  RequirePunchPermissions,
   PunchAuthGuard,
   PunchCurrentUser,
   type PunchAuthUser,
@@ -106,7 +107,7 @@ export class PunchRecordsController {
   }
 
   @Patch('admin/:recordId/mark')
-  @PunchAdminOnly()
+  @RequirePunchPermissions(OrbitPermission.PunchAttendanceManage)
   async markRecord(
     @PunchCurrentUser() user: PunchAuthUser,
     @Param('recordId') recordId: string,
@@ -159,7 +160,7 @@ export class PunchRecordsController {
   }
 
   @Delete('admin/:recordId')
-  @PunchAdminOnly()
+  @RequirePunchPermissions(OrbitPermission.PunchAttendanceManage)
   async deleteRecord(@PunchCurrentUser() user: PunchAuthUser, @Param('recordId') recordId: string) {
     const rec = await this.sessionRepo.findOne({
       where: { id: recordId.trim(), teamId: user.teamId },
@@ -195,7 +196,7 @@ export class PunchRecordsController {
   }
 
   @Get('admin/export')
-  @PunchAdminOnly()
+  @RequirePunchPermissions(OrbitPermission.PunchAttendanceManage)
   @Header('Content-Type', 'text/csv; charset=utf-8')
   async exportCsv(@PunchCurrentUser() user: PunchAuthUser, @Query('week') week?: string) {
     const qb = this.sessionRepo

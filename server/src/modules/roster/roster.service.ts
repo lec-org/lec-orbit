@@ -383,9 +383,16 @@ export class RosterService implements OnModuleInit {
     });
   }
 
-  /** 文档授权只接受本组织现任队长角色，普通管理员沿用其它模块的管理权限。 */
-  hasCurrentCaptainRole(roles: string[]) {
-    return isCaptainRole(roles, this.cfg.ssoOrgId, false);
+  /** 组织同步存裸角色名，登录同步也可能存带组织前缀的角色名。 */
+  private permissionRoles(permission: OrbitPermission): string[] {
+    const org = this.cfg.ssoOrgId;
+    if (!org) return [];
+    return rolesForPermission(permission).flatMap(role => [role, org + ':' + role]);
+  }
+
+  /** 定时任务直接使用事务内读取的角色快照，不能用旧队长标记补权。 */
+  hasStoredPermission(roles: string[], permission: OrbitPermission): boolean {
+    return Array.isArray(roles) && this.permissionRoles(permission).some(role => roles.includes(role));
   }
 
   async listActive(manager?: EntityManager, storedRolesOnly = false): Promise<MemberDTO[]> {
@@ -413,7 +420,7 @@ export class RosterService implements OnModuleInit {
         ORDER BY (pu.logto_user_id = m.user_id) DESC NULLS LAST
         LIMIT 1
       ) p ON TRUE
-      WHERE m.is_active = TRUE
+      WHERE m.is_active = TRUE AND m.is_test_account = FALSE
       ORDER BY m.is_captain DESC, COALESCE(m.enroll_year, p.enroll_year) DESC NULLS LAST, m.display_name ASC, m.username ASC
     `)) as Array<{
       user_id: string;
@@ -463,11 +470,9 @@ export class RosterService implements OnModuleInit {
     return this.memberRepo.find({ where: { isActive: true, isCaptain: true } });
   }
 
-  /** 组织同步存裸角色名，登录同步也可能存带组织前缀的角色名。 */
   async listActiveUserIdsWithPermission(permission: OrbitPermission): Promise<string[]> {
-    const org = this.cfg.ssoOrgId;
-    const roles = rolesForPermission(permission).flatMap(role => [role, org + ':' + role]);
-    if (!org || !roles.length) return [];
+    const roles = this.permissionRoles(permission);
+    if (!roles.length) return [];
     const members = await this.memberRepo.find({
       select: { userId: true },
       where: roles.map(role => ({ isActive: true, isTestAccount: false, rolesJson: JsonContains([role]) })),

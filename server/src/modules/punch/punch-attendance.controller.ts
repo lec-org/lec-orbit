@@ -1,7 +1,8 @@
 import { Body, Controller, Get, HttpCode, HttpStatus, Param, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { z } from 'zod';
+import { OrbitPermission } from '../auth/auth.types.js';
 import {
-  PunchAdminOnly,
+  RequirePunchPermissions,
   PunchAuthGuard,
   PunchCurrentUser,
   type PunchAuthUser,
@@ -100,7 +101,7 @@ export class PunchAttendanceController {
   }
 
   @Get('admin/current-week-adjustment-context')
-  @PunchAdminOnly()
+  @RequirePunchPermissions(OrbitPermission.PunchAttendanceManage)
   async getAdjustmentContext(
     @PunchCurrentUser() user: PunchAuthUser,
     @Query('userId') userId?: string,
@@ -123,13 +124,13 @@ export class PunchAttendanceController {
   }
 
   @Get('admin/network-allowlist')
-  @PunchAdminOnly()
+  @RequirePunchPermissions(OrbitPermission.PunchAttendanceManage)
   getNetworkAllowlist(@PunchCurrentUser() user: PunchAuthUser) {
     return this.attendanceService.getNetworkAllowlist(user);
   }
 
   @Patch('admin/network-allowlist/:userId')
-  @PunchAdminOnly()
+  @RequirePunchPermissions(OrbitPermission.PunchAttendanceManage)
   @HttpCode(HttpStatus.NO_CONTENT)
   async updateNetworkAllowlist(
     @PunchCurrentUser() user: PunchAuthUser,
@@ -141,7 +142,7 @@ export class PunchAttendanceController {
   }
 
   @Post('admin/current-week-duration-adjustments')
-  @PunchAdminOnly()
+  @RequirePunchPermissions(OrbitPermission.PunchAttendanceManage)
   adjustDuration(@PunchCurrentUser() user: PunchAuthUser, @Body() rawBody: unknown) {
     return this.attendanceService.adjustCurrentWeekDuration(
       user,
@@ -150,7 +151,7 @@ export class PunchAttendanceController {
   }
 
   @Get('admin/weekly-adjustments')
-  @PunchAdminOnly()
+  @RequirePunchPermissions(OrbitPermission.PunchAttendanceManage)
   listAdjustments(@PunchCurrentUser() user: PunchAuthUser, @Query('week') week?: string) {
     return this.attendanceService.listWeeklyAdjustments(user.teamId, week);
   }

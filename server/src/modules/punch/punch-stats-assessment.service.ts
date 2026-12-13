@@ -26,6 +26,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { In, IsNull, Not, Repository } from 'typeorm';
 import { getShanghaiWeekKey } from '../../common/utils/week-key.js';
 import { APP_CONFIG, type AppConfig } from '../../config/env.config.js';
+import { OrbitPermission } from '../auth/auth.types.js';
 import { EconomyLedgerService } from '../economy/economy-ledger.service.js';
 import {
   PunchAssessmentMembershipEntity,
@@ -47,7 +48,7 @@ import {
   type AssessmentTotals,
   type AssessmentWeekState,
 } from './punch-assessment-engine.js';
-import { PunchAdminOnly, PunchAuthGuard, PunchCurrentUser, type PunchAuthUser } from './punch-auth.guard.js';
+import { RequirePunchPermissions, PunchAuthGuard, PunchCurrentUser, type PunchAuthUser } from './punch-auth.guard.js';
 import { PunchCardsService } from './punch-cards.service.js';
 import {
   ATTENDANCE_MAX_SECONDS,
@@ -919,7 +920,7 @@ export class PunchStatsAssessmentController {
   }
 
   @Get('stats/admin/weekly-durations')
-  @PunchAdminOnly()
+  @RequirePunchPermissions(OrbitPermission.PunchAttendanceManage)
   adminTeamWeeklyDurations(
     @PunchCurrentUser() user: PunchAuthUser,
     @Query('week') week?: string,

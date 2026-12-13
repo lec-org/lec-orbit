@@ -9,6 +9,7 @@ import { DataSource, type Repository } from 'typeorm';
 import { OrbitHttpExceptionFilter } from '../src/common/filters/http-exception.filter.js';
 import { loadAppConfig } from '../src/config/env.config.js';
 import { ALL_ENTITIES, ALL_MIGRATIONS } from '../src/database/data-source.js';
+import { OrbitPermission } from '../src/modules/auth/auth.types.js';
 import { AuthService } from '../src/modules/auth/auth.service.js';
 import { EconomyLedgerService } from '../src/modules/economy/economy-ledger.service.js';
 import {
@@ -107,7 +108,8 @@ describe.skipIf(!dsn)('打卡白名单 PostgreSQL / HTTP 回归', () => {
         { provide: getRepositoryToken(PunchAttendanceSessionEntity), useValue: sessions },
         { provide: AuthService, useValue: {
           verifyToken: async (id: string) => ({
-            userId: id, username: id, displayName: id, avatar: '', permissions: [], isStudio: true, isCaptain: false,
+            userId: id, username: id, displayName: id, avatar: '', isStudio: true, isCaptain: false,
+            permissions: ['captain', 'tester'].includes(id) ? [OrbitPermission.PunchAttendanceManage] : [],
           }),
         } },
       ],

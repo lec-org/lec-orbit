@@ -14,10 +14,10 @@ import {
 } from '@nestjs/common';
 import { z } from 'zod';
 import { CurrentUser } from '../../common/decorators/current-user.decorator.js';
-import { RequireCaptain } from '../../common/decorators/require-captain.decorator.js';
-import { CaptainGuard } from '../../common/guards/captain.guard.js';
+import { RequirePermissions } from '../../common/decorators/require-permissions.decorator.js';
+import { PermissionsGuard } from '../../common/guards/permissions.guard.js';
 import { SsoAuthGuard } from '../../common/guards/sso-auth.guard.js';
-import type { AuthUser } from '../auth/auth.types.js';
+import { OrbitPermission, type AuthUser } from '../auth/auth.types.js';
 import type { MailMessageStatus } from './entities/mail-message.entity.js';
 import { isValidBannerThemeValue } from './mail-templates.js';
 import { MailService } from './mail.service.js';
@@ -163,20 +163,20 @@ const StatusFilterSchema = z
   .optional();
 
 /**
- * 工作室官方发信接口（仅队长 / 管理员可访问）：
+ * 工作室官方发信接口（需邮件管理权限）：
  * 支持独立模板库 CRUD、发前预览、单封/批量幂等入队、投递状态查询与死信重投。
  */
 @Controller('api/v1/mail')
-@UseGuards(SsoAuthGuard, CaptainGuard)
-@RequireCaptain()
+@UseGuards(SsoAuthGuard, PermissionsGuard)
+@RequirePermissions(OrbitPermission.MailManage)
 export class MailController {
   constructor(private readonly mailService: MailService) {}
 
   /**
    * 邮件模板库与官方发信队列属于工作室全局正式资源（直接触发真实外发），
-   * 遵循受控测试账号单向隔离原则：允许测试队长只读巡检与预览，但一律拒绝任何模板写操作与发信。
+   * 遵循受控测试账号单向隔离原则：允许已授权测试账号只读巡检与预览，但一律拒绝任何模板写操作与发信。
    */
-  private assertWritableCaptain(user: AuthUser): void {
+  private assertWritable(user: AuthUser): void {
     if (user.isTestAccount) {
       throw new ForbiddenException('受控测试账号不可修改正式邮件模板或触发官方发信');
     }
@@ -195,7 +195,7 @@ export class MailController {
   @Post('templates')
   @HttpCode(HttpStatus.CREATED)
   createTemplate(@CurrentUser() user: AuthUser, @Body() rawBody: unknown) {
-    this.assertWritableCaptain(user);
+    this.assertWritable(user);
     const input = SaveTemplateSchema.parse(rawBody);
     return this.mailService.createTemplate(input, {
       userId: user.userId,
@@ -211,7 +211,7 @@ export class MailController {
     @Param('code') code: string,
     @Body() rawBody: unknown,
   ) {
-    this.assertWritableCaptain(user);
+    this.assertWritable(user);
     const parsedCode = TemplateCodeSchema.parse(code);
     const input = SaveTemplateSchema.parse(rawBody);
     return this.mailService.upsertTemplate(parsedCode, input, {
@@ -224,7 +224,7 @@ export class MailController {
   @Delete('templates/:code')
   @HttpCode(HttpStatus.OK)
   deleteOrResetTemplate(@CurrentUser() user: AuthUser, @Param('code') code: string) {
-    this.assertWritableCaptain(user);
+    this.assertWritable(user);
     return this.mailService.deleteOrResetTemplate(TemplateCodeSchema.parse(code));
   }
 
@@ -238,7 +238,7 @@ export class MailController {
   @Post('send')
   @HttpCode(HttpStatus.ACCEPTED)
   send(@CurrentUser() user: AuthUser, @Body() rawBody: unknown) {
-    this.assertWritableCaptain(user);
+    this.assertWritable(user);
     const input = SendMailSchema.parse(rawBody);
     return this.mailService.enqueue(input, {
       userId: user.userId,
@@ -250,7 +250,7 @@ export class MailController {
   @Post('send-batch')
   @HttpCode(HttpStatus.ACCEPTED)
   sendBatch(@CurrentUser() user: AuthUser, @Body() rawBody: unknown) {
-    this.assertWritableCaptain(user);
+    this.assertWritable(user);
     const input = SendBatchMailSchema.parse(rawBody);
     return this.mailService.enqueueBatch(input, {
       userId: user.userId,
@@ -299,14 +299,14 @@ export class MailController {
   @Post('messages/:id/retry')
   @HttpCode(HttpStatus.OK)
   retryMessage(@CurrentUser() user: AuthUser, @Param('id') id: string) {
-    this.assertWritableCaptain(user);
+    this.assertWritable(user);
     return this.mailService.retryMessage(UuidSchema.parse(id));
   }
 
   @Post('messages/:id/cancel')
   @HttpCode(HttpStatus.OK)
   cancelMessage(@CurrentUser() user: AuthUser, @Param('id') id: string) {
-    this.assertWritableCaptain(user);
+    this.assertWritable(user);
     return this.mailService.cancelMessage(UuidSchema.parse(id));
   }
 
@@ -319,7 +319,7 @@ export class MailController {
   @Post('batches/:batchId/retry')
   @HttpCode(HttpStatus.OK)
   retryBatch(@CurrentUser() user: AuthUser, @Param('batchId') batchId: string) {
-    this.assertWritableCaptain(user);
+    this.assertWritable(user);
     return this.mailService.retryBatchFailed(UuidSchema.parse(batchId));
   }
 }

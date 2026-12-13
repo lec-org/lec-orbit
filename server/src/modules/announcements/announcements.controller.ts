@@ -3,6 +3,7 @@ import {
   Body,
   Controller,
   Delete,
+  ForbiddenException,
   Get,
   HttpCode,
   HttpStatus,
@@ -17,10 +18,10 @@ import { FileInterceptor } from '@nestjs/platform-node';
 import { z } from 'zod';
 import { collectOverview } from '../../common/overview.js';
 import { CurrentUser } from '../../common/decorators/current-user.decorator.js';
-import { RequireCaptain } from '../../common/decorators/require-captain.decorator.js';
-import { CaptainGuard } from '../../common/guards/captain.guard.js';
+import { RequirePermissions } from '../../common/decorators/require-permissions.decorator.js';
+import { PermissionsGuard } from '../../common/guards/permissions.guard.js';
 import { SsoAuthGuard } from '../../common/guards/sso-auth.guard.js';
-import type { AuthUser } from '../auth/auth.types.js';
+import { OrbitPermission, type AuthUser } from '../auth/auth.types.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { AnnouncementsService } from './announcements.service.js';
 
@@ -44,9 +45,13 @@ interface UploadedBinaryFile {
 }
 
 @Controller('api/v1')
-@UseGuards(SsoAuthGuard, CaptainGuard)
+@UseGuards(SsoAuthGuard)
 export class AnnouncementsController {
   constructor(private readonly service: AnnouncementsService, private readonly notifications: NotificationsService) {}
+
+  private assertWritable(user: AuthUser) {
+    if (user.isTestAccount) throw new ForbiddenException('受控测试账号不可管理公告');
+  }
 
   @Get('inbox/overview')
   async inboxOverview(@CurrentUser() user: AuthUser) {
@@ -63,27 +68,33 @@ export class AnnouncementsController {
   }
 
   @Post('announcements')
-  @RequireCaptain()
+  @UseGuards(PermissionsGuard)
+  @RequirePermissions(OrbitPermission.AnnouncementManage)
   @HttpCode(HttpStatus.CREATED)
   create(@CurrentUser() user: AuthUser, @Body() rawBody: unknown) {
+    this.assertWritable(user);
     const input = CreateAnnouncementSchema.parse(rawBody);
     return this.service.create(user, input);
   }
 
   @Patch('announcements/:id')
-  @RequireCaptain()
+  @UseGuards(PermissionsGuard)
+  @RequirePermissions(OrbitPermission.AnnouncementManage)
   update(
     @CurrentUser() user: AuthUser,
     @Param('id') id: string,
     @Body() rawBody: unknown,
   ) {
+    this.assertWritable(user);
     const input = UpdateAnnouncementSchema.parse(rawBody);
     return this.service.update(user, UuidSchema.parse(id), input);
   }
 
   @Delete('announcements/:id')
-  @RequireCaptain()
+  @UseGuards(PermissionsGuard)
+  @RequirePermissions(OrbitPermission.AnnouncementManage)
   remove(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    this.assertWritable(user);
     return this.service.softDelete(user, UuidSchema.parse(id));
   }
 
@@ -99,17 +110,21 @@ export class AnnouncementsController {
   }
 
   @Post('announcements/:id/remind-unread')
-  @RequireCaptain()
+  @UseGuards(PermissionsGuard)
+  @RequirePermissions(OrbitPermission.AnnouncementManage)
   @HttpCode(HttpStatus.OK)
   remindUnread(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    this.assertWritable(user);
     return this.service.remindUnread(user, UuidSchema.parse(id));
   }
 
   @Post('uploads/image')
-  @RequireCaptain()
+  @UseGuards(PermissionsGuard)
+  @RequirePermissions(OrbitPermission.AnnouncementManage)
   @HttpCode(HttpStatus.OK)
   @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 10 * 1024 * 1024 } }))
   uploadImage(@CurrentUser() user: AuthUser, @UploadedFile() file: UploadedBinaryFile | undefined) {
+    this.assertWritable(user);
     if (!file?.buffer) {
       throw new BadRequestException('请上传图片文件（字段名 file）');
     }
