@@ -76,7 +76,7 @@ test.skipIf(!dsn)('真实 PostgreSQL 下迁移可重复，场次与单篇会议�
 
     const cfg = loadAppConfig({ NODE_ENV: 'test' });
     const captain: AuthUser = { userId: '队长', username: 'captain', isCaptain: true, displayName: '队长', avatar: '',
-      organizations: [cfg.ssoOrgId], roles: [cfg.ssoOrgId + ':captain'], isStudio: true };
+      organizations: [cfg.ssoOrgId], roles: [cfg.ssoOrgId + ':captain'], permissions: [], isStudio: true };
     const member: AuthUser = { ...captain, userId: '甲', username: 'a', displayName: '甲', isCaptain: false, roles: ['member'] };
     const roster = new RosterService(db.getRepository(OrbitMemberEntity), cfg);
     await roster.upsertFromAuth(captain);

@@ -81,7 +81,13 @@ import { IndexAngelDevilCardReceipts1765800000000 } from './migrations/176580000
 import { CalendarOccurrenceEntity } from '../modules/calendar/entities/calendar-occurrence.entity.js';
 import { AddCalendarOccurrences1765900000000 } from './migrations/1765900000000-AddCalendarOccurrences.js';
 
+import { CapsuleChannelEntity } from '../modules/capsules/entities/capsule-channel.entity.js';
+import { CapsuleReleaseEntity } from '../modules/capsules/entities/capsule-release.entity.js';
+import { AddCapsuleRegistryTables1766000000000 } from './migrations/1766000000000-AddCapsuleRegistryTables.js';
+
 export const ALL_ENTITIES = [
+  CapsuleChannelEntity,
+  CapsuleReleaseEntity,
   OrbitMemberEntity,
   AnnouncementEntity,
   AnnouncementReceiptEntity,
@@ -155,6 +161,7 @@ export const ALL_MIGRATIONS = [
   AddWeeklyReportContent1765700000000,
   IndexAngelDevilCardReceipts1765800000000,
   AddCalendarOccurrences1765900000000,
+  AddCapsuleRegistryTables1766000000000,
 ];
 
 export function buildTypeOrmOptions(cfg: AppConfig): DataSourceOptions {

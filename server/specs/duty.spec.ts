@@ -8,7 +8,7 @@ import type { AppConfig } from '../src/config/env.config.js';
 test('管理员、往届队长、其他组织队长均不能写入排班，只有本组织队长可以', async () => {
   const query = mock(async () => [{ version: '101' }]);
   const api = new DutyController({ query } as unknown as DataSource, { ssoOrgId: 'studio' } as AppConfig);
-  const save = (role: string) => api.save({ roles: [role], isStudio: true } as AuthUser, { groups: [['甲']], version: null });
+  const save = (role: string) => api.save({ roles: [role], permissions: [] as string[], isStudio: true } as AuthUser, { groups: [['甲']], version: null });
   for (const role of ['member', 'studio:admin', 'studio:senior-captain', 'other:captain']) {
     await expect(save(role)).rejects.toThrow('仅工作室队长');
   }
@@ -16,7 +16,7 @@ test('管理员、往届队长、其他组织队长均不能写入排班，只�
   await save(' studio: Captain ');
   await save(' LEC-CAPTAIN ');
   expect(query).toHaveBeenCalledTimes(2);
-  await expect(api.save({ roles: ['captain'], isStudio: true } as AuthUser, { groups: [['甲、乙']], version: null })).rejects.toThrow('排班格式不正确');
+  await expect(api.save({ roles: ['captain'], permissions: [] as string[], isStudio: true } as AuthUser, { groups: [['甲、乙']], version: null })).rejects.toThrow('排班格式不正确');
   expect(query).toHaveBeenCalledTimes(2);
 });
 
@@ -29,7 +29,7 @@ test.skipIf(!process.env.DUTY_TEST_DB_URL)('并发创建、修改与清空均拒
     if (exists) throw new Error('测试需要全新的空数据库');
     await new AddDutySchedule1764800000000().up(runner);
     const api = new DutyController(db, { ssoOrgId: 'studio' } as AppConfig);
-    const user = { roles: ['captain'], isStudio: true } as AuthUser;
+    const user = { roles: ['captain'], permissions: [] as string[], isStudio: true } as AuthUser;
     const race = async (version: string | null) => {
       const outcomes = await Promise.allSettled(['甲', '乙'].map(n => api.save(user, { groups: [[n]], version })));
       expect(outcomes.filter(o => o.status === 'fulfilled')).toHaveLength(1);

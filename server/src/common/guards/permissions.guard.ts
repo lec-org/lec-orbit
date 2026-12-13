@@ -1,0 +1,32 @@
+import { CanActivate, ExecutionContext, ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
+import { ORBIT_AUTH_USER_KEY } from '../decorators/current-user.decorator.js';
+import { REQUIRE_PERMISSIONS_KEY, type PermissionRule } from '../decorators/require-permissions.decorator.js';
+import type { AuthUser } from '../../modules/auth/auth.types.js';
+
+@Injectable()
+export class PermissionsGuard implements CanActivate {
+  constructor(private readonly reflector: Reflector) {}
+
+  canActivate(context: ExecutionContext): boolean {
+    const rule = this.reflector.getAllAndOverride<PermissionRule>(REQUIRE_PERMISSIONS_KEY, [
+      context.getHandler(), context.getClass(),
+    ]);
+    const req = context.switchToHttp().getRequest<{
+      [ORBIT_AUTH_USER_KEY]?: AuthUser;
+      body?: { action?: unknown };
+    }>();
+    const user = req[ORBIT_AUTH_USER_KEY];
+    if (!user) throw new UnauthorizedException('缺少认证身份');
+    const action = req.body?.action;
+    let required = Array.isArray(rule) ? rule : [];
+    if (rule && !Array.isArray(rule) && typeof action === 'string' && Object.hasOwn(rule, action)) {
+      required = [rule[action]];
+    }
+    if (!required.length || !Array.isArray(user.permissions) ||
+        !required.every(permission => user.permissions.includes(permission))) {
+      throw new ForbiddenException('缺少所需的平台权限');
+    }
+    return true;
+  }
+}

@@ -35,6 +35,7 @@ function member(id: string, isCaptain = false): AuthUser {
     avatar: '',
     organizations: ['lec-studio'],
     roles: [],
+    permissions: [],
     isStudio: true,
     isCaptain,
   };

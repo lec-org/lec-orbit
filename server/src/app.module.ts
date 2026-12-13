@@ -3,6 +3,7 @@ import { ScheduleModule } from '@nestjs/schedule';
 import { APP_CONFIG, loadAppConfig } from './config/env.config.js';
 import { DatabaseModule } from './database/database.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
+import { CapsulesModule } from './modules/capsules/capsules.module.js';
 import { StorageModule } from './modules/storage/storage.module.js';
 import { RealtimeModule } from './modules/realtime/realtime.module.js';
 import { RosterModule } from './modules/roster/roster.module.js';
@@ -37,6 +38,7 @@ class AppConfigModule {}
     AuthModule,
     StorageModule,
     RealtimeModule,
+    CapsulesModule,
     RosterModule,
     NotificationsModule,
     AnnouncementsModule,
