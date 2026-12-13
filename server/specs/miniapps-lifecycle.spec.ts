@@ -274,7 +274,7 @@ describe.skipIf(!dsn)('Workshop release lifecycle (PostgreSQL)', () => {
     }
   });
 
-  it('审核权与管理权均可看待审作品，跨人上传和删除只认管理权，改状态只认审核权', async () => {
+  it('审核权与管理权均可看待审作品，跨人上传和删除只认管理权，发布只认审核权', async () => {
     const id = 'rights-' + randomUUID();
     const initial = await service.uploadBundle(author, bundle(id, '1.0.0', '待审游戏'), { channel: 'release' });
     const versionId = initial.pendingVersion!.id;
@@ -284,11 +284,21 @@ describe.skipIf(!dsn)('Workshop release lifecycle (PostgreSQL)', () => {
     }
     for (const user of [captain, manager]) {
       await expect(service.reviewVersion(user, id, versionId, 'approve')).rejects.toThrow('缺少小应用审核权限');
+    }
+    for (const user of [captain, { ...manager, isTestAccount: true }]) {
       expect(await responseStatus(service.updateStatus(user, id, { status: 'suspended' }))).toBe(403);
     }
     expect(await responseStatus(service.updateStatus(author, id, { status: 'published' }))).toBe(403);
     expect(await responseStatus(service.deleteGame(manager, id))).toBe(409);
     await service.reviewVersion(reviewer, id, versionId, 'approve');
+    expect((await service.getDetail(manager, id)).status).toBe('published');
+    expect(await responseStatus(service.updateStatus(manager, id, { activeVersionId: versionId }))).toBe(403);
+    await service.updateStatus(manager, id, { status: 'suspended' });
+    expect((await service.getDetail(manager, id)).status).toBe('suspended');
+    expect(await responseStatus(service.updateStatus(manager, id, { status: 'published' }))).toBe(403);
+    await service.updateStatus(manager, id, { status: 'draft' });
+    expect((await service.getDetail(manager, id)).status).toBe('draft');
+    await service.updateStatus(reviewer, id, { status: 'published' });
     await service.updateStatus(author, id, { status: 'suspended' });
     await service.updateStatus(reviewer, id, { status: 'published' });
     expect(await responseStatus(service.deleteGame(manager, id))).toBe(409);

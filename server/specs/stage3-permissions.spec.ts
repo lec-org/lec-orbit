@@ -266,14 +266,17 @@ describe.skipIf(!dsn)('队务权限与队内账本隔离（PostgreSQL / HTTP）'
       await request('member', 'POST', '/attendance/check-out', 201, {});
       for (const path of [
         '/admin/attendance/overview', '/stats/admin/weekly-durations', '/attendance/admin/current-week-adjustment-context',
-        '/attendance/admin/network-allowlist', '/attendance/admin/weekly-adjustments', '/records/admin/export',
+        '/attendance/admin/weekly-adjustments', '/records/admin/export',
         '/users/admin/members', '/member-eligibility/admin/entries', '/team-events/admin/events', '/weekly-reports/admin',
         '/reports/admin', '/reports/admin/' + reportId + '/images/' + imageId, '/notifications/admin/sent',
       ]) {
         const result = await request(token, 'GET', path, read ? 200 : 403);
         if (read && path === '/admin/attendance/overview') expect(result.errors).toEqual({});
       }
-      await request(token, 'PATCH', '/attendance/admin/network-allowlist/' + target, team ? 204 : 403, { enabled: true });
+      const network = ['maintainer', 'release-ops', 'studio-admin'].includes(token);
+      const allowlist = '/attendance/admin/network-allowlist';
+      await request(token, 'GET', allowlist, network || token === 'test-studio-admin' ? 200 : 403);
+      await request(token, 'PATCH', allowlist + '/' + target, network ? 204 : 403, { enabled: true });
       await request(token, 'POST', '/attendance/admin/current-week-duration-adjustments', create, {
         userId: 'member', operation: 'add', durationSeconds: 60,
       });

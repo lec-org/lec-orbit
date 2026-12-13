@@ -12,7 +12,13 @@ import { isCapsulePermission, OrbitPermission, type PlatformPermission, PRESERVE
 
 interface CachedOpaqueEntry {
   user: AuthUser;
+  preserveRosterRoles: boolean;
   expiresAt: number;
+}
+
+function cloneAuthUser(user: AuthUser, preserveRosterRoles: boolean): AuthUser {
+  // structuredClone 会丢弃 Symbol 属性，返回前恢复花名册同步标记。
+  return { ...structuredClone(user), [PRESERVE_ROSTER_ROLES]: preserveRosterRoles };
 }
 
 /** 判定组织角色列表中是否包含队长/管理员角色。 */
@@ -135,7 +141,9 @@ export function orbitPermissions(
   const audiences = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
   const orbitAudience = Boolean(resource) && audiences.every(value => typeof value === 'string') &&
     audiences.includes(resource);
-  if (cli && !orbitAudience) return [];
+  // 关闭旧桌面端兼容后，即使 /me 未提供 client_id，也只认明确授予伴程的权限。
+  const explicitOnly = cli || (source === 'userinfo' && !cfg.allowOpaqueRolePermissions);
+  if (explicitOnly && !orbitAudience) return [];
   const current = claims.organization_id;
   const memberships = extractStringArray(claims.organizations);
   if (!org || (current !== undefined && current !== org)) return [];
@@ -153,11 +161,10 @@ export function orbitPermissions(
     granted.add(scoped(value));
   }
   // /me 的普通 permissions 只有在响应明确指定组织时才具有组织归属。
-  if (!cli && source === 'userinfo' && current === org) {
+  if (!explicitOnly && source === 'userinfo' && current === org) {
     for (const value of extractStringArray(claims.permissions)) granted.add(scoped(value));
   }
-  // 公共 CLI 的资源令牌只能使用本次显式授权，组织角色不能扩大申请范围。
-  if (!cli) {
+  if (!explicitOnly) {
     const roles = typeof claims.organization_roles === 'string'
       ? claims.organization_roles.split(/\s+/)
       : extractStringArray(claims.organization_roles);
@@ -264,7 +271,7 @@ export class AuthService {
     const now = Date.now();
     const cached = this.opaqueCache.get(cacheKey);
     if (cached && cached.expiresAt > now) {
-      return structuredClone(cached.user);
+      return cloneAuthUser(cached.user, cached.preserveRosterRoles);
     }
 
     const resp = await fetch(`${this.cfg.ssoIssuer}/me`, {
@@ -298,7 +305,9 @@ export class AuthService {
     if (typeof payload.organization_id === 'string' && !orgs.includes(payload.organization_id)) {
       orgs.push(payload.organization_id);
     }
-    const roles = extractStringArray(payload?.organization_roles);
+    const roles = extractStringArray(payload.organization_roles);
+    const preserveRosterRoles = !Array.isArray(payload.organization_roles) ||
+      roles.length !== payload.organization_roles.length;
     const username = typeof payload?.username === 'string' ? payload.username : '';
     const name = typeof payload?.name === 'string' ? payload.name : '';
     const avatar = typeof payload?.picture === 'string' ? payload.picture : '';
@@ -324,7 +333,7 @@ export class AuthService {
     if (this.opaqueCache.size > 2000) {
       this.opaqueCache.clear();
     }
-    this.opaqueCache.set(cacheKey, { user, expiresAt: now + 60_000 });
-    return structuredClone(user);
+    this.opaqueCache.set(cacheKey, { user, preserveRosterRoles, expiresAt: now + 60_000 });
+    return cloneAuthUser(user, preserveRosterRoles);
   }
 }

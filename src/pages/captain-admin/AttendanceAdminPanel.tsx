@@ -97,7 +97,7 @@ export function AttendanceAdminPanel() {
   }, [section, membersKey]);
   const snapshot = () => orbitQueries.peek<AdminMemberItem[]>(membersKey);
   const cachedMembers = useSyncExternalStore(orbitQueries.subscribe, snapshot, snapshot);
-  const members = useAdminQuery(punchApi.fetchAdminMembers, '加载正式成员失败', canReadMembers && section !== 'durations', { permission: OrbitPermission.PunchAttendanceManage, cacheKey: ['members'], ttlMs: 60_000 });
+  const members = useAdminQuery(punchApi.fetchAdminMembers, '加载正式成员失败', canReadMembers && section !== 'durations', { permission: OrbitPermission.PunchMemberManage, cacheKey: ['members'], ttlMs: 60_000 });
   const memberList = section === 'durations' || !canReadMembers ? cachedMembers?.value : members.data;
   const studioMembers = useOrbitStore((s) => s.studioMembers);
   const [adjustmentMemberId, setAdjustmentMemberId] = useState('');
