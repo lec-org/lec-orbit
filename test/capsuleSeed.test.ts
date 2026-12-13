@@ -20,7 +20,14 @@ test('01 真实签名快照解压并全量复验，首次断网不需要任何�
   expect(store.state()).toMatchObject({ highestPolicySeq: 1, activeArtifactId: first });
   expect(source.downloads).toBe(0);
   await manager.confirmHealthy(mounted.mount.boot);
-  await manager.releaseMount(mounted.mount.mountId);
+  await store.collect();
+  await fs.mkdir(store.paths.artifact(first));
+  const release = manager.retainRequest(mounted.mount.mountId);
+  await store.collect();
+  expect(await fs.readdir(store.paths.artifacts)).toEqual([]);
+  expect((await mounted.mount.reader.read('index.html')).toString()).toContain('<main>A</main>');
+  expect(await manager.releaseMount(mounted.mount.mountId)).toBe(false);
+  release();
   await store.collect();
   expect(store.state().lastKnownGoodId).toBe(first);
   expect(await fs.readdir(store.paths.artifacts)).toEqual([]);

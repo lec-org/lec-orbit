@@ -77,10 +77,10 @@ export function platformPermissions(
   claims: Record<string, unknown>, cfg: AppConfig, source: 'jwt' | 'userinfo',
 ): PlatformPermission[] {
   const { ssoOrgId: org, orbitApiResource: resource } = cfg;
-  if (source === 'jwt' || claims.aud !== undefined) {
-    const audiences = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
-    if (!resource || !audiences.every(value => typeof value === 'string') || !audiences.includes(resource)) return [];
-  }
+  if (!resource) return [];
+  // 不透明令牌也必须由 /me 明确声明目标受众，组织身份不能代替资源授权。
+  const audiences = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
+  if (!audiences.every(value => typeof value === 'string') || !audiences.includes(resource)) return [];
   const current = claims.organization_id;
   const memberships = extractStringArray(claims.organizations);
   if (!org || (current !== undefined && current !== org)) return [];

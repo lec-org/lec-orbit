@@ -1,0 +1,129 @@
+import { expect, mock, test } from 'bun:test';
+import { EventEmitter } from 'node:events';
+
+test('主进程注册文档渠道，只转发主窗口合法提示，退出先解绑再销毁注册表、宿主和数据库', async () => {
+  const calls: string[] = [];
+  const ipcMain = Object.assign(new EventEmitter(), { handle() {} });
+  const powerMonitor = new EventEmitter();
+  const mainFrame = {};
+  const manager = {};
+  const health = {};
+  const updated = 'orbit:capsule:updated';
+  const restored = 'orbit:capsule:networkRestored';
+  const listeners = () => [
+    ipcMain.listenerCount(updated), ipcMain.listenerCount(restored),
+    powerMonitor.listenerCount('suspend'), powerMonitor.listenerCount('resume'),
+  ];
+  let atDispose: number[] = [];
+  let startup!: Promise<void>;
+  const app = Object.assign(new EventEmitter(), {
+    isPackaged: true, setName() {}, setAsDefaultProtocolClient() {}, requestSingleInstanceLock: () => true,
+    getPath: () => '.', getAppPath: () => '.', getVersion: () => '0.2.10',
+    whenReady: () => ({ then(run: () => Promise<void>) { startup = run(); } }),
+  });
+  mock.module('electron', () => ({
+    app, ipcMain, powerMonitor, nativeTheme: new EventEmitter(), globalShortcut: {}, session: {
+      defaultSession: { webRequest: { onHeadersReceived() {} } },
+    },
+    BrowserWindow: class {}, WebContentsView: class {}, clipboard: {}, dialog: {}, nativeImage: {}, net: {},
+    Notification: class {}, shell: {}, systemPreferences: {}, Menu: { buildFromTemplate() {}, setApplicationMenu() {} },
+  }));
+  mock.module('../electron/capsules/capsuleRegistry', () => ({
+    CapsuleRegistry: class {
+      register({ channel }: { channel: string }) { calls.push('注册 ' + channel); }
+      get(channel: string) {
+        expect(channel).toBe('lec-doc');
+        return { manager, health };
+      }
+      start() { calls.push('启动'); }
+      notifyUpdated(channel: string, seq: number) { calls.push('更新 ' + channel + ' ' + seq); }
+      onNetworkRestored() { calls.push('联网'); }
+      onSuspend() { calls.push('睡眠'); }
+      onResume() { calls.push('唤醒'); }
+      dispose() { atDispose = listeners(); calls.push('销毁注册表'); }
+    },
+  }));
+  mock.module('../electron/windows/windowManager', () => ({
+    WindowManager: class {
+      constructor(...args: unknown[]) {
+        expect(args.at(-2)).toBe(manager);
+        expect(args.at(-1)).toBe(health);
+        calls.push('接入窗口');
+      }
+      acceptsMainFrame(event: unknown) { return event === mainFrame; }
+      onDocStateChanged() {}
+      syncTheme() {}
+      createMainWindow() {}
+      syncFloatingBallEnabled() {}
+      startHealthReminderTimer() {}
+      markQuitting() {}
+      blog = { destroy() {} };
+      destroyFloatingBallWindow() {}
+    },
+  }));
+  mock.module('../electron/doc/localDocHost', () => ({
+    LocalDocHost: class {
+      async start() { calls.push('启动宿主'); }
+      stop() { calls.push('停止宿主'); }
+    },
+  }));
+  mock.module('../electron/storage/localDb', () => ({
+    LocalDB: class { close() { calls.push('关闭数据库'); } },
+  }));
+  mock.module('../electron/storage/configStore', () => ({
+    ConfigStore: class { get() { return { globalShortcuts: {} }; } },
+  }));
+  mock.module('../electron/storage/deviceSessionStore', () => ({ DeviceSessionStore: class {} }));
+  mock.module('../electron/storage/secretStore', () => ({ SecretStore: class {} }));
+  mock.module('../electron/auth/authService', () => ({
+    ORBIT_SHARED_PARTITION: '测试',
+    AuthService: class {
+      getSharedSession() { return { isPersistent: () => true }; }
+      getState() { return {}; }
+      onStateChanged() {}
+      async restoreSession() {}
+      dispose() {}
+    },
+  }));
+  mock.module('../electron/miniapp/containerManager', () => ({
+    registerMiniAppProtocolScheme() {},
+    MiniAppContainerManager: class {
+      registerSdkIpcHandlers() {}
+      onRuntimeChanged() {}
+      syncTheme() {}
+      destroyAll() {}
+    },
+  }));
+  mock.module('../electron/miniapp/packageManager', () => ({ MiniAppPackageManager: class {} }));
+  mock.module('../electron/schedule/swpuImporter', () => ({ SwpuScheduleImporter: class { destroy() {} } }));
+  mock.module('../electron/tray/trayManager', () => ({
+    TrayManager: class { init() {} setFloatingBallEnabled() {} dispose() {} },
+  }));
+  mock.module('../electron/updater/releaseUpdater', () => ({
+    OrbitUpdater: class { onStateChanged() {} startAutoCheck() {} stopAutoCheck() {} },
+  }));
+
+  await import('../electron/main');
+  await startup;
+  expect(calls).toEqual(['注册 lec-doc', '启动宿主', '接入窗口', '启动']);
+  expect(listeners()).toEqual([1, 1, 1, 1]);
+  const hint = { channel: 'lec-doc', policySeq: 8 };
+  calls.length = 0;
+  ipcMain.emit(updated, {}, hint);
+  ipcMain.emit(restored, {});
+  ipcMain.emit(updated, mainFrame, { ...hint, environment: 'staging' });
+  ipcMain.emit(updated, mainFrame, { ...hint, policySeq: 0 });
+  expect(calls).toEqual([]);
+  ipcMain.emit(updated, mainFrame, hint);
+  ipcMain.emit(restored, mainFrame);
+  powerMonitor.emit('suspend');
+  powerMonitor.emit('resume');
+  expect(calls).toEqual(['更新 lec-doc 8', '联网', '睡眠', '唤醒']);
+  calls.length = 0;
+  app.emit('before-quit');
+  app.emit('before-quit');
+  ipcMain.emit(updated, mainFrame, hint);
+  ipcMain.emit(restored, mainFrame);
+  expect(atDispose).toEqual([0, 0, 0, 0]);
+  expect(calls).toEqual(['销毁注册表', '停止宿主', '关闭数据库']);
+});

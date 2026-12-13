@@ -509,7 +509,8 @@ export class LocalDocHost {
     const raw = req.url ?? '';
     if (!local || host !== new URL(local).host || !raw.startsWith('/') || raw.startsWith('//')) return false;
     const names = req.rawHeaders.filter((_, i) => i % 2 === 0).map((key) => key.toLowerCase());
-    if (names.filter((key) => key === 'host').length !== 1 || names.filter((key) => key === 'origin').length > 1) return false;
+    if (names.filter((key) => key === 'host').length !== 1 || names.filter((key) => key === 'origin').length > 1 ||
+        names.filter((key) => key === 'referer').length > 1) return false;
     const url = URL.parse(raw, local);
     if (!url) return false;
     if (url.origin !== local || url.pathname !== raw.split('?')[0]) return false;
@@ -524,7 +525,7 @@ export class LocalDocHost {
       const sso = new URL(getOrbitEndpoints().ssoEndpoint).origin;
       const from = referer && URL.parse(referer)?.origin;
       return (origin === undefined || origin === sso || origin === local) &&
-        (!referer || from === sso || from === local) && (site === 'same-origin' || origin === sso || from === sso);
+        (referer === undefined || from === sso || from === local) && (site === 'same-origin' || site === 'cross-site');
     }
     if (origin !== undefined && origin !== local) return false;
     if (!backend && !upgrade) return true;

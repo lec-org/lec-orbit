@@ -44,7 +44,13 @@ describe('平台权限独立于队长身份', () => {
     ]) {
       expect(platformPermissions({ ...base, ...patch }, cfg, 'jwt')).toEqual([]);
     }
-    expect(platformPermissions(base, { ...cfg, orbitApiResource: '' }, 'jwt')).toEqual([]);
+    for (const source of ['jwt', 'userinfo'] as const) {
+      expect(platformPermissions(base, { ...cfg, orbitApiResource: '' }, source)).toEqual([]);
+      expect(platformPermissions(base, cfg, source)).toEqual(all);
+      for (const aud of [undefined, 'other', 'orbit2', ['other'], ['orbit', 42]]) {
+        expect(platformPermissions({ ...base, aud }, cfg, source)).toEqual([]);
+      }
+    }
     expect(platformPermissions({ aud: 'orbit', organizations: ['studio', 'other'],
       organization_roles: 'other:studio-admin studio:maintainer studio2:release-ops',
       scope: 'platform:capsule:rollback' }, cfg, 'jwt')).toEqual(all.slice(0, 2));
@@ -56,7 +62,7 @@ describe('平台权限独立于队长身份', () => {
     const fetch = spyOn(globalThis, 'fetch');
     try {
       const auth = new AuthService(cfg);
-      const user = { sub: 'user', organizations: ['studio'], organization_roles: ['studio:maintainer'],
+      const user = { sub: 'user', aud: 'orbit', organizations: ['studio'], organization_roles: ['studio:maintainer'],
         organization_permissions: [P.CapsuleRollback] };
       fetch.mockResolvedValueOnce(Response.json(user));
       const first = await auth.verifyToken('opaque');
@@ -64,12 +70,20 @@ describe('平台权限独立于队长身份', () => {
       first.permissions.length = 0;
       expect((await auth.verifyToken('opaque')).permissions).toEqual(all);
       expect(fetch).toHaveBeenCalledTimes(1);
-      fetch.mockResolvedValueOnce(Response.json({ sub: 'user', organization_id: 'studio', permissions: [P.CapsuleRead] }));
+      fetch.mockResolvedValueOnce(Response.json({
+        sub: 'user', aud: ['other', 'orbit'], organization_id: 'studio', permissions: [P.CapsuleRead],
+      }));
       expect(await auth.verifyToken('scoped')).toMatchObject({ isStudio: true, permissions: [P.CapsuleRead] });
+      fetch.mockResolvedValueOnce(Response.json({
+        ...user, aud: undefined, organization_roles: ['studio:captain', 'studio:studio-admin'],
+      }));
+      expect(await auth.verifyToken('captain')).toMatchObject({ isStudio: true, isCaptain: true, permissions: [] });
       for (const [index, data] of [
-        { sub: 'user', organization_roles: ['maintainer'] },
+        { ...user, aud: undefined },
+        { ...user, aud: 'other' },
+        { sub: 'user', aud: 'orbit', organization_roles: ['maintainer'] },
         { ...user, organizations: ['other'] },
-        { sub: 'user', organizations: ['studio'], organization_roles: ['other:studio-admin', 'captain'] },
+        { sub: 'user', aud: 'orbit', organizations: ['studio'], organization_roles: ['other:studio-admin', 'captain'] },
       ].entries()) {
         fetch.mockResolvedValueOnce(Response.json(data));
         expect((await auth.verifyToken('opaque' + index)).permissions).toEqual([]);

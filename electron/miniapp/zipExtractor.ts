@@ -211,7 +211,7 @@ export async function extractZipFileSafelyAsync(
     return result;
   } catch (error) {
     await fs.promises.rm(swapped ? targetDir : stageDir, { recursive: true, force: true }).catch(() => {});
-    if (backupDir) await fs.promises.rename(backupDir, targetDir);
+    if (backupDir) await fs.promises.rename(backupDir, targetDir).catch(() => {});
     throw error;
   }
 }

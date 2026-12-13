@@ -185,6 +185,7 @@ it('独立复查动作、签名、部署、渠道兼容性和回读内容，失�
     candidate(a, 1, { revokedArtifactIds: [a.target.artifactId] }), candidate(a, 1, { minAllowedRevision: 2 }),
     { ...candidate(a, 2), expectedSeq: 0 }, { ...publish, deployment: { ...deployment, rolloutComplete: false } },
     { ...publish, deployment: { ...deployment, apiContracts: [2] } },
+    { ...publish, deployment: { ...deployment, gitSha: undefined } },
     { ...publish, deployment: { ...deployment, gitSha: 'b'.repeat(40) } },
   ]) await reject(dto);
   expect(storage.readArtifact).toHaveBeenCalledTimes(2);

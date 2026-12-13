@@ -6,7 +6,7 @@ import type { CapsuleManager } from '../electron/capsules/capsuleManager';
 import { DocWorkspacePage } from '../src/pages/doc-workspace';
 import { getOrbitEndpoints } from '../src/shared/env';
 import { prepareLecDocSeed } from '../scripts/prepare-lec-doc-seed';
-import { b, first, rollback, second, setup, trust } from './helpers/capsule';
+import { b, capsuleClock, first, rollback, second, setup, trust } from './helpers/capsule';
 import { mount, setupDom } from './helpers/queryDom';
 import { flush, setupOrbit, state } from './helpers/orbitQueries';
 
@@ -21,6 +21,12 @@ class Contents extends EventEmitter {
   reloadId = '';
   navigationHistory = { canGoBack: () => false, canGoForward: () => false };
   getURL() { return this.url; }
+  getTitle() { return '云文档'; }
+  executeJavaScript = async () => {};
+  navigateInPage(url: string) {
+    this.url = url;
+    this.emit('did-navigate-in-page', {}, url, true);
+  }
   isDestroyed() { return this.destroyed; }
   setWindowOpenHandler() {}
   close() { this.destroyed = true; this.emit('destroyed'); }
@@ -48,12 +54,12 @@ mock.module('electron', () => ({
 const { WindowManager } = await import('../electron/windows/windowManager');
 const { LocalDocHost } = await import('../electron/doc/localDocHost');
 
-function workspace(manager: CapsuleManager) {
+function workspace(manager: CapsuleManager, clock?: ReturnType<typeof capsuleClock>) {
   const host = new LocalDocHost({ capsuleOnly: true });
   Object.assign(host, { localOrigin: origin });
-  const health = new CapsuleHealth(manager);
+  const health = new CapsuleHealth(manager, clock);
   const wm = new WindowManager({ get: () => ({ docHibernateMinutes: 15 }) } as never,
-    {} as never, () => '甲', () => false, '', '', host, { htmlPath: '' }, undefined,
+    { recordDocVisit() {} } as never, () => '甲', () => false, '', '', host, { htmlPath: '' }, undefined,
     { getSharedSession: () => ({} as never), canAutoBridgeDocSignIn: () => false }, undefined, manager, health);
   Object.assign(wm, { mainWindow: {
     isDestroyed: () => false, isMinimized: () => false, isVisible: () => true,
@@ -165,12 +171,21 @@ test('12 可交互编辑器先握手，否决后保留视图，观察期崩溃�
 test('13 单点登录可见，登录服务无法访问时给出原生重试入口，不隔离本地制品', async () => {
   const { manager, store } = await setup();
   await manager.checkForUpdate();
-  const { wm, health } = workspace(manager);
+  const time = capsuleClock();
+  const { wm, health } = workspace(manager, time);
   wm.activateDoc(bounds);
   await eventually(() => views.length === 1);
   const wc = views[0].webContents;
-  await wc.loadURL(getOrbitEndpoints().ssoEndpoint + '/sign-in');
-  expect(views[0].visible).toBe(true);
+  const boot = store.state().pendingBoot!;
+  for (const url of [origin + '/api/auth/lec-sso/login', getOrbitEndpoints().ssoEndpoint + '/sign-in']) {
+    await wc.loadURL(url);
+    expect(views[0].visible).toBe(true);
+    wm.reportDocBoot(boot.attemptId, true);
+    time.tick(60_000);
+    await store.serial(() => {});
+    expect(store.state().pendingBoot?.stage).toBe('H1');
+    expect(wc.destroyed).toBe(false);
+  }
   wc.emit('did-fail-load', {}, -105, '域名解析失败', wc.getURL(), true);
   await eventually(() => wm.getDocState().capsuleRecovery === true && !store.state().activeArtifactId);
   expect(wm.getDocState().capsuleUpdatingMessage).toContain('登录服务');
@@ -224,4 +239,37 @@ test('原生恢复页显示下载进度、重试、升级与显式远端入口�
   } finally {
     await page.unmount();
   }
+});
+
+test('加载停止后跳入本地登录，首绘完成 H2，进入工作台连续观察十五秒后晋升', async () => {
+  const { manager, store } = await setup();
+  await manager.checkForUpdate();
+  const time = capsuleClock();
+  const { wm, health } = workspace(manager, time);
+  wm.activateDoc(bounds);
+  await eventually(() => store.state().pendingBoot?.stage === 'H1');
+  const view = views[0]!;
+  const wc = view.webContents;
+  wc.emit('did-stop-loading');
+  expect(view.visible).toBe(false);
+  wc.navigateInPage(origin + '/login?redirect=/');
+  expect(view.visible).toBe(true);
+  wm.reportDocBoot(store.state().pendingBoot!.attemptId, true);
+  await store.serial(() => {});
+  expect(store.state().pendingBoot?.stage).toBe('H2');
+  time.tick(60_000);
+  expect(store.state().lastKnownGoodId).toBeNull();
+  wc.navigateInPage(origin + '/');
+  expect(view.visible).toBe(true);
+  expect(wm.getDocState().capsulePreparing).toBe(false);
+  time.tick(14_999);
+  await store.serial(() => {});
+  expect(store.state().lastKnownGoodId).toBeNull();
+  time.tick(1);
+  await store.serial(() => {});
+  expect(store.state()).toMatchObject({ lastKnownGoodId: first, pendingBoot: null });
+  time.tick(20_000);
+  expect(wc.destroyed).toBe(false);
+  expect(store.records()[0].failedVersions).toEqual([]);
+  health.dispose();
 });

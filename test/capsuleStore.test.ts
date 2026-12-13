@@ -189,3 +189,47 @@ test('启动遗留半包被锁住时仍可继续安装，稍后只清理旧任�
   await store.collect();
   expect(await fs.readdir(store.paths.staging)).toEqual(['新.part']);
 });
+
+test('同摘要种子保留健康记录，热更副本待租约释放后回收', async () => {
+  const { store, stage } = await setup();
+  await stage(a);
+  store.beginBoot(boot(first));
+  store.healthy(boot(first), 3);
+  const release = store.lease(first, 'mountedViews');
+  store.registerSeed(a, 4);
+  await store.collect();
+  expect(await fs.readdir(store.paths.artifacts)).toEqual([first]);
+  store.endMount(first);
+  release();
+  await store.collect();
+  expect(await fs.readdir(store.paths.artifacts)).toEqual([]);
+  expect(store.state().lastKnownGoodId).toBe(first);
+  expect(store.records()[0]).toMatchObject({ artifactId: first, healthyAt: 3, gcPending: false });
+});
+
+test('单个回收目录发生非锁定错误不影响其余目录，下一轮继续清理', async () => {
+  let fail = true;
+  const { store, stage } = await setup({
+    async remove(file) {
+      if (fail && path.basename(file) === '受限') throw Object.assign(new Error('读取失败'), { code: 'EIO' });
+      await fs.rm(file, { recursive: true, force: true });
+    },
+    async rename(from, to) {
+      if (fail && path.basename(from) === first) throw Object.assign(new Error('访问失败'), { code: 'EACCES' });
+      await fs.rename(from, to);
+    },
+  });
+  await stage(a);
+  store.accept(b, keys, null, 3);
+  await fs.mkdir(store.paths.artifact(second));
+  await fs.mkdir(path.join(store.paths.trash, '受限'));
+  await fs.mkdir(path.join(store.paths.trash, '可删'));
+  await store.collect();
+  expect(await fs.readdir(store.paths.trash)).toEqual(['受限']);
+  expect(await fs.readdir(store.paths.artifacts)).toEqual([first]);
+  expect(store.records()[0].gcPending).toBe(true);
+  fail = false;
+  await store.collect();
+  expect(await fs.readdir(store.paths.trash)).toEqual([]);
+  expect(await fs.readdir(store.paths.artifacts)).toEqual([]);
+});

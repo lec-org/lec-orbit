@@ -85,7 +85,7 @@ export class CapsuleManager {
   private policyCheck?: Promise<Download | undefined>;
   private checkController?: AbortController;
   private download?: Download;
-  private current?: { mount: CapsuleMount; release: () => void };
+  private current?: { mount: CapsuleMount; releaseInstalled?: () => void };
   private seed?: VerifiedCapsulePolicy;
   private seedValid = false;
   private started = false;
@@ -236,10 +236,10 @@ export class CapsuleManager {
     this.listeners.clear();
     // 正常退出必须在持久化存储关闭前同步取消启动，只有异常退出才留下 pendingBoot。
     if (this.current) {
-      const { mount, release } = this.current;
+      const { mount, releaseInstalled } = this.current;
       this.current = undefined;
       mount.draining = true;
-      release();
+      releaseInstalled?.();
       this.store.endMount(mount.artifactId);
     }
   }
@@ -339,6 +339,16 @@ export class CapsuleManager {
       this.download.controller.abort();
       this.download = undefined;
     }
+    const state = this.store.state();
+    // 休眠不会卸载已安装的健康制品。轮询只核对准入与历史元数据，重新挂载时仍执行 H0。
+    if (state.activeArtifactId === null && state.lastKnownGoodId === id &&
+        (decision.shouldDownload || (decision.kind === 'local' && decision.candidate.artifact.artifactId === id))) {
+      const record = records.find((item) => item.artifactId === id && !item.gcPending);
+      if (record && sameTarget(this.historical(record), target)) {
+        this.report({ phase: 'Idle', artifactId: id });
+        return;
+      }
+    }
     if (!decision.shouldDownload) {
       if ('targetCompatibility' in decision && decision.targetCompatibility !== 'compatible') {
         this.report({ phase: 'Incompatible', artifactId: id });
@@ -349,7 +359,6 @@ export class CapsuleManager {
       } else this.report({ phase: 'Idle' });
       return;
     }
-    const state = this.store.state();
     if (state.stagedArtifactId === id || state.activeArtifactId === id) {
       const phase = state.stagedArtifactId === id ? 'Staged' : 'Idle';
       this.report({ phase, artifactId: id });
@@ -380,10 +389,12 @@ export class CapsuleManager {
     const progress = (event: CapsuleProgress) => {
       if (task === this.download && !signal.aborted) this.report({ ...detail, ...event });
     };
+    let corruptReuse = false;
     progress({ phase: 'Downloading', bytes: 0 });
     try {
       await this.installer.install(target, {
         signal,
+        onReuseFailure: (error) => { corruptReuse = isIntegrityFailure(error); },
         onProgress: (bytes) => progress({ phase: 'Downloading', bytes }),
         onPhase: (phase) => progress({ phase }),
         commit: (publish) => this.store.serial(async () => {
@@ -400,6 +411,14 @@ export class CapsuleManager {
       else progress({ phase: 'Idle' });
     } catch (error) {
       if (signal.aborted || this.download !== task) return;
+      if (corruptReuse) {
+        // 复用也可能发生在提交队列内部，等安装退出后再入队，避免等待自身。
+        await this.store.serial(() => {
+          if (signal.aborted || this.download !== task) return;
+          const record = this.store.records().find((item) => item.artifactId === target.artifactId);
+          if (record && sameTarget(this.historical(record), target)) this.saveFailure(target, 'integrity');
+        });
+      }
       progress({ phase: 'Idle', error: message(error) });
       throw error;
     }
@@ -461,7 +480,10 @@ export class CapsuleManager {
       const mount: CapsuleMount = {
         mountId: boot.mountId, artifactId, rootDir, reader, boot, activeRequests: 0, draining: false,
       };
-      this.current = { mount, release: this.store.lease(artifactId, 'mountedViews') };
+      // 只读种子的视图和请求不占用同摘要热更目录，仍按挂载代次等待请求排空。
+      const releaseInstalled = result.candidate.source === 'installed'
+        ? this.store.lease(artifactId, 'mountedViews') : undefined;
+      this.current = { mount, releaseInstalled };
       if (this.progress.artifactId === artifactId && this.progress.phase === 'Staged') this.report({ phase: 'Idle' });
       return { kind: 'local', mount, retest: result.retest };
     });
@@ -527,13 +549,13 @@ export class CapsuleManager {
   retainRequest(mountId: string) {
     const mount = this.current?.mount;
     if (!mount || mount.mountId !== mountId || mount.draining) throw new Error('挂载已失效或正在排空');
-    const release = this.store.lease(mount.artifactId, 'activeRequests');
+    const release = this.current?.releaseInstalled && this.store.lease(mount.artifactId, 'activeRequests');
     mount.activeRequests++;
     let done = false;
     return () => {
       if (done) return;
       done = true;
-      release();
+      release?.();
       mount.activeRequests--;
       if (mount.draining && !mount.activeRequests) this.finishDrain(mount);
     };
@@ -541,7 +563,7 @@ export class CapsuleManager {
 
   private finishDrain(mount: CapsuleMount) {
     if (this.current?.mount !== mount) return;
-    this.current.release();
+    this.current.releaseInstalled?.();
     this.current = undefined;
     this.idleGc();
   }

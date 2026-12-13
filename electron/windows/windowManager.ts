@@ -10,6 +10,7 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import type { CapsuleHealth } from '../capsules/capsuleHealth';
 import type { CapsuleManager, CapsuleMount, CapsuleProgress } from '../capsules/capsuleManager';
+import { DocHostMode } from '../../src/shared/business-enums';
 import { getOrbitEndpoints } from '../../src/shared/env';
 import type {
   ApproveChallengeEvent,
@@ -427,7 +428,7 @@ export class WindowManager {
       canGoBack: Boolean(wc && !wc.isDestroyed() && wc.navigationHistory.canGoBack()),
       canGoForward: Boolean(wc && !wc.isDestroyed() && wc.navigationHistory.canGoForward()),
       loading: this.docLoading || this.docPreparing,
-      capsulePreparing: this.docPreparing && !this.isDocSso(rawUrl),
+      capsulePreparing: this.docPreparing && !this.isDocSignIn(rawUrl),
       capsuleRecovery: this.docRecovery,
       capsuleDownload: this.docRecovery && downloading && progress.total
         ? { bytes: progress.bytes ?? progress.total, total: progress.total } : undefined,
@@ -657,10 +658,12 @@ export class WindowManager {
   acceptsDocBridge(event: Electron.IpcMainEvent, boot: unknown, payload: unknown): boolean {
     const wc = this.docView?.webContents;
     const local = this.localDocHost.getLocalOrigin();
-    if (!wc || !local || this.docSessionResetPending || wc.isDestroyed() || event.sender !== wc) return false;
+    // 仅未打包且未启用胶囊的开发环境可回退到配置的 LecDoc 远端源。
+    if (!local && (app.isPackaged || this.capsules || this.localDocHost.getMode() !== DocHostMode.Remote)) return false;
+    if (!wc || this.docSessionResetPending || wc.isDestroyed() || event.sender !== wc) return false;
     try {
       const frame = event.senderFrame;
-      if (!frame || frame !== wc.mainFrame || new URL(frame.url).origin !== local) return false;
+      if (!frame || frame !== wc.mainFrame || !this.isDocAppOrigin(frame.url) || this.isDocAuthorization(frame.url)) return false;
     } catch {
       return false;
     }
@@ -839,12 +842,27 @@ export class WindowManager {
     return true;
   }
 
-  private isDocSso(url: string) {
+  private isDocLogin(url: string) {
+    const parsed = URL.parse(url);
+    return !!parsed && parsed.origin === this.getDocActiveOrigin() && /^\/login(\/|$)/.test(parsed.pathname);
+  }
+
+  private isDocAuthorization(url: string) {
     const parsed = URL.parse(url);
     if (!parsed) return false;
     if (parsed.origin === new URL(getOrbitEndpoints().ssoEndpoint).origin) return true;
     return (parsed.origin === this.localDocHost.getLocalOrigin() || parsed.origin === getOrbitEndpoints().docWebUrl) &&
-      /^\/(login|api\/auth)(\/|$)/.test(parsed.pathname);
+      /^\/api\/auth(\/|$)/.test(parsed.pathname);
+  }
+
+  private isDocSignIn(url: string) {
+    return this.isDocLogin(url) || this.isDocAuthorization(url);
+  }
+
+  private syncDocNavigation(url: string) {
+    this.capsuleHealth?.setPaused('login', this.isDocLogin(url));
+    this.capsuleHealth?.setPaused('authorization', this.isDocAuthorization(url) || !this.isDocAppOrigin(url));
+    this.attachAndSyncDocBounds();
   }
 
   private createOrNavigateDocView(targetUrl?: string): WebContentsView {
@@ -928,7 +946,7 @@ export class WindowManager {
       if (this.docView !== view || !details.isMainFrame || details.isSameDocument) return;
       this.cancelDocReload();
       if (!this.docMount) return;
-      if (this.isDocSso(details.url)) this.capsuleHealth?.setPaused('authorization', true);
+      if (this.isDocAuthorization(details.url)) this.capsuleHealth?.setPaused('authorization', true);
       this.docReady = false;
       this.docPreparing = !this.docRecovery;
       this.attachAndSyncDocBounds();
@@ -939,8 +957,7 @@ export class WindowManager {
       if (this.docMount && (status === 401 || status === 403 || status >= 500)) {
         this.capsuleHealth?.serviceFailed(this.docMount.mountId);
       }
-      this.capsuleHealth?.setPaused('authorization', this.isDocSso(url) || !this.isDocAppOrigin(url));
-      this.attachAndSyncDocBounds();
+      this.syncDocNavigation(url);
       this.emitDocState();
     });
     wc.on('did-start-loading', () => {
@@ -951,11 +968,10 @@ export class WindowManager {
 
     const maybeAutoTriggerDocSso = (currentUrl: string): boolean => {
       const docOrigin = getOrbitEndpoints().docWebUrl;
-      const canonical = this.localDocHost.toCanonicalUrl(currentUrl);
       if (
         !this.docAutoSsoAttempted &&
         this.isAuthenticated() &&
-        canonical.startsWith(`${docOrigin}/login`)
+        this.isDocLogin(currentUrl)
       ) {
         this.docAutoSsoAttempted = true;
         void wc.loadURL(`${docOrigin}/api/auth/lec-sso/login?redirect=/`);
@@ -976,9 +992,9 @@ export class WindowManager {
     wc.on('did-navigate-in-page', (_event, currentUrl, isMainFrame) => {
       if (this.docView !== view || !isMainFrame) return;
       this.cancelDocReload();
-      this.capsuleHealth?.setPaused('authorization', this.isDocSso(currentUrl) || !this.isDocAppOrigin(currentUrl));
+      this.syncDocNavigation(currentUrl);
       if (maybeAutoTriggerDocSso(currentUrl)) return;
-      if (currentUrl && !this.isDocSso(currentUrl)) {
+      if (currentUrl && !this.isDocSignIn(currentUrl)) {
         this.docLastUrl = this.localDocHost.toCanonicalUrl(currentUrl);
         if (!isDocPageRoute(currentUrl)) {
           this.docPageContext = null;
@@ -998,7 +1014,7 @@ export class WindowManager {
       if (currentUrl && currentUrl.startsWith(`${getOrbitEndpoints().ssoEndpoint}/sign-in`)) {
         void this.maybeAutoBridgeDocSignIn(wc, currentUrl);
       }
-      if (currentUrl && !this.isDocSso(currentUrl)) {
+      if (currentUrl && !this.isDocSignIn(currentUrl)) {
         this.docLastUrl = this.localDocHost.toCanonicalUrl(currentUrl);
         if (!isDocPageRoute(currentUrl)) {
           this.docPageContext = null;
@@ -1036,7 +1052,7 @@ export class WindowManager {
     const win = this.mainWindow;
     if (!win || win.isDestroyed() || !this.docView) return;
     if (this.docView.webContents.isDestroyed()) return;
-    const canPresent = !this.docMount || this.docReady || this.isDocSso(this.docView.webContents.getURL());
+    const canPresent = !this.docMount || this.docReady || this.isDocSignIn(this.docView.webContents.getURL());
     const shouldShow = canPresent && this.docActive && !this.docOverlayHidden && this.docBounds.width > 0 && this.docBounds.height > 0;
     const children = win.contentView.children;
     const alreadyAttached = children.includes(this.docView);
@@ -1133,20 +1149,10 @@ export class WindowManager {
           resolve(false);
           return;
         }
-        this.docLastUrl = this.localDocHost.toCanonicalUrl(url);
-        if (!hibernate) {
-          this.docPreparing = true;
-          this.docMessage = undefined;
-          this.emitDocState();
-        }
-        this.destroyDocView(hibernate, false, !hibernate);
-        if (!hibernate) {
-          this.docAutoSsoAttempted = false;
-          this.docOrbitBridgeAttempted = false;
-          this.ensureDocView();
-          this.attachAndSyncDocBounds();
-          this.emitDocState();
-        }
+        if (hibernate) {
+          this.docLastUrl = this.localDocHost.toCanonicalUrl(url);
+          this.destroyDocView(true, false);
+        } else this.rebuildDocView();
         resolve(true);
       };
       const timer = setTimeout(() => finish(false), 3000);
@@ -1210,7 +1216,7 @@ export class WindowManager {
       const wc = view.webContents;
       if (!wc.isDestroyed()) {
         const currentUrl = preserveUrl ? wc.getURL() : '';
-        if (currentUrl && !this.isDocSso(currentUrl)) this.docLastUrl = this.localDocHost.toCanonicalUrl(currentUrl);
+        if (currentUrl && !this.isDocSignIn(currentUrl)) this.docLastUrl = this.localDocHost.toCanonicalUrl(currentUrl);
         wc.close({ waitForBeforeUnload: false });
       }
     }
@@ -1303,14 +1309,37 @@ export class WindowManager {
     }
   }
 
-  async docReload(): Promise<void> {
+  /** 只有实际重建时才重置自动恢复次数，否决或过期的握手保留原故障记录。 */
+  private rebuildDocView() {
     this.capsuleHealth?.newOpening();
     this.docFailure = undefined;
+    this.docPreparing = true;
+    this.docMessage = undefined;
+    this.emitDocState();
+    this.destroyDocView(false, true, true);
+    this.docAutoSsoAttempted = false;
+    this.docOrbitBridgeAttempted = false;
+    this.ensureDocView();
+    this.attachAndSyncDocBounds();
+    this.emitDocState();
+  }
+
+  async docReload(): Promise<void> {
+    if (!this.docActive || this.docSessionResetPending || this.pendingReload) return;
     if (!this.docView && this.docRecovery) {
+      this.capsuleHealth?.newOpening();
+      this.docFailure = undefined;
       if (this.capsuleHealth) void this.checkCapsuleUpdate()?.catch(() => {});
       this.ensureDocView();
       return;
     }
+    const wc = this.docView?.webContents;
+    if (!wc || wc.isDestroyed()) return;
+    if (!this.isDocAppOrigin(wc.getURL()) || this.isDocAuthorization(wc.getURL())) {
+      wc.reloadIgnoringCache();
+      return;
+    }
+    if (!this.docReady && !this.docEditorBusy) return this.rebuildDocView();
     await this.requestSafeReload('reload');
   }
 

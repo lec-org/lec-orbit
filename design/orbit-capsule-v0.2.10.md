@@ -76,7 +76,7 @@ flowchart LR
 在 `server/src/modules/auth/` 定义 `PlatformPermission` 枚举、`@RequirePermissions(...)` 和 `PermissionsGuard`，通过 [AuthModule](../server/src/modules/auth/auth.module.ts#L9) 注册并导出守卫。`AuthUser` 新增必填 `permissions: string[]`。保留 `isCaptain`、`@RequireCaptain()` 与 `CaptainGuard` 的既有逻辑，旧接口行为不变。胶囊管理不要求队长身份，单凭 `isCaptain` 也不能获得平台权限。
 
 1. `AuthService` 在 LecSSO JWT 验签后，按空白拆分 `scope`，提取目标组织的可信组织权限和 `organization_roles`。仅对匹配 Orbit API 受众与配置组织的授权生效，受众与组织分别取自 `LEC_ORBIT_API_RESOURCE` 和 `LEC_SSO_ORG_ID`。带组织前缀的角色须精确匹配，无前缀角色须能确认所属组织。显式权限与角色映射取并集，按枚举白名单过滤、去重。旧 `studio:admin:access` 不自动扩展为胶囊写权限。
-2. 不透明令牌沿用 `/me` 身份校验和缓存。仅采信可确认归属的权限或角色，缺少可信授权时返回 `[]`。未识别角色和其他组织的授权均不授予权限。以下为本期建议的默认映射，具体角色由 LecSSO 分配。
+2. 不透明令牌沿用 `/me` 身份校验和缓存。JWT 和 `/me` 响应都必须明确声明 `aud`，其字符串值或数组中的一项须与 `LEC_ORBIT_API_RESOURCE` 完全一致。资源未配置、受众缺失或不匹配、组织归属无法确认时，平台权限均返回 `[]`，不改变原有 `isCaptain` 判定与业务接口行为。未识别角色和其他组织的授权均不授予权限。以下为本期建议的默认映射，具体角色由 LecSSO 分配。
 
 | 目标组织角色 | `platform:capsule:read` | `platform:capsule:publish` | `platform:capsule:rollback` |
 | --- | --- | --- | --- |
@@ -205,14 +205,14 @@ interface OrbitCapsuleBridgeV1 {
 ```
 
 - **身份校验。** 沿用 [主进程桥接入口](../electron/main.ts#L220) 和 [视图校验](../electron/windows/windowManager.ts#L655)。宿主将渠道、WebContents、主框架、精确本地 Origin、`mountId` 和 `attemptId` 绑定。页面只回传宿主注入的尝试标识，不能指定渠道或挂载。拒绝过期视图、子框架、SSO 和远端页面的健康报告。桥接不暴露令牌、文件路径、签名能力或通用 IPC。
-- **编辑保护。** 刷新、可交互视图的故障恢复及休眠共用 [一次性握手](../electron/windows/windowManager.ts#L1102)。状态上报只用于提示。主进程生成 `requestId`，页面汇总编辑器、标题防抖、表单、上传、输入法组合和绘图。LecDoc 的 `apps/lec-doc/src/features/editor/orbit-editor.ts` 要求本地同步完成、已与远端同步、无本地变更且 `provider.hasUnsyncedChanges === false`。断连无法判断时否决。只读页面无需等待不存在的协作连接。
+- **编辑保护。** 外部授权页直接重载。本地应用尚未就绪且未报告编辑活动时可立即重建。其余刷新、可交互视图的故障恢复及休眠共用 [一次性握手](../electron/windows/windowManager.ts#L1102)。已就绪视图仍须确认编辑状态。主进程生成 `requestId`，页面汇总编辑器、标题防抖、表单、上传、输入法组合和绘图。LecDoc 的 `apps/lec-doc/src/features/editor/orbit-editor.ts` 要求本地同步完成、已与远端同步、无本地变更且 `provider.hasUnsyncedChanges === false`。断连无法判断时否决。只读页面无需等待不存在的协作连接。
 - **确认与取消。** 页面短暂冻结输入并复查，主进程收到 `safe: true` 后再核对视图、挂载、路由、策略、暂存目标和激活状态。否决、缺失握手能力、3 秒超时或状态变化都保留原视图，页面最迟 4 秒自动解冻。协作确认不保证数据库已落盘，进程重启后不承诺恢复未同步草稿。
 
 ### 5.2 固定挂载与安全切换
 
 1. 每个视图固定一份不可变挂载。后台安装只更新暂存状态，工作区提示「云文档已更新，刷新后生效」。切换标签、SPA 导航和下载结束均不重建。静态请求在首次异步等待前取得引用，结束、中止或异常时只释放一次。旧视图首次加载绘图等资源仍读取旧包。
 2. 首开、休眠后重建或安全刷新时复核准入。已有视图通过握手后保存规范 URL，显示宿主骨架，停止接收旧挂载的新请求。销毁旧视图并排空已有请求后再绑定新挂载。排空超时保留引用，进入可重试恢复态，禁止旧请求改读新目录。
-3. Doc 在同一进程内保持同一回环端口、Origin 和共享 Session，不清理 IndexedDB。新视图在 H2 前隐藏，授权页面单独展示。视图代次变化时丢弃迟到回调。登出或切换账号优先失效旧会话、销毁视图并排空 Cookie 写入，避免旧身份进入新会话。
+3. Doc 在同一进程内保持同一回环端口、Origin 和共享 Session，不清理 IndexedDB。新视图在 H2 前隐藏，登录和授权页面单独展示。本地同源 `/login` 可上报首绘、完成 H2，仅暂停 H3。外部 SSO 与 `/api/auth/*` 停留期间暂停启动和观察计时，拒绝就绪上报。视图代次变化时丢弃迟到回调。登出或切换账号优先失效旧会话、销毁视图并排空 Cookie 写入，避免旧身份进入新会话。
 
 ### 5.3 安装、读取与回收
 

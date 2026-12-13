@@ -80,6 +80,8 @@ export async function verifyInstalled(dir: string, target: CapsuleArtifact, conf
 }
 
 interface InstallOptions extends DownloadOptions {
+  /** 仅报告已存在目录的复核异常，下载失败和提交异常不属于本地损坏。 */
+  onReuseFailure?: (error: unknown) => void;
   onPhase?: (phase: 'Verifying' | 'Extracting') => void;
   /** 管理器在渠道队列中复核策略、执行发布并同步提交指针。 */
   commit?: (publish: () => Promise<void>) => Promise<void>;
@@ -102,7 +104,12 @@ export class CapsuleInstaller {
     const part = stage + '.part';
     const commit = options.commit ?? ((publish) => publish());
     const reuse = async () => {
-      await verifyInstalled(dest, target, this.config, true, signal);
+      try {
+        await verifyInstalled(dest, target, this.config, true, signal);
+      } catch (error) {
+        options.onReuseFailure?.(error);
+        throw error;
+      }
       signal?.throwIfAborted();
     };
     if (await exists(dest)) {

@@ -164,6 +164,7 @@ function parseDirectory(
     if (!isUtf8(name)) throw new Error('ZIP 文件名不是有效的 UTF-8');
     const rawName = name.toString();
     const normalizedName = legacy ? rawName.replace(/\\/g, '/').replace(/^\.\//, '') : rawName;
+    if (legacy && /^__MACOSX(?:\/|$)|(?:^|\/)\.DS_Store$/.test(normalizedName)) continue;
     const isDirectory = normalizedName.endsWith('/');
     const relative = isDirectory ? normalizedName.slice(0, -1) : normalizedName;
     paths.add(relative, isDirectory, limits.maxDepth);
@@ -233,11 +234,6 @@ function checkDescriptor(entry: Entry, bytes: Buffer): void {
       bytes.readUInt32LE(offset + 8) !== entry.uncompressedSize) throw new Error('ZIP 数据描述符与中央目录不一致');
 }
 
-function visibleEntries(entries: Entry[], legacy?: boolean) {
-  if (!legacy) return entries;
-  return entries.filter(({ normalizedName }) => !/^__MACOSX(?:\/|$)|(?:^|\/)\.DS_Store$/.test(normalizedName));
-}
-
 export function inspectSecureZip(buf: Buffer, options: ZipOptions = {}) {
   const limits = limitsFor(buf.length, options);
   const sha256 = sha256Hex(buf);
@@ -251,7 +247,7 @@ export function inspectSecureZip(buf: Buffer, options: ZipOptions = {}) {
     const end = entry.dataStart + entry.compressedSize;
     if (entry.flags & 8) checkDescriptor(entry, buf.subarray(end, Math.min(end + 16, entry.boundary)));
   }
-  return { entries: visibleEntries(entries, options.legacyPaths), sha256 };
+  return { entries, sha256 };
 }
 
 export function readZipEntryData(buf: Buffer, entry: Entry, maxBytes: number): Buffer {
@@ -334,7 +330,7 @@ async function readDirectory(file: FileHandle, size: number, limits: ReturnType<
     const end = entry.dataStart + entry.compressedSize;
     if (entry.flags & 8) checkDescriptor(entry, await read(end, Math.min(16, entry.boundary - end)));
   }
-  return visibleEntries(entries, options.legacyPaths).filter((entry) => !entry.isDirectory);
+  return entries.filter((entry) => !entry.isDirectory);
 }
 
 /** 独占创建全新解压目录。胶囊安装器应传入暂存路径，全量验证后再发布。 */
@@ -391,13 +387,14 @@ export async function extractSecureZipFile(zipPath: string, dest: string, option
       const first = layout && entry === layout.first;
       const limit = first ? Math.min(limits.maxFileBytes, layout.firstLimit) : limits.maxFileBytes;
       if (entry.uncompressedSize > limit) throw new Error('单文件声明体积超出安全上限');
+      const streamLimit = Math.min(limit, entry.uncompressedSize);
       await fs.promises.mkdir(path.dirname(target), { recursive: true });
       let size = 0;
       const counter = new Transform({
         transform(chunk: Buffer, _encoding, callback) {
           size += chunk.length;
           extractedBytes += chunk.length;
-          if (size > limit || extractedBytes > limits.maxUncompressedBytes) {
+          if (size > streamLimit || extractedBytes > limits.maxUncompressedBytes) {
             callback(new Error('实际解压体积超出安全上限'));
             return;
           }
