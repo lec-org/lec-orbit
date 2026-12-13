@@ -107,7 +107,7 @@ describe.skipIf(!dsn)('打卡白名单 PostgreSQL / HTTP 回归', () => {
         { provide: getRepositoryToken(PunchAttendanceSessionEntity), useValue: sessions },
         { provide: AuthService, useValue: {
           verifyToken: async (id: string) => ({
-            userId: id, username: id, displayName: id, avatar: '', isStudio: true, isCaptain: false,
+            userId: id, username: id, displayName: id, avatar: '', permissions: [], isStudio: true, isCaptain: false,
           }),
         } },
       ],

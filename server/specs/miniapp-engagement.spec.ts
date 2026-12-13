@@ -16,6 +16,7 @@ const mockInviter: AuthUser = {
   avatar: 'https://example.com/host.png',
   organizations: ['lec-studio'],
   roles: ['member'],
+  permissions: [],
   isStudio: true,
   isCaptain: false,
 };
@@ -27,6 +28,7 @@ const mockGuest: AuthUser = {
   avatar: 'https://example.com/guest.png',
   organizations: ['lec-studio'],
   roles: ['member'],
+  permissions: [],
   isStudio: true,
   isCaptain: false,
 };

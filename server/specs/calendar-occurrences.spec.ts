@@ -19,8 +19,8 @@ import type { MemberBusySnapshotEntity } from '../src/modules/calendar/entities/
 import type { RosterService } from '../src/modules/roster/roster.service.js';
 import type { RealtimeHub } from '../src/modules/realtime/realtime.hub.js';
 
-const captain = { userId: '队长', isCaptain: true, isStudio: true, roles: ['studio:captain'] } as AuthUser;
-const member = { userId: '甲', isCaptain: false, isStudio: true, roles: ['member'] } as AuthUser;
+const captain = { userId: '队长', isCaptain: true, permissions: [] as string[], isStudio: true, roles: ['studio:captain'] } as AuthUser;
+const member = { userId: '甲', isCaptain: false, permissions: [] as string[], isStudio: true, roles: ['member'] } as AuthUser;
 const before = new Date('2026-12-01T09:00:00+08:00');
 const due = new Date('2026-12-02T09:00:00+08:00');
 
@@ -417,6 +417,7 @@ describe('会议场次与文档', () => {
       userId: '管理员',
       username: 'admin',
       isCaptain: true,
+      permissions: [] as string[],
       isStudio: true,
       roles: ['studio:admin'],
     } as AuthUser;
@@ -493,6 +494,7 @@ describe('会议场次与文档', () => {
       displayName: '管理员',
       avatar: '',
       isCaptain: true,
+      permissions: [] as string[],
       isStudio: true,
       organizations: ['studio'],
       roles: ['studio:admin'],

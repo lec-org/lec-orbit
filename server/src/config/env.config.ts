@@ -69,6 +69,22 @@ const RawEnvSchema = z.object({
   LEC_DOC_INTERNAL_TOKEN: envStr(''),
   LEC_DOC_PUBLIC_URL: envStr('https://doc.lecspace.top'),
 
+  // 胶囊分发仅使用独立只读凭据，未启用时不访问制品桶。
+  CAPSULE_ENVIRONMENT: envStr().pipe(z.enum(['', 'production', 'staging'])),
+  CAPSULE_S3_ENDPOINT: envStr(),
+  CAPSULE_S3_BUCKET: envStr(),
+  CAPSULE_S3_REGION: envStr('us-east-1'),
+  CAPSULE_S3_ACCESS_KEY_ID: envStr(),
+  CAPSULE_S3_SECRET_ACCESS_KEY: envStr(),
+  CAPSULE_S3_KEY_PREFIX: envStr(),
+  CAPSULE_PUBLIC_KEYS_JSON: envStr('{}').transform((raw) => {
+    try {
+      return z.record(z.string().regex(/^[A-Za-z0-9._-]{1,128}$/), z.string()).parse(JSON.parse(raw));
+    } catch {
+      throw new Error('CAPSULE_PUBLIC_KEYS_JSON 必须是密钥标识到公钥 PEM 的映射');
+    }
+  }),
+
   LEC_S3_ENDPOINT: envStr(''),
   LEC_S3_BUCKET: envStr('lec-public'),
   LEC_S3_REGION: envStr('us-east-1'),
@@ -179,6 +195,17 @@ export interface AppConfig {
   lecDocInternalToken: string;
   lecDocPublicUrl: string;
 
+  capsuleEnvironment: '' | 'production' | 'staging';
+  capsulePublicKeys: Record<string, string>;
+  capsuleStorage: {
+    endpoint: string;
+    bucket: string;
+    region: string;
+    accessKeyId: string;
+    secretAccessKey: string;
+    keyPrefix: string;
+  };
+
   s3Endpoint: string;
   s3Bucket: string;
   s3Region: string;
@@ -285,6 +312,17 @@ export function loadAppConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     lecDocInternalUrl: parsed.LEC_DOC_INTERNAL_URL.replace(/\/+$/, ''),
     lecDocInternalToken: parsed.LEC_DOC_INTERNAL_TOKEN,
     lecDocPublicUrl: parsed.LEC_DOC_PUBLIC_URL.replace(/\/+$/, ''),
+
+    capsuleEnvironment: parsed.CAPSULE_ENVIRONMENT,
+    capsulePublicKeys: parsed.CAPSULE_PUBLIC_KEYS_JSON,
+    capsuleStorage: {
+      endpoint: parsed.CAPSULE_S3_ENDPOINT.replace(/\/+$/, ''),
+      bucket: parsed.CAPSULE_S3_BUCKET,
+      region: parsed.CAPSULE_S3_REGION,
+      accessKeyId: parsed.CAPSULE_S3_ACCESS_KEY_ID,
+      secretAccessKey: parsed.CAPSULE_S3_SECRET_ACCESS_KEY,
+      keyPrefix: parsed.CAPSULE_S3_KEY_PREFIX.replace(/^\/+|\/+$/g, ''),
+    },
 
     s3Endpoint: parsed.LEC_S3_ENDPOINT.replace(/\/+$/, ''),
     s3Bucket: parsed.LEC_S3_BUCKET,

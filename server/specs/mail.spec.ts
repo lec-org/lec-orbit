@@ -1090,6 +1090,7 @@ describe('MailController 与 InternalMailController 权限与 HTTP 校验', () =
     avatar: '',
     organizations: ['lec-studio'],
     roles: ['captain'],
+    permissions: [],
     isStudio: true,
     isCaptain: true,
   };
@@ -1101,6 +1102,7 @@ describe('MailController 与 InternalMailController 权限与 HTTP 校验', () =
     avatar: '',
     organizations: ['lec-studio'],
     roles: ['member'],
+    permissions: [],
     isStudio: true,
     isCaptain: false,
   };
@@ -1112,6 +1114,7 @@ describe('MailController 与 InternalMailController 权限与 HTTP 校验', () =
     avatar: '',
     organizations: ['lec-studio'],
     roles: ['captain'],
+    permissions: [],
     isStudio: true,
     isCaptain: true,
     isTestAccount: true,

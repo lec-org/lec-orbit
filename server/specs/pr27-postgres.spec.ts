@@ -108,7 +108,7 @@ describe.skipIf(!dsn)('PR #27 PostgreSQL 并发回归', () => {
     const ledger = new EconomyLedgerService(db, config);
     const sender: AuthUser = {
       userId: 'sender', username: 'sender', displayName: '发件人', avatar: '',
-      organizations: ['lec-studio'], roles: [], isStudio: true, isCaptain: false,
+      organizations: ['lec-studio'], roles: [], permissions: [], isStudio: true, isCaptain: false,
     };
     let pushes = 0;
     const gateway = new EconomyGatewayService(db, config, ledger, {
@@ -150,7 +150,7 @@ describe.skipIf(!dsn)('PR #27 PostgreSQL 并发回归', () => {
     const roster = new RosterService(members, config);
     await roster.upsertFromAuth({
       userId: 'test-login', username: 'legacylogin', displayName: '测试成员', avatar: '',
-      organizations: ['lec-studio'], roles: [], isStudio: true, isCaptain: false, isTestAccount: true,
+      organizations: ['lec-studio'], roles: [], permissions: [], isStudio: true, isCaptain: false, isTestAccount: true,
     });
     expect((await users.findOneByOrFail({ id: 'legacy-login' })).status).toBe('test');
     expect((await users.findOneByOrFail({ id: 'bound-formal' })).status).toBe('active');

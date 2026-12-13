@@ -280,13 +280,14 @@ async function createInMemoryTypeOrmHarness() {
         !arrayParam && low.includes('logto_user_id') && low.includes('=') && !low.includes('in ($')
           ? String(params.find((p) => typeof p === 'string' && p !== 'test' && p !== 'active') ?? '')
           : null;
-      const idList = arrayParam
-        ? arrayParam.map((s) => s.toLowerCase())
-        : low.includes('in ($')
-          ? params
-              .filter((p) => typeof p === 'string' && p !== 'test' && p !== 'active')
-              .map((s) => String(s).toLowerCase())
-          : [];
+      let idList: string[] = [];
+      if (arrayParam) {
+        idList = arrayParam.map((s) => s.toLowerCase());
+      } else if (low.includes('in ($')) {
+        idList = params
+          .filter((p) => typeof p === 'string' && p !== 'test' && p !== 'active')
+          .map((s) => String(s).toLowerCase());
+      }
 
       for (const u of state.punchUsers.values()) {
         if (u.status !== 'active') continue;
@@ -745,6 +746,7 @@ function makeUser(overrides: Partial<AuthUser> & { userId: string }): AuthUser {
     avatar: '',
     organizations: ['lec-studio'],
     roles: ['lec-studio:member'],
+    permissions: [],
     isStudio: true,
     isCaptain: false,
     isTestAccount: false,

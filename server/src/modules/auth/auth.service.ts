@@ -8,7 +8,7 @@ import { createHash } from 'node:crypto';
 import { Inject, Injectable, UnauthorizedException } from '@nestjs/common';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 import { APP_CONFIG, type AppConfig } from '../../config/env.config.js';
-import type { AuthUser } from './auth.types.js';
+import { PlatformPermission, type AuthUser } from './auth.types.js';
 
 interface CachedOpaqueEntry {
   user: AuthUser;
@@ -64,6 +64,50 @@ export function isTestAccountIdentity(params: {
 function extractStringArray(raw: unknown): string[] {
   if (!Array.isArray(raw)) return [];
   return raw.filter((item): item is string => typeof item === 'string' && item.length > 0);
+}
+
+const rolePermissions = new Map<string, PlatformPermission[]>([
+  ['studio-admin', [PlatformPermission.CapsuleRead, PlatformPermission.CapsulePublish, PlatformPermission.CapsuleRollback]],
+  ['release-ops', [PlatformPermission.CapsuleRead, PlatformPermission.CapsulePublish, PlatformPermission.CapsuleRollback]],
+  ['maintainer', [PlatformPermission.CapsuleRead, PlatformPermission.CapsulePublish]],
+]);
+
+/** 仅提取能归属目标组织的授权。多组织且未指定当前组织时必须带组织前缀。 */
+export function platformPermissions(
+  claims: Record<string, unknown>, cfg: AppConfig, source: 'jwt' | 'userinfo',
+): PlatformPermission[] {
+  const { ssoOrgId: org, orbitApiResource: resource } = cfg;
+  if (!resource) return [];
+  // 不透明令牌也必须由 /me 明确声明目标受众，组织身份不能代替资源授权。
+  const audiences = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
+  if (!audiences.every(value => typeof value === 'string') || !audiences.includes(resource)) return [];
+  const current = claims.organization_id;
+  const memberships = extractStringArray(claims.organizations);
+  if (!org || (current !== undefined && current !== org)) return [];
+  if (claims.organizations !== undefined || current !== org) {
+    if (!memberships.includes(org)) return [];
+  }
+  const unambiguous = current === org || (Array.isArray(claims.organizations) && claims.organizations.length === 1);
+  const granted = new Set<string>();
+  const scoped = (value: string) => {
+    if (value.startsWith(org + ':')) return value.slice(org.length + 1);
+    return unambiguous ? value : '';
+  };
+  const scopes = typeof claims.scope === 'string' ? claims.scope.split(/\s+/) : [];
+  for (const value of [...scopes, ...extractStringArray(claims.organization_permissions)]) {
+    granted.add(scoped(value));
+  }
+  // /me 的普通 permissions 只有在响应明确指定组织时才具有组织归属。
+  if (source === 'userinfo' && current === org) {
+    for (const value of extractStringArray(claims.permissions)) granted.add(scoped(value));
+  }
+  const roles = typeof claims.organization_roles === 'string'
+    ? claims.organization_roles.split(/\s+/)
+    : extractStringArray(claims.organization_roles);
+  for (const role of roles) {
+    for (const permission of rolePermissions.get(scoped(role)) ?? []) granted.add(permission);
+  }
+  return Object.values(PlatformPermission).filter(permission => granted.has(permission));
 }
 
 @Injectable()
@@ -129,6 +173,7 @@ export class AuthService {
         avatar,
         organizations: orgs,
         roles,
+        permissions: platformPermissions(payload, this.cfg, 'jwt'),
         isStudio: orgId === this.cfg.ssoOrgId || orgs.includes(this.cfg.ssoOrgId),
         isCaptain,
         isTestAccount,
@@ -166,11 +211,14 @@ export class AuthService {
 
     const payload = (await resp.json().catch(() => null)) as Record<string, unknown> | null;
     const sub = typeof payload?.sub === 'string' ? payload.sub : '';
-    if (!sub) {
+    if (!payload || !sub) {
       throw new UnauthorizedException('userinfo 缺少 sub');
     }
 
-    const orgs = extractStringArray(payload?.organizations);
+    const orgs = extractStringArray(payload.organizations);
+    if (typeof payload.organization_id === 'string' && !orgs.includes(payload.organization_id)) {
+      orgs.push(payload.organization_id);
+    }
     const roles = extractStringArray(payload?.organization_roles);
     const username = typeof payload?.username === 'string' ? payload.username : '';
     const name = typeof payload?.name === 'string' ? payload.name : '';
@@ -183,6 +231,7 @@ export class AuthService {
       avatar,
       organizations: orgs,
       roles,
+      permissions: platformPermissions(payload, this.cfg, 'userinfo'),
       isStudio: orgs.includes(this.cfg.ssoOrgId),
       isCaptain: isCaptainRole(roles, this.cfg.ssoOrgId),
       isTestAccount: isTestAccountIdentity({
