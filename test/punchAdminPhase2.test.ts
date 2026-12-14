@@ -53,7 +53,7 @@ test('反馈 FormData 保留重试键和重复图片字段，并在请求前校�
   response = { id: 'report-1' };
   await punchApi.submitPunchReport({ description: '问题描述', images, requestKey: 'stable-key' });
   expect(request.url).toBe('/reports');
-  expect(request.headers.get('Authorization')).toBe('Bearer punch-token');
+  expect(request.headers.get('Authorization')).toBe('Bearer orbit-token');
   expect(request.data).toBeInstanceOf(FormData);
 });
 

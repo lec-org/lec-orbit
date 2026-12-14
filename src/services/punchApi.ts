@@ -201,7 +201,7 @@ const client = axios.create({
 
 client.interceptors.request.use(async (config) => {
   config.baseURL ??= getOrbitEndpoints().punchApiBase;
-  const token = await getOrbitClient().auth.getApiToken('punch');
+  const token = await getOrbitClient().auth.getApiToken('orbit');
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
   }

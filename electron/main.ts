@@ -587,7 +587,7 @@ function registerIpcHandlers(): void {
     authService.cancelExternalSignIn();
   });
   ipcMain.handle('orbit:auth:getApiToken', (_e, rawTarget) => {
-    const target = z.enum(['punch', 'orbit']).parse(rawTarget);
+    const target = z.enum(['orbit', 'sso', 'punch']).parse(rawTarget);
     return authService.getApiToken(target);
   });
   ipcMain.handle('orbit:auth:pickAndUploadAvatar', async () => {
