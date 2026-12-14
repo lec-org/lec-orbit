@@ -4,8 +4,25 @@ import type { ThemePreference } from './ipc';
 export const PetMoodSchema = z.enum(['idle', 'talking', 'eating', 'happy', 'excited', 'alert', 'sleep', 'celebrate', 'dizzy']);
 export const PetFoodIdSchema = z.enum(['snack', 'bento', 'feast']);
 export const PetDisplayModeSchema = z.enum(['always', 'on_push']);
+const CSS_NUM = '(?:\\d+(?:\\.\\d+)?|\\.\\d+)';
+const CSS_PCT = `${CSS_NUM}%`;
+const CSS_ALPHA = `(?:${CSS_NUM}|${CSS_PCT})`;
+const CSS_RGB_CH = `(?:${CSS_NUM}|${CSS_PCT})`;
+const CSS_HUE = `${CSS_NUM}(?:deg|rad|grad|turn)?`;
+export const SAFE_CSS_COLOR_RE = new RegExp(
+  `^(?:`
+    + `#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})`
+    + `|transparent`
+    + `|rgba?\\(\\s*${CSS_RGB_CH}\\s*,\\s*${CSS_RGB_CH}\\s*,\\s*${CSS_RGB_CH}(?:\\s*,\\s*${CSS_ALPHA})?\\s*\\)`
+    + `|rgba?\\(\\s*${CSS_RGB_CH}\\s+${CSS_RGB_CH}\\s+${CSS_RGB_CH}(?:\\s*/\\s*${CSS_ALPHA})?\\s*\\)`
+    + `|hsla?\\(\\s*${CSS_HUE}\\s*,\\s*${CSS_PCT}\\s*,\\s*${CSS_PCT}(?:\\s*,\\s*${CSS_ALPHA})?\\s*\\)`
+    + `|hsla?\\(\\s*${CSS_HUE}\\s+${CSS_PCT}\\s+${CSS_PCT}(?:\\s*/\\s*${CSS_ALPHA})?\\s*\\)`
+  + `)$`,
+  'i',
+);
+const SafeCssColorSchema = z.string().trim().max(40).regex(SAFE_CSS_COLOR_RE, '气泡主题仅允许纯 CSS 颜色值');
 export const PetBubbleColorsSchema = z.object({
-  bg: z.string().max(40), text: z.string().max(40), border: z.string().max(40),
+  bg: SafeCssColorSchema, text: SafeCssColorSchema, border: SafeCssColorSchema,
 });
 const lines = (max: number) => z.array(z.string().max(120)).max(max).optional();
 export const PetDialoguesSchema = z.object({
