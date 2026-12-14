@@ -551,7 +551,7 @@ export interface OrbitBridge {
       onAuthorizationUrl: (url: string) => void,
     ) => Promise<SignInStepResult>;
     cancelExternalSignIn: () => Promise<void>;
-    getApiToken: (target: 'punch' | 'orbit') => Promise<string | null>;
+    getApiToken: (target: 'orbit' | 'sso' | 'punch') => Promise<string | null>;
     pickAndUploadAvatar: () => Promise<AccountActionResult>;
     updateAvatarUrl: (input: UpdateAvatarUrlInput) => Promise<AccountActionResult>;
     changePassword: (input: ChangePasswordInput) => Promise<AccountActionResult>;

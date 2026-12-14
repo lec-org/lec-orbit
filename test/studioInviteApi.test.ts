@@ -64,7 +64,7 @@ test('列表、创建、作废复用 Portal 路由、令牌及请求格式', asy
     [url, 'GET', undefined], [url, 'POST', JSON.stringify(input)], [`${url}/test%2Fa/revoke`, 'POST', undefined],
   ]);
   for (const [, init] of http.mock.calls) expect(new Headers(init?.headers).get('Authorization')).toBe('Bearer test-access');
-  expect(token.mock.calls).toEqual([['orbit'], ['orbit'], ['orbit']]);
+  expect(token.mock.calls).toEqual([['sso'], ['sso'], ['sso']]);
 });
 
 test('拒绝已失效的会话和远端撤权，保留 SSO 白名单校验错误，不重试写操作', async () => {

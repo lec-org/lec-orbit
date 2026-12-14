@@ -120,7 +120,7 @@ const client = axios.create({
 });
 
 client.interceptors.request.use(async (config) => {
-  const token = await getOrbitClient().auth.getApiToken('orbit');
+  const token = await getOrbitClient().auth.getApiToken('sso');
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
   } else if (devUserId) {

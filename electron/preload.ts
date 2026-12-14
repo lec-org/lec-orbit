@@ -77,7 +77,7 @@ const bridge: OrbitBridge = {
       }
     },
     cancelExternalSignIn: () => ipcRenderer.invoke('orbit:auth:cancelExternalSignIn'),
-    getApiToken: (target: 'punch' | 'orbit') =>
+    getApiToken: (target: 'orbit' | 'sso' | 'punch') =>
       ipcRenderer.invoke('orbit:auth:getApiToken', target),
     pickAndUploadAvatar: () => ipcRenderer.invoke('orbit:auth:pickAndUploadAvatar'),
     updateAvatarUrl: (input: UpdateAvatarUrlInput) =>

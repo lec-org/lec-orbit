@@ -6,6 +6,8 @@ import type { ConfigStore } from '../electron/storage/configStore';
 import type { DeviceSessionRecord, DeviceSessionStore } from '../electron/storage/deviceSessionStore';
 import type { SecretStore } from '../electron/storage/secretStore';
 import type { ExternalSignInOptions } from '../src/shared/ipc';
+import { getOrbitEndpoints } from '../src/shared/env';
+import { OrbitPermission } from '../src/shared/permissions';
 
 const openExternal = mock(async (_url: string): Promise<void> => {});
 const cookies = { set: mock(async (_cookie: unknown) => {}), flushStore: async () => {} };
@@ -291,9 +293,13 @@ test.each([
   expect(service.getSharedSession()).toBe(selected);
   expect(fromPartition).toHaveBeenCalledTimes(1);
   const labels = requests.map(({ path }) => path);
-  expect(labels).toEqual(enroll
-    ? ['exchange', 'enroll', ...(failWrite ? ['revoke'] : []), 'punch']
-    : ['exchange', 'punch']);
+  const expectedLabels = ['exchange'];
+  if (enroll) {
+    expectedLabels.push('enroll');
+    if (failWrite) expectedLabels.push('revoke');
+  }
+  expectedLabels.push('punch');
+  expect(labels).toEqual(expectedLabels);
   const punch = requests.at(-1)!.body as URLSearchParams;
   const remembered = enroll && !failWrite && !failEnroll;
   expect(punch.get('refresh_token')).toBe(remembered ? credential(1) : 'initial-refresh');
@@ -331,13 +337,14 @@ test('offline and generic invalid_grant preserve the record; concurrent restore 
   expect(disk()).toEqual(savedDevice);
   expect(await service.restoreSession()).toMatchObject({ authenticated: true, restoreStatus: undefined });
   expect(await Promise.all([
-    service.getApiToken('punch'), service.getApiToken('orbit', { forceRefresh: true }),
+    service.getApiToken('orbit'), service.getApiToken('sso', { forceRefresh: true }),
   ])).toEqual(['punch', 'orbit']);
   expect(requests.map(({ body }) => (body as URLSearchParams).get('refresh_token'))).toEqual([
     credential(1), credential(1), credential(1), credential(2), credential(3),
   ]);
   expect(disk()?.deviceCredential).toBe(credential(4));
   expect(await service.getApiToken('punch')).toBe('punch');
+  expect(await service.getApiToken('orbit')).toBe('punch');
   expect(requests).toHaveLength(5);
 });
 
@@ -365,7 +372,7 @@ test.each([
   });
   const restoring = service.restoreSession();
   await userinfoStarted.promise;
-  expect(await service.getApiToken('orbit')).toBe('orbit');
+  expect(await service.getApiToken('sso')).toBe('orbit');
   expect(service.getState()).toMatchObject({ authenticated: false, profile: null, restoreStatus: 'restoring' });
   firstUserinfo.resolve(new Response(null, { status: 503 }));
   expect(await restoring).toMatchObject({ authenticated: false, profile: null, restoreStatus: 'unavailable' });
@@ -387,7 +394,7 @@ test('a lazy device token with a valid ID subject permits restore during a useri
     saved: savedDevice,
     userinfo: () => { throw new Error('userinfo offline'); },
   });
-  expect(await service.getApiToken('orbit')).toBe('device-token');
+  expect(await service.getApiToken('sso')).toBe('device-token');
   expect(service.getState()).toMatchObject({ authenticated: true, profile: { subject: 'device-user' }, restoreStatus: undefined });
   expect(await service.restoreSession()).toMatchObject({ authenticated: true, profile: { subject: 'device-user' } });
   expect(requests.map(({ path }) => path)).toEqual(['orbit', 'userinfo']);
@@ -481,7 +488,7 @@ test('failed device rotation write clears stale disk and still rotates the in-me
   });
   expect(await service.restoreSession()).toMatchObject({ authenticated: true, notice: 'save-failed' });
   expect(disk()).toBeNull();
-  expect(await service.getApiToken('punch')).toBe('fresh');
+  expect(await service.getApiToken('orbit')).toBe('fresh');
   expect((requests.at(-1)?.body as URLSearchParams).get('refresh_token')).toBe(credential(2));
   expect(devices.write).toHaveBeenCalledTimes(1);
 });
@@ -599,4 +606,130 @@ test('suppressed stale device does not block a valid native login or surface nat
   expect((requests[0]?.body as URLSearchParams).get('refresh_token')).toBe('native-refresh');
   expect(await service.signOut()).toMatchObject({ authenticated: false, notice: undefined });
   expect(requests.map(({ path }) => path)).toEqual(['orbit', 'native-revoke']);
+});
+
+const jwtFor = (payload: Record<string, unknown>) =>
+  `hdr.${Buffer.from(JSON.stringify(payload)).toString('base64url')}.sig`;
+
+test('登录授权统一申请 Orbit API 资源与全部细粒度权限点，业务令牌复用同一 Orbit 缓存槽而 SSO 令牌保持无受众', async () => {
+  const cfg = getOrbitEndpoints();
+  const { service, tokenRequests } = setup();
+  const seenUrl = deferred<string>();
+  const signIn = service.signInWithEmbeddedWindow(null, undefined, (url) => {
+    seenUrl.resolve(url);
+  });
+  const url = await seenUrl.promise;
+  const parsed = new URL(url);
+  expect(parsed.searchParams.get('resource')).toBe(cfg.orbitApiResource);
+  expect(parsed.searchParams.get('organization_id')).toBe(cfg.ssoOrganizationId);
+  const scopes = (parsed.searchParams.get('scope') ?? '').split(/\s+/);
+  expect(scopes).toContain('orbit:read');
+  for (const permission of Object.values(OrbitPermission)) {
+    expect(scopes).toContain(permission);
+  }
+  expect(scopes).not.toContain('studio:access');
+  expect(scopes).not.toContain('studio:admin:access');
+  service.cancelExternalSignIn();
+  await signIn;
+
+  // 走完整登录，核验 orbit/punch 共享同一资源 JWT 请求，sso 保持不透明令牌
+  const full = deviceSetup({
+    secure: true,
+    refresh: (params) => {
+      if (params.has('resource')) {
+        expect(params.get('resource')).toBe(cfg.orbitApiResource);
+        expect(params.get('organization_id')).toBe(cfg.ssoOrganizationId);
+        return token(jwtFor({ aud: cfg.orbitApiResource, organization_id: cfg.ssoOrganizationId, scope: 'orbit:read punch:report:manage' }));
+      }
+      return token('sso-opaque');
+    },
+  });
+  const { result } = await beginBrowserSignIn(full.service, false);
+  expect(await result).toMatchObject({ status: 'authenticated' });
+  const orbitJwt = await full.service.getApiToken('orbit');
+  const punchAliasJwt = await full.service.getApiToken('punch');
+  const ssoOpaque = await full.service.getApiToken('sso');
+  expect(orbitJwt).toBe(punchAliasJwt);
+  expect(orbitJwt?.split('.')).toHaveLength(3);
+  expect(ssoOpaque).toBe('orbit');
+  // 登录后 finishSignIn 已预热 1 次 orbit JWT，上述三次读取全部命中缓存，无额外 token 请求
+  expect(full.requests.filter(({ path }) => path === 'punch')).toHaveLength(1);
+  expect(tokenRequests).toHaveLength(0);
+});
+
+test.each([
+  { label: 'native invalid_target 400', mode: 'native' as const, error: 'invalid_target' },
+  { label: 'native invalid_scope 400', mode: 'native' as const, error: 'invalid_scope' },
+  { label: 'device invalid_target 400', mode: 'device' as const, error: 'invalid_target' },
+  { label: 'device invalid_scope 400', mode: 'device' as const, error: 'invalid_scope' },
+])('旧版 Grant 升级遇到 $label 时清理本地会话并吊销旧凭据以引导重新登录', async ({ mode, error }) => {
+  const { service, disk, requests } = deviceSetup({
+    secure: mode === 'native',
+    nativeSaved: mode === 'native' ? 'legacy-native-refresh' : undefined,
+    saved: mode === 'device' ? savedDevice : undefined,
+    refresh: (params) => {
+      if (params.has('resource')) return Response.json({ error }, { status: 400 });
+      return mode === 'device'
+        ? token('legacy-sso', { device_credential: credential(2), id_token: knownIdToken })
+        : token('legacy-sso', { refresh_token: 'legacy-native-refresh-2', id_token: knownIdToken });
+    },
+  });
+  expect(await service.restoreSession()).toMatchObject({ authenticated: true });
+  expect(await service.getApiToken('orbit')).toBeNull();
+  expect(service.getState()).toMatchObject({ authenticated: false, profile: null });
+  if (mode === 'device') {
+    expect(disk()).toBeNull();
+    expect(service.getState().restoreStatus).toBe('ended');
+    expect(requests.at(-1)).toEqual({ path: 'revoke', body: { deviceCredential: credential(2) } });
+  } else {
+    expect(requests.some(({ path }) => path === 'native-revoke')).toBe(true);
+  }
+});
+
+test('密码登录同样申请 Orbit API 资源与 17 项权限点，sso 槽位 400 不误清会话，零角色成员空 scope JWT 保持登录态', async () => {
+  const cfg = getOrbitEndpoints();
+  let capturedAuthorizeUrl: URL | null = null;
+  const pwd = deviceSetup({
+    secure: true,
+    experience: (url) => {
+      if (url.pathname === '/authorize') {
+        capturedAuthorizeUrl = url;
+        return new Response(null, { status: 200 });
+      }
+      if (url.pathname === '/api/experience') return Response.json({ message: 'stop-after-init' }, { status: 400 });
+      return undefined;
+    },
+  });
+  await pwd.service.signInWithPassword({ handle: 'member', password: 'secret' });
+  expect(capturedAuthorizeUrl).not.toBeNull();
+  expect(capturedAuthorizeUrl!.searchParams.get('resource')).toBe(cfg.orbitApiResource);
+  expect(capturedAuthorizeUrl!.searchParams.get('organization_id')).toBe(cfg.ssoOrganizationId);
+  const pwdScopes = (capturedAuthorizeUrl!.searchParams.get('scope') ?? '').split(/\s+/);
+  expect(pwdScopes).toContain('orbit:read');
+  for (const permission of Object.values(OrbitPermission)) {
+    expect(pwdScopes).toContain(permission);
+  }
+
+  // sso 槽位遇到 400 invalid_target 不误清空会话；零角色成员拿到空 scope Orbit JWT（HTTP 200）正常保活
+  let ssoCount = 0;
+  const edge = deviceSetup({
+    secure: true,
+    nativeSaved: 'edge-refresh',
+    refresh: (params) => {
+      if (params.has('resource')) {
+        return token(jwtFor({ aud: cfg.orbitApiResource, organization_id: cfg.ssoOrganizationId, scope: '' }));
+      }
+      ssoCount += 1;
+      if (ssoCount === 1) {
+        return token('sso-ok', { refresh_token: 'edge-refresh-2', id_token: knownIdToken });
+      }
+      return Response.json({ error: 'invalid_target' }, { status: 400 });
+    },
+  });
+  expect(await edge.service.restoreSession()).toMatchObject({ authenticated: true });
+  expect(await edge.service.getApiToken('sso', { forceRefresh: true })).toBeNull();
+  expect(edge.service.getState()).toMatchObject({ authenticated: true });
+  const emptyScopeJwt = await edge.service.getApiToken('orbit');
+  expect(emptyScopeJwt?.split('.')).toHaveLength(3);
+  expect(edge.service.getState()).toMatchObject({ authenticated: true });
 });
