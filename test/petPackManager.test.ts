@@ -122,3 +122,35 @@ test('text, extension, reserved device names and aggregate limits', () => {
   const many = Array.from({ length: 40 }, (_, i) => ({ ...full, name: i + '.js' }));
   expect(() => manager.importFromZipBuffer(buildTestZip([...files, ...many]))).toThrow(/40 MB/);
 });
+
+test('bubbleTheme rejects CSS urls/functions and allows pure colors', () => {
+  const withColors = (bg: string, text = '#112233', border = 'rgba(0, 0, 0, 0.12)') => buildTestZip([
+    { name: 'pet.json', content: JSON.stringify({ ...manifest, bubbleTheme: { light: { bg, text, border } } }) },
+    files[1],
+  ]);
+  for (const unsafe of [
+    'url(https://example.org/pixel)',
+    'url("https://example.org/p.png")',
+    'image-set(url(https://a.test/x.png) 1x)',
+    'var(--lg-surface)',
+    '#fff; background: url(https://a.test)',
+    'linear-gradient(#fff, #000)',
+  ]) {
+    expect(() => manager.importFromZipBuffer(withColors(unsafe))).toThrow();
+    expect(() => manager.importFromZipBuffer(withColors('#fff', '#000', unsafe))).toThrow();
+  }
+  for (const safe of [
+    '#fff',
+    '#1a2b3c80',
+    'transparent',
+    'rgb(255, 255, 255)',
+    'rgba(18, 24, 38, 0.92)',
+    'rgb(255 255 255 / 90%)',
+    'hsl(210, 80%, 50%)',
+    'hsla(210, 80%, 50%, 0.85)',
+    'hsl(210deg 80% 50% / 0.8)',
+  ]) {
+    const pack = manager.importFromZipBuffer(withColors(safe));
+    expect(pack.bubbleTheme?.light?.bg).toBe(safe);
+  }
+});
