@@ -5,7 +5,7 @@
  * - 与原 Go 版 internal/auth/jwks.go 保持完全一致的身份提取与队长角色判定规则。
  */
 import { createHash } from 'node:crypto';
-import { ForbiddenException, Inject, Injectable, UnauthorizedException } from '@nestjs/common';
+import { ForbiddenException, Inject, Injectable, Logger, UnauthorizedException } from '@nestjs/common';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 import { APP_CONFIG, type AppConfig } from '../../config/env.config.js';
 import { isCapsulePermission, OrbitPermission, type PlatformPermission, PRESERVE_ROSTER_ROLES, type AuthUser } from './auth.types.js';
@@ -15,6 +15,19 @@ interface CachedOpaqueEntry {
   preserveRosterRoles: boolean;
   expiresAt: number;
 }
+
+type OrgRoleLookupResult =
+  | { status: 'resolved'; roles: string[] }
+  | { status: 'not_member' }
+  | { status: 'unavailable' };
+
+interface CachedOrgRoleEntry {
+  result: Exclude<OrgRoleLookupResult, { status: 'unavailable' }>;
+  expiresAt: number;
+}
+
+const ORG_ROLE_CACHE_TTL_MS = 60_000;
+const M2M_HTTP_TIMEOUT_MS = 8_000;
 
 function cloneAuthUser(user: AuthUser, preserveRosterRoles: boolean): AuthUser {
   // structuredClone 会丢弃 Symbol 属性，返回前恢复花名册同步标记。
@@ -74,6 +87,32 @@ function extractStringArray(raw: unknown): string[] {
 
 function isCliClient(clientId: unknown, cfg: AppConfig): boolean {
   return typeof clientId === 'string' && cfg.cliClientIds.includes(clientId);
+}
+
+/** 仅匹配旧桌面端考勤链路使用的 LecPunch 资源受众（不包含 Orbit API 受众）。 */
+function isLegacyPunchAudience(aud: unknown, cfg: AppConfig): boolean {
+  const punchResource = cfg.punchApiResource;
+  if (!punchResource) return false;
+  const audiences = Array.isArray(aud) ? aud : [aud];
+  if (!audiences.every((value): value is string => typeof value === 'string')) return false;
+  if (!audiences.includes(punchResource)) return false;
+  if (cfg.orbitApiResource && audiences.includes(cfg.orbitApiResource)) return false;
+  return true;
+}
+
+/** 解析 LecSSO 组织角色列表并统一规范为 `<orgId>:<roleName>`，忽略异常值与带冒号的非裸角色名。 */
+function normalizeOrgRoles(raw: unknown, orgId: string): string[] | null {
+  if (!Array.isArray(raw)) return null;
+  const unique = new Set<string>();
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const rawName = (item as { name?: unknown }).name;
+    if (typeof rawName !== 'string') continue;
+    const name = rawName.trim();
+    if (!name || name.includes(':')) continue;
+    unique.add(`${orgId}:${name}`);
+  }
+  return [...unique];
 }
 
 /**
@@ -186,8 +225,14 @@ export function platformPermissions(
 
 @Injectable()
 export class AuthService {
+  private readonly logger = new Logger(AuthService.name);
   private jwks: ReturnType<typeof createRemoteJWKSet> | null = null;
   private readonly opaqueCache = new Map<string, CachedOpaqueEntry>();
+  private readonly orgRolesCache = new Map<string, CachedOrgRoleEntry>();
+  private readonly inFlightOrgRoles = new Map<string, Promise<OrgRoleLookupResult>>();
+  private m2mToken = '';
+  private m2mExpiresAt = 0;
+  private inFlightM2mToken: Promise<string> | null = null;
 
   constructor(@Inject(APP_CONFIG) private readonly cfg: AppConfig) {}
 
@@ -232,8 +277,47 @@ export class AuthService {
           !scopeStr.split(/\s+/).includes('orbit:read')) {
         throw new ForbiddenException('缺少 orbit:read 权限');
       }
-      const isCaptain =
-        isCaptainRole(roles, this.cfg.ssoOrgId) || ` ${scopeStr} `.includes(' studio:admin:access ');
+
+      let resolvedOrgs = orgs;
+      let resolvedRoles = roles;
+      let resolvedPermissions = orbitPermissions(payload, this.cfg, 'jwt');
+      let isStudio = orgId === this.cfg.ssoOrgId || orgs.includes(this.cfg.ssoOrgId);
+
+      // 现网与开发版桌面端调用 Punch 接口时携带旧 LecPunch 受众 JWT；
+      // Logto 资源访问令牌不会下发 organization_roles，且旧 OIDC scope 仅含 studio:access/studio:admin:access。
+      // 仅对非公共 CLI、已绑定目标组织、未带显式组织角色与细粒度权限点的旧 LecPunch JWT，
+      // 通过 LecSSO M2M 实时回查本组织角色并按同一套权限表映射（胶囊权限仍被 orbitPermissions 隔离）。
+      const shouldLookupLegacyPunchRoles =
+        !isCliClient(payload.client_id, this.cfg) &&
+        !isOrbitResource &&
+        isLegacyPunchAudience(payload.aud, this.cfg) &&
+        Boolean(this.cfg.ssoOrgId) &&
+        orgId === this.cfg.ssoOrgId &&
+        payload.organization_roles === undefined &&
+        resolvedPermissions.length === 0 &&
+        Boolean(this.cfg.ssoM2mClientId && this.cfg.ssoM2mClientSecret);
+
+      if (shouldLookupLegacyPunchRoles) {
+        const lookup = await this.lookupLegacyPunchOrgRoles(sub);
+        if (lookup.status === 'resolved') {
+          resolvedRoles = lookup.roles;
+          resolvedPermissions = orbitPermissions(
+            { ...payload, organization_roles: lookup.roles },
+            this.cfg,
+            'jwt',
+          );
+        } else if (lookup.status === 'not_member') {
+          isStudio = false;
+          resolvedOrgs = orgs.filter((id) => id !== this.cfg.ssoOrgId);
+          resolvedRoles = [];
+          resolvedPermissions = [];
+        }
+      }
+
+      // 进入 M2M 回查路径后以 LecSSO 实时角色为唯一权威来源，即使回查暂不可用也不回退信任旧 studio:admin:access。
+      const legacyAdminScope =
+        !shouldLookupLegacyPunchRoles && ` ${scopeStr} `.includes(' studio:admin:access ');
+      const isCaptain = isCaptainRole(resolvedRoles, this.cfg.ssoOrgId) || legacyAdminScope;
 
       const username = typeof payload.username === 'string' ? payload.username : '';
       const name = typeof payload.name === 'string' ? payload.name : '';
@@ -250,13 +334,13 @@ export class AuthService {
         username,
         displayName: name || username,
         avatar,
-        organizations: orgs,
-        roles,
+        organizations: resolvedOrgs,
+        roles: resolvedRoles,
         // 明确声明空数组表示卸任，缺失或无法完整解析时保留库内角色。
         [PRESERVE_ROSTER_ROLES]: !Array.isArray(payload.organization_roles) ||
           roles.length !== payload.organization_roles.length,
-        permissions: orbitPermissions(payload, this.cfg, 'jwt'),
-        isStudio: orgId === this.cfg.ssoOrgId || orgs.includes(this.cfg.ssoOrgId),
+        permissions: resolvedPermissions,
+        isStudio,
         isCaptain,
         isTestAccount,
       };
@@ -264,6 +348,179 @@ export class AuthService {
       if (err instanceof UnauthorizedException || err instanceof ForbiddenException) throw err;
       throw new UnauthorizedException('JWT 验签失败或已过期');
     }
+  }
+
+  /** 使用单飞锁获取并缓存 LecSSO M2M 令牌，用于旧 LecPunch JWT 的组织角色回查。 */
+  private async fetchM2mToken(forceRefresh = false): Promise<string> {
+    const now = Date.now();
+    if (!forceRefresh && this.m2mToken && this.m2mExpiresAt > now) {
+      return this.m2mToken;
+    }
+    if (this.inFlightM2mToken) {
+      return this.inFlightM2mToken;
+    }
+
+    const request = (async (): Promise<string> => {
+      const form = new URLSearchParams({
+        grant_type: 'client_credentials',
+        resource: this.cfg.ssoM2mResource,
+        scope: 'all',
+      });
+      const basic = Buffer.from(
+        `${this.cfg.ssoM2mClientId}:${this.cfg.ssoM2mClientSecret}`,
+        'utf8',
+      ).toString('base64');
+
+      const resp = await fetch(`${this.cfg.ssoEndpoint}/oidc/token`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Basic ${basic}`,
+          'Content-Type': 'application/x-www-form-urlencoded',
+        },
+        body: form.toString(),
+        signal: AbortSignal.timeout(M2M_HTTP_TIMEOUT_MS),
+      });
+      if (!resp.ok) {
+        await resp.body?.cancel().catch(() => undefined);
+        throw new Error(`HTTP ${resp.status}`);
+      }
+      const res = (await resp.json().catch(() => null)) as
+        | { access_token?: unknown; expires_in?: unknown }
+        | null;
+      const accessToken = typeof res?.access_token === 'string' ? res.access_token.trim() : '';
+      if (!accessToken) {
+        throw new Error('响应缺少 access_token');
+      }
+      const expiresIn = typeof res?.expires_in === 'number' && Number.isFinite(res.expires_in)
+        ? res.expires_in
+        : 300;
+      const ttlSec = expiresIn > 60 ? expiresIn - 60 : Math.max(0, Math.floor(expiresIn / 2));
+      this.m2mToken = accessToken;
+      this.m2mExpiresAt = Date.now() + ttlSec * 1000;
+      return accessToken;
+    })();
+
+    this.inFlightM2mToken = request;
+    try {
+      return await request;
+    } finally {
+      if (this.inFlightM2mToken === request) {
+        this.inFlightM2mToken = null;
+      }
+    }
+  }
+
+  /**
+   * 通过 LecSSO Management API 回查用户在当前组织的实时角色（60 秒缓存 + 并发单飞去重）。
+   * - 422（organization.require_membership）表示已移出组织，返回 not_member 并缓存；
+   * - 401 时清空 M2M 令牌并重试一次；
+   * - 其他网络或 5xx 异常仅降级返回 unavailable（不写负缓存），确保普通打卡可用且管理接口 fail-closed。
+   */
+  private async lookupLegacyPunchOrgRoles(userId: string): Promise<OrgRoleLookupResult> {
+    const orgId = this.cfg.ssoOrgId;
+    const cacheKey = `${orgId}:${userId}`;
+    const now = Date.now();
+    const cached = this.orgRolesCache.get(cacheKey);
+    if (cached && cached.expiresAt > now) {
+      if (cached.result.status === 'resolved') {
+        return { status: 'resolved', roles: [...cached.result.roles] };
+      }
+      return { status: 'not_member' };
+    }
+
+    const existing = this.inFlightOrgRoles.get(cacheKey);
+    if (existing) {
+      const result = await existing;
+      if (result.status === 'resolved') {
+        return { status: 'resolved', roles: [...result.roles] };
+      }
+      return result;
+    }
+
+    const request = (async (): Promise<OrgRoleLookupResult> => {
+      try {
+        const url =
+          `${this.cfg.ssoEndpoint}/api/organizations/${encodeURIComponent(orgId)}` +
+          `/users/${encodeURIComponent(userId)}/roles?page=1&page_size=100`;
+        let token = await this.fetchM2mToken(false);
+        let resp = await fetch(url, {
+          method: 'GET',
+          headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
+          signal: AbortSignal.timeout(M2M_HTTP_TIMEOUT_MS),
+        });
+        if (resp.status === 401) {
+          await resp.body?.cancel().catch(() => undefined);
+          if (this.m2mToken === token) {
+            this.m2mToken = '';
+            this.m2mExpiresAt = 0;
+          }
+          token = await this.fetchM2mToken(this.m2mToken === '');
+          resp = await fetch(url, {
+            method: 'GET',
+            headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
+            signal: AbortSignal.timeout(M2M_HTTP_TIMEOUT_MS),
+          });
+        }
+        if (resp.status === 422) {
+          const errBody = (await resp.json().catch(() => null)) as { code?: unknown } | null;
+          if (errBody?.code === 'organization.require_membership') {
+            this.cacheOrgRoles(cacheKey, { status: 'not_member' });
+            return { status: 'not_member' };
+          }
+          this.logger.warn('回查旧 LecPunch JWT 组织角色返回非成员校验类 HTTP 422');
+          return { status: 'unavailable' };
+        }
+        if (!resp.ok) {
+          await resp.body?.cancel().catch(() => undefined);
+          this.logger.warn(`回查旧 LecPunch JWT 组织角色失败（HTTP ${resp.status}）`);
+          return { status: 'unavailable' };
+        }
+        const payload = (await resp.json().catch(() => null)) as unknown;
+        const normalized = normalizeOrgRoles(payload, orgId);
+        if (!normalized) {
+          this.logger.warn('回查旧 LecPunch JWT 组织角色返回非数组载荷');
+          return { status: 'unavailable' };
+        }
+        const resolved: OrgRoleLookupResult = { status: 'resolved', roles: normalized };
+        this.cacheOrgRoles(cacheKey, resolved);
+        return resolved;
+      } catch (err: unknown) {
+        this.logger.warn(
+          `回查旧 LecPunch JWT 组织角色异常: ${err instanceof Error ? err.message : String(err)}`,
+        );
+        return { status: 'unavailable' };
+      }
+    })();
+
+    this.inFlightOrgRoles.set(cacheKey, request);
+    try {
+      const result = await request;
+      if (result.status === 'resolved') {
+        return { status: 'resolved', roles: [...result.roles] };
+      }
+      return result;
+    } finally {
+      if (this.inFlightOrgRoles.get(cacheKey) === request) {
+        this.inFlightOrgRoles.delete(cacheKey);
+      }
+    }
+  }
+
+  private cacheOrgRoles(
+    cacheKey: string,
+    result: Exclude<OrgRoleLookupResult, { status: 'unavailable' }>,
+  ): void {
+    if (this.orgRolesCache.size > 2000) {
+      this.orgRolesCache.clear();
+    }
+    const stored: Exclude<OrgRoleLookupResult, { status: 'unavailable' }> =
+      result.status === 'resolved'
+        ? { status: 'resolved', roles: [...result.roles] }
+        : { status: 'not_member' };
+    this.orgRolesCache.set(cacheKey, {
+      result: stored,
+      expiresAt: Date.now() + ORG_ROLE_CACHE_TTL_MS,
+    });
   }
 
   private async verifyOpaqueViaUserinfo(token: string): Promise<AuthUser> {
