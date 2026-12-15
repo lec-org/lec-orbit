@@ -169,6 +169,11 @@ jobs:
           # 从 Orbit 固定生产源获取一次签名快照，供 macOS 和 Windows 共用。
           bun run bundle:doc:seed --base-url https://orbit.lecspace.top
           bun run bundle:doc:verify
+      - name: 用本次签名种子验证隐藏启动与首帧
+        env:
+          ORBIT_E2E_DOC_SEED: '1'
+          ORBIT_E2E_NO_SANDBOX: '1'
+        run: xvfb-run -a node test/e2e/run-renderer-test.mjs doc-capsule-boot
       - uses: actions/upload-artifact@v4
         with:
           name: lec-doc-signed-seed
