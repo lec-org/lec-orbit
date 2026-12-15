@@ -1,5 +1,5 @@
 import 'reflect-metadata';
-import { describe, expect, it } from 'bun:test';
+import { describe, expect, it, spyOn } from 'bun:test';
 import { ForbiddenException, ServiceUnavailableException, type ExecutionContext } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { DataSource, type QueryRunner } from 'typeorm';
@@ -139,6 +139,35 @@ describe('受控测试账号隔离（Logto customData.isTestAccount + ORBIT_TEST
     });
     expect(calls[2]!.params[5]).toBe(true);
     expect(calls[2]!.params[6]).toBe(false);
+  });
+
+  it('RosterService.syncFromLecSso 仅对账本轮正式成员的资料，测试号仍单独降级', async () => {
+    const { ds, calls } = await createRecordingDataSource();
+    const service = new RosterService(ds.getRepository(OrbitMemberEntity), loadAppConfig({}));
+    const fetch = spyOn(globalThis, 'fetch');
+    try {
+      fetch.mockResolvedValueOnce(Response.json({ access_token: 'mock-token' }));
+      fetch.mockResolvedValueOnce(Response.json([
+        { id: 'sub-name', username: 'haohuayi.01', name: '郝华溢', avatar: 'new.png', customData: { enrollYear: 2024 } },
+        { id: 'sub-nick', username: 'fish.01', name: '李同学', avatar: 'fish.png', customData: { enrollYear: 2100 } },
+        { id: 'sub-test', username: 'qa', customData: { isTestAccount: true } },
+        { id: 'sub-suspended', isSuspended: true },
+      ]));
+      expect(await service.syncFromLecSso()).toBe(2);
+    } finally {
+      fetch.mockRestore();
+    }
+
+    const members = calls.filter(({ sql }) => sql.includes('INSERT INTO orbit_members'));
+    expect(members.map(({ params }) => [...params.slice(0, 4), params[5]])).toEqual([
+      ['sub-name', 'haohuayi.01', '郝华溢', 'new.png', 2024],
+      ['sub-nick', 'fish.01', '李同学', 'fish.png', null],
+      ['sub-test', 'qa', 'qa', '', null],
+    ]);
+    const profiles = calls.filter(({ sql }) => sql.includes('UPDATE punch_users'));
+    expect(profiles).toHaveLength(1);
+    expect(profiles[0]!.params[0]).toEqual(['sub-name', 'sub-nick']);
+    expect(calls.some(({ sql, params }) => sql.includes('RETURNING') && params.includes('sub-test') && params.includes('test'))).toBe(true);
   });
 
   it('RosterService 降级既有正式账号为测试号时，通过 TypeORM QueryBuilder 使用真实列 check_out_at 作废活跃打卡会话（绝不引用 ended_at）', async () => {

@@ -1,6 +1,6 @@
 import 'reflect-metadata';
 import { randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, it, spyOn } from 'bun:test';
 import { DataSource } from 'typeorm';
 import { loadAppConfig } from '../src/config/env.config.js';
 import { ALL_ENTITIES, ALL_MIGRATIONS } from '../src/database/data-source.js';
@@ -161,6 +161,105 @@ describe.skipIf(!dsn)('PR #27 PostgreSQL 并发回归', () => {
     await roster.reconcileConfiguredTestAccounts();
     expect((await users.findOneByOrFail({ id: 'legacy-reconcile' })).status).toBe('test');
     expect((await users.findOneByOrFail({ id: 'bound-formal' })).status).toBe('active');
+  });
+
+  it('花名册定时同步只刷新已绑定成员的资料，保留自定义昵称，重复同步不写入', async () => {
+    const members = db.getRepository(OrbitMemberEntity);
+    const users = db.getRepository(PunchUserEntity);
+    const roster = new RosterService(members, config);
+    const before = new Date('2025-01-01T00:00:00Z');
+    const base = {
+      teamId: 'profile-team', createdAt: before, updatedAt: before, enrollYear: 2022,
+      displayName: 'haohuayi', realName: 'haohuayi', avatarUrl: 'yi.png',
+    };
+    await users.insert([
+      { ...base, id: 'old-real', logtoUserId: 's1', username: 'old-login' },
+      { ...base, id: 'custom', logtoUserId: 's2', username: 'fish.01', displayName: '沉底的鱼', role: 'admin', status: 'disabled' },
+      { ...base, id: 'suffix', logtoUserId: 's3', username: 'lisi.01', displayName: 'lisi', realName: null },
+      { ...base, id: 'login', logtoUserId: 's4', username: 'zhangsan.02', displayName: 'zhangsan.02' },
+      { ...base, id: 'empty', logtoUserId: 's5', username: 'empty.01', displayName: '  ' },
+      { ...base, id: 'other', logtoUserId: 'another-sub', username: 'haohuayi.01' },
+      { ...base, id: 'unbound', logtoUserId: null, username: 'unbound.01' },
+    ]);
+    await members.insert({ userId: 's3', enrollYear: 2023, updatedAt: before });
+    const org = [
+      { id: 's1', username: 'haohuayi.01', name: '郝华溢', avatar: 'new.png', customData: { enrollYear: 2024 } },
+      { id: 's2', username: 'fish.01', name: '王同学', avatar: 'fish.png', customData: { enrollYear: 2100 } },
+      { id: 's3', username: 'lisi.01', name: '李四' },
+      { id: 's4', username: 'zhangsan.02', name: '张三' },
+      { id: 's5', username: 'empty.01', name: '陈同学' },
+      { id: 's6', username: 'unbound.01', name: '未绑定成员' },
+    ];
+    const fetch = spyOn(globalThis, 'fetch');
+    try {
+      fetch.mockResolvedValueOnce(Response.json({ access_token: 'mock-token' }));
+      fetch.mockResolvedValueOnce(Response.json(org));
+      await roster.syncFromLecSso();
+      expect(await users.findOneByOrFail({ id: 'old-real' })).toMatchObject({
+        displayName: '郝华溢', realName: '郝华溢', avatarUrl: 'new.png', enrollYear: 2024, username: 'old-login',
+      });
+      expect(await users.findOneByOrFail({ id: 'custom' })).toMatchObject({
+        displayName: '沉底的鱼', realName: '王同学', avatarUrl: 'fish.png', enrollYear: 2022, role: 'admin', status: 'disabled',
+      });
+      expect(await users.findOneByOrFail({ id: 'suffix' })).toMatchObject({ displayName: '李四', enrollYear: 2023, avatarUrl: null });
+      expect((await users.findOneByOrFail({ id: 'login' })).displayName).toBe('张三');
+      expect((await users.findOneByOrFail({ id: 'empty' })).displayName).toBe('陈同学');
+      expect(await users.findOneByOrFail({ id: 'other' })).toMatchObject(base);
+      expect(await users.findOneByOrFail({ id: 'unbound' })).toMatchObject(base);
+
+      // 固定时间戳，避免两次调用在同一毫秒内掩盖无效写入。
+      await users.update({ teamId: base.teamId }, { updatedAt: before });
+      fetch.mockResolvedValueOnce(Response.json(org));
+      await roster.syncFromLecSso();
+      expect(await users.countBy({ teamId: base.teamId, updatedAt: before })).toBe(7);
+    } finally {
+      fetch.mockRestore();
+    }
+  });
+
+  it('花名册定时同步在姓名缺失时保留旧值，资料补齐后仅替换无资料 JWT 建档的占位名', async () => {
+    const roster = new RosterService(db.getRepository(OrbitMemberEntity), config);
+    const users = db.getRepository(PunchUserEntity);
+    const now = new Date();
+    const base = {
+      teamId: 'jwt-team', enrollYear: 2024, createdAt: now, updatedAt: now,
+      displayName: '工作室成员', realName: null,
+    };
+    await users.insert([
+      { ...base, id: 'jwt', logtoUserId: '12345678-long', username: 'member_12345678' },
+      { ...base, id: 'named', logtoUserId: 'abcdefgh-long', username: 'member_abcdefgh', realName: '旧姓名' },
+      { ...base, id: 'independent', logtoUserId: 'nickname', username: 'own-login' },
+      { ...base, id: 'renamed', logtoUserId: 'old-name', username: 'old-name-login', displayName: '张三', realName: '张三' },
+    ]);
+    const fetch = spyOn(globalThis, 'fetch');
+    try {
+      fetch.mockResolvedValueOnce(Response.json({ access_token: 'mock-token' }));
+      fetch.mockResolvedValueOnce(Response.json([
+        { id: '12345678-long', avatar: 'first.png' },
+        { id: 'abcdefgh-long' },
+        { id: 'old-name', name: '  ' },
+      ]));
+      await roster.syncFromLecSso();
+      expect(await users.findOneByOrFail({ id: 'jwt' })).toMatchObject({
+        displayName: '工作室成员', realName: null, avatarUrl: 'first.png',
+      });
+      expect(await users.findOneByOrFail({ id: 'named' })).toMatchObject({ displayName: '工作室成员', realName: '旧姓名' });
+      expect(await users.findOneByOrFail({ id: 'renamed' })).toMatchObject({ displayName: '张三', realName: '张三' });
+
+      fetch.mockResolvedValueOnce(Response.json([
+        { id: '12345678-long', username: 'new-login', name: '新成员' },
+        { id: 'abcdefgh-long', name: '新姓名' },
+        { id: 'nickname', name: '李同学' },
+        { id: 'old-name', name: '张同学' },
+      ]));
+      await roster.syncFromLecSso();
+      expect(await users.findOneByOrFail({ id: 'jwt' })).toMatchObject({ displayName: '新成员', realName: '新成员' });
+      expect(await users.findOneByOrFail({ id: 'named' })).toMatchObject({ displayName: '工作室成员', realName: '新姓名' });
+      expect(await users.findOneByOrFail({ id: 'independent' })).toMatchObject({ displayName: '工作室成员', realName: '李同学' });
+      expect(await users.findOneByOrFail({ id: 'renamed' })).toMatchObject({ displayName: '张同学', realName: '张同学' });
+    } finally {
+      fetch.mockRestore();
+    }
   });
 
   it('批量幂等与失效租约后的回执在真实队列表中收敛', async () => {

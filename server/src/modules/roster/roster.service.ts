@@ -588,17 +588,6 @@ export class RosterService implements OnModuleInit {
         continue;
       }
       this.testAccountCache.set(u.id, { value: false, expiresAt: Date.now() + 30_000 });
-      if (enrollYear !== null) {
-        await this.getPunchUserRepository()
-          .createQueryBuilder()
-          .update(PunchUserEntity)
-          .set({ enrollYear, updatedAt: now })
-          .where('logto_user_id = :logtoUserId AND enroll_year <> :enrollYear', {
-            logtoUserId: u.id,
-            enrollYear,
-          })
-          .execute();
-      }
       await this.getPunchUserRepository()
         .createQueryBuilder()
         .update(PunchUserEntity)
@@ -618,6 +607,32 @@ export class RosterService implements OnModuleInit {
         .set({ isActive: false })
         .where('user_id NOT IN (:...activeIds)', { activeIds })
         .execute();
+
+      // 只按已绑定的 sub 对账。用同一条 UPDATE 的旧值判断默认昵称，避免改名后丢失判断依据。
+      const realName = `CASE WHEN btrim(m.display_name) = '' THEN p.real_name ELSE m.display_name END`;
+      // 无资料 JWT 首次建档的占位名必须同时匹配 PunchAuthGuard 生成的用户名和空实名。
+      const displayName = `CASE
+        WHEN btrim(m.display_name) = '' THEN p.display_name
+        WHEN p.display_name = '工作室成员' THEN CASE
+          WHEN p.real_name IS NULL AND p.username = 'member_' || left(p.logto_user_id, 8)
+          THEN m.display_name ELSE p.display_name END
+        WHEN btrim(p.display_name) = ''
+          OR p.display_name IN (p.real_name, p.username, regexp_replace(p.username, '[.][0-9]+$', ''))
+        THEN m.display_name ELSE p.display_name END`;
+      const enrollYear = `CASE WHEN m.enroll_year BETWEEN 2015 AND 2099 THEN m.enroll_year ELSE p.enroll_year END`;
+      await this.memberRepo.query(
+        `UPDATE punch_users p
+         SET real_name = ${realName},
+             display_name = ${displayName},
+             avatar_url = NULLIF(m.avatar, ''),
+             enroll_year = ${enrollYear},
+             updated_at = $2
+         FROM orbit_members m
+         WHERE p.logto_user_id = m.user_id AND m.user_id = ANY($1::text[])
+           AND (p.real_name, p.display_name, p.avatar_url, p.enroll_year)
+               IS DISTINCT FROM (${realName}, ${displayName}, NULLIF(m.avatar, ''), ${enrollYear})`,
+        [activeIds, now],
+      );
     }
     this.logger.log(`已从 LecSSO 同步 ${activeIds.length} 名在岗成员`);
     return activeIds.length;
