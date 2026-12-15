@@ -316,3 +316,28 @@ test('外部授权不接受提前就绪，返回本地后须重新上报', () =>
   expect(ready).toHaveBeenCalledTimes(1);
   health.dispose();
 });
+
+test('健康挂载连续整页导航取代未完成加载时重置完整 H1 预算', () => {
+  const { health, time, wc, boot, ready, failed } = unit();
+  wc.emit('did-finish-load');
+  health.reportReady(boot);
+  time.tick(15_000);
+  // 首次导航进入 H1 并消耗 9 秒，尚未 did-finish-load
+  wc.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false });
+  time.tick(9_000);
+  expect(failed).not.toHaveBeenCalled();
+  // 被第二次完整导航取代后应重新获得完整 10 秒 H1 预算
+  wc.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false });
+  time.tick(5_000);
+  expect(failed).not.toHaveBeenCalled();
+  wc.emit('did-finish-load');
+  health.reportReady(boot);
+  expect(ready).toHaveBeenCalledTimes(2);
+  // 新一次完整导航若 10 秒仍未完成才会触发超时
+  wc.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false });
+  time.tick(9_999);
+  expect(failed).not.toHaveBeenCalled();
+  time.tick(1);
+  expect(failed).toHaveBeenCalledWith(expect.stringContaining('入口加载超时'), false, false);
+  health.dispose();
+});
