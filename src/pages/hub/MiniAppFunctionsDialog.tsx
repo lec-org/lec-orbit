@@ -4,7 +4,7 @@
  * - 加密 Secrets：作者自助配置 AES-256-GCM 静态加密环境变量，保存后永不回显明文；
  * - 调用日志：实时查看最近 50 次调用状态码、耗时与 console 输出，便于线上排错。
  */
-import { useCallback, useEffect, useState, type FormEvent, type JSX } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent, type JSX } from 'react';
 import { Button } from '@lec-space/ui/plain-button';
 import { OrbitModalDialog } from '@/components/ui/OrbitModalDialog';
 import { Empty } from '@lec-space/ui/empty';
@@ -66,7 +66,13 @@ function formatTimeCompact(iso: string): string {
   });
 }
 
-export function MiniAppFunctionsDialog({
+export function MiniAppFunctionsDialog(props: MiniAppFunctionsDialogProps): JSX.Element {
+  const { target } = props;
+  const key = target ? JSON.stringify([target.appId, target.versionId, target.canManage]) : 'closed';
+  return <FunctionsDialogContent key={key} {...props} />;
+}
+
+function FunctionsDialogContent({
   target,
   onClose,
 }: MiniAppFunctionsDialogProps): JSX.Element {
@@ -93,50 +99,68 @@ export function MiniAppFunctionsDialog({
   const [logsError, setLogsError] = useState<string | null>(null);
   const [logs, setLogs] = useState<MiniAppFnLogEntry[]>([]);
 
+  const activeRef = useRef(true);
+  useEffect(() => {
+    activeRef.current = true;
+    return () => {
+      activeRef.current = false;
+    };
+  }, []);
+
+  const requests = useRef({ source: 0, secrets: 0, logs: 0 });
   const loadSource = useCallback(async (appId: string, versionId?: string) => {
     if (!versionId) {
       setSourceData(null);
       setSourceError(null);
       return;
     }
+    const request = ++requests.current.source;
     setSourceLoading(true);
     setSourceError(null);
     try {
       const data = await orbitServerApi.getMiniAppFunctionsSource(appId, versionId);
+      if (!activeRef.current || request !== requests.current.source) return;
       setSourceData(data);
       setSelectedFilePath((prev) =>
         data.files.some((f) => f.path === prev) ? prev : (data.files[0]?.path ?? ''),
       );
     } catch (err) {
+      if (!activeRef.current || request !== requests.current.source) return;
       setSourceError(err instanceof Error ? err.message : '加载云函数源码失败');
     } finally {
-      setSourceLoading(false);
+      if (activeRef.current && request === requests.current.source) setSourceLoading(false);
     }
   }, []);
 
   const loadSecrets = useCallback(async (appId: string) => {
+    const request = ++requests.current.secrets;
     setSecretsLoading(true);
     setSecretsError(null);
     try {
       const items = await orbitServerApi.listMiniAppSecrets(appId);
+      if (!activeRef.current || request !== requests.current.secrets) return;
       setSecrets(items);
     } catch (err) {
+      if (!activeRef.current || request !== requests.current.secrets) return;
       setSecretsError(err instanceof Error ? err.message : '加载加密环境变量失败');
     } finally {
-      setSecretsLoading(false);
+      if (activeRef.current && request === requests.current.secrets) setSecretsLoading(false);
     }
   }, []);
 
   const loadLogs = useCallback(async (appId: string) => {
+    const request = ++requests.current.logs;
     setLogsLoading(true);
     setLogsError(null);
     try {
       const items = await orbitServerApi.listMiniAppFnLogs(appId, 50);
+      if (!activeRef.current || request !== requests.current.logs) return;
       setLogs(items);
     } catch (err) {
+      if (!activeRef.current || request !== requests.current.logs) return;
       setLogsError(err instanceof Error ? err.message : '加载云函数调用日志失败');
     } finally {
-      setLogsLoading(false);
+      if (activeRef.current && request === requests.current.logs) setLogsLoading(false);
     }
   }, []);
 
@@ -146,6 +170,7 @@ export function MiniAppFunctionsDialog({
     setActiveTab(nextTab);
     setSecretName('');
     setSecretValue('');
+    setConfirmSecret(null);
     setSourceData(null);
     setSelectedFilePath('');
     void loadSource(target.appId, target.versionId);
@@ -153,6 +178,11 @@ export function MiniAppFunctionsDialog({
       void loadSecrets(target.appId);
       void loadLogs(target.appId);
     }
+    return () => {
+      requests.current.source++;
+      requests.current.secrets++;
+      requests.current.logs++;
+    };
   }, [target, loadSource, loadSecrets, loadLogs]);
 
   const handleSaveSecret = async (e: FormEvent) => {
@@ -174,22 +204,25 @@ export function MiniAppFunctionsDialog({
     setSecretSaving(true);
     try {
       await orbitServerApi.upsertMiniAppSecret(target.appId, cleanName, secretValue.trim());
+      if (!activeRef.current) return;
       setSecretName('');
       setSecretValue('');
       await loadSecrets(target.appId);
+      if (!activeRef.current) return;
       notifyToast({
         tone: 'success',
         title: `已加密保存 ${cleanName}`,
         description: '云函数内可通过 ctx.secrets.get() 读取，数据库以 AES-256-GCM 静态加密存储。',
       });
     } catch (err) {
+      if (!activeRef.current) return;
       notifyToast({
         tone: 'error',
         title: '保存密钥失败',
         description: err instanceof Error ? err.message : '请稍后重试',
       });
     } finally {
-      setSecretSaving(false);
+      if (activeRef.current) setSecretSaving(false);
     }
   };
 
@@ -198,9 +231,12 @@ export function MiniAppFunctionsDialog({
     setDeletingSecret(name);
     try {
       await orbitServerApi.deleteMiniAppSecret(target.appId, name);
+      if (!activeRef.current) return;
       await loadSecrets(target.appId);
+      if (!activeRef.current) return;
       notifyToast({ tone: 'info', title: `已删除密钥 ${name}` });
     } catch (err) {
+      if (!activeRef.current) return;
       notifyToast({
         tone: 'error',
         title: '删除密钥失败',
@@ -208,7 +244,7 @@ export function MiniAppFunctionsDialog({
       });
       throw err;
     } finally {
-      setDeletingSecret(null);
+      if (activeRef.current) setDeletingSecret(null);
     }
   };
 

@@ -298,3 +298,66 @@ test('成员变更后在二十秒内重访时长页仍重新读取，回填新�
     await second.unmount();
   }
 });
+
+test('单考勤权限快速切到记录核查时保留聚合在途名单，不调用成员管理接口', async () => {
+  const route = '/admin/attendance/overview';
+  const overview = setupPendingAdminOverview(route);
+  const { OrbitPermission } = await import('../src/shared/permissions');
+  useOrbitStore.setState({ auth: { ...member('考勤员'), permissions: [OrbitPermission.PunchAttendanceManage] } });
+  const roster = spyOn(punchApi, 'fetchAdminMembers').mockResolvedValue([]);
+  const page = await mount(<AttendanceAdminPanel />);
+  try {
+    expect(overview.requests).toEqual([route]);
+    const tab = [...page.el.querySelectorAll('button')].find((b) => b.textContent?.includes('记录核查'))!;
+    await act(async () => {
+      tab.click();
+      await flush();
+    });
+    expect(roster).not.toHaveBeenCalled();
+    await act(async () => {
+      overview.succeed({ members: { items: people }, weeklyDurations: durations });
+      await flush();
+    });
+    expect(roster).not.toHaveBeenCalled();
+    const key = queryKey(selectAccountScope(useOrbitStore.getState()), 'admin/members', []);
+    expect(orbitQueries.peek(key)?.value).toEqual(people);
+    expect(page.el.textContent).toContain('核查成员');
+  } finally {
+    await page.unmount();
+  }
+});
+
+test('单考勤权限聚合接口失败后在调时子页提供重试入口，重试仍走聚合接口', async () => {
+  setupDom();
+  setupOrbit();
+  orbitQueries.invalidate();
+  const { OrbitPermission } = await import('../src/shared/permissions');
+  useOrbitStore.setState({ auth: { ...member('考勤员'), permissions: [OrbitPermission.PunchAttendanceManage] } });
+  const roster = spyOn(punchApi, 'fetchAdminMembers').mockResolvedValue([]);
+  const probe = spyOn(overviewTransport, 'read')
+    .mockRejectedValueOnce(new Error('聚合接口临时异常'))
+    .mockRejectedValueOnce(new Error('聚合接口临时异常'))
+    .mockResolvedValueOnce({ members: { items: people }, weeklyDurations: durations });
+  const page = await mount(<AttendanceAdminPanel />);
+  try {
+    const tab = [...page.el.querySelectorAll('button')].find((b) => b.textContent?.includes('本周调时'))!;
+    await act(async () => {
+      tab.click();
+      await flush();
+    });
+    expect(page.el.textContent).toContain('聚合接口临时异常');
+    expect(roster).not.toHaveBeenCalled();
+    const retryBtn = [...page.el.querySelectorAll('button')].find((b) => b.textContent === '重试')!;
+    expect(retryBtn).toBeDefined();
+    await act(async () => {
+      retryBtn.click();
+      await flush();
+    });
+    expect(probe).toHaveBeenCalledTimes(3);
+    expect(roster).not.toHaveBeenCalled();
+    const key = queryKey(selectAccountScope(useOrbitStore.getState()), 'admin/members', []);
+    expect(orbitQueries.peek(key)?.value).toEqual(people);
+  } finally {
+    await page.unmount();
+  }
+});

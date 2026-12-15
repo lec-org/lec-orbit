@@ -123,3 +123,72 @@ test('两端旧服务缺少字段时才按组织角色兜底，跨账号的打�
   expect(state().auth.permissions).toEqual([]);
   state().setAuthState(guest);
 });
+
+test('瞬时网络失败保守收起管理入口并标记重试，syncStaleData 恢复权限且合并重复唤醒，401/403 不重试', async () => {
+  const { bridge } = setupOrbit();
+  bridge.auth.getState.mockResolvedValue(member('甲', true));
+  const me = spyOn(orbitServerApi, 'fetchCurrentUser').mockRejectedValueOnce(new OrbitHttpError('服务暂不可用', 503));
+  const punch = spyOn(punchApi, 'fetchCurrentUser').mockRejectedValueOnce(new OrbitHttpError('网络超时', 503));
+  await state().bootstrap();
+  await flush();
+  expect(state().auth.permissions).toEqual([]);
+  expect(canAccessAdminWorkspace(state().auth)).toBe(false);
+  expect(state().permissionsRetryNeeded).toBe(true);
+
+  const retryGate = Promise.withResolvers<{ userId: string; permissions: P[] }>();
+  me.mockReturnValueOnce(retryGate.promise);
+  state().syncStaleData(0);
+  // 请求在途时重复唤醒不会重复发起权限查询
+  state().syncStaleData(0);
+  expect(me).toHaveBeenCalledTimes(2);
+  expect(canAccessAdminWorkspace(state().auth)).toBe(false);
+  retryGate.resolve({ userId: '甲', permissions: [P.MailManage] });
+  await flush();
+  expect(state().auth.permissions).toEqual([P.MailManage]);
+  expect(canAccessAdminWorkspace(state().auth)).toBe(true);
+  expect(state().permissionsRetryNeeded).toBe(false);
+
+  // 明确 403 拒绝后不再自动重试
+  me.mockRejectedValueOnce(new OrbitHttpError('无权访问', 403));
+  state().setAuthState(member('乙', true));
+  await flush();
+  expect(state().auth.permissions).toEqual([]);
+  expect(state().permissionsRetryNeeded).toBe(false);
+  const callsAfter403 = me.mock.calls.length;
+  state().syncStaleData(0);
+  await flush();
+  expect(me).toHaveBeenCalledTimes(callsAfter403);
+  expect(punch).toHaveBeenCalledTimes(1);
+  state().setAuthState(guest);
+});
+
+test('权限重试期间切换账号会抛弃旧会话迟到响应，同账号刷新瞬时失败后也可自动恢复', async () => {
+  const { bridge } = setupOrbit();
+  bridge.auth.getState.mockResolvedValue(member('甲', true));
+  const me = spyOn(orbitServerApi, 'fetchCurrentUser').mockResolvedValueOnce({ userId: '甲', permissions: [P.MailManage] });
+  const punch = spyOn(punchApi, 'fetchCurrentUser').mockRejectedValue(new OrbitHttpError('网络错误', 503));
+  await state().bootstrap();
+  await flush();
+  expect(state().auth.permissions).toEqual([P.MailManage]);
+
+  // 同账号令牌刷新遇到瞬时网络错误 -> 保守清空并标记重试
+  me.mockRejectedValueOnce(new OrbitHttpError('网关超时', 504));
+  state().setAuthState(member('甲', true));
+  await flush();
+  expect(state().auth.permissions).toEqual([]);
+  expect(state().permissionsRetryNeeded).toBe(true);
+
+  // 重试途中切号到乙，甲的迟到权限不得污染乙
+  const staleRetry = Promise.withResolvers<{ userId: string; permissions: P[] }>();
+  me.mockReturnValueOnce(staleRetry.promise);
+  state().syncStaleData(0);
+  me.mockResolvedValueOnce({ userId: '乙', permissions: [P.EconomyAdmin] });
+  state().setAuthState(member('乙'));
+  await flush();
+  staleRetry.resolve({ userId: '甲', permissions: [P.MailManage] });
+  await flush();
+  expect(state().auth.profile?.subject).toBe('乙');
+  expect(state().auth.permissions).toEqual([P.EconomyAdmin]);
+  expect(punch.mock.calls.length).toBeGreaterThanOrEqual(1);
+  state().setAuthState(guest);
+});
