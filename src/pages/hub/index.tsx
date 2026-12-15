@@ -383,8 +383,16 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
   const [ghIconUrl, setGhIconUrl] = useState('');
   const [ghManifestText, setGhManifestText] = useState('');
   const [ghFnFiles, setGhFnFiles] = useState<SelectedGitHubFunctionFile[]>([]);
+  const [ghFnLoading, setGhFnLoading] = useState(false);
+  const ghFnReadSeqRef = useRef(0);
+  const ghFnLoadingRef = useRef(false);
   const ghFnFilesInputRef = useRef<HTMLInputElement | null>(null);
   const ghFnDirInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => () => {
+    ghFnReadSeqRef.current += 1;
+    ghFnLoadingRef.current = false;
+  }, []);
 
   const ghManifestFunctions = useMemo(
     () => parseManifestFunctionsPreview(ghManifestText),
@@ -654,6 +662,32 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
     }
   };
 
+  const invalidateGitHubFnSelection = (opts?: { clearFiles?: boolean; clearError?: boolean }) => {
+    ghFnReadSeqRef.current += 1;
+    ghFnLoadingRef.current = false;
+    setGhFnLoading(false);
+    if (opts?.clearFiles) {
+      setGhFnFiles([]);
+    }
+    if (opts?.clearError) {
+      setUploadErr(null);
+    }
+  };
+
+  const handleUploadOpenChange = (open: boolean) => {
+    if (!open) {
+      invalidateGitHubFnSelection();
+    }
+    setUploadOpen(open);
+  };
+
+  const handleUploadSourceChange = (nextSource: 'zip' | 'github') => {
+    if (nextSource !== 'github') {
+      invalidateGitHubFnSelection();
+    }
+    setUploadSource(nextSource);
+  };
+
   const openUploadDialog = (target: WorkshopWork | null = null) => {
     if (target || uploadTarget) {
       setUploadSource('zip');
@@ -662,10 +696,12 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
       setGhSha256('');
       setGhIconUrl('');
       setGhManifestText('');
-      setGhFnFiles([]);
+      invalidateGitHubFnSelection({ clearFiles: true });
       setUploadChangelog('');
       setUploadChannel('release');
       setDirectPublish(false);
+    } else {
+      invalidateGitHubFnSelection();
     }
     setUploadTarget(target);
     setUploadErr(null);
@@ -674,11 +710,23 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
 
   const handleSelectGitHubFnFiles = async (selectedFiles: readonly File[]) => {
     if (selectedFiles.length === 0) return;
+    const seq = ghFnReadSeqRef.current + 1;
+    ghFnReadSeqRef.current = seq;
+    ghFnLoadingRef.current = true;
+    setGhFnLoading(true);
+    setGhFnFiles([]);
     setUploadErr(null);
     try {
       const { files } = await readSelectedGitHubFunctionFiles(selectedFiles);
+      if (ghFnReadSeqRef.current !== seq) return;
+      ghFnLoadingRef.current = false;
       setGhFnFiles(files);
+      setGhFnLoading(false);
     } catch (err) {
+      if (ghFnReadSeqRef.current !== seq) return;
+      ghFnLoadingRef.current = false;
+      setGhFnFiles([]);
+      setGhFnLoading(false);
       setUploadErr(err instanceof Error ? err.message : '读取云函数源码文件失败');
     }
   };
@@ -706,6 +754,10 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
 
   const handleSubmitUpload = async (e: FormEvent) => {
     e.preventDefault();
+    if (uploadSource === 'github' && (ghFnLoadingRef.current || ghFnLoading)) {
+      setUploadErr('云函数源码正在读取中，请等待读取完成后再提交');
+      return;
+    }
     setUploadErr(null);
     setUploadSubmitting(true);
     try {
@@ -782,7 +834,7 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
       setUploadOpen(false);
       setZipInfo(null);
       setGhIconUrl('');
-      setGhFnFiles([]);
+      invalidateGitHubFnSelection({ clearFiles: true });
       setUploadChangelog('');
       await refreshHubData({ afterWrite: true });
       const resolveTitle = () => {
@@ -896,6 +948,9 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
   ];
 
   const getSubmissionLabel = () => {
+    if (uploadSource === 'github' && ghFnLoading) {
+      return '读取源码中…';
+    }
     if (uploadTarget) {
       return '提交审核';
     }
@@ -963,7 +1018,7 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
         value={ghManifestText}
         onValueChange={setGhManifestText}
       />
-      {(ghManifestFunctions || ghFnFiles.length > 0) && (
+      {(ghManifestFunctions || ghFnFiles.length > 0 || ghFnLoading) && (
         <div className={styles.ghFnBox}>
           <div className={styles.ghFnHeader}>
             <span className={styles.ghFnTitle}>
@@ -1001,6 +1056,7 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
                 variant="secondary"
                 size="sm"
                 icon={<Code2 size={13} />}
+                disabled={uploadSubmitting}
                 onClick={() => ghFnFilesInputRef.current?.click()}
               >
                 选择源码文件
@@ -1010,16 +1066,18 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
                 variant="secondary"
                 size="sm"
                 icon={<FolderOpen size={13} />}
+                disabled={uploadSubmitting}
                 onClick={() => ghFnDirInputRef.current?.click()}
               >
                 选择目录
               </Button>
-              {ghFnFiles.length > 0 && (
+              {(ghFnFiles.length > 0 || ghFnLoading) && (
                 <Button
                   type="button"
                   variant="ghost"
                   size="sm"
-                  onClick={() => setGhFnFiles([])}
+                  disabled={uploadSubmitting}
+                  onClick={() => invalidateGitHubFnSelection({ clearFiles: true, clearError: true })}
                 >
                   清空
                 </Button>
@@ -1037,20 +1095,23 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
             </ul>
           )}
           <div className={styles.ghFnMeta}>
-            {ghFnFiles.length > 0 && (
+            {ghFnLoading && (
+              <span>正在读取云函数源码文件…</span>
+            )}
+            {!ghFnLoading && ghFnFiles.length > 0 && (
               <span>已选 {ghFnFiles.length} 个文件 · 共 {formatBytesCompact(ghFnTotalBytes)}</span>
             )}
-            {ghManifestFunctions && ghMissingRoutes.length === 0 && ghFnFiles.length > 0 && (
+            {!ghFnLoading && ghManifestFunctions && ghMissingRoutes.length === 0 && ghFnFiles.length > 0 && (
               <span className={styles.ghFnOk}>
                 已覆盖全部声明路由：{ghManifestFunctions.routes.join('、')}
               </span>
             )}
-            {ghManifestFunctions && ghMissingRoutes.length > 0 && (
+            {!ghFnLoading && ghManifestFunctions && ghMissingRoutes.length > 0 && (
               <span className={styles.ghFnWarn}>
                 待补齐路由入口：{ghMissingRoutes.join('、')}（需 .ts / .js / .mjs）
               </span>
             )}
-            {!ghManifestFunctions && ghFnFiles.length > 0 && (
+            {!ghFnLoading && !ghManifestFunctions && ghFnFiles.length > 0 && (
               <span className={styles.ghFnWarn}>
                 当前 manifest 未声明 functions，请先在清单中添加 functions 与 cloud.functions 权限
               </span>
@@ -1916,7 +1977,7 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
       {/* 上传 / GitHub 导入 Dialog */}
       <OrbitModalDialog
         open={uploadOpen}
-        onOpenChange={setUploadOpen}
+        onOpenChange={handleUploadOpenChange}
         size="md"
         title={uploadTarget ? `上传《${uploadTarget.name}》的新版本` : '发布作品到 Orbit 工坊'}
         description={uploadTarget
@@ -1926,7 +1987,7 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
         <form className={styles.dialogBody} onSubmit={handleSubmitUpload}>
           <SegmentedControl
             value={uploadSource}
-            onValueChange={(v) => setUploadSource(v as 'zip' | 'github')}
+            onValueChange={(v) => handleUploadSourceChange(v as 'zip' | 'github')}
             options={[
               { value: 'zip', label: '上传 ZIP / .lecapp（≤ 100MB）' },
               { value: 'github', label: 'GitHub Releases 导入（大包）' },
@@ -1967,10 +2028,15 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
           {uploadErr && <Callout tone="danger">{uploadErr}</Callout>}
 
           <div className={styles.dialogFooter}>
-            <Button variant="secondary" size="sm" onClick={() => setUploadOpen(false)}>
+            <Button variant="secondary" size="sm" onClick={() => handleUploadOpenChange(false)}>
               取消
             </Button>
-            <Button variant="primary" size="sm" type="submit" disabled={uploadSubmitting}>
+            <Button
+              variant="primary"
+              size="sm"
+              type="submit"
+              disabled={uploadSubmitting || (uploadSource === 'github' && ghFnLoading)}
+            >
               {getSubmissionLabel()}
             </Button>
           </div>
