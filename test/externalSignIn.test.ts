@@ -103,6 +103,27 @@ for (const stage of ['upload', 'patch'] as const) {
   });
 }
 
+test('头像上传完成后重新获取同一会话的 SSO 令牌再 PATCH，避免慢网上传后沿用过期令牌', async () => {
+  const { service, fetchMock } = setup();
+  const update = mock(() => {});
+  Object.assign(service, { profile: { subject: 'A' }, configStore: { update } });
+  const token = spyOn(service, 'getApiToken')
+    .mockResolvedValueOnce('sso-token-1')
+    .mockResolvedValueOnce('sso-token-2');
+  const avatar = 'https://example.test/a-new.png';
+  fetchMock
+    .mockResolvedValueOnce(Response.json({ url: avatar }))
+    .mockResolvedValueOnce(Response.json({ ok: true }));
+  const result = await service.uploadAvatarFromFile(path.join(import.meta.dir, '../resources/icons/icon.png'));
+  expect(result).toMatchObject({ ok: true });
+  expect(token.mock.calls).toEqual([['sso'], ['sso']]);
+  expect(fetchMock.mock.calls.map(([, init]) => [init?.method, new Headers(init?.headers).get('Authorization')])).toEqual([
+    ['POST', 'Bearer sso-token-1'],
+    ['PATCH', 'Bearer sso-token-2'],
+  ]);
+  expect(service.getState().profile?.avatar).toBe(avatar);
+});
+
 const launchCases = [
   { provider: 'github', behavior: 'rejects', launch: () => Promise.reject(new Error('Browser unavailable')) },
   { provider: 'feishu', behavior: 'never settles', launch: () => new Promise<void>(() => {}) },
