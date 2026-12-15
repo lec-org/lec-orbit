@@ -22,7 +22,11 @@ import { RequirePermissions } from '../../common/decorators/require-permissions.
 import { PermissionsGuard } from '../../common/guards/permissions.guard.js';
 import { SsoAuthGuard } from '../../common/guards/sso-auth.guard.js';
 import { OrbitPermission, type AuthUser } from '../auth/auth.types.js';
-import { MINIAPP_MAX_BUNDLE_BYTES, type MiniAppManifest } from './miniapp-validator.util.js';
+import {
+  MINIAPP_MAX_BUNDLE_BYTES,
+  MINIAPP_MAX_FN_FILE_COUNT,
+  type MiniAppManifest,
+} from './miniapp-validator.util.js';
 import { MiniAppsEngagementService } from './miniapps-engagement.service.js';
 import { MiniAppsService } from './miniapps.service.js';
 
@@ -68,11 +72,20 @@ const ImportGitHubSchema = z.object({
   bundleUrl: z.string().trim().min(1, '导入参数不完整'),
   bundleSha256: z.string().trim().min(1, '导入参数不完整'),
   bundleSize: z.number().int().min(0).optional(),
-  iconUrl: z.string().optional(),
+  iconUrl: z.string().trim().max(512, '图标链接过长').optional(),
   channel: z.string().optional(),
   changelog: z.string().optional(),
   directPublish: z.boolean().optional(),
   manifest: z.record(z.string(), z.unknown()),
+  functionFiles: z
+    .array(
+      z.object({
+        path: z.string().trim().min(1, '云函数文件路径不能为空').max(200, '云函数文件路径过长'),
+        contentBase64: z.string().min(1, '云函数文件内容不能为空'),
+      }),
+    )
+    .max(MINIAPP_MAX_FN_FILE_COUNT, `云函数文件数不能超过 ${MINIAPP_MAX_FN_FILE_COUNT} 个`)
+    .optional(),
 });
 
 interface UploadedBinaryFile {

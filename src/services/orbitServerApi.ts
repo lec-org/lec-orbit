@@ -674,8 +674,11 @@ export const orbitServerApi = {
     changelog: string;
     directPublish?: boolean;
     manifest: OrbitAppManifest;
+    functionFiles?: Array<{ path: string; contentBase64: string }>;
   }): Promise<MiniAppCatalogItem> {
-    const { data } = await client.post<MiniAppCatalogItem>('/api/v1/apps/import-github', input);
+    const { data } = await client.post<MiniAppCatalogItem>('/api/v1/apps/import-github', input, {
+      timeout: 60_000,
+    });
     return data;
   },
 

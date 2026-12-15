@@ -26,9 +26,11 @@ import {
   isAllowedGitHubReleaseUrl,
   MINIAPP_MAX_BUNDLE_BYTES,
   normalizeAndValidateManifest,
+  validateRawFunctionFiles,
   validateZipBundle,
   type ExtractedFunctionBundle,
   type MiniAppManifest,
+  type RawFunctionFileInput,
 } from './miniapp-validator.util.js';
 
 const KV_MAX_VALUE_BYTES = 64 * 1024;
@@ -558,6 +560,7 @@ export class MiniAppsService {
       changelog?: string;
       directPublish?: boolean;
       manifest: Partial<MiniAppManifest>;
+      functionFiles?: RawFunctionFileInput[];
     },
   ): Promise<MiniAppCatalogDTO> {
     if (!isAllowedGitHubReleaseUrl(input.bundleUrl)) {
@@ -568,6 +571,19 @@ export class MiniAppsService {
     const sha = input.bundleSha256.trim().toLowerCase();
     if (!SHA256_HEX_RE.test(sha)) {
       throw new BadRequestException('请提供 64 位十六进制 SHA256 校验值以确保完整性');
+    }
+
+    const cleanIconUrl = input.iconUrl?.trim() || '';
+    if (cleanIconUrl) {
+      let parsedIcon: URL;
+      try {
+        parsedIcon = new URL(cleanIconUrl);
+      } catch {
+        throw new BadRequestException('图标链接格式无效，仅允许合法的 https:// 地址');
+      }
+      if (parsedIcon.protocol !== 'https:') {
+        throw new BadRequestException('图标链接仅允许使用 https:// 协议');
+      }
     }
 
     let manifest: MiniAppManifest;
@@ -582,10 +598,29 @@ export class MiniAppsService {
       throw new BadRequestException('清单内的作品 ID 必须与当前作品一致');
     }
 
+    let functionBundle: ExtractedFunctionBundle | undefined;
+    const rawFnFiles = input.functionFiles ?? [];
+    if (manifest.functions) {
+      if (rawFnFiles.length === 0) {
+        throw new BadRequestException(
+          `manifest.functions 已声明，请随表单附带 ${manifest.functions.dir}/ 云函数源码文件`,
+        );
+      }
+      try {
+        functionBundle = validateRawFunctionFiles(manifest, rawFnFiles);
+      } catch (err) {
+        throw new BadRequestException(err instanceof Error ? err.message : '云函数校验失败');
+      }
+    } else if (rawFnFiles.length > 0) {
+      throw new BadRequestException(
+        '已上传云函数源码文件，请先在 orbit.manifest.json 中声明 functions 配置与 cloud.functions 权限',
+      );
+    }
+
     return this.persistVersion(user, {
       manifest,
       targetAppId,
-      iconUrl: input.iconUrl?.trim() || '',
+      iconUrl: cleanIconUrl,
       sourceType: 'github',
       bundleUrl: input.bundleUrl.trim(),
       bundleKey: '',
@@ -594,6 +629,7 @@ export class MiniAppsService {
       channel: targetAppId || input.channel?.trim() === 'release' ? 'release' : 'preview',
       changelog: (input.changelog ?? '').trim(),
       directPublish: Boolean(!targetAppId && hasPermission(user, OrbitPermission.MiniappReview) && input.directPublish),
+      functionBundle,
     });
   }
 

@@ -48,6 +48,13 @@ export interface MiniAppFunctionsManifest {
   routes: string[];
 }
 
+export interface RawFunctionFileInput {
+  /** 相对于 functions/ 目录的路径，如 "verify-topup.ts" 或 "lib/catalog.ts"。 */
+  path: string;
+  /** 文件内容 Base64 编码。 */
+  contentBase64: string;
+}
+
 export interface ExtractedFunctionBundle {
   routes: string[];
   files: StoredFunctionFile[];
@@ -477,14 +484,14 @@ export function validateZipBundle(data: Buffer): Promise<ValidatedZipBundle> {
             if (manifest.functions) {
               const fnPrefix = `${manifest.functions.dir}/`;
               const fnEntries: Array<{ relPath: string; entry: Entry }> = [];
-              for (const [path, entry] of fileMap.entries()) {
-                if (!path.startsWith(fnPrefix)) continue;
-                const relPath = path.slice(fnPrefix.length);
+              for (const [entryPath, entry] of fileMap.entries()) {
+                if (!entryPath.startsWith(fnPrefix)) continue;
+                const relPath = entryPath.slice(fnPrefix.length);
                 if (!relPath || relPath.startsWith('.') || relPath.includes('/.')) continue;
                 const ext = extname(relPath).toLowerCase();
                 if (!FN_ALLOWED_EXTS.has(ext)) {
                   throw new Error(
-                    `云函数目录包含不支持的文件类型（${path}），仅允许 .ts / .js / .mjs / .json / .wasm`,
+                    `云函数目录包含不支持的文件类型（${entryPath}），仅允许 .ts / .js / .mjs / .json / .wasm`,
                   );
                 }
                 fnEntries.push({ relPath, entry });
@@ -497,53 +504,18 @@ export function validateZipBundle(data: Buffer): Promise<ValidatedZipBundle> {
                 throw new Error(`云函数文件数超过上限（最多 ${MINIAPP_MAX_FN_FILE_COUNT} 个文件）`);
               }
 
-              fnEntries.sort((a, b) => a.relPath.localeCompare(b.relPath));
-
-              // 校验每个声明的路由都有对应的入口源码文件
-              const relSet = new Set(fnEntries.map((f) => f.relPath));
-              for (const route of manifest.functions.routes) {
-                const hasEntry =
-                  relSet.has(`${route}.ts`) ||
-                  relSet.has(`${route}.js`) ||
-                  relSet.has(`${route}.mjs`);
-                if (!hasEntry) {
-                  throw new Error(
-                    `云函数路由 "${route}" 缺少入口文件（需提供 ${manifest.functions.dir}/${route}.ts 或 .js/.mjs）`,
-                  );
-                }
-              }
-
-              const storedFiles: StoredFunctionFile[] = [];
+              const sources: NormalizedFunctionSource[] = [];
               let fnTotalBytes = 0;
-              const bundleHash = createHash('sha256');
               for (const item of fnEntries) {
                 const buf = await readZipEntryBuffer(zipfile, item.entry, MINIAPP_MAX_FN_SINGLE_BYTES);
                 fnTotalBytes += buf.length;
                 if (fnTotalBytes > MINIAPP_MAX_FN_TOTAL_BYTES) {
                   throw new Error('云函数目录总体积超过 5MB 上限');
                 }
-                const ext = extname(item.relPath).toLowerCase();
-                const isBinary = ext === '.wasm';
-                if (FN_CODE_EXTS.has(ext)) {
-                  scanFunctionSourceSafety(buf.toString('utf8'), `${manifest.functions.dir}/${item.relPath}`);
-                }
-                const contentBase64 = buf.toString('base64');
-                bundleHash.update(item.relPath).update('\0').update(buf).update('\0');
-                storedFiles.push({
-                  path: item.relPath,
-                  contentBase64,
-                  isBinary,
-                  sizeBytes: buf.length,
-                });
+                sources.push({ relPath: item.relPath, buffer: buf });
               }
 
-              result.functionBundle = {
-                routes: manifest.functions.routes,
-                files: storedFiles,
-                timeoutMs: manifest.functions.timeoutMs,
-                allowStreaming: manifest.functions.allowStreaming,
-                sha256: bundleHash.digest('hex'),
-              };
+              result.functionBundle = buildValidatedFunctionBundle(manifest, sources);
             }
 
             if (!settled) {
@@ -560,6 +532,174 @@ export function validateZipBundle(data: Buffer): Promise<ValidatedZipBundle> {
       zipfile.readEntry();
     });
   });
+}
+
+interface NormalizedFunctionSource {
+  relPath: string;
+  buffer: Buffer;
+}
+
+const STRICT_BASE64_RE = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
+const MAX_FN_SINGLE_BASE64_LEN = Math.ceil(MINIAPP_MAX_FN_SINGLE_BYTES / 3) * 4;
+
+/** 规范化并严格校验云函数相对路径，拦截绝对路径、路径穿越、盘符前缀与隐藏路径段。 */
+function normalizeFunctionRelativePath(rawPath: string): string {
+  const normalized = rawPath.trim().replace(/\\/g, '/');
+  if (
+    !normalized ||
+    normalized.includes('\0') ||
+    normalized.startsWith('/') ||
+    /^[a-zA-Z]:/.test(normalized)
+  ) {
+    throw new Error(`云函数文件路径非法（${rawPath}）：禁止绝对路径或空路径`);
+  }
+  const segments = normalized.split('/');
+  for (const seg of segments) {
+    if (!seg || seg === '.' || seg === '..' || seg.startsWith('.')) {
+      throw new Error(`云函数文件路径非法（${rawPath}）：禁止路径穿越、空段或隐藏路径`);
+    }
+  }
+  return segments.join('/');
+}
+
+/** 复用核心校验：文件数/大小上限、扩展名白名单、路由入口、静态安全扫描与 SHA256 计算。 */
+function buildValidatedFunctionBundle(
+  manifest: MiniAppManifest,
+  rawSources: readonly NormalizedFunctionSource[],
+): ExtractedFunctionBundle {
+  const fnCfg = manifest.functions;
+  if (!fnCfg) {
+    throw new Error('manifest 未声明 functions 配置，禁止上传云函数源码');
+  }
+  if (rawSources.length === 0) {
+    throw new Error(`manifest.functions 声明的目录 ${fnCfg.dir}/ 为空`);
+  }
+  if (rawSources.length > MINIAPP_MAX_FN_FILE_COUNT) {
+    throw new Error(`云函数文件数超过上限（最多 ${MINIAPP_MAX_FN_FILE_COUNT} 个文件）`);
+  }
+
+  const seenPaths = new Set<string>();
+  const normalizedSources: NormalizedFunctionSource[] = [];
+  for (const item of rawSources) {
+    const relPath = normalizeFunctionRelativePath(item.relPath);
+    const displayPath = `${fnCfg.dir}/${relPath}`;
+    const ext = extname(relPath).toLowerCase();
+    if (!FN_ALLOWED_EXTS.has(ext)) {
+      throw new Error(
+        `云函数目录包含不支持的文件类型（${displayPath}），仅允许 .ts / .js / .mjs / .json / .wasm`,
+      );
+    }
+    const dedupKey = relPath.toLowerCase();
+    if (seenPaths.has(dedupKey)) {
+      throw new Error(`云函数存在重复文件路径（${relPath}）`);
+    }
+    seenPaths.add(dedupKey);
+    normalizedSources.push({ relPath, buffer: item.buffer });
+  }
+
+  normalizedSources.sort((a, b) => a.relPath.localeCompare(b.relPath));
+
+  const relSet = new Set(normalizedSources.map((f) => f.relPath));
+  for (const route of fnCfg.routes) {
+    const hasEntry =
+      relSet.has(`${route}.ts`) ||
+      relSet.has(`${route}.js`) ||
+      relSet.has(`${route}.mjs`);
+    if (!hasEntry) {
+      throw new Error(
+        `云函数路由 "${route}" 缺少入口文件（需提供 ${fnCfg.dir}/${route}.ts 或 .js/.mjs）`,
+      );
+    }
+  }
+
+  const storedFiles: StoredFunctionFile[] = [];
+  let fnTotalBytes = 0;
+  const bundleHash = createHash('sha256');
+  for (const item of normalizedSources) {
+    const displayPath = `${fnCfg.dir}/${item.relPath}`;
+    if (item.buffer.length > MINIAPP_MAX_FN_SINGLE_BYTES) {
+      throw new Error(`云函数文件 ${displayPath} 超过单文件 2MB 上限`);
+    }
+    fnTotalBytes += item.buffer.length;
+    if (fnTotalBytes > MINIAPP_MAX_FN_TOTAL_BYTES) {
+      throw new Error('云函数目录总体积超过 5MB 上限');
+    }
+    const ext = extname(item.relPath).toLowerCase();
+    const isBinary = ext === '.wasm';
+    if (FN_CODE_EXTS.has(ext)) {
+      scanFunctionSourceSafety(item.buffer.toString('utf8'), displayPath);
+    }
+    const contentBase64 = item.buffer.toString('base64');
+    bundleHash.update(item.relPath).update('\0').update(item.buffer).update('\0');
+    storedFiles.push({
+      path: item.relPath,
+      contentBase64,
+      isBinary,
+      sizeBytes: item.buffer.length,
+    });
+  }
+
+  return {
+    routes: fnCfg.routes,
+    files: storedFiles,
+    timeoutMs: fnCfg.timeoutMs,
+    allowStreaming: fnCfg.allowStreaming,
+    sha256: bundleHash.digest('hex'),
+  };
+}
+
+/**
+ * 校验外部直接提交的云函数文件清单（供 GitHub Releases 大包导入通道复用）：
+ * - Base64 解码前先卡单文件与总大小字节上限防内存滥用；
+ * - 复用与直传 ZIP 完全一致的路径安全、白名单、路由入口与静态源码扫描规则。
+ */
+export function validateRawFunctionFiles(
+  manifest: MiniAppManifest,
+  rawFiles: readonly RawFunctionFileInput[],
+): ExtractedFunctionBundle {
+  const fnCfg = manifest.functions;
+  if (!fnCfg) {
+    throw new Error('manifest 未声明 functions 配置，禁止上传云函数源码');
+  }
+  if (rawFiles.length === 0) {
+    throw new Error(`manifest.functions 已声明，请随表单附带 ${fnCfg.dir}/ 云函数源码文件`);
+  }
+  if (rawFiles.length > MINIAPP_MAX_FN_FILE_COUNT) {
+    throw new Error(`云函数文件数超过上限（最多 ${MINIAPP_MAX_FN_FILE_COUNT} 个文件）`);
+  }
+
+  const sources: NormalizedFunctionSource[] = [];
+  let decodedTotalBytes = 0;
+  for (const item of rawFiles) {
+    const relPath = normalizeFunctionRelativePath(item.path);
+    const displayPath = `${fnCfg.dir}/${relPath}`;
+    const rawB64 = item.contentBase64;
+    // 解码与空白清洗前先卡原始字符串长度，避免超大空白载荷消耗内存与正则耗时
+    if (rawB64.length > MAX_FN_SINGLE_BASE64_LEN + 4096) {
+      throw new Error(`云函数文件 ${displayPath} 超过单文件 2MB 上限`);
+    }
+    const compact = rawB64.replace(/\s+/g, '');
+    if (!compact) {
+      throw new Error(`云函数文件 ${displayPath} 内容不能为空`);
+    }
+    if (compact.length > MAX_FN_SINGLE_BASE64_LEN) {
+      throw new Error(`云函数文件 ${displayPath} 超过单文件 2MB 上限`);
+    }
+    if (!STRICT_BASE64_RE.test(compact)) {
+      throw new Error(`云函数文件 ${displayPath} 的 Base64 编码格式非法`);
+    }
+    const buf = Buffer.from(compact, 'base64');
+    if (buf.length > MINIAPP_MAX_FN_SINGLE_BYTES) {
+      throw new Error(`云函数文件 ${displayPath} 超过单文件 2MB 上限`);
+    }
+    decodedTotalBytes += buf.length;
+    if (decodedTotalBytes > MINIAPP_MAX_FN_TOTAL_BYTES) {
+      throw new Error('云函数目录总体积超过 5MB 上限');
+    }
+    sources.push({ relPath, buffer: buf });
+  }
+
+  return buildValidatedFunctionBundle(manifest, sources);
 }
 
 /** 校验 GitHub Releases 大包导入地址合法性。 */
