@@ -25,6 +25,7 @@ import { MemberCombobox, type MemberComboboxOption } from '@/components/MemberCo
 import { notifyToast } from '@/services/orbitToast';
 import { punchApi } from '@/services/punchApi';
 import { useOrbitStore } from '@/stores/useOrbitStore';
+import { CardActivityList } from './CardActivityList';
 import { BatchFuseForm, CardConversionForm, CardConversionPending } from './CardConversionForm';
 import { getCardConversionScope, useCardConversion } from './useCardConversion';
 import styles from './PunchCards.module.css';
@@ -522,27 +523,7 @@ export function PunchCardsPage(): JSX.Element {
   const resolvePunchCardsPage = () => {
     if (!game) return null;
     if (tab === 'events') {
-      return <Card className={styles.eventsCard}>
-        {game.events.length === 0 ? (
-          <Empty title="本周暂无卡牌动态" description="抽到第一张卡牌或发动效果后会记录在这里。" />
-        ) : (
-          <div className={styles.eventList}>
-            {game.events.map((ev) => (
-              <div key={ev.id} className={styles.eventRow}>
-                <span className={styles.eventMsg}>{ev.message}</span>
-                <span className={styles.eventTime}>
-                  {new Date(ev.at).toLocaleString('zh-CN', {
-                    month: '2-digit',
-                    day: '2-digit',
-                    hour: '2-digit',
-                    minute: '2-digit',
-                  })}
-                </span>
-              </div>
-            ))}
-          </div>
-        )}
-      </Card>;
+      return <CardActivityList events={game.events} />;
     }
     if (visibleCards.length === 0) {
       return <Card>
