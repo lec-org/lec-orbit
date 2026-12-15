@@ -91,14 +91,26 @@ export function AttendanceAdminPanel() {
   const scope = useOrbitStore(selectAccountScope);
   const canReadMembers = useOrbitStore(s => hasOrbitPermission(s.auth, OrbitPermission.PunchMemberManage));
   const membersKey = queryKey(scope, 'admin/members', []);
-  // 时长页通过聚合读取名单，切换到其他子页时由成员查询接续订阅。
-  useEffect(() => {
-    if (section === 'durations') return orbitQueries.retain(membersKey);
-  }, [section, membersKey]);
+  // 切换子页时保留聚合名单的在途读取，周时长仍可独立取消。
+  useEffect(() => orbitQueries.retain(membersKey), [membersKey]);
   const snapshot = () => orbitQueries.peek<AdminMemberItem[]>(membersKey);
   const cachedMembers = useSyncExternalStore(orbitQueries.subscribe, snapshot, snapshot);
-  const members = useAdminQuery(punchApi.fetchAdminMembers, '加载正式成员失败', canReadMembers && section !== 'durations', { permission: OrbitPermission.PunchMemberManage, cacheKey: ['members'], ttlMs: 60_000 });
-  const memberList = section === 'durations' || !canReadMembers ? cachedMembers?.value : members.data;
+  const loadMembers = useCallback(() => {
+    if (canReadMembers) return punchApi.fetchAdminMembers();
+    // 首次读取复用时长页的在途请求。失败后只能通过聚合接口重试。
+    const parts = punchApi.fetchAttendanceOverview(getCurrentPunchIsoWeek(), undefined, () => false);
+    void parts.weeklyDurations.catch(() => undefined);
+    return parts.members.catch((error) => {
+      if (error instanceof DOMException && error.name === 'AbortError') {
+        throw new Error('当前服务端尚未升级考勤聚合接口，缺少成员管理权限时无法加载成员名单。');
+      }
+      throw error;
+    });
+  }, [canReadMembers]);
+  const members = useAdminQuery(loadMembers, '加载正式成员失败', section !== 'durations', {
+    permission: OrbitPermission.PunchAttendanceManage, cacheKey: ['members'], ttlMs: 60_000,
+  });
+  const memberList = section === 'durations' ? cachedMembers?.value : members.data;
   const studioMembers = useOrbitStore((s) => s.studioMembers);
   const [adjustmentMemberId, setAdjustmentMemberId] = useState('');
   const [adjusting, setAdjusting] = useState(false);
@@ -227,6 +239,9 @@ function WeeklyDurations({ active, members, membersKey, onAdjust, onReview }: {
         try { return await read(() => canReadMembers && current()); }
         catch (error) {
           if (canReadMembers && current()) notifyAdminError('加载正式成员失败', error);
+          if (!canReadMembers && error instanceof DOMException && error.name === 'AbortError') {
+            throw new Error('当前服务端尚未升级考勤聚合接口，缺少成员管理权限时无法加载成员名单。');
+          }
           throw error;
         }
       }, 60_000, refresh), () => isCurrent() && sameAccount());

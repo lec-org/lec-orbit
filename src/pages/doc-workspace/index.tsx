@@ -1,5 +1,5 @@
 /** LecDoc 原生一体化工作区宿主：全屏无缝承载本地 LecDoc 前端包、WebContentsView 坐标同步、弹窗避让与编辑权申请弹窗。 */
-import { useEffect, useMemo, useRef, useState, type FormEvent, type JSX } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type JSX } from 'react';
 import { Button } from '@lec-space/ui/plain-button';
 import { OrbitModalDialog } from '@/components/ui';
 import { Field, FieldLabel } from '@lec-space/ui/field';
@@ -9,7 +9,7 @@ import { getOrbitClient, isDesktopRuntime } from '@/services/orbitClient';
 import { orbitServerApi } from '@/services/orbitServerApi';
 import { notifyToast } from '@/services/orbitToast';
 import { DesktopUpdateStage } from '@/shared/business-enums';
-import { useOrbitStore } from '@/stores/useOrbitStore';
+import { selectAccountScope, useOrbitStore } from '@/stores/useOrbitStore';
 import styles from './DocWorkspace.module.css';
 
 function extractDocPageKey(rawUrl: string): string | null {
@@ -34,7 +34,10 @@ function formatSize(bytes: number) {
 export function DocWorkspacePage(): JSX.Element {
   const docState = useOrbitStore((s) => s.docState);
   const setDocState = useOrbitStore((s) => s.setDocState);
+  const scope = useOrbitStore(selectAccountScope);
   const hostRef = useRef<HTMLDivElement>(null);
+  const reqSessionRef = useRef(0);
+  const prevScopeRef = useRef(scope);
 
   const [refreshing, setRefreshing] = useState(false);
   const [offline, setOffline] = useState(() => window.navigator?.onLine === false);
@@ -45,6 +48,16 @@ export function DocWorkspacePage(): JSX.Element {
   const [reqSubmitting, setReqSubmitting] = useState(false);
   const [reqError, setReqError] = useState<string | null>(null);
 
+  const closeEditRequest = useCallback(() => {
+    reqSessionRef.current += 1;
+    setReqOpen(false);
+    setReqReason('');
+    setReqError(null);
+    setReqOverridePageKey(null);
+    setReqOverrideTitle(null);
+    setReqSubmitting(false);
+  }, []);
+
   const currentPageKey = useMemo(
     () => docState.pageContext?.pageId || docState.pageContext?.pageSlug || extractDocPageKey(docState.url),
     [docState.pageContext?.pageId, docState.pageContext?.pageSlug, docState.url],
@@ -53,10 +66,22 @@ export function DocWorkspacePage(): JSX.Element {
   const activeRequestTitle = reqOverrideTitle || docState.pageContext?.pageTitle || docState.title || '当前文档';
 
   useEffect(() => {
+    if (prevScopeRef.current === scope) return;
+    prevScopeRef.current = scope;
+    closeEditRequest();
+  }, [scope, closeEditRequest]);
+
+  useEffect(() => () => {
+    reqSessionRef.current += 1;
+  }, []);
+
+  useEffect(() => {
     const off = getOrbitClient().doc.onEditRequestTriggered((payload) => {
+      reqSessionRef.current += 1;
+      setReqSubmitting(false);
       setReqOverridePageKey(payload.pageId || payload.pageSlug || null);
       setReqOverrideTitle(payload.pageTitle || null);
-      if (payload.reason) setReqReason(payload.reason);
+      setReqReason(payload.reason ?? '');
       setReqError(null);
       setReqOpen(true);
     });
@@ -140,30 +165,30 @@ export function DocWorkspacePage(): JSX.Element {
 
   const handleSubmitEditRequest = async (e: FormEvent) => {
     e.preventDefault();
-    if (!activeRequestPageKey) {
+    if (reqSubmitting) return;
+    const targetPageKey = activeRequestPageKey;
+    if (!targetPageKey) {
       setReqError('请先打开具体文档页面再申请编辑权限。');
       return;
     }
+    const session = reqSessionRef.current;
+    const reason = reqReason.trim() || '申请协作编辑该文档';
     setReqSubmitting(true);
     setReqError(null);
     try {
-      const res = await orbitServerApi.createDocEditRequest(
-        activeRequestPageKey,
-        reqReason.trim() || '申请协作编辑该文档',
-      );
-      setReqOpen(false);
-      setReqReason('');
-      setReqOverridePageKey(null);
-      setReqOverrideTitle(null);
+      const res = await orbitServerApi.createDocEditRequest(targetPageKey, reason);
+      if (reqSessionRef.current !== session) return;
+      closeEditRequest();
       notifyToast({
         tone: 'success',
         title: '编辑权限申请已发出',
         description: res.description,
       });
     } catch (err) {
+      if (reqSessionRef.current !== session) return;
       setReqError(err instanceof Error ? err.message : '提交编辑权限申请失败，请稍后重试。');
     } finally {
-      setReqSubmitting(false);
+      if (reqSessionRef.current === session) setReqSubmitting(false);
     }
   };
 
@@ -234,11 +259,8 @@ export function DocWorkspacePage(): JSX.Element {
         open={reqOpen}
         dismissible={!reqSubmitting}
         onOpenChange={(open) => {
-          setReqOpen(open);
-          if (!open) {
-            setReqOverridePageKey(null);
-            setReqOverrideTitle(null);
-          }
+          if (!open) closeEditRequest();
+          else setReqOpen(true);
         }}
         size="sm"
         title="申请云文档编辑权限"
@@ -255,7 +277,7 @@ export function DocWorkspacePage(): JSX.Element {
           </Field>
           {reqError && <Callout tone="danger">{reqError}</Callout>}
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-            <Button variant="secondary" size="sm" type="button" disabled={reqSubmitting} onClick={() => setReqOpen(false)}>
+            <Button variant="secondary" size="sm" type="button" disabled={reqSubmitting} onClick={closeEditRequest}>
               取消
             </Button>
             <Button variant="primary" size="sm" type="submit" disabled={reqSubmitting} aria-busy={reqSubmitting}>

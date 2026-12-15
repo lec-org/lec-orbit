@@ -218,6 +218,11 @@ function sourceTagLabel(sourceApp: string): string {
 }
 
 export function InboxPage(): JSX.Element {
+  const scope = useOrbitStore((s) => `${s.authEpoch}:${s.auth.authenticated}:${s.auth.profile?.subject ?? ''}`);
+  return <InboxContent key={scope} />;
+}
+
+function InboxContent(): JSX.Element {
   const auth = useOrbitStore((s) => s.auth);
   const canManageAnnouncements = hasOrbitPermission(auth, OrbitPermission.AnnouncementManage);
   const punchNotifications = useOrbitStore((s) => s.notifications);
@@ -293,31 +298,51 @@ export function InboxPage(): JSX.Element {
     return () => clearTimeout(timer);
   }, [viewingAnn]);
 
+  const receiptRequest = useRef<{ announcementId: string } | null>(null);
+  useEffect(() => () => { receiptRequest.current = null; }, []);
+
+  const closeReceipts = () => {
+    receiptRequest.current = null;
+    setReceiptsOpen(false);
+    setReceiptsData(null);
+    setReceiptsLoading(false);
+    setReminding(false);
+  };
+
   const openReceiptsModal = async (annId: string) => {
     setReceiptsData(null);
+    // 每次打开都创建独立标识，同一公告关闭后再打开也不会复用旧请求。
+    const request = { announcementId: annId };
+    receiptRequest.current = request;
+    setReminding(false);
     setReceiptsOpen(true);
     setReceiptsLoading(true);
     setReceiptsTab('read');
     try {
       const data = await orbitServerApi.getAnnouncementReceipts(annId);
+      if (receiptRequest.current !== request) return;
+      if (data.announcementId !== annId) throw new Error('公告回执不匹配，请重新打开。');
       setReceiptsData(data);
     } catch (err) {
+      if (receiptRequest.current !== request) return;
       notifyToast({
         tone: 'error',
         title: '获取已读清单失败',
         description: err instanceof Error ? err.message : '请稍后重试。',
       });
-      setReceiptsOpen(false);
+      closeReceipts();
     } finally {
-      setReceiptsLoading(false);
+      if (receiptRequest.current === request) setReceiptsLoading(false);
     }
   };
 
   const handleRemindUnread = async () => {
-    if (!canManageAnnouncements || !receiptsData || reminding) return;
+    const request = receiptRequest.current;
+    if (!canManageAnnouncements || !receiptsData || reminding || request?.announcementId !== receiptsData.announcementId) return;
     setReminding(true);
     try {
-      const res = await orbitServerApi.remindUnread(receiptsData.announcementId);
+      const res = await orbitServerApi.remindUnread(request.announcementId);
+      if (receiptRequest.current !== request) return;
       notifyToast({
         tone: 'success',
         title: '提醒已发送',
@@ -327,13 +352,14 @@ export function InboxPage(): JSX.Element {
             : '全员均已阅读该公告，无需提醒。',
       });
     } catch (err) {
+      if (receiptRequest.current !== request) return;
       notifyToast({
         tone: 'error',
         title: '发送提醒失败',
         description: err instanceof Error ? err.message : '请稍后重试。',
       });
     } finally {
-      setReminding(false);
+      if (receiptRequest.current === request) setReminding(false);
     }
   };
 
@@ -1474,7 +1500,7 @@ export function InboxPage(): JSX.Element {
       {/* IM 风格全员已读/未读清单弹窗（所有成员可见） */}
       <OrbitModalDialog
         open={receiptsOpen}
-        onOpenChange={setReceiptsOpen}
+        onOpenChange={(open) => { if (!open) closeReceipts(); }}
         size="md"
         title="公告阅读回执"
         description={

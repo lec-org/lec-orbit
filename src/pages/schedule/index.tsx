@@ -25,7 +25,7 @@ import { Empty } from '@lec-space/ui/empty';
 import { calendarDates, OrbitScheduleCalendar, type ScheduleCalendarView, type ScheduleEvent, type ScheduleSlotSelection } from './OrbitScheduleCalendar';
 import { GlassButtonGroup, GlassButtonGroupItem } from '@lec-space/ui/button-group';
 import { GlassTabs } from '@lec-space/ui/tabs';
-import { GlassSlider } from '@lec-space/ui/slider';
+import { Slider } from '@lec-space/ui/plain-slider';
 import { Tag } from '@lec-space/ui/tag';
 import { layoutOverlappingIntervals } from '@shared/overlapLayout';
 import {
@@ -1642,7 +1642,7 @@ export function SchedulePage(): JSX.Element {
                     </div>
                     <div className={styles.sliderRow}>
                       <div className={styles.sliderWrap}>
-                        <GlassSlider size="sm" label="查看周次" showValue={false}
+                        <Slider size="sm" label="查看周次" showValue={false}
                           min={1}
                           max={activeDetail.schedule.totalWeeks}
                           value={viewingWeek}
