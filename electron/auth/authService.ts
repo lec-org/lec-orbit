@@ -201,7 +201,13 @@ export class AuthService {
   private static readonly ORBIT_PERMISSION_SET = new Set<string>(Object.values(OrbitPermission));
   private profile: AuthUserProfile | null = null;
   private tokenCache = new Map<TokenSlot, CachedToken>();
-  private sessionPermissions: { epoch: number; subject: string; permissions: OrbitPermission[] } | null = null;
+  private sessionPermissions: {
+    epoch: number;
+    subject: string;
+    orbitToken: string;
+    expiresAt: number;
+    permissions: OrbitPermission[];
+  } | null = null;
   private discoveryPromise: Promise<OidcDiscovery> | null = null;
   private pendingFlow: PendingExperienceFlow | null = null;
   /** 串行化 refresh_token 轮换，防止并发请求触发 Logto 刷新令牌重放保护导致 401。 */
@@ -415,6 +421,33 @@ export class AuthService {
     return this.authEpoch === epoch && this.profile?.subject === subject;
   }
 
+  private getValidSessionPermissions(
+    epoch: number,
+    subject: string | undefined,
+    expectedOrbitToken?: string,
+  ): OrbitPermission[] | undefined {
+    const snapshot = this.sessionPermissions;
+    if (!snapshot || !subject || snapshot.epoch !== epoch || snapshot.subject !== subject) {
+      return undefined;
+    }
+    const now = Date.now();
+    if (snapshot.expiresAt <= now) {
+      this.sessionPermissions = null;
+      return undefined;
+    }
+    const cachedOrbit = this.tokenCache.get('orbit');
+    if (cachedOrbit) {
+      if (cachedOrbit.expiresAt <= now || cachedOrbit.accessToken !== snapshot.orbitToken) {
+        this.sessionPermissions = null;
+        return undefined;
+      }
+    }
+    if (expectedOrbitToken !== undefined && snapshot.orbitToken !== expectedOrbitToken) {
+      return undefined;
+    }
+    return [...snapshot.permissions];
+  }
+
   getState(): AuthState {
     const cfg = getOrbitEndpoints();
     const hasToken = Boolean(this.nativeRefreshToken) ||
@@ -424,13 +457,7 @@ export class AuthService {
     const isStudioMember = orgs.includes(cfg.ssoOrganizationId);
     // Logto organization_roles 格式为 "<orgId>:<roleName>"，精确区分 captain 与 senior-captain
     const isAdmin = hasStudioRole(roles, cfg.ssoOrganizationId, [StudioRole.Captain, StudioRole.Admin, StudioRole.LegacyCaptain]);
-    const verifiedPermissions =
-      this.sessionPermissions &&
-      this.sessionPermissions.epoch === this.authEpoch &&
-      this.profile?.subject &&
-      this.sessionPermissions.subject === this.profile.subject
-        ? [...this.sessionPermissions.permissions]
-        : undefined;
+    const verifiedPermissions = this.getValidSessionPermissions(this.authEpoch, this.profile?.subject);
     return {
       authenticated: hasToken && (!this.deviceRecord || isProviderSubject(this.profile?.subject)),
       profile: this.profile,
@@ -1242,6 +1269,9 @@ export class AuthService {
   private cacheToken(slot: TokenSlot, tokens: TokenResponse): void {
     const expiresAt = Date.now() + Math.max(0, tokens.expires_in - Math.min(60, tokens.expires_in / 2)) * 1000;
     this.tokenCache.set(slot, { accessToken: tokens.access_token, expiresAt });
+    if (slot === 'orbit' && this.sessionPermissions?.orbitToken !== tokens.access_token) {
+      this.sessionPermissions = null;
+    }
   }
 
   private setProfileFromClaims(idToken: string | undefined, issuer: string): void {
@@ -1599,7 +1629,14 @@ export class AuthService {
       if (!uploaded.url) {
         return { ok: false, message: 'LecSSO 未返回有效的头像地址。' };
       }
-      return await this.patchAvatarUrl(uploaded.url, epoch, subject, token);
+      const patchToken = await this.getApiToken('sso');
+      if (!this.isSameSession(epoch, subject)) {
+        return { ok: false, cancelled: true };
+      }
+      if (!patchToken) {
+        return { ok: false, message: '登录状态已失效，请重新登录 LecSSO。' };
+      }
+      return await this.patchAvatarUrl(uploaded.url, epoch, subject, patchToken);
     } catch (err) {
       if (!this.isSameSession(epoch, subject)) {
         return { ok: false, cancelled: true };
@@ -1759,10 +1796,13 @@ export class AuthService {
       throw new Error('登录状态已失效，请重新登录 LecSSO。');
     }
     if (!orbitToken) {
-      return this.sessionPermissions?.epoch === epoch && this.sessionPermissions.subject === subject
-        ? [...this.sessionPermissions.permissions]
-        : undefined;
+      return this.getValidSessionPermissions(epoch, subject);
     }
+    const cachedOrbit = this.tokenCache.get('orbit');
+    const snapshotExpiresAt =
+      cachedOrbit && cachedOrbit.accessToken === orbitToken
+        ? cachedOrbit.expiresAt
+        : Date.now() + 60_000;
     try {
       const cfg = getOrbitEndpoints();
       const res = await fetch(`${cfg.orbitApiBase}/api/v1/me`, {
@@ -1781,23 +1821,25 @@ export class AuthService {
       }
       if (res.status === 403) {
         if (subject) {
-          this.sessionPermissions = { epoch, subject, permissions: [] };
+          this.sessionPermissions = {
+            epoch,
+            subject,
+            orbitToken,
+            expiresAt: snapshotExpiresAt,
+            permissions: [],
+          };
         }
         return [];
       }
       if (!res.ok) {
-        return this.sessionPermissions?.epoch === epoch && this.sessionPermissions.subject === subject
-          ? [...this.sessionPermissions.permissions]
-          : undefined;
+        return this.getValidSessionPermissions(epoch, subject, orbitToken);
       }
       const data = (await res.json().catch(() => null)) as { userId?: unknown; permissions?: unknown } | null;
       if (!this.isSameSession(epoch, subject)) {
         throw new Error('登录状态已失效，请重新登录 LecSSO。');
       }
       if (!data || !Array.isArray(data.permissions)) {
-        return this.sessionPermissions?.epoch === epoch && this.sessionPermissions.subject === subject
-          ? [...this.sessionPermissions.permissions]
-          : undefined;
+        return this.getValidSessionPermissions(epoch, subject, orbitToken);
       }
       if (!subject || typeof data.userId !== 'string' || data.userId !== subject) {
         return [];
@@ -1806,15 +1848,19 @@ export class AuthService {
         (value): value is OrbitPermission =>
           typeof value === 'string' && AuthService.ORBIT_PERMISSION_SET.has(value),
       );
-      this.sessionPermissions = { epoch, subject, permissions: verified };
+      this.sessionPermissions = {
+        epoch,
+        subject,
+        orbitToken,
+        expiresAt: snapshotExpiresAt,
+        permissions: verified,
+      };
       return [...verified];
     } catch (err) {
       if (err instanceof Error && err.message === '登录状态已失效，请重新登录 LecSSO。') {
         throw err;
       }
-      return this.sessionPermissions?.epoch === epoch && this.sessionPermissions.subject === subject
-        ? [...this.sessionPermissions.permissions]
-        : undefined;
+      return this.getValidSessionPermissions(epoch, subject, orbitToken);
     }
   }
 

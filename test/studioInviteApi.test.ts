@@ -135,3 +135,28 @@ test('拒绝已失效的会话和远端撤权，保留 SSO 白名单校验错误
   }
   expect(http).toHaveBeenCalledTimes(3);
 });
+
+test('Orbit 令牌轮换或过期后，getState 不再发布旧的 sessionPermissions 快照', async () => {
+  const { service, token, http } = setup(false);
+  const tokenCache = (service as unknown as { tokenCache: Map<string, { accessToken: string; expiresAt: number }> }).tokenCache;
+  tokenCache.set('orbit', { accessToken: 'orbit-v1', expiresAt: Date.now() + 300_000 });
+  token.mockImplementation(async target => target === 'orbit' ? 'orbit-v1' : 'sso-A');
+  const me = getOrbitEndpoints().orbitApiBase + '/api/v1/me';
+  http.mockImplementation(async (url) =>
+    url === me ? Response.json({ userId: 'A', permissions: ['punch:member:manage'] }) : Response.json({ items: [invite] }),
+  );
+  expect(await service.listStudioInvites()).toEqual([invite]);
+  expect(service.getState().permissions).toEqual(['punch:member:manage']);
+
+  // Orbit 令牌轮换为新访问令牌（同 epoch/subject）后，旧权限快照立即失效
+  (service as unknown as { cacheToken: (slot: 'orbit', t: { access_token: string; expires_in: number }) => void })
+    .cacheToken('orbit', { access_token: 'orbit-v2', expires_in: 3600 });
+  expect(service.getState().permissions).toBeUndefined();
+
+  // 重新验证拿到新快照，随后 Orbit 令牌过期后快照同样自动失效
+  token.mockImplementation(async target => target === 'orbit' ? 'orbit-v2' : 'sso-A');
+  expect(await service.listStudioInvites()).toEqual([invite]);
+  expect(service.getState().permissions).toEqual(['punch:member:manage']);
+  tokenCache.set('orbit', { accessToken: 'orbit-v2', expiresAt: Date.now() - 1_000 });
+  expect(service.getState().permissions).toBeUndefined();
+});
