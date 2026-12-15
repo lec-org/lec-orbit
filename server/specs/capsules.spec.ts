@@ -145,6 +145,22 @@ it('固定向量覆盖原字节摘要及篡改，预发和生产默认互不信�
   }
 });
 
+it('受控测试账号即使权限和签名有效也不能发布或回滚胶囊', async () => {
+  const { service, rows, hub, storage } = fixture();
+  const controlled = { ...user, isTestAccount: true };
+  await expect(service.submitRelease('lec-doc', candidate(), controlled)).rejects.toMatchObject({ status: 403 });
+  expect(storage.readArtifact).not.toHaveBeenCalled();
+  expect(rows).toHaveLength(0);
+  expect(hub.broadcast).not.toHaveBeenCalled();
+
+  await service.submitRelease('lec-doc', candidate(), user);
+  await service.submitRelease('lec-doc', candidate(b, 2), user);
+  const rollback = candidate(a, 3, { action: 'rollback' });
+  await expect(service.submitRelease('lec-doc', rollback, controlled)).rejects.toMatchObject({ status: 403 });
+  expect(rows).toHaveLength(2);
+  expect(hub.broadcast).toHaveBeenCalledTimes(2);
+});
+
 it('两个副本并发首发和更新仅一胜，提交后广播，回滚复用原目标且推送失败不撤销提交', async () => {
   const { service, replica, rows, hub } = fixture();
   const other = replica();

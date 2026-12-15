@@ -1,6 +1,7 @@
 import { afterEach, expect, mock, spyOn, test } from 'bun:test';
 import { createHash } from 'node:crypto';
 import http from 'node:http';
+import path from 'node:path';
 import type { AuthService as DesktopAuthService } from '../electron/auth/authService';
 import type { ConfigStore } from '../electron/storage/configStore';
 import type { DeviceSessionRecord, DeviceSessionStore } from '../electron/storage/deviceSessionStore';
@@ -74,6 +75,53 @@ afterEach(() => {
   clearStorageData.mockClear();
   cookies.set.mockClear();
   mock.restore();
+});
+
+for (const stage of ['upload', 'patch'] as const) {
+  test(`头像 ${stage} 期间从 A 切到 B，不写入 B 的头像或广播旧状态`, async () => {
+    const { service, fetchMock } = setup();
+    const update = mock(() => {});
+    const changed = mock(() => {});
+    service.onStateChanged(changed);
+    Object.assign(service, { profile: { subject: 'A' }, configStore: { update } });
+    const b = { subject: 'B', avatar: 'https://example.test/b.png' };
+    const token = spyOn(service, 'getApiToken').mockResolvedValue('token-A');
+    const avatar = 'https://example.test/a.png';
+    fetchMock.mockImplementation(async () => {
+      Object.assign(service, { profile: b, authEpoch: 1 });
+      token.mockResolvedValue('token-B');
+      return Response.json({ url: avatar });
+    });
+    const result = stage === 'upload'
+      ? await service.uploadAvatarFromFile(path.join(import.meta.dir, '../resources/icons/icon.png'))
+      : await service.updateAvatarUrl(avatar);
+    expect(result).toMatchObject({ ok: false, cancelled: true });
+    expect(fetchMock.mock.calls.map(([, init]) => init?.method)).toEqual([stage === 'upload' ? 'POST' : 'PATCH']);
+    expect(service.getState().profile).toEqual(b);
+    expect(update).not.toHaveBeenCalled();
+    expect(changed).not.toHaveBeenCalled();
+  });
+}
+
+test('头像上传完成后重新获取同一会话的 SSO 令牌再 PATCH，避免慢网上传后沿用过期令牌', async () => {
+  const { service, fetchMock } = setup();
+  const update = mock(() => {});
+  Object.assign(service, { profile: { subject: 'A' }, configStore: { update } });
+  const token = spyOn(service, 'getApiToken')
+    .mockResolvedValueOnce('sso-token-1')
+    .mockResolvedValueOnce('sso-token-2');
+  const avatar = 'https://example.test/a-new.png';
+  fetchMock
+    .mockResolvedValueOnce(Response.json({ url: avatar }))
+    .mockResolvedValueOnce(Response.json({ ok: true }));
+  const result = await service.uploadAvatarFromFile(path.join(import.meta.dir, '../resources/icons/icon.png'));
+  expect(result).toMatchObject({ ok: true });
+  expect(token.mock.calls).toEqual([['sso'], ['sso']]);
+  expect(fetchMock.mock.calls.map(([, init]) => [init?.method, new Headers(init?.headers).get('Authorization')])).toEqual([
+    ['POST', 'Bearer sso-token-1'],
+    ['PATCH', 'Bearer sso-token-2'],
+  ]);
+  expect(service.getState().profile?.avatar).toBe(avatar);
 });
 
 const launchCases = [
