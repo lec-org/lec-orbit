@@ -592,7 +592,7 @@ export function MemberProfileDialog({ seed, onClose }: MemberProfileDialogProps)
 
   const resolveMemberProfileDialog = () => {
     if (resolved && isScheduleView) {
-      return <div className={styles.scheduleTimelineWrap}>
+      return <div className={styles.scheduleTimelineWrap} data-dialog-view="">
         <AttendeeTimelinePanel
           date={scheduleDate}
           onDateChange={setScheduleDate}
@@ -633,7 +633,7 @@ export function MemberProfileDialog({ seed, onClose }: MemberProfileDialogProps)
           <div className={styles.statSub}>当前不在工作室计时中</div>
         </>;
       };
-      return <div className={styles.body}>
+      return <div className={styles.body} data-dialog-view="">
         <div className={styles.hero}>
           <div className={styles.heroAvatarWrap}>
             <Avatar src={resolved.avatar} alt={resolved.realName || resolved.displayName} fallback={(resolved.realName || resolved.displayName)?.slice(0, 1)} size="lg" />
@@ -883,6 +883,7 @@ export function MemberProfileDialog({ seed, onClose }: MemberProfileDialogProps)
         if (!open) onClose();
       }}
       size={isScheduleView ? 'lg' : 'md'}
+      transitionKey={view}
       className={isScheduleView ? styles.scheduleDialog : undefined}
       title={
         resolveOrbitModalDialogTitle()

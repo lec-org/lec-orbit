@@ -376,6 +376,7 @@ export function MyBlogDialog({ open, onOpenChange }: {
     <OrbitModalDialog
       open={open}
       onOpenChange={onOpenChange}
+      transitionKey={loading || loadError ? null : mode}
       title={myBlog ? '编辑我的博客' : '开通 / 绑定博客'}
       size="md"
       dismissible={!busy}

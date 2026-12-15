@@ -83,6 +83,8 @@ function WalletView({ onClose }: { onClose: () => void }) {
     return <Empty title="暂无账单记录" />;
   };
   return <OrbitModalDialog open title="乐币钱包" size="lg" onOpenChange={(open) => { if (!open) onClose(); }}
+    transitionKey={section}
+    transitionPending={ledger.loading || orders.loading}
     footer={<Button onClick={onClose}>关闭</Button>}>
     <div className={styles.adminStack} style={{ fontVariantNumeric: 'tabular-nums' }}>
       <WalletQueryState {...wallet}>{info && <div className={styles.phase2Metrics}>

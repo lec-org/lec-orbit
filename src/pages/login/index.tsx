@@ -383,6 +383,7 @@ export function LoginModal({ open, onOpenChange }: LoginModalProps): JSX.Element
   return (
     <OrbitModalDialog
       open={open}
+      transitionKey={step}
       onOpenChange={(nextOpen) => {
         if (!nextOpen && waitingBrowser) {
           handleCancelBrowserSignIn();

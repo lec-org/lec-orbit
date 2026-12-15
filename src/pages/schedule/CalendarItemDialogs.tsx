@@ -11,7 +11,7 @@ import { useScheduleConfirmation } from './useScheduleConfirmation';
  * 2. CategoryEditorDialog（新建自定义日历分组）
  * 3. DayDetailDialog（月视图点击某日「+N 项」或「N 节课」弹出当日完整时间线）
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type JSX } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type JSX } from 'react';
 import { Avatar } from '@lec-space/ui/avatar';
 import { Button } from '@lec-space/ui/plain-button';
 import { Checkbox } from '@lec-space/ui/plain-checkbox';
@@ -337,11 +337,12 @@ export function EventTaskEditorDialog({
       .map(([grade, members]) => ({ grade, members }));
   }, [normalizedMembers]);
 
-  // 通过 ref 读取最新 categories，避免后台同步刷新在用户填表期间触发初始化 useEffect 清空表单
+  // 通过 ref 读取最新 categories，避免后台同步刷新在用户填表期间重新初始化表单
   const categoriesRef = useRef(categories);
   categoriesRef.current = categories;
 
-  useEffect(() => {
+  // 首帧直接呈现草稿对应的布局，不从上一次的视图过渡。
+  useLayoutEffect(() => {
     if (!open || !draft) return;
     const latestCategories = categoriesRef.current;
     setError(null);
@@ -1421,6 +1422,7 @@ export function EventTaskEditorDialog({
     <OrbitModalDialog
       open={open}
       onOpenChange={onOpenChange}
+      transitionKey={showTimelineSplit ? 'timeline' : kind}
       size={showTimelineSplit ? 'lg' : 'md'}
       className={showTimelineSplit ? styles.eventDialogWide : undefined}
       title={
@@ -1433,10 +1435,10 @@ export function EventTaskEditorDialog({
       }
       footer={footerNode}
     >
-      {showTimelineSplit ? (
-        <div className={styles.eventSplitLayout}>
-          <div className={styles.eventSplitLeft}>{formContent}</div>
-          <div className={styles.eventSplitRight}>
+      <div className={showTimelineSplit ? styles.eventSplitLayout : styles.eventSingleLayout}>
+        <div className={showTimelineSplit ? styles.eventSplitLeft : styles.dialogBody}>{formContent}</div>
+        {showTimelineSplit && (
+          <div className={styles.eventSplitRight} data-dialog-view="secondary">
             <AttendeeTimelinePanel
               date={evStartDate}
               onDateChange={(nextDate) => {
@@ -1460,10 +1462,8 @@ export function EventTaskEditorDialog({
               onHideMember={toggleHideUser}
             />
           </div>
-        </div>
-      ) : (
-        <div className={styles.dialogBody}>{formContent}</div>
-      )}
+        )}
+      </div>
       {dialog}
     </OrbitModalDialog>
   );
@@ -1525,7 +1525,7 @@ export function CategoryEditorDialog({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!open) return;
     setError(null);
     if (editingCategory) {
@@ -1665,6 +1665,7 @@ export function CategoryEditorDialog({
       open={open}
       onOpenChange={onOpenChange}
       size="sm"
+      transitionKey={tab}
       title={dialogTitle}
       description={dialogDesc}
     >

@@ -1531,6 +1531,7 @@ function InboxContent(): JSX.Element {
       {/* IM 风格全员已读/未读清单弹窗（所有成员可见） */}
       <OrbitModalDialog
         open={receiptsOpen}
+        transitionKey={receiptsTab}
         onOpenChange={(open) => { if (!open) closeReceipts(); }}
         size="md"
         title="公告阅读回执"

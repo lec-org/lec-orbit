@@ -813,6 +813,7 @@ export function PunchCardsPage(): JSX.Element {
       {/* 卡牌详情与背包操作 */}
       <OrbitModalDialog
         open={Boolean(selectedCard)}
+        transitionKey={actionMode}
         onOpenChange={(open) => { if (!open) closeCardModal(); }}
         dismissible={!busyAction}
         size="md"

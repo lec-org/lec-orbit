@@ -2445,9 +2445,16 @@
 }
 
 .eventDialogWide {
-  width: min(94vw, 1080px) !important;
+  width: min(94vw, 1080px);
   max-width: 1080px;
   height: min(88dvh, 760px);
+}
+
+.eventSingleLayout {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
 }
 
 .eventSplitLayout {
