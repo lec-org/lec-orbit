@@ -271,6 +271,29 @@ test('H3 授权返回不得沿用上个页面的就绪消息，新首绘后继�
   expect(manager.confirmHealthy).toHaveBeenCalledTimes(1);
 });
 
+test('健康挂载整页导航重新检查入口与首绘，成功不重复晋升，入口超时不隔离健康包', () => {
+  const { health, time, wc, boot, manager, ready, failed } = unit();
+  wc.emit('did-finish-load');
+  health.reportReady(boot);
+  time.tick(15_000);
+  wc.emit('did-start-navigation', { isMainFrame: true, isSameDocument: true });
+  time.tick(30_000);
+  expect(failed).not.toHaveBeenCalled();
+  wc.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false });
+  wc.emit('did-finish-load');
+  expect(ready).toHaveBeenCalledTimes(1);
+  health.reportReady(boot);
+  time.tick(30_000);
+  expect(ready).toHaveBeenCalledTimes(2);
+  expect(manager.advance).toHaveBeenCalledTimes(2);
+  expect(manager.confirmHealthy).toHaveBeenCalledTimes(1);
+  wc.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false });
+  time.tick(10_000);
+  expect(failed).toHaveBeenCalledWith(expect.stringContaining('入口加载超时'), false, false);
+  expect(manager.recordFailure).not.toHaveBeenCalled();
+  health.dispose();
+});
+
 test('本地登录只暂停 H3，未上报首绘的本地壳仍受 H2 超时约束', async () => {
   const { health, time, wc, boot, manager } = unit();
   health.setPaused('login', true);
@@ -291,5 +314,30 @@ test('外部授权不接受提前就绪，返回本地后须重新上报', () =>
   expect(manager.recordFailure).not.toHaveBeenCalled();
   health.reportReady(boot);
   expect(ready).toHaveBeenCalledTimes(1);
+  health.dispose();
+});
+
+test('健康挂载连续整页导航取代未完成加载时重置完整 H1 预算', () => {
+  const { health, time, wc, boot, ready, failed } = unit();
+  wc.emit('did-finish-load');
+  health.reportReady(boot);
+  time.tick(15_000);
+  // 首次导航进入 H1 并消耗 9 秒，尚未 did-finish-load
+  wc.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false });
+  time.tick(9_000);
+  expect(failed).not.toHaveBeenCalled();
+  // 被第二次完整导航取代后应重新获得完整 10 秒 H1 预算
+  wc.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false });
+  time.tick(5_000);
+  expect(failed).not.toHaveBeenCalled();
+  wc.emit('did-finish-load');
+  health.reportReady(boot);
+  expect(ready).toHaveBeenCalledTimes(2);
+  // 新一次完整导航若 10 秒仍未完成才会触发超时
+  wc.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false });
+  time.tick(9_999);
+  expect(failed).not.toHaveBeenCalled();
+  time.tick(1);
+  expect(failed).toHaveBeenCalledWith(expect.stringContaining('入口加载超时'), false, false);
   health.dispose();
 });

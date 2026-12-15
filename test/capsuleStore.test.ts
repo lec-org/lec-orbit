@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from 'bun:test';
-import { createPublicKey } from 'node:crypto';
+import { createPublicKey, generateKeyPairSync, sign } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -232,4 +232,60 @@ test('单个回收目录发生非锁定错误不影响其余目录，下一轮�
   await store.collect();
   expect(await fs.readdir(store.paths.trash)).toEqual([]);
   expect(await fs.readdir(store.paths.artifacts)).toEqual([]);
+});
+
+test('回滚后再 publish 同一制品会原子保存已验签回滚证明，跨重启可验签并在后续新版本后自动清理', async () => {
+  const pair = generateKeyPairSync('ed25519');
+  const ring = new Map([[vector.keyId, createPublicKey(vector.publicKeyPem)], ['test-v2', pair.publicKey]]);
+  const signPolicy = (policy: typeof a.policy) => {
+    const bytes = Buffer.concat([Buffer.from('Orbit Capsule/v1\0'), Buffer.from(JSON.stringify(policy))]);
+    const envelope = {
+      keyId: 'test-v2', algorithm: 'Ed25519' as const,
+      payload: bytes.toString('base64url'),
+      signature: sign(null, bytes, pair.privateKey).toString('base64url'),
+    };
+    return verifyCapsulePolicy(envelope, ring, scope);
+  };
+  const republishA = signPolicy({
+    ...a.policy, policySeq: 4, action: 'publish', mode: 'background',
+    revokedArtifactIds: [second],
+  });
+  const publishC = signPolicy({
+    ...b.policy, policySeq: 5, action: 'publish',
+    target: { ...b.policy.target, revision: 5, artifactId: 'c'.repeat(64) },
+  });
+  const { store, db, dir } = await setup();
+  store.accept(a, ring, '"1"', 1);
+  store.accept(b, ring, '"2"', 2);
+  store.accept(rollback, ring, '"3"', 3);
+  const afterRepublish = store.accept(republishA, ring, '"4"', 4);
+  expect(afterRepublish.rollbackProof?.payloadSha256).toBe(rollback.payloadSha256);
+  // 幂等重复接收 seq=4 时保留回滚证明。
+  expect(store.accept(republishA, ring, '"4"', 5).rollbackProof?.payloadSha256).toBe(rollback.payloadSha256);
+  db.close();
+
+  const reopened = new LocalDB(dir);
+  try {
+    const restored = new CapsuleStore(reopened, dir, scope);
+    const loaded = restored.trustedState(ring);
+    expect(loaded?.persisted.payloadSha256).toBe(republishA.payloadSha256);
+    expect(loaded?.rollbackProof?.payloadSha256).toBe(rollback.payloadSha256);
+    // 篡改库中的回滚证明时必须立即拒绝。
+    const tampered = reopened.getCapsuleChannel(scope)!;
+    reopened.saveCapsuleChannel({
+      ...tampered,
+      acceptedPolicy: { envelope: republishA.envelope, rollbackProof: a.envelope },
+    });
+    expect(() => restored.trustedState(ring)).toThrow(/防重放/);
+    // 恢复合法证明并接收 seq=5(rev=5) 后自动剥离不再需要的回滚证明。
+    reopened.saveCapsuleChannel({
+      ...tampered,
+      acceptedPolicy: { envelope: republishA.envelope, rollbackProof: rollback.envelope },
+    });
+    const next = restored.accept(publishC, ring, '"5"', 6);
+    expect(next.rollbackProof).toBeUndefined();
+    expect(reopened.getCapsuleChannel(scope)?.acceptedPolicy).toEqual(publishC.envelope);
+  } finally {
+    reopened.close();
+  }
 });

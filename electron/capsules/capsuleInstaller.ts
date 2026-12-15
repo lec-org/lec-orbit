@@ -144,8 +144,14 @@ export class CapsuleInstaller {
       });
       return dest;
     } finally {
-      await Promise.all([part, stage].map((file) =>
-        fs.rm(file, { recursive: true, force: true, maxRetries: 3, retryDelay: 30 })));
+      // 临时文件可能仍被 Windows 占用，留给下次启动回收，避免覆盖提交结果或原始错误。
+      await Promise.all([part, stage].map(async (file) => {
+        try {
+          await fs.rm(file, { recursive: true, force: true, maxRetries: 3, retryDelay: 30 });
+        } catch (error) {
+          console.warn('胶囊临时文件清理失败，将在下次启动时重试', path.basename(file), (error as NodeJS.ErrnoException)?.code);
+        }
+      }));
     }
   }
 }

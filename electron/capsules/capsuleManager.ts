@@ -1,11 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { CapsuleInstaller, verifyInstalled } from './capsuleInstaller';
 import { isIntegrityFailure, loadCapsuleSeed, seedPolicy } from './capsuleSeed';
-import { checkCompatibility, evaluateIncomingPolicy, selectBootCandidate } from './capsulePolicy';
+import { checkCompatibility, evaluateIncomingPolicy, selectBootCandidate, trustedFloor } from './capsulePolicy';
 import type { CapsuleStore } from './capsuleStore';
 import type {
   ActiveCapsuleMount, CapsuleArtifact, CapsuleArtifactRecord, CapsuleCandidate, CapsuleChannelConfig, CapsuleFailureRecord,
-  CapsuleHost, CapsulePendingBoot, CapsuleSelectionResult, TrustedKeyRing, VerifiedCapsulePolicy,
+  CapsuleHost, CapsulePendingBoot, CapsuleSelectionResult, PersistedCapsuleTrust, TrustedKeyRing, VerifiedCapsulePolicy,
 } from './capsuleTypes';
 import { verifyCapsulePolicy, type VerifiedAssetReader } from './capsuleVerifier';
 import type { CapsuleSource } from './sources/orbitCapsuleSource';
@@ -87,6 +87,7 @@ export class CapsuleManager {
   private download?: Download;
   private current?: { mount: CapsuleMount; releaseInstalled?: () => void };
   private seed?: VerifiedCapsulePolicy;
+  private seedRegistered = false;
   private seedValid = false;
   private started = false;
   private stopped = false;
@@ -112,20 +113,39 @@ export class CapsuleManager {
     return this.initialized;
   }
 
+  private trustedPolicy(stored = this.store.trustedState(this.options.keys)) {
+    return trustedFloor({
+      seed: this.seed,
+      persisted: stored?.persisted,
+      rollbackProof: stored?.rollbackProof,
+    });
+  }
+
+  private async ensureSeedReady() {
+    if (!this.seed || this.seedRegistered || !this.trustedPolicy()) return;
+    try {
+      this.store.registerSeed(this.seed, this.clock.now());
+      this.seedRegistered = true;
+      await this.readSeed();
+    } catch {
+      this.seedValid = false;
+    }
+  }
+
   private async restore() {
     const { keys, signedSeed } = this.options;
-    const persisted = this.store.trusted(keys);
+    const stored = this.store.trustedState(keys);
     if (signedSeed) {
       // 签名无效的种子没有决策权，仍可使用独立验签的热更包。
       this.seed = await seedPolicy(signedSeed, this.seedTrust).catch(() => undefined);
       if (this.seed) {
-        const decision = evaluateIncomingPolicy(this.seed, { persisted });
+        const decision = evaluateIncomingPolicy(this.seed, {
+          persisted: stored?.persisted,
+          rollbackProof: stored?.rollbackProof,
+        });
         if (decision === 'accept') this.store.accept(this.seed, keys, null, this.clock.now(), 'seed');
-        else if (decision === 'replay' && persisted) {
-          if (evaluateIncomingPolicy(persisted, { seed: this.seed }) !== 'accept') throw new Error('种子策略与缓存冲突');
-        } else if (decision !== 'idempotent') throw new Error('拒绝冲突或降级的种子策略');
-        this.store.registerSeed(this.seed, this.clock.now());
-        await this.readSeed();
+        // 种子与缓存冲突时不覆盖持久化下限，也不断开更新链路，允许拉取更高序号的已签名修复策略。
+        await this.ensureSeedReady();
       }
     }
     await this.store.recover(async (record) => {
@@ -163,7 +183,7 @@ export class CapsuleManager {
   admission() {
     try {
       if (!this.initialized || !this.store.isPersistent()) return;
-      const policy = this.store.trusted(this.options.keys)?.policy;
+      const policy = this.trustedPolicy()?.policy;
       if (!policy) return;
       return {
         targetId: policy.target.artifactId, force: policy.mode === 'force', remoteAllowed: policy.remoteAllowed,
@@ -276,21 +296,23 @@ export class CapsuleManager {
       await this.initialize();
       signal.throwIfAborted();
       if (!this.download) this.report({ phase: 'Checking' });
-      const etag = this.store.state().etag;
+      const etag = this.trustedPolicy() ? this.store.state().etag : null;
       const response = await source.fetchPolicy(etag ?? undefined, signal);
-      return await this.store.serial(() => {
+      return await this.store.serial(async () => {
         signal.throwIfAborted();
         if (response.notModified) {
-          const accepted = this.store.trusted(keys);
-          if (!accepted || !etag || etag !== this.store.state().etag) {
+          const stored = this.store.trustedState(keys);
+          const accepted = stored && this.trustedPolicy(stored);
+          if (!stored || !accepted || !etag || etag !== this.store.state().etag) {
             throw new Error('未修改响应缺少对应的已验签策略或 ETag');
           }
           this.store.checked(this.clock.now(), null);
-          return this.plan(accepted);
+          return this.plan(stored.persisted, stored.rollbackProof);
         }
         const incoming = verifyCapsulePolicy(response.bytes, keys, this.store.scope);
-        this.store.accept(incoming, keys, response.etag, this.clock.now());
-        return this.plan(incoming);
+        const accepted = this.store.accept(incoming, keys, response.etag, this.clock.now(), 'network', this.seed);
+        await this.ensureSeedReady();
+        return this.plan(accepted.persisted, accepted.rollbackProof);
       });
     } catch (error) {
       if (signal.aborted) return;
@@ -306,10 +328,11 @@ export class CapsuleManager {
   }
 
   private selection(persisted: VerifiedCapsulePolicy, records: CapsuleArtifactRecord[],
-    candidates: CapsuleCandidate[] = [], failedAttempts: string[] = []) {
+    candidates: CapsuleCandidate[] = [], failedAttempts: string[] = [], rollbackProof?: VerifiedCapsulePolicy) {
     const { lastKnownGoodId, previousGoodId, pendingBoot } = this.store.state();
     return selectBootCandidate({
-      persisted, seed: this.seed, host: this.options.host, candidates, lastKnownGoodId, previousGoodId, pendingBoot, failedAttempts,
+      persisted, seed: this.seed, rollbackProof, host: this.options.host, candidates,
+      lastKnownGoodId, previousGoodId, pendingBoot, failedAttempts,
       failedVersions: records.flatMap((item) => item.failedVersions),
     });
   }
@@ -321,7 +344,7 @@ export class CapsuleManager {
     return target;
   }
 
-  private plan(accepted: VerifiedCapsulePolicy) {
+  private plan(accepted: VerifiedCapsulePolicy, rollbackProof?: VerifiedCapsulePolicy) {
     const { target } = accepted.policy;
     const id = target.artifactId;
     const records = this.store.records();
@@ -329,7 +352,7 @@ export class CapsuleManager {
     if (this.seed && this.seedValid) {
       local.push({ ...this.store.scope, source: 'seed', artifact: this.seed.policy.target, integrityVerified: true });
     }
-    const decision = this.selection(accepted, records, local);
+    const decision = this.selection(accepted, records, local, [], rollbackProof);
     if (this.download) {
       if (decision.shouldDownload && sameTarget(target, this.download.target)) {
         // 同一下载可能切换强制模式或撤销浏览器授权，立即通知工作区复查策略。
@@ -399,12 +422,14 @@ export class CapsuleManager {
         onPhase: (phase) => progress({ phase }),
         commit: (publish) => this.store.serial(async () => {
           signal.throwIfAborted();
-          const latest = this.store.trusted(this.options.keys);
-          if (task !== this.download || !latest || !sameTarget(latest.policy.target, target) ||
-              !this.selection(latest, this.store.records()).shouldDownload) throw new Error('制品已失去准入资格');
+          const latest = this.store.trustedState(this.options.keys);
+          if (task !== this.download || !latest || !sameTarget(latest.persisted.policy.target, target) ||
+              !this.selection(latest.persisted, this.store.records(), [], [], latest.rollbackProof).shouldDownload) {
+            throw new Error('制品已失去准入资格');
+          }
           await publish();
           signal.throwIfAborted();
-          this.store.stage(latest, this.clock.now());
+          this.store.stage(latest.persisted, this.clock.now());
         }),
       });
       if (this.store.state().stagedArtifactId === target.artifactId) progress({ phase: 'Staged' });
@@ -435,10 +460,10 @@ export class CapsuleManager {
     }
     return this.store.serial(async (): Promise<MountResult> => {
       if (this.current) throw new Error('请先释放并排空当前胶囊挂载');
-      let accepted: VerifiedCapsulePolicy | undefined;
-      try { accepted = this.store.trusted(this.options.keys); } catch { return untrusted; }
-      if (!accepted || this.stopped) return untrusted;
-      const seed = await this.readSeed();
+      let stored: PersistedCapsuleTrust | undefined;
+      try { stored = this.store.trustedState(this.options.keys); } catch { return untrusted; }
+      if (!stored || this.stopped) return untrusted;
+      const seed = this.seedRegistered ? await this.readSeed() : undefined;
       const records = this.store.records();
       const candidates: CapsuleCandidate[] = [];
       const readers = new Map<string, Awaited<ReturnType<typeof verifyInstalled>>>();
@@ -459,7 +484,7 @@ export class CapsuleManager {
           if (isIntegrityFailure(error)) this.saveFailure(artifact, 'integrity');
         }
       }
-      const result = this.selection(accepted, this.store.records(), candidates, failedAttempts);
+      const result = this.selection(stored.persisted, this.store.records(), candidates, failedAttempts, stored.rollbackProof);
       if (result.kind === 'recovery') return result;
       const { artifactId, bridgeProtocol } = result.candidate.artifact;
       const { rootDir, reader } = readers.get(artifactId)!;
@@ -535,7 +560,7 @@ export class CapsuleManager {
       if (this.current?.mount.mountId !== boot.mountId || this.current.mount.draining) {
         throw new Error('胶囊挂载已失效');
       }
-      const policy = this.store.trusted(this.options.keys)?.policy;
+      const policy = this.trustedPolicy()?.policy;
       const record = this.store.records().find((item) => item.artifactId === boot.artifactId);
       if (!policy || !record || (policy.mode === 'force' && policy.target.artifactId !== boot.artifactId) ||
           policy.revokedArtifactIds.includes(boot.artifactId) || record.revision < (policy.minAllowedRevision ?? 1)) {
