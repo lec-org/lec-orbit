@@ -684,7 +684,8 @@ export class LocalDocHost {
           return;
         }
         const status = upstreamRes.statusCode ?? 502;
-        if (status === 401 || status === 403 || status >= 500) binding?.onServiceFailure?.();
+        // 登录态探测返回 401 是正常的未登录流程，不能掩盖后续的 H2 启动超时。
+        if (status === 403 || status >= 500) binding?.onServiceFailure?.();
         const outHeaders: http.OutgoingHttpHeaders = { ...upstreamRes.headers };
         delete outHeaders['transfer-encoding'];
 
