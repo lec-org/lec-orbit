@@ -25,7 +25,7 @@ import { extractZipFileSafelyAsync, inspectZipBundle, type ExtractZipResult } fr
 
 const GITHUB_MAX_BUNDLE_BYTES = 500 * 1024 * 1024; // GitHub Releases 大包兜底上限 500MB
 const GITHUB_MAX_UNCOMPRESSED_BYTES = 800 * 1024 * 1024;
-const MIRROR_HEADER_TIMEOUT_MS = 15_000;
+const MIRROR_INACTIVITY_TIMEOUT_MS = 15_000;
 
 interface RemoteInstallParams {
   appId: string;
@@ -103,6 +103,7 @@ export class MiniAppPackageManager {
     userDataDir: string,
     private readonly localDb: LocalDB,
     private readonly builtinSearchDirs: string[],
+    private readonly mirrorInactivityTimeoutMs: number = MIRROR_INACTIVITY_TIMEOUT_MS,
   ) {
     this.appsRootDir = path.join(userDataDir, 'mini-apps');
     fs.mkdirSync(this.appsRootDir, { recursive: true });
@@ -326,7 +327,7 @@ export class MiniAppPackageManager {
             maxBytes,
             signal,
             onProgress,
-            candidate.isMirror ? MIRROR_HEADER_TIMEOUT_MS : undefined,
+            candidate.isMirror ? this.mirrorInactivityTimeoutMs : undefined,
           );
           signal.throwIfAborted();
           onProgress?.({ stage: MiniAppInstallStage.Verifying, percent: null });
@@ -403,17 +404,20 @@ export class MiniAppPackageManager {
     maxBytes: number,
     installSignal: AbortSignal,
     onProgress?: (progress: InstallProgressUpdate) => void,
-    headerTimeoutMs?: number,
+    inactivityTimeoutMs?: number,
   ): Promise<string> {
     const controller = new AbortController();
     const signal = AbortSignal.any([installSignal, controller.signal]);
     const sizeLimitError = () => new Error(`远程构建包超出允许体积上限 (${Math.round(maxBytes / 1024 / 1024)} MB)`);
-    let headerTimer: ReturnType<typeof setTimeout> | undefined;
-    if (headerTimeoutMs) {
-      headerTimer = setTimeout(() => {
-        controller.abort(new Error('镜像源响应超时'));
-      }, headerTimeoutMs);
-    }
+    let inactivityTimer: ReturnType<typeof setTimeout> | undefined;
+    const resetInactivityTimer = () => {
+      if (!inactivityTimeoutMs) return;
+      if (inactivityTimer) clearTimeout(inactivityTimer);
+      inactivityTimer = setTimeout(() => {
+        controller.abort(new Error('镜像源响应或传输超时'));
+      }, inactivityTimeoutMs);
+    };
+    resetInactivityTimer();
     try {
       // 构建包由公开对象存储或 GitHub Releases 分发，下载请求不携带 Orbit 凭据。
       const resp = await fetch(bundleUrl, {
@@ -423,10 +427,7 @@ export class MiniAppPackageManager {
         redirect: 'follow',
         signal,
       });
-      if (headerTimer) {
-        clearTimeout(headerTimer);
-        headerTimer = undefined;
-      }
+      resetInactivityTimer();
       if (!resp.ok || !resp.body) throw new Error(`下载构建包失败（HTTP ${resp.status}）`);
 
       const encoding = resp.headers.get('content-encoding');
@@ -461,6 +462,7 @@ export class MiniAppPackageManager {
         async function* (chunks: AsyncIterable<Buffer>) {
           for await (const chunk of chunks) {
             signal.throwIfAborted();
+            resetInactivityTimer();
             receivedBytes += chunk.length;
             if (receivedBytes > maxBytes) throw sizeLimitError();
             hash.update(chunk);
@@ -474,8 +476,8 @@ export class MiniAppPackageManager {
       reportProgress(true);
       return hash.digest('hex');
     } finally {
-      if (headerTimer) {
-        clearTimeout(headerTimer);
+      if (inactivityTimer) {
+        clearTimeout(inactivityTimer);
       }
       controller.abort();
     }

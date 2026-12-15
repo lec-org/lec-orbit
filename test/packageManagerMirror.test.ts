@@ -25,10 +25,11 @@ const GITHUB_ORIGIN_URL = 'https://github.com/lec-org/demo-game/releases/downloa
 
 async function withPackageManager(
   run: (manager: MiniAppPackageManager, db: LocalDB, appsDir: string) => Promise<void>,
+  mirrorInactivityTimeoutMs?: number,
 ): Promise<void> {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'orbit-mirror-test-'));
   const db = new LocalDB(dir, ':memory:');
-  const manager = new MiniAppPackageManager(dir, db, []);
+  const manager = new MiniAppPackageManager(dir, db, [], mirrorInactivityTimeoutMs);
   try {
     await run(manager, db, path.join(dir, 'mini-apps'));
   } finally {
@@ -242,4 +243,82 @@ test('非法协议的 mirrorBundleUrl（如 file://）会被忽略并直接走�
       fetchSpy.mockRestore();
     }
   });
+});
+
+test('校园镜像返回 200 响应头后中途卡死断流时触发空闲超时并自动回退 GitHub 安装', async () => {
+  await withPackageManager(async (manager) => {
+    const requestedUrls: string[] = [];
+    const warnSpy = spyOn(console, 'warn').mockImplementation(() => undefined);
+    const fetchSpy = spyOn(globalThis, 'fetch').mockImplementation((async (url: string | URL | Request) => {
+      const target = String(url);
+      requestedUrls.push(target);
+      if (target === CAMPUS_MIRROR_URL) {
+        // 先推一小段字节，之后永久挂起模拟校园镜像中途断流
+        const stalledBody = new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(validZip.subarray(0, 16));
+          },
+        });
+        return new Response(stalledBody, { status: 200 });
+      }
+      return new Response(validZip, { status: 200 });
+    }) as typeof fetch);
+
+    try {
+      const rec = await manager.ensureRemoteInstalled({
+        appId: 'demo-game',
+        version: '1.0.0',
+        sourceType: 'github',
+        bundleUrl: GITHUB_ORIGIN_URL,
+        mirrorBundleUrl: CAMPUS_MIRROR_URL,
+        bundleSha256: validSha256,
+      });
+
+      expect(requestedUrls).toEqual([CAMPUS_MIRROR_URL, GITHUB_ORIGIN_URL]);
+      expect(rec.sha256).toBe(validSha256);
+      expect(warnSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      fetchSpy.mockRestore();
+      warnSpy.mockRestore();
+    }
+  }, 50);
+});
+
+test('校园镜像持续分块传输且总耗时超过单次空闲超时时不会误中断，直接由镜像完成安装', async () => {
+  await withPackageManager(async (manager) => {
+    const requestedUrls: string[] = [];
+    const fetchSpy = spyOn(globalThis, 'fetch').mockImplementation((async (url: string | URL | Request) => {
+      requestedUrls.push(String(url));
+      const chunkSize = Math.ceil(validZip.length / 4);
+      let offset = 0;
+      const trickleBody = new ReadableStream<Uint8Array>({
+        async pull(controller) {
+          if (offset >= validZip.length) {
+            controller.close();
+            return;
+          }
+          await new Promise((r) => setTimeout(r, 25));
+          controller.enqueue(validZip.subarray(offset, offset + chunkSize));
+          offset += chunkSize;
+        },
+      });
+      return new Response(trickleBody, { status: 200 });
+    }) as typeof fetch);
+
+    try {
+      const rec = await manager.ensureRemoteInstalled({
+        appId: 'demo-game',
+        version: '1.0.0',
+        sourceType: 'github',
+        bundleUrl: GITHUB_ORIGIN_URL,
+        mirrorBundleUrl: CAMPUS_MIRROR_URL,
+        bundleSha256: validSha256,
+      });
+
+      expect(requestedUrls).toEqual([CAMPUS_MIRROR_URL]);
+      expect(rec.sha256).toBe(validSha256);
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  }, 80);
 });
