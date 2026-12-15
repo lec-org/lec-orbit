@@ -596,11 +596,12 @@ export class CalendarOccurrenceService {
         };
       }
 
-      // 需要外部同步且无活跃租约：在同一事务内复核建页人或配置人的花名册权限
+      // 手动建页已核验本次请求的日历管理权限，花名册只确认在册；自动同步仍复核角色权限。
       const members = await this.roster.listActive(manager, true);
       const scope = collectInvitedMembers(event, members);
       const actorId = manual ? user!.userId : (event.autoDocActorId ?? row.docActorId);
-      const actor = members.find((m) => m.userId === actorId && this.roster.hasStoredPermission(m.roles, OrbitPermission.CalendarManage));
+      const actor = members.find((m) => m.userId === actorId &&
+        (manual || this.roster.hasStoredPermission(m.roles, OrbitPermission.CalendarManage)));
 
       if (!actor) {
         // 日历管理权限被回收属于不可自愈业务错误：直接停止自动重试，无需发起外部 HTTP

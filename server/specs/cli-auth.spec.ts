@@ -14,6 +14,7 @@ import { StudioCalendarController } from '../src/modules/calendar/studio-calenda
 import { StudioCalendarService } from '../src/modules/calendar/studio-calendar.service.js';
 import { CapsuleAdminController } from '../src/modules/capsules/capsule-admin.controller.js';
 import { CapsuleRegistryService } from '../src/modules/capsules/capsule-registry.service.js';
+import { RealtimeHub } from '../src/modules/realtime/realtime.hub.js';
 import { RosterController } from '../src/modules/roster/roster.controller.js';
 import { RosterService } from '../src/modules/roster/roster.service.js';
 
@@ -169,6 +170,40 @@ describe('客户端访问受保护接口', () => {
     } finally {
       fetch.mockRestore();
     }
+  });
+
+  it('公共 CLI 不透明令牌首次访问和从胶囊路由命中缓存均要求 orbit:read', async () => {
+    const fetch = spyOn(globalThis, 'fetch');
+    const claims = { sub: 'member', client_id: cli, aud: orbit, organization_id: 'lec-studio', scope: P.CapsuleRead };
+    try {
+      fetch.mockResolvedValueOnce(Response.json(claims));
+      expect((await request(me, 'opaque-no-read')).statusCode).toBe(403);
+      fetch.mockResolvedValueOnce(Response.json(claims));
+      expect((await request(channels, 'opaque-cached')).statusCode).toBe(200);
+      expect((await request(me, 'opaque-cached')).statusCode).toBe(403);
+      fetch.mockResolvedValueOnce(Response.json({ ...claims, scope: 'orbit:read' }));
+      expect((await request(me, 'opaque-reader')).statusCode).toBe(200);
+      expect(fetch).toHaveBeenCalledTimes(3);
+    } finally {
+      fetch.mockRestore();
+    }
+  });
+
+  it('WebSocket 升级拒绝缺少 orbit:read 的公共 CLI，允许有读取权限的同一客户端', async () => {
+    const hub = new RealtimeHub(cfg, auth);
+    const handleUpgrade = mock();
+    Object.assign(hub, { wss: { handleUpgrade } });
+    const socket = { write: mock(), destroy: mock() };
+    const url = new URL('http://localhost/api/v1/ws');
+    const upgrade = (token: string) => hub['handleUpgrade'](
+      { headers: { authorization: 'Bearer ' + token } } as never, socket as never, Buffer.alloc(0), url,
+    );
+    await upgrade(await sign({ scope: P.CapsuleRead }));
+    expect(handleUpgrade).not.toHaveBeenCalled();
+    expect(socket.write.mock.calls[0]?.[0]).toContain('403 Forbidden');
+    expect(socket.destroy).toHaveBeenCalledTimes(1);
+    await upgrade(await sign());
+    expect(handleUpgrade).toHaveBeenCalledTimes(1);
   });
 
   it('数组路由任一别名属于业务接口都要求读取权限，并安全忽略非字符串元数据', async () => {

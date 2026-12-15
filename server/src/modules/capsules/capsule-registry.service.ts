@@ -108,6 +108,7 @@ export class CapsuleRegistryService {
 
   /** 先完成所有网络回读，再以渠道行锁串行分配序号。 */
   async submitRelease(channel: string, input: unknown, user: AuthUser) {
+    if (user?.isTestAccount) throw new ForbiddenException('受控测试账号不可发布或回滚胶囊');
     const scope = this.scope(channel);
     const parsed = releaseSchema.safeParse(input);
     if (!parsed.success) throw new BadRequestException('发布请求或部署证明无效');

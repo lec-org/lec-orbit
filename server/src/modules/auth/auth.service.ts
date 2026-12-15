@@ -13,6 +13,7 @@ import { isCapsulePermission, OrbitPermission, type PlatformPermission, PRESERVE
 interface CachedOpaqueEntry {
   user: AuthUser;
   preserveRosterRoles: boolean;
+  missingCliOrbitRead: boolean;
   expiresAt: number;
 }
 
@@ -28,6 +29,39 @@ interface CachedOrgRoleEntry {
 
 const ORG_ROLE_CACHE_TTL_MS = 60_000;
 const M2M_HTTP_TIMEOUT_MS = 8_000;
+const M2M_RETRY_AFTER_DEFAULT_MS = 5_000;
+const M2M_RETRY_AFTER_MAX_MS = 60_000;
+
+function parseRetryAfterMs(header: string | null, now = Date.now()): number {
+  if (!header) return M2M_RETRY_AFTER_DEFAULT_MS;
+  const trimmed = header.trim();
+  if (!trimmed) return M2M_RETRY_AFTER_DEFAULT_MS;
+  if (/^\d+(?:\.\d+)?$/.test(trimmed)) {
+    const seconds = Number(trimmed);
+    if (Number.isFinite(seconds) && seconds > 0) {
+      return Math.min(Math.ceil(seconds * 1000), M2M_RETRY_AFTER_MAX_MS);
+    }
+    return M2M_RETRY_AFTER_DEFAULT_MS;
+  }
+  const targetMs = Date.parse(trimmed);
+  if (Number.isFinite(targetMs) && targetMs > now) {
+    return Math.min(targetMs - now, M2M_RETRY_AFTER_MAX_MS);
+  }
+  return M2M_RETRY_AFTER_DEFAULT_MS;
+}
+
+/** 严格校验当前令牌是否归属目标工作室组织：若显式携带其他 organization_id 则直接视为非本组织令牌。 */
+function isStudioMembership(
+  orgId: unknown,
+  orgs: readonly string[],
+  targetOrgId: string,
+): boolean {
+  if (!targetOrgId) return false;
+  if (typeof orgId === 'string' && orgId.length > 0 && orgId !== targetOrgId) {
+    return false;
+  }
+  return orgId === targetOrgId || orgs.includes(targetOrgId);
+}
 
 function cloneAuthUser(user: AuthUser, preserveRosterRoles: boolean): AuthUser {
   // structuredClone 会丢弃 Symbol 属性，返回前恢复花名册同步标记。
@@ -35,11 +69,20 @@ function cloneAuthUser(user: AuthUser, preserveRosterRoles: boolean): AuthUser {
 }
 
 /** 判定组织角色列表中是否包含队长/管理员角色。 */
-export function isCaptainRole(roles: string[], orgId: string, allowAdmin = true): boolean {
+export function isCaptainRole(
+  roles: string[],
+  orgId: string,
+  allowAdmin = true,
+  allowUnscoped = true,
+): boolean {
   for (const raw of roles) {
     const value = raw.trim();
     const idx = value.lastIndexOf(':');
-    if (idx >= 0 && value.slice(0, idx) !== orgId) continue;
+    if (idx >= 0) {
+      if (value.slice(0, idx) !== orgId) continue;
+    } else if (!allowUnscoped) {
+      continue;
+    }
     const part = value.slice(idx + 1).trim().toLowerCase();
     if (part === 'captain' || (allowAdmin && part === 'admin') || part === 'lec-captain') {
       return true;
@@ -232,6 +275,7 @@ export class AuthService {
   private readonly inFlightOrgRoles = new Map<string, Promise<OrgRoleLookupResult>>();
   private m2mToken = '';
   private m2mExpiresAt = 0;
+  private m2mBackoffUntil = 0;
   private inFlightM2mToken: Promise<string> | null = null;
 
   constructor(@Inject(APP_CONFIG) private readonly cfg: AppConfig) {}
@@ -253,7 +297,7 @@ export class AuthService {
     if (token.split('.').length === 3) {
       return this.verifyJwt(token, requireOrbitRead);
     }
-    return this.verifyOpaqueViaUserinfo(token);
+    return this.verifyOpaqueViaUserinfo(token, requireOrbitRead);
   }
 
   private async verifyJwt(token: string, requireOrbitRead: boolean): Promise<AuthUser> {
@@ -281,7 +325,10 @@ export class AuthService {
       let resolvedOrgs = orgs;
       let resolvedRoles = roles;
       let resolvedPermissions = orbitPermissions(payload, this.cfg, 'jwt');
-      let isStudio = orgId === this.cfg.ssoOrgId || orgs.includes(this.cfg.ssoOrgId);
+      let isStudio = isStudioMembership(payload.organization_id, orgs, this.cfg.ssoOrgId);
+      let preserveRosterRoles =
+        !Array.isArray(payload.organization_roles) ||
+        roles.length !== payload.organization_roles.length;
 
       // 现网与开发版桌面端调用 Punch 接口时携带旧 LecPunch 受众 JWT；
       // Logto 资源访问令牌不会下发 organization_roles，且旧 OIDC scope 仅含 studio:access/studio:admin:access。
@@ -301,6 +348,7 @@ export class AuthService {
         const lookup = await this.lookupLegacyPunchOrgRoles(sub);
         if (lookup.status === 'resolved') {
           resolvedRoles = lookup.roles;
+          preserveRosterRoles = false;
           resolvedPermissions = orbitPermissions(
             { ...payload, organization_roles: lookup.roles },
             this.cfg,
@@ -311,13 +359,18 @@ export class AuthService {
           resolvedOrgs = orgs.filter((id) => id !== this.cfg.ssoOrgId);
           resolvedRoles = [];
           resolvedPermissions = [];
+          preserveRosterRoles = false;
         }
       }
 
       // 进入 M2M 回查路径后以 LecSSO 实时角色为唯一权威来源，即使回查暂不可用也不回退信任旧 studio:admin:access。
+      // 仅在确认属于工作室成员后才解析队长身份，避免跨组织裸角色绕过成员校验。
       const legacyAdminScope =
         !shouldLookupLegacyPunchRoles && ` ${scopeStr} `.includes(' studio:admin:access ');
-      const isCaptain = isCaptainRole(resolvedRoles, this.cfg.ssoOrgId) || legacyAdminScope;
+      const unambiguousOrg = orgId === this.cfg.ssoOrgId || resolvedOrgs.length === 1;
+      const isCaptain =
+        isStudio &&
+        (isCaptainRole(resolvedRoles, this.cfg.ssoOrgId, true, unambiguousOrg) || legacyAdminScope);
 
       const username = typeof payload.username === 'string' ? payload.username : '';
       const name = typeof payload.name === 'string' ? payload.name : '';
@@ -336,9 +389,8 @@ export class AuthService {
         avatar,
         organizations: resolvedOrgs,
         roles: resolvedRoles,
-        // 明确声明空数组表示卸任，缺失或无法完整解析时保留库内角色。
-        [PRESERVE_ROSTER_ROLES]: !Array.isArray(payload.organization_roles) ||
-          roles.length !== payload.organization_roles.length,
+        // 明确声明空数组或 M2M 已权威解析表示以本次角色覆盖花名册，缺失或降级时保留库内角色。
+        [PRESERVE_ROSTER_ROLES]: preserveRosterRoles,
         permissions: resolvedPermissions,
         isStudio,
         isCaptain,
@@ -381,6 +433,10 @@ export class AuthService {
         signal: AbortSignal.timeout(M2M_HTTP_TIMEOUT_MS),
       });
       if (!resp.ok) {
+        if (resp.status === 429) {
+          const retryAfterMs = parseRetryAfterMs(resp.headers.get('retry-after'));
+          this.m2mBackoffUntil = Math.max(this.m2mBackoffUntil, Date.now() + retryAfterMs);
+        }
         await resp.body?.cancel().catch(() => undefined);
         throw new Error(`HTTP ${resp.status}`);
       }
@@ -428,6 +484,10 @@ export class AuthService {
       return { status: 'not_member' };
     }
 
+    if (this.m2mBackoffUntil > now) {
+      return { status: 'unavailable' };
+    }
+
     const existing = this.inFlightOrgRoles.get(cacheKey);
     if (existing) {
       const result = await existing;
@@ -468,6 +528,13 @@ export class AuthService {
             return { status: 'not_member' };
           }
           this.logger.warn('回查旧 LecPunch JWT 组织角色返回非成员校验类 HTTP 422');
+          return { status: 'unavailable' };
+        }
+        if (resp.status === 429) {
+          const retryAfterMs = parseRetryAfterMs(resp.headers.get('retry-after'));
+          this.m2mBackoffUntil = Math.max(this.m2mBackoffUntil, Date.now() + retryAfterMs);
+          await resp.body?.cancel().catch(() => undefined);
+          this.logger.warn(`回查旧 LecPunch JWT 组织角色触发限流（HTTP 429），退避 ${retryAfterMs}ms`);
           return { status: 'unavailable' };
         }
         if (!resp.ok) {
@@ -523,11 +590,14 @@ export class AuthService {
     });
   }
 
-  private async verifyOpaqueViaUserinfo(token: string): Promise<AuthUser> {
+  private async verifyOpaqueViaUserinfo(token: string, requireOrbitRead = false): Promise<AuthUser> {
     const cacheKey = createHash('sha256').update(token).digest('hex');
     const now = Date.now();
     const cached = this.opaqueCache.get(cacheKey);
     if (cached && cached.expiresAt > now) {
+      if (requireOrbitRead && cached.missingCliOrbitRead) {
+        throw new ForbiddenException('缺少 orbit:read 权限');
+      }
       return cloneAuthUser(cached.user, cached.preserveRosterRoles);
     }
 
@@ -554,17 +624,26 @@ export class AuthService {
       throw new UnauthorizedException('userinfo 缺少 sub');
     }
 
-    // 通过不透明令牌登录的公共客户端也必须满足相同的资源受众限制。
-    if (isCliClient(payload.client_id, this.cfg)) {
-      verifyResourceAudience(payload.aud, payload.client_id, this.cfg);
-    }
+    // 通过不透明令牌登录的公共客户端也必须满足相同的资源受众与 orbit:read 限制。
+    const isCli = isCliClient(payload.client_id, this.cfg);
+    const isOrbitResource = isCli
+      ? verifyResourceAudience(payload.aud, payload.client_id, this.cfg)
+      : false;
+    const scopeStr = typeof payload.scope === 'string' ? payload.scope : '';
+    const missingCliOrbitRead =
+      isCli && isOrbitResource && !scopeStr.split(/\s+/).includes('orbit:read');
+
+    const orgId = typeof payload.organization_id === 'string' ? payload.organization_id : '';
     const orgs = extractStringArray(payload.organizations);
-    if (typeof payload.organization_id === 'string' && !orgs.includes(payload.organization_id)) {
-      orgs.push(payload.organization_id);
+    if (orgId && !orgs.includes(orgId)) {
+      orgs.push(orgId);
     }
     const roles = extractStringArray(payload.organization_roles);
     const preserveRosterRoles = !Array.isArray(payload.organization_roles) ||
       roles.length !== payload.organization_roles.length;
+    const isStudio = isStudioMembership(payload.organization_id, orgs, this.cfg.ssoOrgId);
+    const unambiguousOrg = orgId === this.cfg.ssoOrgId || orgs.length === 1;
+    const isCaptain = isStudio && isCaptainRole(roles, this.cfg.ssoOrgId, true, unambiguousOrg);
     const username = typeof payload?.username === 'string' ? payload.username : '';
     const name = typeof payload?.name === 'string' ? payload.name : '';
     const avatar = typeof payload?.picture === 'string' ? payload.picture : '';
@@ -577,8 +656,8 @@ export class AuthService {
       organizations: orgs,
       roles,
       permissions: orbitPermissions(payload, this.cfg, 'userinfo'),
-      isStudio: orgs.includes(this.cfg.ssoOrgId),
-      isCaptain: isCaptainRole(roles, this.cfg.ssoOrgId),
+      isStudio,
+      isCaptain,
       isTestAccount: isTestAccountIdentity({
         userId: sub,
         username,
@@ -590,7 +669,15 @@ export class AuthService {
     if (this.opaqueCache.size > 2000) {
       this.opaqueCache.clear();
     }
-    this.opaqueCache.set(cacheKey, { user, preserveRosterRoles, expiresAt: now + 60_000 });
+    this.opaqueCache.set(cacheKey, {
+      user,
+      preserveRosterRoles,
+      missingCliOrbitRead,
+      expiresAt: now + 60_000,
+    });
+    if (requireOrbitRead && missingCliOrbitRead) {
+      throw new ForbiddenException('缺少 orbit:read 权限');
+    }
     return cloneAuthUser(user, preserveRosterRoles);
   }
 }
