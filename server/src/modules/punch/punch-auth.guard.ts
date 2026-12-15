@@ -108,7 +108,7 @@ export class PunchAuthGuard implements CanActivate {
     }
 
     const ssoUser = await this.authService.verifyToken(token);
-    if (!ssoUser.isStudio && !ssoUser.isCaptain) {
+    if (!ssoUser.isStudio) {
       throw new ForbiddenException('仅限工作室正式成员访问');
     }
 

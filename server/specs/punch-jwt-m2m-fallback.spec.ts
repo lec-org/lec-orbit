@@ -155,7 +155,7 @@ describe('旧 LecPunch 受众 JWT 组织角色回查热修', () => {
       const wangshuo = await auth.verifyToken(wangshuoToken);
       expect(wangshuo.isStudio).toBe(true);
       expect(wangshuo.isCaptain).toBe(true);
-      expect(wangshuo[PRESERVE_ROSTER_ROLES]).toBe(true);
+      expect(wangshuo[PRESERVE_ROSTER_ROLES]).toBe(false);
       expect(wangshuo.roles).toEqual([
         'lec-studio:captain',
         'lec-studio:economy-admin',
@@ -284,6 +284,13 @@ describe('旧 LecPunch 受众 JWT 组织角色回查热修', () => {
       expect(demoted.isCaptain).toBe(false);
       expect(demoted.permissions).toEqual([]);
 
+      const emptyToken = await signPunchJwt('empty-roles');
+      for (let i = 0; i < 2; i++) {
+        const empty = await auth.verifyToken(emptyToken);
+        expect(empty).toMatchObject({ isStudio: true, isCaptain: false, roles: [], permissions: [] });
+        expect(empty[PRESERVE_ROSTER_ROLES]).toBe(false);
+      }
+
       const removed = await auth.verifyToken(await signPunchJwt('removed'));
       expect(removed.isStudio).toBe(false);
       expect(removed.isCaptain).toBe(false);
@@ -357,6 +364,28 @@ describe('旧 LecPunch 受众 JWT 组织角色回查热修', () => {
       expect(mockFetch.getRoleCalls()).toBe(1);
       expect(sanitized.roles).toEqual(['lec-studio:economy-admin']);
       expect(sanitized.permissions).toEqual([O.EconomyAdmin, O.PunchLedgerManage]);
+    } finally {
+      mockFetch.restore();
+    }
+  });
+
+  it('M2M 429 退避期间不再回查，也不回退到旧管理员 scope，且超长 Retry-After 封顶 60s', async () => {
+    const auth = createAuthService();
+    const before = Date.now();
+    const mockFetch = mockM2mFetch(() =>
+      new Response(null, { status: 429, headers: { 'Retry-After': '99999' } }),
+    );
+    try {
+      const token = await signPunchJwt('limited');
+      for (let i = 0; i < 3; i++) {
+        const user = await auth.verifyToken(token);
+        expect(user).toMatchObject({ isStudio: true, isCaptain: false, permissions: [] });
+        expect(user[PRESERVE_ROSTER_ROLES]).toBe(true);
+      }
+      expect(mockFetch.getRoleCalls()).toBe(1);
+      const backoffUntil = (auth as unknown as { m2mBackoffUntil: number }).m2mBackoffUntil;
+      expect(backoffUntil).toBeGreaterThan(before);
+      expect(backoffUntil - before).toBeLessThanOrEqual(61_000);
     } finally {
       mockFetch.restore();
     }
@@ -452,6 +481,20 @@ describe('端到端 PunchAuthGuard / SsoAuthGuard + 真实签名 LecPunch JWT �
       headers: { authorization: `Bearer ${token}` },
     });
   }
+
+  it('其他组织的队长不能通过任一成员守卫，也不会被写为考勤管理员', async () => {
+    saveMock.mockClear();
+    const token = await signPunchJwt('foreign-captain', {
+      organization_id: 'other-org', organization_roles: ['captain'],
+    });
+    expect(await auth.verifyToken(token)).toMatchObject({ isStudio: false, isCaptain: false, permissions: [] });
+    for (const path of ['/attendance/current', '/api/capsules/v1/admin/channels']) {
+      const res = await call(path, token);
+      expect(res.statusCode).toBe(403);
+      expect(res.json().message).toBe('仅限工作室正式成员访问');
+    }
+    expect(saveMock).not.toHaveBeenCalled();
+  });
 
   it('周报审阅、账本、网络策略、受控测试号、胶囊隔离与 M2M 降级不写库提权全部通过', async () => {
     const mockFetch = mockM2mFetch((url) => {

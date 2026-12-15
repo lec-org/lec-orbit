@@ -7,7 +7,7 @@
  */
 import type { IncomingMessage, Server as HttpServer } from 'node:http';
 import type { Duplex } from 'node:stream';
-import { Inject, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { ForbiddenException, Inject, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { Redis } from 'ioredis';
 import { WebSocket, WebSocketServer } from 'ws';
 import { APP_CONFIG, type AppConfig } from '../../config/env.config.js';
@@ -138,8 +138,8 @@ export class RealtimeHub implements OnModuleInit, OnModuleDestroy {
           ? authHeader.slice(7).trim()
           : (url.searchParams.get('token') ?? '').trim();
 
-      const user = await this.authService.verifyToken(token);
-      if (!user.isStudio && !user.isCaptain) {
+      const user = await this.authService.verifyToken(token, { requireOrbitRead: true });
+      if (!user.isStudio) {
         socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');
         socket.destroy();
         return;
@@ -148,8 +148,12 @@ export class RealtimeHub implements OnModuleInit, OnModuleDestroy {
       this.wss?.handleUpgrade(req, socket, head, (ws) => {
         this.registerClient(user.userId, ws);
       });
-    } catch {
-      socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
+    } catch (err) {
+      if (err instanceof ForbiddenException) {
+        socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');
+      } else {
+        socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
+      }
       socket.destroy();
     }
   }
