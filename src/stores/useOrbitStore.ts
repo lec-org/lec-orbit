@@ -139,6 +139,7 @@ interface OrbitStoreState {
   ready: boolean;
   /** 身份或角色切换后递增，用于隔离本次认证的读取。 */
   authEpoch: number;
+  permissionsRetryNeeded: boolean;
   activeTab: OrbitNavTab;
   /** 队长管理二级子页：为 null 时展示一级平铺入口卡片，选中后切换为顶部二级导航工作区。 */
   captainAdminSection: CaptainAdminSection | null;
@@ -335,18 +336,22 @@ async function readPermissions(auth: AuthState) {
     return Array.isArray(me.permissions) ? me.permissions : [];
   } catch (error) {
     if (permissionDenied(error)) return [];
-    return legacy ? undefined : [];
+    return legacy ? undefined : null;
   }
 }
 
 /** IPC 先到时暂缓管理入口，切号或更新身份后抛弃旧请求。 */
-function syncPermissions(auth: AuthState): OrbitStoreState['auth'] {
+function syncPermissions(auth: AuthState, epoch: number): OrbitStoreState['auth'] {
   if (!auth.authenticated) return { ...auth, permissions: undefined };
   if (auth.permissions !== undefined) return auth;
   const pending = { ...auth, permissionsPending: true };
   void readPermissions(auth).then(permissions => {
-    if (useOrbitStore.getState().auth !== pending) return;
-    useOrbitStore.setState({ auth: permissions === undefined ? auth : { ...auth, permissions } });
+    const state = useOrbitStore.getState();
+    if (state.auth !== pending || state.authEpoch !== epoch) return;
+    useOrbitStore.setState({
+      auth: permissions === undefined ? auth : { ...auth, permissions: permissions ?? [] },
+      permissionsRetryNeeded: permissions === null,
+    });
   });
   return pending;
 }
@@ -459,6 +464,7 @@ const initialSessionNav = readSessionNavState();
 export const useOrbitStore = create<OrbitStoreState>((set, get) => ({
   ready: false,
   authEpoch: 0,
+  permissionsRetryNeeded: false,
   activeTab: initialSessionNav.activeTab,
   captainAdminSection: initialSessionNav.captainAdminSection,
   growthSegment: initialSessionNav.growthSegment,
@@ -548,7 +554,8 @@ export const useOrbitStore = create<OrbitStoreState>((set, get) => ({
       ready: true,
       config,
       authEpoch: epoch,
-      auth: syncPermissions(auth),
+      auth: syncPermissions(auth, epoch),
+      permissionsRetryNeeded: false,
       docState,
       blogState,
       docRecents: accountScope(auth, 0) === accountScope(authSnapshot, 0) ? docRecents : [],
@@ -662,9 +669,11 @@ export const useOrbitStore = create<OrbitStoreState>((set, get) => ({
     if (auth.authenticated && auth.permissions === undefined && previous.permissions !== undefined &&
         accountScope(auth, 0) === accountScope({ ...previous, permissions: undefined }, 0)) {
       const snapshot = { ...auth, permissions: previous.permissions };
-      set({ auth: snapshot });
+      set({ auth: snapshot, permissionsRetryNeeded: false });
       void readPermissions(auth).then(permissions => {
-        if (get().auth === snapshot) get().setAuthState({ ...auth, permissions: permissions ?? resolveEffectivePermissions(auth) });
+        if (get().auth !== snapshot) return;
+        get().setAuthState({ ...auth, permissions: permissions === undefined ? resolveEffectivePermissions(auth) : permissions ?? [] });
+        if (permissions === null) set({ permissionsRetryNeeded: true });
       });
       return;
     }
@@ -686,7 +695,7 @@ export const useOrbitStore = create<OrbitStoreState>((set, get) => ({
     }
     if (!get().ready) {
       pendingAuth = auth;
-      set({ auth: { ...auth, permissionsPending: auth.authenticated && auth.permissions === undefined }, authEpoch: epoch });
+      set({ permissionsRetryNeeded: false, auth: { ...auth, permissionsPending: auth.authenticated && auth.permissions === undefined }, authEpoch: epoch });
       return;
     }
     if (changed) {
@@ -737,7 +746,7 @@ export const useOrbitStore = create<OrbitStoreState>((set, get) => ({
         orbitNotifications: [],
       });
     }
-    set({ auth: syncPermissions(auth), authEpoch: epoch, loginModalOpen: !auth.authenticated });
+    set({ auth: syncPermissions(auth, epoch), permissionsRetryNeeded: false, authEpoch: epoch, loginModalOpen: !auth.authenticated });
     syncOverlayWithMain(get());
     startInitialReads(get());
     if (auth.authenticated) void get().refreshDocRecents();
@@ -1344,6 +1353,10 @@ export const useOrbitStore = create<OrbitStoreState>((set, get) => ({
     sequences.clear();
     reconciled.clear();
     if (connected && get().auth.authenticated) {
+      const { auth, authEpoch, permissionsRetryNeeded } = get();
+      if (permissionsRetryNeeded) {
+        set({ auth: syncPermissions({ ...auth, permissions: undefined }, authEpoch), permissionsRetryNeeded: false });
+      }
       // 首连复用启动读取。若读取已在建连前完成，沿用常规轮询，直到连接内成功补齐。
       if (wsHasConnected) repairRealtimeDomain('orbit/center');
       else if (orbitCenterAttemptedEpoch !== get().authEpoch) void get().refreshOrbitCenter();
@@ -1359,6 +1372,11 @@ export const useOrbitStore = create<OrbitStoreState>((set, get) => ({
 
   syncStaleData: (minIntervalMs = 15_000, resumed = false) => {
     if (!get().auth.authenticated) return;
+    // 联网、窗口唤醒与定时同步共用此入口。请求期间合并重复唤醒。
+    const { auth, authEpoch, permissionsRetryNeeded } = get();
+    if (permissionsRetryNeeded) {
+      set({ auth: syncPermissions({ ...auth, permissions: undefined }, authEpoch), permissionsRetryNeeded: false });
+    }
     const now = Date.now();
     if (get().studioMembersError) void get().refreshStudioMembers();
     if (get().blogsError && !get().blogsLoading) void get().refreshMemberBlogs();

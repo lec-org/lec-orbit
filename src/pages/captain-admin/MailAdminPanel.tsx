@@ -33,7 +33,7 @@ import {
   orbitServerApi, type OrbitMailStatusCounts,
 } from '@/services/orbitServerApi';
 import { notifyToast } from '@/services/orbitToast';
-import { useOrbitStore } from '@/stores/useOrbitStore';
+import { selectAccountScope, useOrbitStore } from '@/stores/useOrbitStore';
 import { MailComposeView } from './MailComposeView';
 import { MailOutboxView } from './MailOutboxView';
 import { MailTemplatesView } from './MailTemplatesView';
@@ -54,7 +54,8 @@ interface MailAdminPanelProps {
 
 export function MailAdminPanel(props: MailAdminPanelProps) {
   const allowed = useOrbitStore(s => hasOrbitPermission(s.auth, OrbitPermission.MailManage));
-  return allowed ? <MailAdminPanelContent {...props} /> : null;
+  const scope = useOrbitStore(selectAccountScope);
+  return allowed ? <MailAdminPanelContent key={scope} {...props} /> : null;
 }
 
 function MailAdminPanelContent({ onImmersiveChange }: MailAdminPanelProps): JSX.Element {
@@ -157,8 +158,10 @@ function MailAdminPanelContent({ onImmersiveChange }: MailAdminPanelProps): JSX.
     null,
   );
 
-const executeMigrateLocalDrafts = async () => {
+  const executeMigrateLocalDrafts = async () => {
     if (pendingLocalDrafts.length === 0 || migratingDrafts) return;
+    const scope = selectAccountScope(useOrbitStore.getState());
+    const current = () => mounted.current && scope === selectAccountScope(useOrbitStore.getState());
     const remoteCodes = new Set(templates.map((t) => t.code));
     setMigratingDrafts(true);
     let synced = 0;
@@ -182,23 +185,25 @@ const executeMigrateLocalDrafts = async () => {
           variables: draft.variables,
         };
         try {
+          if (!current()) return;
           if (remoteCodes.has(draft.code)) {
             await orbitServerApi.updateMailTemplate(draft.code, payload);
           } else {
             await orbitServerApi.createMailTemplate(payload);
-            remoteCodes.add(draft.code);
           }
+          if (!current()) return;
+          remoteCodes.add(draft.code);
           // 每成功一条立即从本地暂存剔除，防止部分失败重试时对已成功项报 409 冲突
           removeLocalDraftTemplate(draft.code, draftScope);
           synced += 1;
         } catch (itemErr) {
+          if (!current()) return;
           remaining.push(draft);
           lastError = itemErr;
         }
       }
       setPendingLocalDrafts(remaining);
       if (remaining.length === 0) {
-        clearLocalDraftTemplates(draftScope);
         notifyToast({ tone: 'success', title: `已将 ${synced} 份本地模板草稿同步至云端` });
       } else {
         notifyToast({
@@ -209,7 +214,7 @@ const executeMigrateLocalDrafts = async () => {
       }
       await loadAll(true, synced > 0);
     } finally {
-      setMigratingDrafts(false);
+      if (current()) setMigratingDrafts(false);
     }
   };
 
