@@ -235,16 +235,20 @@ describe.skipIf(!dsn)('PR #27 PostgreSQL 并发回归', () => {
     try {
       fetch.mockResolvedValueOnce(Response.json({ access_token: 'mock-token' }));
       fetch.mockResolvedValueOnce(Response.json([
-        { id: '12345678-long', avatar: 'first.png' },
-        { id: 'abcdefgh-long' },
-        { id: 'old-name', name: '  ' },
+        { id: '12345678-long', username: 'new-login', avatar: 'first.png', customData: { enrollYear: 2025 } },
+        { id: 'abcdefgh-long', username: 'login-only', name: ' \t ' },
+        { id: 'nickname' },
+        { id: 'old-name', username: 'old-name-login' },
       ]));
       await roster.syncFromLecSso();
+      expect(await db.getRepository(OrbitMemberEntity).findOneByOrFail({ userId: 'old-name' }))
+        .toMatchObject({ displayName: 'old-name-login' });
+      expect(await users.findOneByOrFail({ id: 'renamed' })).toMatchObject({ displayName: '张三', realName: '张三' });
       expect(await users.findOneByOrFail({ id: 'jwt' })).toMatchObject({
-        displayName: '工作室成员', realName: null, avatarUrl: 'first.png',
+        displayName: '工作室成员', realName: null, avatarUrl: 'first.png', enrollYear: 2025,
       });
       expect(await users.findOneByOrFail({ id: 'named' })).toMatchObject({ displayName: '工作室成员', realName: '旧姓名' });
-      expect(await users.findOneByOrFail({ id: 'renamed' })).toMatchObject({ displayName: '张三', realName: '张三' });
+      expect(await users.findOneByOrFail({ id: 'independent' })).toMatchObject({ displayName: '工作室成员', realName: null });
 
       fetch.mockResolvedValueOnce(Response.json([
         { id: '12345678-long', username: 'new-login', name: '新成员' },

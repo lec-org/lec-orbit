@@ -150,10 +150,11 @@ describe('受控测试账号隔离（Logto customData.isTestAccount + ORBIT_TEST
       fetch.mockResolvedValueOnce(Response.json([
         { id: 'sub-name', username: 'haohuayi.01', name: '郝华溢', avatar: 'new.png', customData: { enrollYear: 2024 } },
         { id: 'sub-nick', username: 'fish.01', name: '李同学', avatar: 'fish.png', customData: { enrollYear: 2100 } },
+        { id: 'sub-login', username: 'fallback' },
         { id: 'sub-test', username: 'qa', customData: { isTestAccount: true } },
         { id: 'sub-suspended', isSuspended: true },
       ]));
-      expect(await service.syncFromLecSso()).toBe(2);
+      expect(await service.syncFromLecSso()).toBe(3);
     } finally {
       fetch.mockRestore();
     }
@@ -162,11 +163,13 @@ describe('受控测试账号隔离（Logto customData.isTestAccount + ORBIT_TEST
     expect(members.map(({ params }) => [...params.slice(0, 4), params[5]])).toEqual([
       ['sub-name', 'haohuayi.01', '郝华溢', 'new.png', 2024],
       ['sub-nick', 'fish.01', '李同学', 'fish.png', null],
+      ['sub-login', 'fallback', 'fallback', '', null],
       ['sub-test', 'qa', 'qa', '', null],
     ]);
     const profiles = calls.filter(({ sql }) => sql.includes('UPDATE punch_users'));
     expect(profiles).toHaveLength(1);
-    expect(profiles[0]!.params[0]).toEqual(['sub-name', 'sub-nick']);
+    expect(profiles[0]!.params[0]).toEqual(['sub-name', 'sub-nick', 'sub-login']);
+    expect(profiles[0]!.params[2]).toEqual(['sub-name', 'sub-nick']);
     expect(calls.some(({ sql, params }) => sql.includes('RETURNING') && params.includes('sub-test') && params.includes('test'))).toBe(true);
   });
 

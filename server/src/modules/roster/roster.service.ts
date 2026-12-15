@@ -539,6 +539,7 @@ export class RosterService implements OnModuleInit {
     }
 
     const activeIds: string[] = [];
+    const namedIds: string[] = [];
     const now = new Date();
     for (const u of users) {
       if (!u.id || u.isSuspended) continue;
@@ -598,6 +599,8 @@ export class RosterService implements OnModuleInit {
         })
         .execute();
       activeIds.push(u.id);
+      // 花名册可用 username 兜底展示，考勤实名和默认昵称只接受本轮明确提供的姓名。
+      if (u.name?.trim()) namedIds.push(u.id);
     }
 
     if (activeIds.length > 0) {
@@ -609,10 +612,10 @@ export class RosterService implements OnModuleInit {
         .execute();
 
       // 只按已绑定的 sub 对账。用同一条 UPDATE 的旧值判断默认昵称，避免改名后丢失判断依据。
-      const realName = `CASE WHEN btrim(m.display_name) = '' THEN p.real_name ELSE m.display_name END`;
+      const realName = `CASE WHEN m.user_id = ANY($3::text[]) THEN m.display_name ELSE p.real_name END`;
       // 无资料 JWT 首次建档的占位名必须同时匹配 PunchAuthGuard 生成的用户名和空实名。
       const displayName = `CASE
-        WHEN btrim(m.display_name) = '' THEN p.display_name
+        WHEN m.user_id <> ALL($3::text[]) THEN p.display_name
         WHEN p.display_name = '工作室成员' THEN CASE
           WHEN p.real_name IS NULL AND p.username = 'member_' || left(p.logto_user_id, 8)
           THEN m.display_name ELSE p.display_name END
@@ -631,7 +634,7 @@ export class RosterService implements OnModuleInit {
          WHERE p.logto_user_id = m.user_id AND m.user_id = ANY($1::text[])
            AND (p.real_name, p.display_name, p.avatar_url, p.enroll_year)
                IS DISTINCT FROM (${realName}, ${displayName}, NULLIF(m.avatar, ''), ${enrollYear})`,
-        [activeIds, now],
+        [activeIds, now, namedIds],
       );
     }
     this.logger.log(`已从 LecSSO 同步 ${activeIds.length} 名在岗成员`);
