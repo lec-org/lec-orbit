@@ -702,7 +702,7 @@ export class WindowManager {
     if ((this.docReady || this.docEditorBusy) && !gone) {
       this.docMessage = message + '，请先同步编辑内容';
       this.emitDocState();
-      if (restore) void this.requestSafeReload('reload');
+      if (restore) void this.requestSafeReload('recovery');
       return;
     }
     this.destroyDocView(false, false, true);
@@ -1117,7 +1117,7 @@ export class WindowManager {
   }
 
   /** 一次性确认只适用于同一视图、同一路由、同一策略和同一次激活状态。 */
-  requestSafeReload(reason: 'reload' | 'hibernate'): Promise<boolean> {
+  requestSafeReload(reason: 'reload' | 'recovery' | 'hibernate'): Promise<boolean> {
     const view = this.docView;
     const wc = view?.webContents;
     const mount = this.docMount;
@@ -1152,7 +1152,7 @@ export class WindowManager {
         if (hibernate) {
           this.docLastUrl = this.localDocHost.toCanonicalUrl(url);
           this.destroyDocView(true, false);
-        } else this.rebuildDocView();
+        } else this.rebuildDocView(reason);
         resolve(true);
       };
       const timer = setTimeout(() => finish(false), 3000);
@@ -1309,10 +1309,12 @@ export class WindowManager {
     }
   }
 
-  /** 只有实际重建时才重置自动恢复次数，否决或过期的握手保留原故障记录。 */
-  private rebuildDocView() {
-    this.capsuleHealth?.newOpening();
-    this.docFailure = undefined;
+  /** 手动刷新成功才开始新一轮，故障恢复沿用本次打开的失败名单和次数。 */
+  private rebuildDocView(reason: 'reload' | 'recovery') {
+    if (reason === 'reload') {
+      this.capsuleHealth?.newOpening();
+      this.docFailure = undefined;
+    }
     this.docPreparing = true;
     this.docMessage = undefined;
     this.emitDocState();
@@ -1339,7 +1341,7 @@ export class WindowManager {
       wc.reloadIgnoringCache();
       return;
     }
-    if (!this.docReady && !this.docEditorBusy) return this.rebuildDocView();
+    if (!this.docReady && !this.docEditorBusy) return this.rebuildDocView('reload');
     await this.requestSafeReload('reload');
   }
 

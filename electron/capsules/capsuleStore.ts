@@ -4,7 +4,7 @@ import path from 'node:path';
 import { capsulePaths, ensureDirectories, exists } from './capsuleInstaller';
 import type {
   CapsuleArtifactRecord, CapsuleChannelState, CapsuleFailureRecord, CapsulePendingBoot, CapsulePersistencePort, CapsuleScope,
-  TrustedKeyRing, VerifiedCapsulePolicy,
+  PersistedCapsuleTrust, StoredCapsulePolicy, TrustedKeyRing, VerifiedCapsulePolicy,
 } from './capsuleTypes';
 import { verifyCapsulePolicy } from './capsuleVerifier';
 import { evaluateIncomingPolicy } from './capsulePolicy';
@@ -22,6 +22,17 @@ const locked = (error: unknown) =>
 function pointers(state: CapsuleChannelState) {
   return [state.stagedArtifactId, state.activeArtifactId, state.lastKnownGoodId,
     state.previousGoodId, state.pendingBoot?.artifactId];
+}
+
+function unwrapAcceptedPolicy(raw: StoredCapsulePolicy): { envelope: unknown; rollbackProof?: unknown } {
+  if (raw && typeof raw === 'object' && 'envelope' in raw) {
+    const keys = Object.keys(raw);
+    if (keys.length !== 2 || !('rollbackProof' in raw)) {
+      throw new Error('胶囊防重放记录异常');
+    }
+    return { envelope: raw.envelope, rollbackProof: raw.rollbackProof };
+  }
+  return { envelope: raw };
 }
 
 /** 每个环境和渠道由一个 Store 持有提交队列；网络和解压不占用队列。 */
@@ -59,37 +70,61 @@ export class CapsuleStore {
   records() { return this.db.listCapsuleArtifacts(this.scope); }
 
   /** 每次从库中恢复信任下限都重新验签，异常时不能降级为首次安装。 */
-  trusted(keys: TrustedKeyRing): VerifiedCapsulePolicy | undefined {
+  trustedState(keys: TrustedKeyRing): PersistedCapsuleTrust | undefined {
     const state = this.state();
     if (!state.acceptedPolicy) {
       if (state.highestPolicySeq !== 0 || state.payloadSha256 !== null || state.etag !== null || pointers(state).some(Boolean) ||
           this.records().length) throw new Error('胶囊策略记录缺失');
       return;
     }
-    const verified = verifyCapsulePolicy(state.acceptedPolicy, keys, this.scope);
-    if (state.highestPolicySeq !== verified.policy.policySeq || state.payloadSha256 !== verified.payloadSha256) {
+    const raw = unwrapAcceptedPolicy(state.acceptedPolicy);
+    const persisted = verifyCapsulePolicy(raw.envelope, keys, this.scope);
+    if (state.highestPolicySeq !== persisted.policy.policySeq || state.payloadSha256 !== persisted.payloadSha256) {
       throw new Error('胶囊防重放记录异常');
     }
-    return verified;
+    let rollbackProof: VerifiedCapsulePolicy | undefined;
+    if (raw.rollbackProof !== undefined) {
+      rollbackProof = verifyCapsulePolicy(raw.rollbackProof, keys, this.scope);
+      if (rollbackProof.policy.action !== 'rollback' ||
+          evaluateIncomingPolicy(persisted, { persisted: rollbackProof }) !== 'accept') {
+        throw new Error('胶囊防重放记录异常');
+      }
+    }
+    return { persisted, rollbackProof };
+  }
+
+  trusted(keys: TrustedKeyRing): VerifiedCapsulePolicy | undefined {
+    return this.trustedState(keys)?.persisted;
   }
 
   accept(incoming: VerifiedCapsulePolicy, keys: TrustedKeyRing, etag: string | null, now: number,
-    source: 'seed' | 'network' = 'network') {
+    source: 'seed' | 'network' = 'network', seed?: VerifiedCapsulePolicy): PersistedCapsuleTrust {
     this.assertScope(incoming.policy);
-    const persisted = this.trusted(keys);
-    const decision = evaluateIncomingPolicy(incoming, { persisted });
+    const stored = this.trustedState(keys);
+    const persisted = stored?.persisted;
+    const decision = evaluateIncomingPolicy(incoming, { seed, persisted, rollbackProof: stored?.rollbackProof });
     if (decision !== 'accept' && decision !== 'idempotent') throw new Error('拒绝策略重放、冲突或未授权降级');
     const state = this.state();
     const { policy, payloadSha256, envelope } = incoming;
+    const priorRollback = persisted?.policy.action === 'rollback' ? persisted : stored?.rollbackProof;
+    const nextRollbackProof = policy.action === 'publish' && priorRollback &&
+      policy.target.revision < policy.policySeq &&
+      evaluateIncomingPolicy(incoming, { persisted: priorRollback }) === 'accept'
+      ? priorRollback
+      : undefined;
+    const acceptedPolicy: StoredCapsulePolicy = nextRollbackProof
+      ? { envelope, rollbackProof: nextRollbackProof.envelope }
+      : envelope;
     // 同一摘要的修订号和兼容条件也必须不变。
     if (state.stagedArtifactId !== policy.target.artifactId ||
         JSON.stringify(persisted?.policy.target) !== JSON.stringify(policy.target)) state.stagedArtifactId = null;
     if (decision === 'accept') state.lastPolicyChangedAt = now;
     this.db.saveCapsuleChannel({
-      ...state, highestPolicySeq: policy.policySeq, acceptedPolicy: envelope, payloadSha256, etag,
+      ...state, highestPolicySeq: policy.policySeq, acceptedPolicy, payloadSha256, etag,
       lastSuccessfulCheckAt: source === 'network' ? now : state.lastSuccessfulCheckAt,
       lastCheckError: source === 'network' ? null : state.lastCheckError,
     });
+    return { persisted: incoming, rollbackProof: nextRollbackProof };
   }
 
   checked(now: number, error: string | null) {

@@ -90,9 +90,21 @@ export interface CapsulePendingBoot {
   stage: 'H0' | 'H1' | 'H2';
 }
 
+export interface StoredCapsulePolicyEnvelope {
+  envelope: SignedCapsulePolicy;
+  rollbackProof: SignedCapsulePolicy;
+}
+
+export type StoredCapsulePolicy = SignedCapsulePolicy | StoredCapsulePolicyEnvelope;
+
+export interface PersistedCapsuleTrust {
+  persisted: VerifiedCapsulePolicy;
+  rollbackProof?: VerifiedCapsulePolicy;
+}
+
 export interface CapsuleChannelState extends CapsuleScope {
   highestPolicySeq: number;
-  acceptedPolicy: SignedCapsulePolicy | null;
+  acceptedPolicy: StoredCapsulePolicy | null;
   payloadSha256: string | null;
   etag: string | null;
   stagedArtifactId: string | null;
@@ -150,6 +162,7 @@ export type CapsuleCompatibility = 'compatible' | 'too-old' | 'too-new' | 'bridg
 export interface CapsuleTrustState {
   seed?: VerifiedCapsulePolicy;
   persisted?: VerifiedCapsulePolicy;
+  rollbackProof?: VerifiedCapsulePolicy;
 }
 
 export interface CapsuleSelectionInput extends CapsuleTrustState {

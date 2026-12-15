@@ -271,6 +271,29 @@ test('H3 授权返回不得沿用上个页面的就绪消息，新首绘后继�
   expect(manager.confirmHealthy).toHaveBeenCalledTimes(1);
 });
 
+test('健康挂载整页导航重新检查入口与首绘，成功不重复晋升，入口超时不隔离健康包', () => {
+  const { health, time, wc, boot, manager, ready, failed } = unit();
+  wc.emit('did-finish-load');
+  health.reportReady(boot);
+  time.tick(15_000);
+  wc.emit('did-start-navigation', { isMainFrame: true, isSameDocument: true });
+  time.tick(30_000);
+  expect(failed).not.toHaveBeenCalled();
+  wc.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false });
+  wc.emit('did-finish-load');
+  expect(ready).toHaveBeenCalledTimes(1);
+  health.reportReady(boot);
+  time.tick(30_000);
+  expect(ready).toHaveBeenCalledTimes(2);
+  expect(manager.advance).toHaveBeenCalledTimes(2);
+  expect(manager.confirmHealthy).toHaveBeenCalledTimes(1);
+  wc.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false });
+  time.tick(10_000);
+  expect(failed).toHaveBeenCalledWith(expect.stringContaining('入口加载超时'), false, false);
+  expect(manager.recordFailure).not.toHaveBeenCalled();
+  health.dispose();
+});
+
 test('本地登录只暂停 H3，未上报首绘的本地壳仍受 H2 超时约束', async () => {
   const { health, time, wc, boot, manager } = unit();
   health.setPaused('login', true);

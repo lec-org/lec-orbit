@@ -102,6 +102,40 @@ describe('可信策略优先级与防重放', () => {
     expect(select({ seed, persisted, candidates: [candidate(ten, 'seed'), candidate(nine)] }))
       .toMatchObject({ kind: 'local', reason: 'target', candidate: { artifact: nine } });
   });
+
+  test('种子 B 回滚至 A 后再 publish A 调整模式，凭已验签回滚证明放行并维持防降级/防重放', () => {
+    const republishA = snapshot({ policySeq: 4, action: 'publish', mode: 'background', target: A });
+    const publishC = snapshot({ policySeq: 5, action: 'publish', target: C });
+    const badPublishA = snapshot({ policySeq: 5, action: 'publish', target: A });
+    const repairRollbackA = snapshot({ policySeq: 5, action: 'rollback', target: A });
+    // 无回滚证明时，种子 B(rev 2) 与缓存 publish A(rev 1) 冲突，拒绝盲选。
+    expect(select({ seed: b, persisted: republishA, candidates: [candidate(B, 'seed'), candidate(A)] }))
+      .toMatchObject({ kind: 'recovery', reason: 'untrusted', shouldDownload: false });
+    // 冲突态仍允许严格高于两者序号且对两者都合法的修复策略，同时拦截重放与非法降级。
+    expect(evaluateIncomingPolicy(republishA, { seed: b, persisted: republishA })).toBe('downgrade');
+    expect(evaluateIncomingPolicy(b, { seed: b, persisted: republishA })).toBe('replay');
+    expect(evaluateIncomingPolicy(badPublishA, { seed: b, persisted: republishA })).toBe('downgrade');
+    expect(evaluateIncomingPolicy(publishC, { seed: b, persisted: republishA })).toBe('accept');
+    expect(evaluateIncomingPolicy(repairRollbackA, { seed: b, persisted: republishA })).toBe('accept');
+    // 携带合法回滚证明 rollback(seq=3, rev=1) 后，republishA(seq=4, rev=1) 通过校验并可继续接收 C(seq=5)。
+    expect(select({
+      seed: b, persisted: republishA, rollbackProof: rollback,
+      candidates: [candidate(B, 'seed'), candidate(A)],
+    })).toMatchObject({ kind: 'local', reason: 'target', candidate: { artifact: A } });
+    expect(evaluateIncomingPolicy(publishC, { seed: b, persisted: republishA, rollbackProof: rollback })).toBe('accept');
+    expect(evaluateIncomingPolicy(rollback, { seed: b, persisted: republishA, rollbackProof: rollback })).toBe('replay');
+    // 伪造/过期/同阶/跨作用域证明不能授权降级。
+    const olderRollback = snapshot({ policySeq: 1, action: 'rollback', target: A });
+    const nonRollback = snapshot({ policySeq: 3, action: 'publish', target: A });
+    const shallowRollback = snapshot({ policySeq: 3, action: 'rollback', target: B });
+    const crossScopeRollback = snapshot({ policySeq: 3, action: 'rollback', target: A, environment: 'production' });
+    for (const badProof of [olderRollback, nonRollback, shallowRollback, crossScopeRollback]) {
+      expect(select({
+        seed: b, persisted: republishA, rollbackProof: badProof,
+        candidates: [candidate(B, 'seed'), candidate(A)],
+      })).toMatchObject({ kind: 'recovery', reason: 'untrusted', shouldDownload: false });
+    }
+  });
 });
 
 describe('启动准入、健康回退与隔离', () => {
