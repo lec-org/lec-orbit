@@ -291,7 +291,9 @@ export interface MiniAppLaunchInput {
   /** 若需先下载并缓存线上包，传入最新版本信息。 */
   remoteBundle?: {
     version: string;
+    sourceType?: 'rustfs' | 'github';
     bundleUrl: string;
+    mirrorBundleUrl?: string;
     bundleSha256: string;
     bundleSize?: number;
     manifest?: OrbitAppManifest;
@@ -325,6 +327,7 @@ export interface MiniAppVersionItem {
   status: `${AppReviewState}`;
   sourceType: 'rustfs' | 'github';
   bundleUrl: string;
+  mirrorBundleUrl?: string;
   bundleSha256: string;
   bundleSize: number;
   iconUrl?: string;

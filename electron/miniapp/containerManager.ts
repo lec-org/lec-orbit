@@ -1315,7 +1315,9 @@ export class MiniAppContainerManager {
       {
         appId,
         version: remoteBundle.version,
+        sourceType: remoteBundle.sourceType,
         bundleUrl: remoteBundle.bundleUrl,
+        mirrorBundleUrl: remoteBundle.mirrorBundleUrl,
         bundleSha256: remoteBundle.bundleSha256,
       },
       (progress) => this.reportInstallProgress(progress),

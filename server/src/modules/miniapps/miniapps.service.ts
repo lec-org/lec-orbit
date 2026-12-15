@@ -1,5 +1,11 @@
 import { NotificationKind } from '../../common/business-enums.js';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
+import type { ReadableStream as NodeReadableStream } from 'node:stream/web';
 import {
   BadGatewayException,
   BadRequestException,
@@ -8,6 +14,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  type OnModuleDestroy,
   PayloadTooLargeException,
   ServiceUnavailableException,
 } from '@nestjs/common';
@@ -36,6 +43,20 @@ const KV_MAX_TOTAL_BYTES = 1024 * 1024;
 const SHA256_HEX_RE = /^[0-9a-fA-F]{64}$/;
 const REVIEW_CLOSED = '该版本已不在待审核队列中，请刷新工坊';
 const REVIEW_PENDING = '该作品已有待审核版本，请先撤回该版本';
+const GITHUB_MIRROR_MAX_BYTES = 500 * 1024 * 1024;
+const GITHUB_MIRROR_TIMEOUT_MS = 600_000;
+const GITHUB_MIRROR_MAX_CONCURRENCY = 2;
+const GITHUB_MIRROR_MAX_REDIRECTS = 5;
+const GITHUB_MIRROR_KEY_PREFIX = 'miniapps/gh-cache/';
+const GITHUB_MIRROR_TRANSIENT_COOLDOWN_MS = 5 * 60 * 1000;
+const GITHUB_MIRROR_PERMANENT_COOLDOWN_MS = 60 * 60 * 1000;
+
+class GitHubMirrorPermanentError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'GitHubMirrorPermanentError';
+  }
+}
 
 export interface MiniAppVersionDTO {
   id: string;
@@ -45,6 +66,7 @@ export interface MiniAppVersionDTO {
   status: string;
   sourceType: string;
   bundleUrl: string;
+  mirrorBundleUrl?: string;
   bundleSha256: string;
   bundleSize: number;
   iconUrl?: string;
@@ -86,7 +108,13 @@ export interface MiniAppCatalogDTO {
   updatedAt: string;
 }
 
-function toVersionDTO(v: MiniAppVersionEntity): MiniAppVersionDTO {
+type ResolveMirrorUrl = (v: MiniAppVersionEntity) => string | undefined;
+
+function toVersionDTO(
+  v: MiniAppVersionEntity,
+  resolveMirrorUrl?: ResolveMirrorUrl,
+): MiniAppVersionDTO {
+  const mirrorBundleUrl = resolveMirrorUrl?.(v);
   return {
     id: v.id,
     appId: v.appId,
@@ -95,6 +123,7 @@ function toVersionDTO(v: MiniAppVersionEntity): MiniAppVersionDTO {
     status: v.status,
     sourceType: v.sourceType,
     bundleUrl: v.bundleUrl,
+    ...(mirrorBundleUrl ? { mirrorBundleUrl } : {}),
     bundleSha256: v.bundleSha256,
     bundleSize: Number(v.bundleSize ?? 0),
     iconUrl: v.iconUrl ?? undefined,
@@ -165,6 +194,7 @@ function toCatalogDTO(
   latest?: MiniAppVersionEntity,
   pending?: MiniAppVersionEntity,
   recovery?: MiniAppVersionEntity,
+  resolveMirrorUrl?: ResolveMirrorUrl,
 ): MiniAppCatalogDTO {
   const metadata = versionMetadata(a, active);
   return {
@@ -181,18 +211,24 @@ function toCatalogDTO(
     status: a.status,
     featuredRank: Number(a.featuredRank ?? 0),
     playCount: Number(a.playCount ?? 0),
-    activeVersion: active ? toVersionDTO(active) : undefined,
-    latestVersion: latest ? toVersionDTO(latest) : undefined,
-    pendingVersion: pending ? toVersionDTO(pending) : null,
-    recoveryVersion: recovery ? toVersionDTO(recovery) : undefined,
+    activeVersion: active ? toVersionDTO(active, resolveMirrorUrl) : undefined,
+    latestVersion: latest ? toVersionDTO(latest, resolveMirrorUrl) : undefined,
+    pendingVersion: pending ? toVersionDTO(pending, resolveMirrorUrl) : null,
+    recoveryVersion: recovery ? toVersionDTO(recovery, resolveMirrorUrl) : undefined,
     createdAt: new Date(a.createdAt).toISOString(),
     updatedAt: new Date(a.updatedAt).toISOString(),
   };
 }
 
 @Injectable()
-export class MiniAppsService {
+export class MiniAppsService implements OnModuleDestroy {
   private readonly logger = new Logger(MiniAppsService.name);
+  private readonly inflightMirrors = new Set<string>();
+  private readonly queuedMirrors: string[] = [];
+  private readonly mirrorCooldownUntil = new Map<string, number>();
+  private readonly mirrorTasks = new Map<string, Promise<void>>();
+  private readonly mirrorAbortController = new AbortController();
+  private activeMirrorCount = 0;
 
   constructor(
     private readonly dataSource: DataSource,
@@ -208,6 +244,291 @@ export class MiniAppsService {
     private readonly functionsService?: FunctionsService,
     private readonly engagementService?: MiniAppsEngagementService,
   ) {}
+
+  onModuleDestroy(): void {
+    this.queuedMirrors.length = 0;
+    this.mirrorAbortController.abort();
+  }
+
+  private isMirrorStorageReady(): boolean {
+    return Boolean(
+      this.s3 &&
+      typeof this.s3.isConfigured === 'function' &&
+      this.s3.isConfigured() &&
+      typeof this.s3.publicUrlFor === 'function' &&
+      typeof this.s3.putPublicFileStream === 'function',
+    );
+  }
+
+  private resolveMirrorBundleUrl(v: MiniAppVersionEntity): string | undefined {
+    if (
+      v.sourceType !== 'github' ||
+      !v.bundleKey ||
+      !this.s3 ||
+      typeof this.s3.isConfigured !== 'function' ||
+      !this.s3.isConfigured() ||
+      typeof this.s3.publicUrlFor !== 'function'
+    ) {
+      return undefined;
+    }
+    return this.s3.publicUrlFor(v.bundleKey);
+  }
+
+  private scheduleMirrorCandidates(versions: ReadonlyArray<MiniAppVersionEntity | null | undefined>): void {
+    if (!this.isMirrorStorageReady()) return;
+    for (const version of versions) {
+      if (
+        version &&
+        version.sourceType === 'github' &&
+        !version.bundleKey &&
+        (version.status === 'approved' || version.status === 'pending')
+      ) {
+        this.scheduleGitHubMirror(version.id);
+      }
+    }
+  }
+
+  private scheduleGitHubMirror(versionId: string): void {
+    if (!versionId || this.mirrorAbortController.signal.aborted || !this.isMirrorStorageReady()) {
+      return;
+    }
+    if (this.inflightMirrors.has(versionId)) {
+      return;
+    }
+    const cooldownUntil = this.mirrorCooldownUntil.get(versionId);
+    if (cooldownUntil && Date.now() < cooldownUntil) {
+      return;
+    }
+    this.inflightMirrors.add(versionId);
+    this.queuedMirrors.push(versionId);
+    this.drainMirrorQueue();
+  }
+
+  private drainMirrorQueue(): void {
+    while (
+      this.activeMirrorCount < GITHUB_MIRROR_MAX_CONCURRENCY &&
+      this.queuedMirrors.length > 0 &&
+      !this.mirrorAbortController.signal.aborted
+    ) {
+      const nextVersionId = this.queuedMirrors.shift();
+      if (!nextVersionId) break;
+      this.activeMirrorCount += 1;
+      const task = this.mirrorGitHubVersion(nextVersionId)
+        .catch((error: unknown) => {
+          this.logger.warn(`GitHub 大包后台回源任务异常（${nextVersionId}）`, error);
+        })
+        .finally(() => {
+          this.activeMirrorCount -= 1;
+          this.inflightMirrors.delete(nextVersionId);
+          this.mirrorTasks.delete(nextVersionId);
+          this.drainMirrorQueue();
+        });
+      this.mirrorTasks.set(nextVersionId, task);
+      void task;
+    }
+  }
+
+  private async fetchGitHubBundleResponse(startUrl: string, signal: AbortSignal): Promise<Response> {
+    let currentUrl = startUrl.trim();
+    for (let hop = 0; hop <= GITHUB_MIRROR_MAX_REDIRECTS; hop += 1) {
+      if (!isAllowedGitHubReleaseUrl(currentUrl)) {
+        throw new GitHubMirrorPermanentError(`拒绝拉取非 GitHub 白名单地址：${currentUrl}`);
+      }
+      const resp = await fetch(currentUrl, {
+        method: 'GET',
+        headers: { Accept: 'application/octet-stream, application/zip, */*' },
+        redirect: 'manual',
+        signal,
+      });
+      if (resp.status >= 300 && resp.status < 400) {
+        const location = resp.headers.get('location');
+        await resp.body?.cancel().catch(() => undefined);
+        if (!location) {
+          throw new Error(`GitHub 重定向缺少 Location 头（HTTP ${resp.status}）`);
+        }
+        let nextUrl: string;
+        try {
+          nextUrl = new URL(location, currentUrl).toString();
+        } catch {
+          throw new GitHubMirrorPermanentError('GitHub 重定向目标 URL 无效');
+        }
+        if (!isAllowedGitHubReleaseUrl(nextUrl)) {
+          throw new GitHubMirrorPermanentError(`拒绝跟随非 GitHub 白名单重定向：${nextUrl}`);
+        }
+        currentUrl = nextUrl;
+        continue;
+      }
+      if (!resp.ok || !resp.body) {
+        await resp.body?.cancel().catch(() => undefined);
+        throw new Error(`拉取 GitHub 大包失败（HTTP ${resp.status}）`);
+      }
+      return resp;
+    }
+    throw new Error('GitHub 下载重定向次数过多');
+  }
+
+  private async mirrorGitHubVersion(versionId: string): Promise<void> {
+    if (!this.isMirrorStorageReady() || this.mirrorAbortController.signal.aborted) {
+      return;
+    }
+    const ver = await this.versionRepo.findOne({ where: { id: versionId } });
+    if (
+      !ver ||
+      ver.sourceType !== 'github' ||
+      ver.bundleKey ||
+      (ver.status !== 'approved' && ver.status !== 'pending')
+    ) {
+      return;
+    }
+    if (!isAllowedGitHubReleaseUrl(ver.bundleUrl)) {
+      this.mirrorCooldownUntil.set(versionId, Date.now() + GITHUB_MIRROR_PERMANENT_COOLDOWN_MS);
+      return;
+    }
+    const expectedSha = ver.bundleSha256.trim().toLowerCase();
+    if (!SHA256_HEX_RE.test(expectedSha)) {
+      this.mirrorCooldownUntil.set(versionId, Date.now() + GITHUB_MIRROR_PERMANENT_COOLDOWN_MS);
+      return;
+    }
+
+    const timeoutSignal = AbortSignal.timeout(GITHUB_MIRROR_TIMEOUT_MS);
+    const signal = AbortSignal.any([this.mirrorAbortController.signal, timeoutSignal]);
+    const tmpPath = path.join(os.tmpdir(), `orbit-gh-mirror-${ver.id}-${randomUUID()}.zip.tmp`);
+
+    try {
+      const resp = await this.fetchGitHubBundleResponse(ver.bundleUrl, signal);
+      const declaredLength = Number(resp.headers.get('content-length'));
+      if (Number.isFinite(declaredLength) && declaredLength > GITHUB_MIRROR_MAX_BYTES) {
+        await resp.body?.cancel().catch(() => undefined);
+        throw new GitHubMirrorPermanentError(
+          `GitHub 大包声明体积超限（${declaredLength} bytes > 500 MB）`,
+        );
+      }
+
+      const hash = createHash('sha256');
+      let totalBytes = 0;
+      const source = Readable.fromWeb(resp.body as NodeReadableStream<Uint8Array>);
+      await pipeline(
+        source,
+        async function* (chunks: AsyncIterable<Buffer>) {
+          for await (const chunk of chunks) {
+            signal.throwIfAborted();
+            totalBytes += chunk.length;
+            if (totalBytes > GITHUB_MIRROR_MAX_BYTES) {
+              throw new GitHubMirrorPermanentError('GitHub 大包流式下载超出 500 MB 上限');
+            }
+            hash.update(chunk);
+            yield chunk;
+          }
+        },
+        fs.createWriteStream(tmpPath),
+        { signal },
+      );
+
+      if (totalBytes <= 0) {
+        throw new GitHubMirrorPermanentError('GitHub 大包内容为空');
+      }
+
+      const actualSha256 = hash.digest('hex').toLowerCase();
+      if (actualSha256 !== expectedSha) {
+        this.logger.warn(
+          `GitHub 大包回源 SHA256 校验失败（app=${ver.appId}, ver=${ver.id}, expected=${expectedSha}, actual=${actualSha256}），已丢弃临时文件`,
+        );
+        this.mirrorCooldownUntil.set(versionId, Date.now() + GITHUB_MIRROR_PERMANENT_COOLDOWN_MS);
+        return;
+      }
+
+      const cacheKey = `${GITHUB_MIRROR_KEY_PREFIX}${ver.appId}/${expectedSha.slice(0, 16)}.zip`;
+      await this.s3.putPublicFileStream(cacheKey, tmpPath, totalBytes, actualSha256, 'application/zip', signal);
+
+      const updateFields: { bundleKey: string; bundleSize?: string } = { bundleKey: cacheKey };
+      if (!ver.bundleSize || Number(ver.bundleSize) === 0) {
+        updateFields.bundleSize = String(totalBytes);
+      }
+      await this.versionRepo.update({ id: ver.id }, updateFields);
+      this.mirrorCooldownUntil.delete(versionId);
+      await this.cleanupStaleGitHubMirrors(ver.appId);
+    } catch (error) {
+      if (this.mirrorAbortController.signal.aborted) {
+        return;
+      }
+      const cooldownMs = error instanceof GitHubMirrorPermanentError
+        ? GITHUB_MIRROR_PERMANENT_COOLDOWN_MS
+        : GITHUB_MIRROR_TRANSIENT_COOLDOWN_MS;
+      this.mirrorCooldownUntil.set(versionId, Date.now() + cooldownMs);
+      this.logger.warn(
+        `GitHub 大包回源镜像失败（app=${ver.appId}, ver=${ver.id}）：${error instanceof Error ? error.message : String(error)}`,
+      );
+    } finally {
+      await fs.promises.rm(tmpPath, { force: true }).catch(() => undefined);
+    }
+  }
+
+  private async cleanupStaleGitHubMirrors(appId: string): Promise<void> {
+    if (!this.isMirrorStorageReady() || typeof this.s3.deletePublicObject !== 'function') {
+      return;
+    }
+    try {
+      const app = await this.appRepo.findOne({ where: { id: appId } });
+      const ghVersions = await this.versionRepo.find({
+        where: { appId, sourceType: 'github' },
+        order: { createdAt: 'DESC', id: 'DESC' },
+      });
+      if (ghVersions.length === 0) return;
+
+      const keptVersionIds = new Set<string>();
+      if (app?.activeVersionId) {
+        keptVersionIds.add(app.activeVersionId);
+      }
+      if (ghVersions[0]) {
+        keptVersionIds.add(ghVersions[0].id);
+      }
+      for (const version of ghVersions) {
+        if (isPendingRelease(version)) {
+          keptVersionIds.add(version.id);
+        }
+      }
+
+      const keptKeys = new Set<string>();
+      for (const version of ghVersions) {
+        if (keptVersionIds.has(version.id) && version.bundleKey.startsWith(GITHUB_MIRROR_KEY_PREFIX)) {
+          keptKeys.add(version.bundleKey);
+        }
+      }
+
+      const staleVersions = ghVersions.filter(
+        (version) => !keptVersionIds.has(version.id) && version.bundleKey.startsWith(GITHUB_MIRROR_KEY_PREFIX),
+      );
+      const keysToDelete = new Set<string>();
+      for (const stale of staleVersions) {
+        const oldKey = stale.bundleKey;
+        await this.versionRepo.update({ id: stale.id }, { bundleKey: '' });
+        if (!keptKeys.has(oldKey)) {
+          keysToDelete.add(oldKey);
+        }
+      }
+      for (const oldKey of keysToDelete) {
+        await this.s3.deletePublicObject(oldKey);
+      }
+    } catch (error) {
+      this.logger.warn(`清理旧版 GitHub 镜像缓存失败（app=${appId}）`, error);
+    }
+  }
+
+  private async triggerMirrorForAppActiveVersion(appId: string): Promise<void> {
+    if (!this.isMirrorStorageReady() || this.mirrorAbortController.signal.aborted) {
+      return;
+    }
+    try {
+      const app = await this.appRepo.findOne({ where: { id: appId } });
+      if (!app || app.status === 'deleted' || !app.activeVersionId) return;
+      const ver = await this.versionRepo.findOne({ where: { id: app.activeVersionId, appId } });
+      if (ver && ver.sourceType === 'github' && !ver.bundleKey) {
+        this.scheduleGitHubMirror(ver.id);
+      }
+    } catch {
+      // 懒回源兜底失败不影响游玩计数主流程
+    }
+  }
 
   private reviewableReleases(repo: Repository<MiniAppVersionEntity>, appId: string) {
     const qb = repo.createQueryBuilder('v');
@@ -393,7 +714,15 @@ export class MiniAppsService {
         if (withdrawn && (!active || withdrawn.createdAt > active.createdAt)) recovery = withdrawn;
         else if (a.status === 'suspended' && active?.status === 'approved') recovery = active;
       }
-      const item = toCatalogDTO(a, active, latest, pending, recovery);
+      const item = toCatalogDTO(
+        a,
+        active,
+        latest,
+        pending,
+        recovery,
+        (v) => this.resolveMirrorBundleUrl(v),
+      );
+      this.scheduleMirrorCandidates([active, latest, pending]);
       if (!pending && isDeletableGame(a) && canDeleteGame(user, a)) item.canDeleteGame = true;
       items.push(item);
     }
@@ -462,9 +791,11 @@ export class MiniAppsService {
       ? await this.reviewableReleases(this.versionRepo, appId).orderBy('v.created_at', 'DESC').addOrderBy('v.id', 'DESC').getOne()
       : null;
 
+    this.scheduleMirrorCandidates([active, latest, pending]);
+    const resolveMirror = (v: MiniAppVersionEntity) => this.resolveMirrorBundleUrl(v);
     return {
-      ...toCatalogDTO(app, active ?? undefined, latest, pending ?? undefined),
-      versions: versions.map(toVersionDTO),
+      ...toCatalogDTO(app, active ?? undefined, latest, pending ?? undefined, undefined, resolveMirror),
+      versions: versions.map((v) => toVersionDTO(v, resolveMirror)),
     };
   }
 
@@ -712,8 +1043,18 @@ export class MiniAppsService {
 
     const pending = isPendingRelease(savedVer) ? savedVer : undefined;
     if (pending) await this.notifyPending(user, savedApp, pending);
+    if (savedVer.sourceType === 'github' && !savedVer.bundleKey) {
+      this.scheduleGitHubMirror(savedVer.id);
+    }
 
-    return toCatalogDTO(savedApp, active ?? undefined, savedVer, pending);
+    return toCatalogDTO(
+      savedApp,
+      active ?? undefined,
+      savedVer,
+      pending,
+      undefined,
+      (v) => this.resolveMirrorBundleUrl(v),
+    );
   }
 
   async deleteGame(user: AuthUser, appId: string) {
@@ -847,6 +1188,14 @@ export class MiniAppsService {
       targetUserId: ver.uploaderId,
     }).catch((error: unknown) => this.logger.warn(`工坊审核结果通知发送失败（${ver.id}）`, error));
 
+    if (decision === 'approve' && ver.sourceType === 'github') {
+      if (!ver.bundleKey) {
+        this.scheduleGitHubMirror(ver.id);
+      } else {
+        void this.cleanupStaleGitHubMirrors(app.id);
+      }
+    }
+
     return { ok: true, appId: app.id, versionId: ver.id, status: nextStatus };
   }
 
@@ -855,6 +1204,7 @@ export class MiniAppsService {
     appId: string,
     input: { status?: string; activeVersionId?: string },
   ) {
+    let switchedVersion: MiniAppVersionEntity | null = null;
     await this.dataSource.transaction(async (manager) => {
       const app = await this.lockApp(manager, appId);
       const otherOwner = app.ownerId !== user.userId;
@@ -884,10 +1234,14 @@ export class MiniAppsService {
         if (!version) throw new BadRequestException('仅可回滚到已审核通过的历史版本');
         app.activeVersionId = version.id;
         Object.assign(app, versionMetadata(app, version));
+        switchedVersion = version;
       }
       app.updatedAt = new Date();
       await manager.save(MiniAppEntity, app);
     });
+    if (switchedVersion) {
+      this.scheduleMirrorCandidates([switchedVersion]);
+    }
     return { ok: true };
   }
 
@@ -902,6 +1256,7 @@ export class MiniAppsService {
       .set({ playCount: () => 'play_count + 1' })
       .where('id = :appId AND status <> :deleted', { appId, deleted: 'deleted' })
       .execute();
+    void this.triggerMirrorForAppActiveVersion(appId);
     return { ok: true };
   }
 

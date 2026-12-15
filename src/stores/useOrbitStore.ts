@@ -1585,7 +1585,9 @@ export const useOrbitStore = create<OrbitStoreState>((set, get) => ({
         if (activeVer) {
           remoteBundle = {
             version: activeVer.version,
+            sourceType: activeVer.sourceType,
             bundleUrl: activeVer.bundleUrl,
+            mirrorBundleUrl: activeVer.mirrorBundleUrl,
             bundleSha256: activeVer.bundleSha256,
             bundleSize: activeVer.bundleSize,
             manifest: activeVer.manifest,
