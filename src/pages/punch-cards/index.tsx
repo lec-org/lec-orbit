@@ -523,7 +523,7 @@ export function PunchCardsPage(): JSX.Element {
   const resolvePunchCardsPage = () => {
     if (!game) return null;
     if (tab === 'events') {
-      return <CardActivityList events={game.events} />;
+      return <CardActivityList events={game.events} collection={game.collection} />;
     }
     if (visibleCards.length === 0) {
       return <Card>
