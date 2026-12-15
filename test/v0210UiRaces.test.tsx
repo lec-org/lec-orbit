@@ -4,7 +4,12 @@ import { act } from 'react';
 import { mount, setupDom } from './helpers/queryDom';
 import { flush, member, setupOrbit, state } from './helpers/orbitQueries';
 import { useOrbitStore } from '../src/stores/useOrbitStore';
-import { orbitServerApi } from '../src/services/orbitServerApi';
+import {
+  orbitServerApi,
+  type MiniAppFnLogEntry,
+  type MiniAppSecretSummary,
+  type MiniAppVersionFunctionsSource,
+} from '../src/services/orbitServerApi';
 import * as orbitApi from '../src/services/orbitServerApi';
 import { punchApi } from '../src/services/punchApi';
 import { OrbitHttpError } from '../src/services/dutySync';
@@ -396,6 +401,106 @@ test('MiniAppFunctionsDialog 丢弃乱序 source/secrets/logs 响应并在切换
   } finally {
     await page.unmount();
   }
+});
+
+test('MiniAppFunctionsDialog 切号/登出时重挂载并丢弃上一账号迟到响应，HubPage 同步关闭云函数弹窗', async () => {
+  setupUiEnv();
+  useOrbitStore.setState({
+    ready: true,
+    auth: { ...member('甲', true), permissions: [P.MiniappManage] },
+  });
+
+  const secA = Promise.withResolvers<MiniAppSecretSummary[]>();
+  const secB = Promise.withResolvers<MiniAppSecretSummary[]>();
+  const secLogout = Promise.withResolvers<MiniAppSecretSummary[]>();
+  const srcA = Promise.withResolvers<MiniAppVersionFunctionsSource>();
+  const srcB = Promise.withResolvers<MiniAppVersionFunctionsSource>();
+  const srcLogout = Promise.withResolvers<MiniAppVersionFunctionsSource>();
+  const logA = Promise.withResolvers<MiniAppFnLogEntry[]>();
+  const logB = Promise.withResolvers<MiniAppFnLogEntry[]>();
+  const logLogout = Promise.withResolvers<MiniAppFnLogEntry[]>();
+
+  let callIndex = 0;
+  spyOn(orbitServerApi, 'getMiniAppFunctionsSource').mockImplementation(() => {
+    callIndex += 1;
+    if (callIndex === 1) return srcA.promise;
+    if (callIndex === 2) return srcB.promise;
+    return srcLogout.promise;
+  });
+  let secCall = 0;
+  spyOn(orbitServerApi, 'listMiniAppSecrets').mockImplementation(() => {
+    secCall += 1;
+    if (secCall === 1) return secA.promise;
+    if (secCall === 2) return secB.promise;
+    return secLogout.promise;
+  });
+  let logCall = 0;
+  spyOn(orbitServerApi, 'listMiniAppFnLogs').mockImplementation(() => {
+    logCall += 1;
+    if (logCall === 1) return logA.promise;
+    if (logCall === 2) return logB.promise;
+    return logLogout.promise;
+  });
+
+  const target = {
+    appId: 'app-shared',
+    appName: '共享作品',
+    versionId: 'v-1',
+    canManage: true,
+    initialTab: 'secrets' as const,
+  };
+  const page = await mount(<MiniAppFunctionsDialog target={target} onClose={() => {}} />);
+  try {
+    expect(secCall).toBe(1);
+
+    // 账号甲的请求仍在途时切换到账号乙：scope 变化应强制重挂载并重新拉取
+    await act(async () => {
+      state().setAuthState({ ...member('乙', true), permissions: [P.MiniappManage] });
+      await flush();
+    });
+    expect(secCall).toBe(2);
+
+    // 账号甲的迟到响应先到达，必须被丢弃
+    await act(async () => {
+      secA.resolve([{ name: 'STALE_SECRET_A', updatedBy: '甲', updatedAt: new Date().toISOString() }]);
+      srcA.resolve({ hasFunctions: true, routes: ['/stale'], files: [] });
+      logA.resolve([
+        {
+          requestId: 'stale-req',
+          fnName: 'staleFn',
+          status: 200,
+          durationMs: 1,
+          userId: '甲',
+          createdAt: new Date().toISOString(),
+          logs: [],
+        },
+      ]);
+      await flush();
+    });
+    expect(document.body.textContent).not.toContain('STALE_SECRET_A');
+
+    // 账号乙正常响应到达后展示乙的数据
+    await act(async () => {
+      secB.resolve([{ name: 'FRESH_SECRET_B', updatedBy: '乙', updatedAt: new Date().toISOString() }]);
+      srcB.resolve({ hasFunctions: true, routes: ['/fresh'], files: [] });
+      logB.resolve([]);
+      await flush();
+    });
+    expect(document.body.textContent).toContain('FRESH_SECRET_B');
+
+    // 登出后 scope 再次变化，重挂载清空乙的密钥列表，不得残留展示
+    await act(async () => {
+      state().setAuthState({ authenticated: false, profile: null, permissions: [] });
+      await flush();
+    });
+    expect(document.body.textContent).not.toContain('FRESH_SECRET_B');
+  } finally {
+    await page.unmount();
+  }
+
+  // 验证 HubPage 在切号/登出时自动清空 fnDialogTarget 关闭云函数弹窗
+  const hubSource = readFileSync(new URL('../src/pages/hub/index.tsx', import.meta.url), 'utf8');
+  expect(hubSource).toMatch(/useLayoutEffect\(\(\)\s*=>\s*\{\s*setFnDialogTarget\(null\);\s*\},\s*\[scope\]\)/);
 });
 
 test('SchedulePage 快捷设置浮层使用无玻璃 plain-slider，杜绝玻璃叠玻璃', async () => {

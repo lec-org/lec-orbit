@@ -180,7 +180,6 @@ const browserFallback: OrbitBridge = {
     getState: browserPetState,
     listPacks: async () => [BUILTIN_DEFAULT_PET_PACK],
     importPack: async () => ({ ok: false, message: '请在 Orbit 桌面端管理桌宠包。' }),
-    importPackFromPath: async () => ({ ok: false, message: '请在 Orbit 桌面端管理桌宠包。' }),
     removePack: async () => ({ ok: false, message: '请在 Orbit 桌面端管理桌宠包。' }),
     selectPack: browserPetState,
     pushMessage: async () => undefined,

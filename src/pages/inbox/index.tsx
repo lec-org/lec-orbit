@@ -222,13 +222,20 @@ function normalizeSourceChannel(sourceApp: string): ChannelKey {
   return 'orbit';
 }
 
+const BOT_LEVEL_TONE: Record<'info' | 'success' | 'warning' | 'error', 'brand' | 'success' | 'warning' | 'danger'> = {
+  info: 'brand',
+  success: 'success',
+  warning: 'warning',
+  error: 'danger',
+};
+
 function BotMetadata({ item }: { item: OrbitNotificationItem }) {
   if (item.sourceApp !== 'orbit-bot') return null;
   const { botName, level, url } = parseBotPayload(item.payload);
   return (
     <div className={styles.botMeta}>
       {botName && <Tag className={styles.botName} size="sm">{botName}</Tag>}
-      <Tag size="sm" tone={level === 'error' ? 'danger' : level === 'info' ? 'brand' : level}>{level}</Tag>
+      <Tag size="sm" tone={BOT_LEVEL_TONE[level]}>{level}</Tag>
       {url && <Button size="sm" onClick={() => void getOrbitClient().system.openExternal(url)}>打开链接</Button>}
     </div>
   );

@@ -79,6 +79,31 @@ export async function verifyInstalled(dir: string, target: CapsuleArtifact, conf
   return { rootDir, reader, manifest };
 }
 
+const RENAME_RETRYABLE_CODES = new Set(['EBUSY', 'EPERM', 'EACCES']);
+
+/** Windows 杀毒或索引器短时占用目录句柄时，以短退避重试原子重命名。 */
+async function renameWithWindowsRetry(
+  stage: string,
+  dest: string,
+  signal?: AbortSignal,
+): Promise<void> {
+  const maxAttempts = 5;
+  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+    signal?.throwIfAborted();
+    try {
+      await fs.rename(stage, dest);
+      return;
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException)?.code;
+      if (!code || !RENAME_RETRYABLE_CODES.has(code) || attempt === maxAttempts - 1) {
+        throw error;
+      }
+      if (await exists(dest)) return;
+      await new Promise((resolve) => setTimeout(resolve, 40 * (attempt + 1)));
+    }
+  }
+}
+
 interface InstallOptions extends DownloadOptions {
   /** 仅报告已存在目录的复核异常，下载失败和提交异常不属于本地损坏。 */
   onReuseFailure?: (error: unknown) => void;
@@ -136,7 +161,7 @@ export class CapsuleInstaller {
         if (await exists(dest)) return reuse();
         signal?.throwIfAborted();
         try {
-          await fs.rename(stage, dest);
+          await renameWithWindowsRetry(stage, dest, signal);
         } catch (error) {
           if (!(await exists(dest))) throw error;
           await reuse();

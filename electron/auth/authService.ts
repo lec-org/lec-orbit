@@ -1701,8 +1701,9 @@ export class AuthService {
         };
         this.persistProfile(this.profile);
       }
-      // 失效旧 Orbit/Punch 业务 JWT，使后续考勤/周榜刷新拿到最新头像 claim
+      // 失效旧 Orbit/Punch 业务 JWT 及权限缓存，使后续考勤/周榜刷新拿到最新头像与权限 claim
       this.tokenCache.delete('orbit');
+      this.sessionPermissions = null;
       const auth = this.getState();
       this.emit(auth);
       return { ok: true, auth, message: avatarUrl ? '头像已更新并同步至 LecSSO。' : '已恢复默认头像。' };

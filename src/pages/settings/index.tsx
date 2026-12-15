@@ -221,8 +221,12 @@ export function SettingsPage({ theme }: { theme: BackdropTheme }): JSX.Element {
     }
     const request = ++avatarRequest.current;
     const current = () => request === avatarRequest.current && isCurrentAccount();
-    const failure = avatarUrl === undefined ? '上传头像失败，请重试。'
-      : avatarUrl === null ? '清空头像失败。' : '更新头像链接失败。';
+    let failure = '更新头像链接失败。';
+    if (avatarUrl === undefined) {
+      failure = '上传头像失败，请重试。';
+    } else if (avatarUrl === null) {
+      failure = '清空头像失败。';
+    }
     setAvatarBusy(true);
     setAvatarError(null);
     try {

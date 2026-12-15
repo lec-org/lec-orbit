@@ -25,14 +25,13 @@ import {
   type QuickPunchRequest,
 } from '../src/shared/ipc';
 import {
+  HubLaunchSchema,
   MiniAppBoundsSchema,
   MiniAppDisplayModeSchema,
   MiniAppEngineSchema,
   MiniAppIdSchema,
-  MiniAppLaunchRoomContextSchema,
   MiniAppPermissionScopeSchema,
   MiniAppTypeSchema,
-  OrbitAppManifestSchema,
 } from '../src/shared/miniapp';
 import {
   ImportIcsFileInputSchema,
@@ -835,9 +834,38 @@ function registerIpcHandlers(): void {
   });
 
   const petId = OrbitPetPackManifestSchema.shape.id;
-  ipcMain.handle('orbit:pet:getState', () => windowManager.getDesktopPetState());
-  ipcMain.handle('orbit:pet:listPacks', () => windowManager.listPetPacks());
-  ipcMain.handle('orbit:pet:importPack', async () => {
+  // 校验桌宠 IPC 发送方，严格限定主窗口或桌宠窗口的主帧，阻止沙箱 iframe 或未知窗口越权调用
+  const assertPetIpcSender = (
+    event: Electron.IpcMainInvokeEvent,
+    role: 'main' | 'pet' | 'mainOrPet',
+  ): void => {
+    const matchesMainFrame = (win: BrowserWindow | null) =>
+      Boolean(
+        win &&
+          !win.isDestroyed() &&
+          event.sender === win.webContents &&
+          event.senderFrame === win.webContents.mainFrame,
+      );
+    const allowed =
+      (role === 'main' && matchesMainFrame(windowManager.getMainWindow())) ||
+      (role === 'pet' && matchesMainFrame(windowManager.getPetWindow())) ||
+      (role === 'mainOrPet' &&
+        (matchesMainFrame(windowManager.getMainWindow()) ||
+          matchesMainFrame(windowManager.getPetWindow())));
+    if (!allowed) {
+      throw new Error('拒绝来自未授权窗口或子帧的桌宠 IPC 调用');
+    }
+  };
+  ipcMain.handle('orbit:pet:getState', (event) => {
+    assertPetIpcSender(event, 'mainOrPet');
+    return windowManager.getDesktopPetState();
+  });
+  ipcMain.handle('orbit:pet:listPacks', (event) => {
+    assertPetIpcSender(event, 'mainOrPet');
+    return windowManager.listPetPacks();
+  });
+  ipcMain.handle('orbit:pet:importPack', async (event) => {
+    assertPetIpcSender(event, 'main');
     const choice = await dialog.showOpenDialog({
       title: '导入桌宠包',
       properties: ['openFile'],
@@ -846,21 +874,56 @@ function registerIpcHandlers(): void {
     if (choice.canceled || !choice.filePaths.length) return { ok: false, canceled: true };
     return windowManager.importPetPackFromPath(choice.filePaths[0]);
   });
-  ipcMain.handle('orbit:pet:importPackFromPath', (_, raw) =>
-    windowManager.importPetPackFromPath(z.string().min(1).parse(raw)));
-  ipcMain.handle('orbit:pet:removePack', (_, raw) => windowManager.removePetPack(petId.parse(raw)));
-  ipcMain.handle('orbit:pet:selectPack', (_, raw) => windowManager.selectPetPack(petId.parse(raw)));
-  ipcMain.handle('orbit:pet:pushMessage', (_, raw) => windowManager.pushDesktopPetMessage(DesktopPetMessageSchema.parse(raw)));
-  ipcMain.handle('orbit:pet:notifyBubbleIdle', () => windowManager.handlePetBubbleIdle());
-  ipcMain.handle('orbit:pet:notifyWalletChanged', () => windowManager.notifyPetWalletChanged());
-  ipcMain.handle('orbit:pet:setIgnoreMouseEvents', (_, raw) => windowManager.setPetIgnoreMouseEvents(z.boolean().parse(raw)));
-  ipcMain.handle('orbit:pet:saveAnchorX', (_, raw) => windowManager.savePetAnchorX(z.number().finite().parse(raw)));
-  ipcMain.handle('orbit:pet:startDrag', (_, raw) => windowManager.startPetDrag(FloatingPositionSchema.parse(raw)));
-  ipcMain.handle('orbit:pet:dragMove', (_, raw) => windowManager.movePetDrag(FloatingPositionSchema.parse(raw)));
-  ipcMain.handle('orbit:pet:endDrag', () => windowManager.endPetDrag());
-  ipcMain.handle('orbit:pet:openInbox', () => windowManager.openMainToTab('inbox'));
-  ipcMain.handle('orbit:pet:openSettings', () => windowManager.openMainToTab('settings'));
-  ipcMain.handle('orbit:pet:openExternalUrl', (_, raw) => {
+  ipcMain.handle('orbit:pet:removePack', (event, raw) => {
+    assertPetIpcSender(event, 'main');
+    return windowManager.removePetPack(petId.parse(raw));
+  });
+  ipcMain.handle('orbit:pet:selectPack', (event, raw) => {
+    assertPetIpcSender(event, 'main');
+    return windowManager.selectPetPack(petId.parse(raw));
+  });
+  ipcMain.handle('orbit:pet:pushMessage', (event, raw) => {
+    assertPetIpcSender(event, 'main');
+    return windowManager.pushDesktopPetMessage(DesktopPetMessageSchema.parse(raw));
+  });
+  ipcMain.handle('orbit:pet:notifyBubbleIdle', (event) => {
+    assertPetIpcSender(event, 'pet');
+    return windowManager.handlePetBubbleIdle();
+  });
+  ipcMain.handle('orbit:pet:notifyWalletChanged', (event) => {
+    assertPetIpcSender(event, 'mainOrPet');
+    return windowManager.notifyPetWalletChanged();
+  });
+  ipcMain.handle('orbit:pet:setIgnoreMouseEvents', (event, raw) => {
+    assertPetIpcSender(event, 'pet');
+    return windowManager.setPetIgnoreMouseEvents(z.boolean().parse(raw));
+  });
+  ipcMain.handle('orbit:pet:saveAnchorX', (event, raw) => {
+    assertPetIpcSender(event, 'pet');
+    return windowManager.savePetAnchorX(z.number().finite().parse(raw));
+  });
+  ipcMain.handle('orbit:pet:startDrag', (event, raw) => {
+    assertPetIpcSender(event, 'pet');
+    return windowManager.startPetDrag(FloatingPositionSchema.parse(raw));
+  });
+  ipcMain.handle('orbit:pet:dragMove', (event, raw) => {
+    assertPetIpcSender(event, 'pet');
+    return windowManager.movePetDrag(FloatingPositionSchema.parse(raw));
+  });
+  ipcMain.handle('orbit:pet:endDrag', (event) => {
+    assertPetIpcSender(event, 'pet');
+    return windowManager.endPetDrag();
+  });
+  ipcMain.handle('orbit:pet:openInbox', (event) => {
+    assertPetIpcSender(event, 'pet');
+    return windowManager.openMainToTab('inbox');
+  });
+  ipcMain.handle('orbit:pet:openSettings', (event) => {
+    assertPetIpcSender(event, 'pet');
+    return windowManager.openMainToTab('settings');
+  });
+  ipcMain.handle('orbit:pet:openExternalUrl', (event, raw) => {
+    assertPetIpcSender(event, 'pet');
     const url = new URL(z.string().max(2048).parse(raw));
     if (url.protocol !== 'https:' || url.username || url.password) throw new Error('仅允许 HTTPS 链接');
     return shell.openExternal(url.href);
@@ -971,25 +1034,12 @@ function registerIpcHandlers(): void {
   ipcMain.handle('orbit:hub:listInstalled', () => miniAppPackageManager.listInstalled());
   ipcMain.handle('orbit:hub:getRuntimeSnapshot', () => miniAppContainerManager.getRuntimeSnapshot());
 
-  const hubLaunchSchema = z.object({
-    appId: MiniAppIdSchema,
-    mode: MiniAppDisplayModeSchema.optional(),
-    remoteBundle: z.object({
-      version: z.string().min(1).max(64),
-      bundleUrl: z.string().url(),
-      bundleSha256: z.string().max(128).default(''),
-      bundleSize: z.number().int().min(0).optional(),
-      manifest: OrbitAppManifestSchema.optional(),
-      iconUrl: z.string().optional(),
-    }).optional(),
-    launchRoom: MiniAppLaunchRoomContextSchema.optional(),
-  });
   ipcMain.handle('orbit:hub:prepare', (_e, raw) =>
-    miniAppContainerManager.prepareRemoteBundle(hubLaunchSchema.parse(raw)));
+    miniAppContainerManager.prepareRemoteBundle(HubLaunchSchema.parse(raw)));
   ipcMain.handle('orbit:hub:cancelLaunch', (_e, rawAppId) =>
     miniAppContainerManager.cancelLaunch(MiniAppIdSchema.parse(rawAppId)));
   ipcMain.handle('orbit:hub:launch', (_e, raw) =>
-    miniAppContainerManager.launch(hubLaunchSchema.parse(raw)));
+    miniAppContainerManager.launch(HubLaunchSchema.parse(raw)));
 
   ipcMain.handle('orbit:hub:launchLocalDir', (_e, raw) => {
     const payload = z

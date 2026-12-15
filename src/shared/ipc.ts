@@ -646,7 +646,6 @@ export interface OrbitBridge {
     getState(): Promise<DesktopPetWindowState>;
     listPacks(): Promise<InstalledPetPackSummary[]>;
     importPack(): Promise<ImportPetPackResult>;
-    importPackFromPath(filePath: string): Promise<ImportPetPackResult>;
     removePack(packId: string): Promise<{ ok: boolean; message?: string }>;
     selectPack(packId: string): Promise<DesktopPetWindowState>;
     pushMessage(message: DesktopPetMessageEvent): Promise<void>;

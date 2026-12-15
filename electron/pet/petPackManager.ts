@@ -77,10 +77,14 @@ class PackFiles {
   }
 }
 
+const IGNORED_DIRECTORY_ENTRIES = new Set(['.DS_Store', 'Thumbs.db', '__MACOSX']);
+
 function readDirectory(root: string): PackFiles {
   const pack = new PackFiles();
   function visit(dir: string, prefix: string) {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      // 跳过 macOS / Windows 常见的目录元数据垃圾文件，避免解包导入时误报非法文件
+      if (IGNORED_DIRECTORY_ENTRIES.has(entry.name)) continue;
       const file = path.join(dir, entry.name);
       const name = safeName(prefix + entry.name);
       if (entry.isDirectory()) visit(file, name + '/');
@@ -119,8 +123,17 @@ export class PetPackManager {
       if (!raster.test(name) && !code.test(name)) return null;
       const root = path.join(this.root, packId);
       const file = path.resolve(root, name);
-      if (!file.startsWith(root + path.sep) || !fs.lstatSync(file).isFile()) return null;
-      return path.relative(file, fs.realpathSync.native(file)) === '' ? file : null;
+      const relLogical = path.relative(root, file);
+      if (!relLogical || relLogical.startsWith('..') || path.isAbsolute(relLogical)) return null;
+      if (!fs.lstatSync(file).isFile()) return null;
+      // 分别解析包根目录与目标文件的真实路径：既兼容 macOS /tmp -> /private/tmp 等软链祖先目录，又阻断包内符号链接逃逸
+      const realRoot = fs.realpathSync.native(root);
+      const realFile = fs.realpathSync.native(file);
+      const relReal = path.relative(realRoot, realFile);
+      if (!relReal || relReal.startsWith('..') || path.isAbsolute(relReal) || relReal !== relLogical) {
+        return null;
+      }
+      return file;
     } catch {
       return null;
     }

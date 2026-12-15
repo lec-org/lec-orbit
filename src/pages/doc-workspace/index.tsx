@@ -1,5 +1,5 @@
 /** LecDoc 原生一体化工作区宿主：全屏无缝承载本地 LecDoc 前端包、WebContentsView 坐标同步、弹窗避让与编辑权申请弹窗。 */
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type JSX } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type JSX } from 'react';
 import { Button } from '@lec-space/ui/plain-button';
 import { OrbitModalDialog } from '@/components/ui';
 import { Field, FieldLabel } from '@lec-space/ui/field';
@@ -65,7 +65,7 @@ export function DocWorkspacePage(): JSX.Element {
   const activeRequestPageKey = reqOverridePageKey || currentPageKey;
   const activeRequestTitle = reqOverrideTitle || docState.pageContext?.pageTitle || docState.title || '当前文档';
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (prevScopeRef.current === scope) return;
     prevScopeRef.current = scope;
     closeEditRequest();
@@ -166,18 +166,22 @@ export function DocWorkspacePage(): JSX.Element {
   const handleSubmitEditRequest = async (e: FormEvent) => {
     e.preventDefault();
     if (reqSubmitting) return;
+    const submitScope = selectAccountScope(useOrbitStore.getState());
+    if (submitScope !== scope) return;
     const targetPageKey = activeRequestPageKey;
     if (!targetPageKey) {
       setReqError('请先打开具体文档页面再申请编辑权限。');
       return;
     }
     const session = reqSessionRef.current;
+    const isStillCurrent = () =>
+      reqSessionRef.current === session && selectAccountScope(useOrbitStore.getState()) === submitScope;
     const reason = reqReason.trim() || '申请协作编辑该文档';
     setReqSubmitting(true);
     setReqError(null);
     try {
       const res = await orbitServerApi.createDocEditRequest(targetPageKey, reason);
-      if (reqSessionRef.current !== session) return;
+      if (!isStillCurrent()) return;
       closeEditRequest();
       notifyToast({
         tone: 'success',
@@ -185,10 +189,10 @@ export function DocWorkspacePage(): JSX.Element {
         description: res.description,
       });
     } catch (err) {
-      if (reqSessionRef.current !== session) return;
+      if (!isStillCurrent()) return;
       setReqError(err instanceof Error ? err.message : '提交编辑权限申请失败，请稍后重试。');
     } finally {
-      if (reqSessionRef.current === session) setReqSubmitting(false);
+      if (isStillCurrent()) setReqSubmitting(false);
     }
   };
 

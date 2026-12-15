@@ -32,6 +32,7 @@ import {
   type MiniAppVersionFunctionsSource,
 } from '@/services/orbitServerApi';
 import { notifyToast } from '@/services/orbitToast';
+import { selectAccountScope, useOrbitStore } from '@/stores/useOrbitStore';
 import styles from './MiniAppFunctionsDialog.module.css';
 
 export type FunctionsDialogTab = 'source' | 'secrets' | 'logs';
@@ -68,7 +69,11 @@ function formatTimeCompact(iso: string): string {
 
 export function MiniAppFunctionsDialog(props: MiniAppFunctionsDialogProps): JSX.Element {
   const { target } = props;
-  const key = target ? JSON.stringify([target.appId, target.versionId, target.canManage]) : 'closed';
+  const scope = useOrbitStore(selectAccountScope);
+  // 将当前账号作用域拼入 key，确保切号/登出时强制重挂载弹窗并丢弃上一账号在途请求与状态
+  const key = target
+    ? JSON.stringify([scope, target.appId, target.versionId, target.canManage])
+    : `${scope}:closed`;
   return <FunctionsDialogContent key={key} {...props} />;
 }
 

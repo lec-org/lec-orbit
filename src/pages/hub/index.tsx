@@ -8,7 +8,7 @@ import { GlassButton } from '@lec-space/ui/button';
  * - 支持三态启动与切换：右侧伴随栏（sidepanel）、主区全幅（workspace）、独立窗口（standalone）
  * - 内置本地目录/DevServer 实时调试台 + ZIP 上传（<=100MB RustFS）& GitHub Releases 大包导入 + 审核流
  */
-import { useEffect, useMemo, useRef, useState, type FormEvent, type JSX } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type JSX } from 'react';
 import { Button, IconButton } from '@lec-space/ui/plain-button';
 import { OrbitModalDialog } from '@/components/ui/OrbitModalDialog';
 import { Empty } from '@lec-space/ui/empty';
@@ -409,6 +409,10 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
 
   // 托管云函数工作台弹窗（源码审查 / Secrets / 日志）
   const [fnDialogTarget, setFnDialogTarget] = useState<MiniAppFunctionsDialogTarget | null>(null);
+  // 切号或登出时立即关闭托管云函数弹窗，防止上一账号的密钥或日志残留展示
+  useLayoutEffect(() => {
+    setFnDialogTarget(null);
+  }, [scope]);
   // 作品互动统计 & 评分弹窗（全员可看谁玩过）
   const [engagementTarget, setEngagementTarget] = useState<MiniAppEngagementTarget | null>(null);
   // 点击作者或玩家 Mention 弹出的工作室成员名片
@@ -835,6 +839,9 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
 
       setUploadOpen(false);
       setZipInfo(null);
+      setGhUrl('');
+      setGhSha256('');
+      setGhManifestText('');
       setGhIconUrl('');
       invalidateGitHubFnSelection({ clearFiles: true });
       setUploadChangelog('');

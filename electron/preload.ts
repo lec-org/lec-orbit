@@ -218,7 +218,6 @@ const bridge: OrbitBridge = {
     getState: () => ipcRenderer.invoke('orbit:pet:getState'),
     listPacks: () => ipcRenderer.invoke('orbit:pet:listPacks'),
     importPack: () => ipcRenderer.invoke('orbit:pet:importPack'),
-    importPackFromPath: (filePath) => ipcRenderer.invoke('orbit:pet:importPackFromPath', filePath),
     removePack: (packId) => ipcRenderer.invoke('orbit:pet:removePack', packId),
     selectPack: (packId) => ipcRenderer.invoke('orbit:pet:selectPack', packId),
     pushMessage: (message) => ipcRenderer.invoke('orbit:pet:pushMessage', message),

@@ -8,6 +8,7 @@ import {
   MiniAppPackageManager,
 } from '../electron/miniapp/packageManager';
 import { LocalDB } from '../electron/storage/localDb';
+import { HubLaunchSchema } from '../src/shared/miniapp';
 import { buildTestZip, VALID_MANIFEST } from './helpers/miniappZip';
 
 const validZip = new Uint8Array(buildTestZip([
@@ -321,4 +322,57 @@ test('校园镜像持续分块传输且总耗时超过单次空闲超时时不�
       fetchSpy.mockRestore();
     }
   }, 80);
+});
+
+test('HubLaunchSchema 完整透传 mirrorBundleUrl 与 sourceType 并拒绝非 HTTP(S) 镜像地址', () => {
+  const parsed = HubLaunchSchema.parse({
+    appId: 'demo-game',
+    mode: 'workspace',
+    remoteBundle: {
+      version: '1.0.0',
+      sourceType: 'github',
+      bundleUrl: GITHUB_ORIGIN_URL,
+      mirrorBundleUrl: CAMPUS_MIRROR_URL,
+      bundleSha256: validSha256,
+      bundleSize: 120 * 1024 * 1024,
+    },
+  });
+  expect(parsed.remoteBundle?.sourceType).toBe('github');
+  expect(parsed.remoteBundle?.mirrorBundleUrl).toBe(CAMPUS_MIRROR_URL);
+
+  const rustfsParsed = HubLaunchSchema.parse({
+    appId: 'demo-game',
+    remoteBundle: {
+      version: '1.0.1',
+      sourceType: 'rustfs',
+      bundleUrl: CAMPUS_MIRROR_URL,
+    },
+  });
+  expect(rustfsParsed.remoteBundle?.sourceType).toBe('rustfs');
+  expect(rustfsParsed.remoteBundle?.mirrorBundleUrl).toBeUndefined();
+
+  for (const invalidMirror of ['file:///tmp/evil.zip', 'ftp://mirror.local/a.zip', 'javascript:alert(1)']) {
+    expect(() =>
+      HubLaunchSchema.parse({
+        appId: 'demo-game',
+        remoteBundle: {
+          version: '1.0.0',
+          sourceType: 'github',
+          bundleUrl: GITHUB_ORIGIN_URL,
+          mirrorBundleUrl: invalidMirror,
+        },
+      }),
+    ).toThrow();
+  }
+
+  expect(() =>
+    HubLaunchSchema.parse({
+      appId: 'demo-game',
+      remoteBundle: {
+        version: '1.0.0',
+        sourceType: 'custom',
+        bundleUrl: GITHUB_ORIGIN_URL,
+      },
+    }),
+  ).toThrow();
 });

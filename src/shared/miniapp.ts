@@ -285,6 +285,28 @@ export const MiniAppLaunchRoomContextSchema = z.object({
 });
 export type MiniAppLaunchRoomContext = z.infer<typeof MiniAppLaunchRoomContextSchema>;
 
+export const HubLaunchSchema = z.object({
+  appId: MiniAppIdSchema,
+  mode: MiniAppDisplayModeSchema.optional(),
+  remoteBundle: z
+    .object({
+      version: z.string().min(1).max(64),
+      sourceType: z.enum(['rustfs', 'github']).optional(),
+      bundleUrl: z.string().url(),
+      mirrorBundleUrl: z
+        .string()
+        .url()
+        .refine((u) => /^https?:\/\//i.test(u), '仅允许 HTTP(S) 地址')
+        .optional(),
+      bundleSha256: z.string().max(128).default(''),
+      bundleSize: z.number().int().min(0).optional(),
+      manifest: OrbitAppManifestSchema.optional(),
+      iconUrl: z.string().optional(),
+    })
+    .optional(),
+  launchRoom: MiniAppLaunchRoomContextSchema.optional(),
+});
+
 export interface MiniAppLaunchInput {
   appId: string;
   mode?: MiniAppDisplayMode;

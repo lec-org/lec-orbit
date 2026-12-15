@@ -7,6 +7,7 @@
  */
 import type { DesktopPetMessageEvent, DesktopPetWindowState, ImportPetPackResult } from '../../src/shared/pet';
 import { PetPackManager } from '../pet/petPackManager';
+import { isAllowedPetFrameNavigation } from '../pet/petProtocol';
 import {
   clampPetAnchorX, computePetStageBounds,
 } from '../pet/desktopPetGeometry';
@@ -395,6 +396,14 @@ export class WindowManager {
 
   getMainWindow(): BrowserWindow | null {
     return getAliveWindow(this.mainWindow);
+  }
+
+  getPetWindow(): BrowserWindow | null {
+    return getAliveWindow(this.petWindow);
+  }
+
+  getActivePetPackId(): string {
+    return this.petPacks.getPackById(this.configStore.get().desktopPetPackId).id;
   }
 
   markQuitting(): void {
@@ -1504,6 +1513,7 @@ export class WindowManager {
     if (this.isQuitting || !win?.isVisible() || win.isMinimized()) return;
     let previous: FloatingPoint | undefined;
     const poll = () => {
+      if (win.isDestroyed()) return;
       const point = screen.getCursorScreenPoint();
       if (point.x === previous?.x && point.y === previous.y) return;
       previous = point;
@@ -1552,6 +1562,7 @@ export class WindowManager {
     win.on('minimize', syncCursor);
     win.on('restore', syncCursor);
     const syncBounds = () => {
+      if (win.isDestroyed()) return;
       const bounds = computePetStageBounds(screen.getPrimaryDisplay().workArea);
       const current = win.getBounds();
       if (current.x !== bounds.x || current.y !== bounds.y || current.width !== bounds.width || current.height !== bounds.height) {
@@ -1562,8 +1573,10 @@ export class WindowManager {
     screen.on('display-added', syncBounds);
     screen.on('display-removed', syncBounds);
     screen.on('display-metrics-changed', syncBounds);
-    win.webContents.on('will-frame-navigate', event => {
-      if (!event.isMainFrame && !event.url.startsWith('orbit-pet://pack/')) event.preventDefault();
+    win.webContents.on('will-frame-navigate', (event) => {
+      if (!event.isMainFrame && !isAllowedPetFrameNavigation(event.url, this.getActivePetPackId())) {
+        event.preventDefault();
+      }
     });
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     win.webContents.on('will-navigate', event => event.preventDefault());
@@ -1577,12 +1590,13 @@ export class WindowManager {
       }
     });
     win.once('closed', () => {
-      if (this.petWindow !== win) return;
-      this.petWindow = null;
-      this.petReady = this.petIgnoreMouse = this.petPeekVisible = false;
+      // 无论当前 petWindow 是否已被新窗口替换，都先解绑本窗口注册的 screen 监听器，防止监听器泄漏
       screen.off('display-added', syncBounds);
       screen.off('display-removed', syncBounds);
       screen.off('display-metrics-changed', syncBounds);
+      if (this.petWindow !== win) return;
+      this.petWindow = null;
+      this.petReady = this.petIgnoreMouse = this.petPeekVisible = false;
       syncCursor();
       this.petPendingMessages = [];
     });
@@ -1602,6 +1616,8 @@ export class WindowManager {
   }
 
   private destroyPetWindow(): void {
+    clearInterval(this.petCursorTimer);
+    this.petCursorTimer = undefined;
     this.petPendingMessages = [];
     this.petPeekVisible = false;
     getAliveWindow(this.petWindow)?.destroy();
@@ -1609,7 +1625,7 @@ export class WindowManager {
 
   syncDesktopPetVisibility(): void {
     const cfg = this.configStore.get();
-    if (this.isQuitting || !cfg.desktopPetEnabled) return this.destroyPetWindow();
+    if (this.isQuitting || !this.isAuthenticated() || !cfg.desktopPetEnabled) return this.destroyPetWindow();
     if (cfg.desktopPetDisplayMode === 'always') this.petPeekVisible = false;
     else if (!this.petPeekVisible) {
       this.petWindow?.hide();
@@ -1622,7 +1638,7 @@ export class WindowManager {
 
   pushDesktopPetMessage(message: DesktopPetMessageEvent): void {
     const cfg = this.configStore.get();
-    if (this.isQuitting || !cfg.desktopPetEnabled) return;
+    if (this.isQuitting || !this.isAuthenticated() || !cfg.desktopPetEnabled) return;
     if (cfg.desktopPetDisplayMode === 'on_push') this.petPeekVisible = true;
     const wasVisible = this.petWindow?.isVisible();
     if (!wasVisible) this.syncDesktopPetVisibility();

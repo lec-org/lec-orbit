@@ -104,13 +104,81 @@ test('sandbox entry, local assets and traversal checks', async () => {
   const replacement = manager.importFromZipBuffer(sandbox('./app/index.html'));
   expect(replacement.revision).not.toBe(pack.revision);
   expect(replacement.sandboxEntryUrl).not.toBe(pack.sandboxEntryUrl);
-  const { petAssetResponse } = await import('../electron/pet/petProtocol');
-  const host = { resolvePetPackAsset: manager.resolvePackAssetPath.bind(manager) };
+  const { petAssetResponse, isAllowedPetFrameNavigation } = await import('../electron/pet/petProtocol');
+  let activePackId = pack.id;
+  const host = {
+    resolvePetPackAsset: manager.resolvePackAssetPath.bind(manager),
+    getActivePetPackId: () => activePackId,
+  };
   const response = await petAssetResponse(pack.sandboxEntryUrl!, host);
-  expect(response.headers.get('Access-Control-Allow-Origin')).toBe('*');
-  expect(response.headers.get('Content-Security-Policy')).toContain('connect-src orbit-pet: data: blob:;');
+  expect(response.status).toBe(200);
+  expect(response.headers.get('Access-Control-Allow-Origin')).toBeNull();
+  const csp = response.headers.get('Content-Security-Policy') ?? '';
+  expect(csp).toContain(`script-src orbit-pet://pack/${pack.id}/ 'unsafe-inline';`);
+  expect(csp).toContain(`style-src orbit-pet://pack/${pack.id}/ 'unsafe-inline';`);
+  expect(csp).toContain(`img-src orbit-pet://pack/${pack.id}/ data: blob:;`);
+  expect(csp).toContain(`connect-src orbit-pet://pack/${pack.id}/ data: blob:;`);
   expect(await response.text()).toContain('pet.js');
   expect((await petAssetResponse('orbit-pet://pack/momo/..%2fpet.json', host)).status).toBe(404);
+  expect((await petAssetResponse('orbit-pet://pack/momo/../momo/pet.json', host)).status).toBe(404);
+  expect((await petAssetResponse('orbit-pet://pack/momo/%2e%2e/pet.json', host)).status).toBe(404);
+
+  // 安装第二个桌宠包，验证非激活包的跨包访问与子帧导航均被拦截
+  const otherZip = buildTestZip([
+    { name: 'pet.json', content: JSON.stringify({ ...manifest, id: 'kiki', name: '奇奇', type: 'sandbox', entry: 'app/index.html' }) },
+    files[1],
+    { name: 'app/index.html', content: '<h1>kiki</h1>' },
+  ]);
+  const otherPack = manager.importFromZipBuffer(otherZip);
+  expect((await petAssetResponse(otherPack.sandboxEntryUrl!, host)).status).toBe(404);
+  expect(isAllowedPetFrameNavigation(pack.sandboxEntryUrl!, pack.id)).toBe(true);
+  expect(isAllowedPetFrameNavigation(otherPack.sandboxEntryUrl!, pack.id)).toBe(false);
+  expect(isAllowedPetFrameNavigation('orbit-pet://pack/momo/../kiki/app/index.html', pack.id)).toBe(false);
+  expect(isAllowedPetFrameNavigation('orbit-pet://pack/momo/%2e%2e/kiki/app/index.html', pack.id)).toBe(false);
+  activePackId = 'orbit-default';
+  expect((await petAssetResponse(pack.sandboxEntryUrl!, host)).status).toBe(404);
+  expect(isAllowedPetFrameNavigation(pack.sandboxEntryUrl!, 'orbit-default')).toBe(false);
+});
+
+test('resolvePackAssetPath 兼容软链祖先目录同时阻断包内符号链接逃逸，目录导入跳过系统元数据文件', () => {
+  const sandboxZip = buildTestZip([
+    { name: 'pet.json', content: JSON.stringify({ ...manifest, type: 'sandbox', entry: 'app/index.html' }) },
+    files[1],
+    { name: 'app/index.html', content: '<script src="pet.js"></script>' },
+    { name: 'app/pet.js', content: 'void 0' },
+  ]);
+  manager.importFromZipBuffer(sandboxZip);
+
+  // 通过带符号链接的祖先路径实例化 PetPackManager（复现 macOS /tmp -> /private/tmp 场景）
+  const symlinkAncestor = path.join(dir, 'alias-user-data');
+  fs.symlinkSync(dir, symlinkAncestor, 'dir');
+  const aliasManager = new PetPackManager(symlinkAncestor);
+  expect(aliasManager.resolvePackAssetPath('momo', 'app/pet.js')).toBe(
+    path.join(symlinkAncestor, 'pet-packs/momo/app/pet.js'),
+  );
+
+  // 包内文件符号链接逃逸指向包外敏感文件，必须拒绝
+  const secretFile = path.join(dir, 'secret.js');
+  fs.writeFileSync(secretFile, 'SECRET=1');
+  fs.symlinkSync(secretFile, path.join(dir, 'pet-packs/momo/app/leak.js'));
+  expect(manager.resolvePackAssetPath('momo', 'app/leak.js')).toBeNull();
+
+  // 包内目录符号链接逃逸指向包外目录，即使目标文件本身是普通文件也必须拒绝
+  const externalDir = path.join(dir, 'external-assets');
+  fs.mkdirSync(externalDir, { recursive: true });
+  fs.writeFileSync(path.join(externalDir, 'stolen.js'), 'STOLEN=1');
+  fs.symlinkSync(externalDir, path.join(dir, 'pet-packs/momo/escape'), 'dir');
+  expect(manager.resolvePackAssetPath('momo', 'escape/stolen.js')).toBeNull();
+
+  // 目录导入应自动忽略 .DS_Store、Thumbs.db 与 __MACOSX
+  const source = path.join(dir, 'source-with-junk');
+  fs.mkdirSync(path.join(source, 'images'), { recursive: true });
+  fs.mkdirSync(path.join(source, '__MACOSX'), { recursive: true });
+  fs.writeFileSync(path.join(source, '.DS_Store'), 'junk');
+  fs.writeFileSync(path.join(source, 'Thumbs.db'), 'junk');
+  fs.writeFileSync(path.join(source, '__MACOSX', '._pet.json'), 'junk');
+  for (const f of files) fs.writeFileSync(path.join(source, f.name), f.content);
+  expect(manager.importFromFile(source).id).toBe('momo');
 });
 
 test('text, extension, reserved device names and aggregate limits', () => {
