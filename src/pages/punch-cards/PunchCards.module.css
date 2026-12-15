@@ -460,23 +460,85 @@
   .eventMeta { flex-flow: row wrap; align-items: baseline; column-gap: 10px; }
 }
 
-.detailModal {
+.detailDrawer {
+  width: min(880px, 100vw);
+  gap: 0;
+  padding: 0;
+  --detail-space: clamp(16px, 3vw, 28px);
+}
+
+:global(:root[data-platform]:not([data-platform='darwin'])) :is(.detailDrawer, .detailBackdrop) {
+  --titlebar: max(36px, calc(env(titlebar-area-y, 0px) + env(titlebar-area-height, 0px)));
+  margin-top: var(--titlebar);
+  height: calc(100% - var(--titlebar));
+}
+
+.detailHeader {
+  flex: none;
   display: flex;
-  flex-direction: column;
-  gap: 16px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 20px var(--detail-space);
+  border-bottom: 1px solid var(--lg-border);
+}
+
+.detailTitle,
+.detailMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.detailTitle {
+  font-size: 20px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+
+.detailMeta {
+  font-size: 12px;
+  color: var(--lg-fg-muted);
+}
+
+.detailLayout {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  gap: var(--detail-space);
+  padding: var(--detail-space);
+  overscroll-behavior: contain;
 }
 
 .detailHero {
-  display: grid;
-  grid-template-columns: 160px minmax(0, 1fr);
+  flex: none;
+  width: 38%;
+  align-self: flex-start;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
   gap: 16px;
+  padding: 20px;
+  border-width: 1px;
+  border-style: solid;
+  border-radius: 18px;
+  background: linear-gradient(to bottom, color-mix(in srgb, var(--rarity-accent) 12%, transparent), transparent);
 }
 
 .detailArtWrap {
-  width: 160px;
+  width: min(100%, clamp(140px, 30dvh, 240px));
+  flex: none;
+  border-radius: 11px;
+  box-shadow: 0 8px 20px color-mix(in srgb, var(--rarity-accent) 20%, transparent);
 }
 
 .detailBody {
+  min-width: 0;
+  width: 100%;
+  overflow-wrap: anywhere;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -485,6 +547,7 @@
 .detailEffect {
   margin: 0;
   font-size: 14px;
+  line-height: 1.5;
   font-weight: 600;
 }
 
@@ -495,18 +558,91 @@
   color: var(--lg-fg-muted);
 }
 
-.detailActionsBox {
+.detailActionsBox,
+.actionView {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding-top: 12px;
-  border-top: 1px solid var(--lg-border);
+  gap: 16px;
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
 }
 
-.selectRow {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
+.actionModes {
+  flex: none;
+  width: 100%;
+}
+
+.actionModes button {
+  flex: 1 0 auto;
+  padding-inline: clamp(4px, 1vw, 12px);
+}
+
+/* 仅卡牌操作区采用内联候选，短窗口优先缩小列表，而非遮住下一项或提交按钮。 */
+.memberFields {
+  display: contents;
+}
+
+.memberFields > div,
+.actionView > .selectField,
+.actionView > .detailFooter {
+  flex: none;
+}
+
+.memberFields > div:has([role='listbox']) {
+  flex: 0 1 auto;
+  min-height: 148px;
+}
+
+.memberFields [role='listbox'] {
+  position: static;
+  box-shadow: none;
+  overscroll-behavior: contain;
+}
+
+.memberFields [role='option'] {
+  flex: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .actionView {
+    animation: enterAction 180ms var(--lg-ease-out);
+  }
+}
+
+@keyframes enterAction {
+  from { opacity: 0; translate: 0 5px; }
+}
+
+@media (max-width: 700px) {
+  .detailLayout {
+    flex-direction: column;
+  }
+
+  .detailHero {
+    width: 100%;
+    flex-direction: row;
+    gap: 12px;
+    padding: 12px;
+  }
+
+  .detailArtWrap {
+    width: clamp(64px, 14dvh, 104px);
+  }
+
+  .actionModes button {
+    font-size: 13px;
+  }
+}
+
+@media (max-height: 540px), (max-width: 700px) and (max-height: 680px) {
+  .detailDrawer { --detail-space: 12px; }
+  .detailHeader { padding-block: 10px; }
+  .detailHero { padding: 10px; }
+  .detailArtWrap { width: min(18vw, 22dvh); }
+  .detailLayout, .detailActionsBox, .actionView { gap: 10px; }
+  .detailBody, .detailMeta { gap: 4px; }
+  .detailDesc { font-size: 12px; }
 }
 
 .selectField {
@@ -755,8 +891,8 @@
   gap: 16px;
 }
 
-.page, .detailModal, .conversionForm, .resultBody, .batchFuseFields { font-variant-numeric: tabular-nums; }
+.page, .detailDrawer, .conversionForm, .resultBody, .batchFuseFields { font-variant-numeric: tabular-nums; }
 
 @media (prefers-reduced-motion: reduce) {
-  :is(.page, .detailModal, .resultBody, .conversionForm) * { animation-duration: 0.01ms; animation-iteration-count: 1; transition-duration: 0.01ms; }
+  :is(.page, .detailDrawer, .resultBody, .conversionForm) * { animation-duration: 0.01ms; animation-iteration-count: 1; transition-duration: 0.01ms; }
 }

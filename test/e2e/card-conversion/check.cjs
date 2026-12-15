@@ -2,6 +2,8 @@ const { app, BrowserWindow } = require('electron');
 const assert = require('node:assert/strict');
 const { setTimeout: delay } = require('node:timers/promises');
 
+if (process.env.LIBGL_ALWAYS_SOFTWARE === '1') app.disableHardwareAcceleration();
+
 app.whenReady().then(async () => {
   const win = new BrowserWindow({ show: false, webPreferences: { backgroundThrottling: false, offscreen: true } });
   const js = code => win.webContents.executeJavaScript(code);
@@ -321,8 +323,267 @@ app.whenReady().then(async () => {
   assert.equal(await js("cardConversion.readPending('workshop')"), null);
 
   console.log('PASS Electron card conversion: receipts, account isolation, expiry, storage recovery, boost tiers, error feedback and dialog');
+  await checkCardActions(win, js, wait).catch(async error => {
+    console.error(await js(`({ focus: document.activeElement?.getAttribute('aria-label'),
+      popups: [...document.querySelectorAll('[role=listbox], [role=combobox], [role=alertdialog]')]
+        .map(el => [el.role, el.getAttribute('aria-label'), el.ariaExpanded, el.children.length]),
+      panel: document.querySelector('[role=dialog]')?.innerText })`));
+    throw error;
+  });
   app.exit(0);
 }).catch(error => {
   console.error(error);
   app.exit(1);
 });
+
+async function checkCardActions(win, js, wait) {
+  const capture = async name => {
+    const dir = process.env.ORBIT_UI_CAPTURE_DIR;
+    if (!dir) return;
+    await js('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
+    const image = await win.webContents.capturePage();
+    await require('node:fs/promises').writeFile(require('node:path').join(dir, name + '.png'), image.toPNG());
+  };
+  const key = keyCode => {
+    win.webContents.sendInputEvent({ type: 'keyDown', keyCode });
+    win.webContents.sendInputEvent({ type: 'keyUp', keyCode });
+  };
+  // 使用窗口坐标而非 element.click()，裁切、遮挡、选项失焦都必须让测试失败。
+  async function click(expression) {
+    await wait(`(${expression})?.getBoundingClientRect().width > 0`);
+    const { x, y, hit } = await js(`(() => {
+      const element = ${expression};
+      const rect = element.getBoundingClientRect();
+      const x = Math.round(rect.x + rect.width / 2), y = Math.round(rect.y + rect.height / 2);
+      return { x, y, hit: element.contains(document.elementFromPoint(x, y)) };
+    })()`);
+    assert.ok(hit, `${expression} 在 (${x}, ${y}) 无法点击`);
+    for (const type of ['mouseMove', 'mouseDown', 'mouseUp']) {
+      win.webContents.sendInputEvent({ type, x, y, button: 'left', clickCount: 1 });
+    }
+  }
+  async function resize(width, height) {
+    win.setContentSize(width, height);
+    await wait(`innerWidth === ${width} && innerHeight === ${height}`);
+    await js('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
+  }
+  await resize(1160, 760);
+  await js(`cardConversion.mountCardActions(false);
+    window.panel = () => document.querySelector('[role=dialog][data-open]');
+    window.alertBox = () => document.querySelector('[role=alertdialog]');
+    window.field = label => panel().querySelector('[aria-label="' + label + '"]:not([role=listbox])');
+    window.list = () => panel().querySelector('[role=listbox]:has(button[role=option])');
+    window.handles = () => [...list().querySelectorAll('span')].map(el => el.textContent).filter(text => text.startsWith('@'));
+    window.selectedName = text => [...panel().querySelectorAll('span')].find(el => el.textContent === text);
+    window.option = text => [...document.querySelectorAll('[role=option]')]
+      .find(el => el.getBoundingClientRect().width && el.textContent.includes(text));
+    void 0;`);
+  await wait("workshopButton('复制卡', false) && !panel()");
+  await js("workshopButton('复制卡', false).focus(); document.activeElement.click()");
+  await wait("panel()?.contains(document.activeElement) && workshopButton('赠送给队友')");
+  await js("workshopButton('赠送给队友').click()");
+  await wait("field('选择受赠队友')");
+  await delay(400);
+  await click("field('选择受赠队友')");
+  await wait('list()?.children.length === 15');
+  assert.equal(await js("handles().includes('@member0')"), false, '本人不能是赠送目标');
+  assert.ok(await js("handles().includes('@member1')"), '仍可向其他年级的队友赠送卡牌');
+  assert.equal(await js("workshopButton('确认赠送').disabled"), true);
+  for (const [width, height] of [[1160, 760], [860, 420], [390, 650], [360, 500]]) {
+    await resize(width, height);
+    await capture(`gift-${width}x${height}`);
+    const geometry = await js(`(() => {
+      const rect = list().getBoundingClientRect(), button = workshopButton('确认赠送').getBoundingClientRect();
+      const x = rect.left + rect.width / 2;
+      return {
+        visible: list().contains(document.elementFromPoint(x, rect.top + 4)) &&
+          list().contains(document.elementFromPoint(x, rect.bottom - 4)),
+        height: rect.height, gap: button.top - rect.bottom, buttonBottom: button.bottom,
+        drawerTop: panel().getBoundingClientRect().top,
+        overflow: [...panel().querySelectorAll('*')].some(el =>
+          getComputedStyle(el).overflowX === 'auto' && el.scrollWidth > el.clientWidth),
+      };
+    })()`);
+    console.log(`赠卡候选 ${width}×${height}`, geometry);
+    assert.ok(geometry.visible && geometry.height >= 80 && geometry.gap >= 0 &&
+      geometry.buttonBottom <= height && geometry.drawerTop >= 36 && !geometry.overflow,
+    '避开原生标题栏后，候选和提交按钮仍应在窗口内完整可见');
+  }
+  win.webContents.sendInputEvent({ type: 'char', keyCode: 'x' });
+  await wait("panel()?.textContent.includes('未找到匹配的队友')");
+  key('Escape');
+  await wait("panel() && field('选择受赠队友').ariaExpanded === 'false' && !field('选择受赠队友').value");
+  key('Escape');
+  await wait("!panel() && document.activeElement === workshopButton('复制卡', false)");
+
+  await js("document.activeElement.click()");
+  await wait("workshopButton('赠送给队友') && panel()");
+  await js("workshopButton('赠送给队友').click()");
+  await delay(400);
+  await click("field('选择受赠队友')");
+  await wait('list()?.children.length === 15');
+  await click('list().children[0]');
+  await wait("!list() && selectedName('队友1')");
+
+  // 点击已选姓名立即输入；Esc 仅退出重选；清除后仍可直接键入并重新选择。
+  await click("selectedName('队友1')");
+  await wait("list() && document.activeElement === field('选择受赠队友')");
+  win.webContents.sendInputEvent({ type: 'char', keyCode: '9' });
+  await wait("list()?.children.length === 1 && option('@member9')");
+  key('Escape');
+  await wait("panel() && !list() && selectedName('队友1')");
+  await click("field('清除已选成员')");
+  await wait("list() && document.activeElement === field('选择受赠队友') && workshopButton('确认赠送').disabled");
+  win.webContents.sendInputEvent({ type: 'char', keyCode: '8' });
+  await wait("list()?.children.length === 1 && option('@member8')");
+  key('Enter');
+  await wait("!list() && selectedName('队友8')");
+  await click("selectedName('队友8')");
+  await wait("list()?.children.length === 15 && document.activeElement === field('选择受赠队友')");
+  await click('list().children[0]');
+  await wait("!list() && panel().textContent.includes('@member1') && !workshopButton('确认赠送').disabled");
+  await click("workshopButton('确认赠送')");
+  await wait("alertBox()?.textContent.includes('队友1')");
+  await delay(220);
+  await capture('gift-confirm');
+  key('Escape');
+  await wait("!alertBox() && panel()?.textContent.includes('@member1')");
+  await wait("document.activeElement === workshopButton('确认赠送')");
+  const giftIndex = await js('cardConversion.requests.length');
+  await js("workshopButton('确认赠送').click()");
+  await wait('alertBox()');
+  await js("[...alertBox().querySelectorAll('button')].find(el => el.textContent === '确认赠送').click()");
+  await wait(`cardConversion.requests.length === ${giftIndex + 1}`);
+  const gift = await js(`cardConversion.requests[${giftIndex}].input`);
+  assert.deepEqual([gift.action, gift.cardId, gift.targetId, gift.secondTargetId, gift.copyCardId],
+    ['gift', 'r-0', 'player-1', undefined, undefined]);
+  key('Escape');
+  await wait("alertBox() && panel().querySelector('button[aria-label=关闭]').disabled");
+  await js(`cardConversion.resolve(${giftIndex}, '复制卡已送出')`);
+  await wait("!alertBox() && panel()?.textContent.includes('复制卡已送出')");
+  await js("workshopButton('太棒了').click()");
+  await wait('!panel()');
+
+  await resize(860, 600);
+  await js('cardConversion.mountCardActions(true)');
+  await wait("workshopButton('复制卡', false) && workshopButton('批量融卡')");
+  await js("workshopButton('复制卡', false).click()");
+  await wait("panel() && field('选择复刻卡牌')");
+  await delay(400);
+  await click("field('选择复刻卡牌')");
+  await wait("option('双人卡')");
+  await delay(180);
+  await click("option('双人卡')");
+  await wait("field('第二目标成员') && !option('双人卡') && document.activeElement === field('选择复刻卡牌')");
+  await click("field('选择目标成员')");
+  await wait('list()?.children.length === 6');
+  assert.deepEqual(await js('handles()'), ['@member0', '@member3', '@member6', '@member9', '@member12', '@member15']);
+  await click('list().children[0]');
+  await wait("!list() && panel().textContent.includes('@member0')");
+  await click("field('第二目标成员')");
+  await wait("list()?.children.length === 5 && !option('@member0')");
+  await resize(390, 640);
+  key('Up');
+  await wait('list()?.scrollTop > 0');
+  assert.ok(await js(`(() => {
+    const rect = list().lastElementChild.getBoundingClientRect();
+    return list().lastElementChild.contains(document.elementFromPoint(rect.left + 18, rect.bottom - 8));
+  })()`), '键盘移动到最后一名时须自动滚动并显示该候选');
+  await capture('copy-two-targets');
+  key('Enter');
+  await wait("!list() && panel().textContent.includes('@member15') && !workshopButton('发动卡牌').disabled");
+  await js("workshopButton('赠送给队友').click()");
+  await wait("workshopButton('确认赠送')?.disabled");
+  await js("workshopButton('使用卡牌').click()");
+  await wait("panel().textContent.includes('@member0') && panel().textContent.includes('@member15')");
+  const useIndex = await js('cardConversion.requests.length');
+  await js("workshopButton('发动卡牌').click()");
+  await wait(`cardConversion.requests.length === ${useIndex + 1}`);
+  const use = await js(`cardConversion.requests[${useIndex}].input`);
+  assert.deepEqual([use.action, use.cardId, use.copyCardId, use.targetId, use.secondTargetId],
+    ['use', 'r-0', 'pair', 'player-0', 'player-15']);
+  await js(`cardConversion.reject(${useIndex}, 400)`);
+  await wait("!workshopButton('发动卡牌').disabled && panel().textContent.includes('@member15')");
+
+  await resize(1080, 700);
+  await js("workshopButton('融卡').click()");
+  await wait("field('第二张材料')");
+  await delay(180);
+  await click("field('第二张材料')");
+  await wait("option('第二张卡')");
+  await delay(180);
+  await click("option('第二张卡')");
+  await wait("!option('第二张卡') && !workshopButton('确认融卡').disabled");
+  await js("tierRadio('一档').click()");
+  await wait("workshopButton('确认融卡 · 12 乐币')");
+  const fuseIndex = await js('cardConversion.requests.length');
+  await js("workshopButton('确认融卡 · 12 乐币').click()");
+  await wait(`cardConversion.requests[${fuseIndex}]?.input.secondCardId === 'r-1'`);
+  await js(`cardConversion.reject(${fuseIndex}, 400, '材料暂不可用')`);
+  await wait("panel()?.textContent.includes('材料暂不可用')");
+  assert.equal(await js("tierRadio('一档').getAttribute('aria-checked')"), 'true');
+  assert.equal(await js("workshopButton('确认融卡 · 12 乐币').disabled"), false);
+  await capture('fuse-retry');
+
+  // 切换账号后旧用卡响应不能关闭或覆盖新账号的操作区。
+  await js("workshopButton('使用卡牌').click()");
+  await wait("workshopButton('发动卡牌')?.disabled === false");
+  const staleIndex = await js('cardConversion.requests.length');
+  await js("workshopButton('发动卡牌').click()");
+  await wait(`cardConversion.requests.length === ${staleIndex + 1}`);
+  await js("cardConversion.switchAccount('another')");
+  await wait("!panel() && !document.querySelector('[role=dialog]')");
+  await js("workshopButton('第二张卡', false).click()");
+  await wait("panel()?.textContent.includes('第二张卡') && !field('选择目标成员')?.disabled");
+  await js(`cardConversion.resolve(${staleIndex}, '旧账号用卡结果')`);
+  await delay(400);
+  assert.ok(await js("panel()?.textContent.includes('第二张卡') && !document.body.textContent.includes('旧账号用卡结果')"));
+  await click("field('选择目标成员')");
+  await wait('list()?.children.length === 5');
+  assert.deepEqual(await js('handles()'), ['@member3', '@member6', '@member9', '@member12', '@member15']);
+
+  // 老服务端没有可靠的玩家编号；名单更新时，不能再向现已失效的已选对象提交。
+  await js('cardConversion.setRoster(undefined)');
+  await wait('list()?.children.length === 16');
+  await click("workshopButton('赠送给队友')");
+  await wait("field('选择受赠队友')");
+  await click("field('选择受赠队友')");
+  await wait('list()?.children.length === 16');
+  await js('list().children[0].click()');
+  await wait("!list() && !workshopButton('确认赠送').disabled");
+  await js("cardConversion.setRoster('player-0')");
+  await wait("field('选择受赠队友') && workshopButton('确认赠送').disabled");
+  await js("cardConversion.setRoster('player-0', 1)");
+  await wait("panel().textContent.includes('当前没有可受赠的队友') && workshopButton('确认赠送').disabled");
+
+  // 同年级的 3 号仍是已选接收者，但移除 6 号后没有其他供给方；原卡和复刻规则一致。
+  for (const card of ['神偷奶爸', '复制卡']) {
+    await js("cardConversion.mountCardActions(true); cardConversion.setRoster('player-0', 7)");
+    await wait("!document.querySelector('[role=dialog]') && workshopButton('神偷奶爸', false)");
+    await js(`workshopButton('${card}', false).click()`);
+    await wait('panel()');
+    await delay(400);
+    if (card === '复制卡') {
+      await click("field('选择复刻卡牌')");
+      await wait("option('神偷奶爸')");
+      await delay(180);
+      await click("option('神偷奶爸')");
+      await wait("!option('神偷奶爸') && document.activeElement === field('选择复刻卡牌')");
+    }
+    await click("field('选择目标成员')");
+    await wait('list()?.children.length === 2');
+    assert.deepEqual(await js('handles()'), ['@member3', '@member6']);
+    await click('list().children[0]');
+    await wait("selectedName('队友3') && !workshopButton('发动卡牌').disabled");
+    await js("cardConversion.setRoster('player-0', 4)");
+    await wait("panel().textContent.includes('另一名同年级队友提供时长') && !field('选择目标成员') && workshopButton('发动卡牌').disabled");
+    await js("cardConversion.setRoster('player-0', 2); workshopButton('赠送给队友').click()");
+    await click("field('选择受赠队友')");
+    await wait('list()?.children.length === 1');
+    await click('list().children[0]');
+    await wait("selectedName('队友1') && !workshopButton('确认赠送').disabled");
+    await js("cardConversion.setRoster(undefined, 1); workshopButton('使用卡牌').click()");
+    await wait("field('选择目标成员') && !panel().textContent.includes('另一名同年级队友提供时长')");
+  }
+  console.log('PASS Electron card actions: recipient visibility, refocus, cross-grade gift, same-grade copy, distinct targets, donor availability, legacy roster, fuse retry and account change');
+}

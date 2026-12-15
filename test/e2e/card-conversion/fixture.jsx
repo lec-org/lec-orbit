@@ -33,7 +33,7 @@ const fixture = window.cardConversion = {
     };
     fixture.restoreStorage = () => { Storage.prototype.getItem = getItem; };
   },
-  switchAccount(subject, game) {
+  switchAccount(subject, game = useOrbitStore.getState().cardGame) {
     useOrbitStore.setState({
       auth: { authenticated: true, profile: { subject }, isStudioMember: true, isAdmin: false },
       cardGame: { ...game, conversionViewer: { subject, scope: subject } },
@@ -43,6 +43,10 @@ const fixture = window.cardConversion = {
     const current = useOrbitStore.getState().cardGame;
     if (!current) return;
     useOrbitStore.setState({ cardGame: { ...current, points: { ...current.points, balance } } });
+  },
+  setRoster(viewerPlayerId, count) {
+    const game = useOrbitStore.getState().cardGame;
+    useOrbitStore.setState({ cardGame: { ...game, viewerPlayerId, players: game.players.slice(0, count) } });
   },
   resolve(index, result) {
     responses[index].resolve({
@@ -91,6 +95,32 @@ const fixture = window.cardConversion = {
       },
     });
     root.render(<UIProvider locale="zh-CN" colorScheme={batch ? 'dark' : 'light'}><PunchCardsPage key={workshopMountId} /></UIProvider>);
+  },
+  mountCardActions(batch) {
+    document.documentElement.dataset.platform = 'win32';
+    document.documentElement.dataset.theme = batch ? 'dark' : 'light';
+    fixture.mountWorkshop(36, batch);
+    const game = useOrbitStore.getState().cardGame;
+    const transfer = { id: 'r-thief', rarity: 'R', name: '神偷奶爸', targetMode: 'recipient', effect: '从随机队友处转移时长给指定成员。' };
+    useOrbitStore.setState({ cardGame: {
+      ...game,
+      viewerPlayerId: 'player-0',
+      players: Array.from({ length: 16 }, (_, i) => ({
+        id: `player-${i}`, username: `member${i}`, displayName: `队友${i}`, enrollYear: 2024 + i % 3,
+      })),
+      collection: [{
+        ...game.collection[0], name: '复制卡', requiresCopyCard: true, type: '主动卡', stat: '本周有效',
+        effect: '复刻本周团队已结算的一张主动卡。',
+        detail: '复制效果减半，最多增加 1 小时。使用前需要先选择已结算的主动卡，再按卡牌效果选择目标。',
+      }, { ...game.collection[1], targetMode: 'other' }, ...game.collection.slice(2), {
+        ...transfer, quantity: 1, unlocked: true, usable: true,
+      }],
+      copyableCards: [
+        { id: 'pair', rarity: 'R', name: '双人卡', targetMode: 'two', effect: '选择两名不同的队友。' },
+        { id: 'single', rarity: 'N', name: '单人卡', targetMode: 'other', effect: '选择一名队友。' },
+        transfer,
+      ],
+    } });
   },
 };
 const responses = [];

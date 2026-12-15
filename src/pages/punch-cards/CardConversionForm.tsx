@@ -141,6 +141,7 @@ export function CardConversionForm({
         <div className={styles.selectField}>
           <span>第二张材料</span>
           <Select
+            fullWidth
             aria-label="第二张材料"
             value={secondCardId}
             placeholder={materials.length ? '选择同品质卡牌' : '还缺一张同品质卡牌'}
@@ -340,7 +341,7 @@ export function CardConversionPending({
   return (
     <div className={styles.conversionForm}>
       <Callout tone="info">
-        {label}待确认。关闭弹窗、刷新页面或重启应用后仍会保留。请先确认这笔操作，再发起新的融卡、拆卡或批量融卡。
+        {label}待确认。关闭面板、刷新页面或重启应用后仍会保留。请先确认这笔操作，再发起新的融卡、拆卡或批量融卡。
         {missing && (expired
           ? ' 已超过 24 小时的重试期限。仍可查询原回执，或放弃待确认记录。'
           : ' 暂无回执，可以使用原编号重试结算。')}

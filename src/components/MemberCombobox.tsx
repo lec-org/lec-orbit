@@ -204,8 +204,10 @@ export function MemberCombobox({
         ) : null}
       </div>;
     }
+    // 从已选姓名切回搜索时，点击回调里还没有 input；只在主动展开挂载时补焦点。
     return <input
       ref={inputRef}
+      autoFocus={open && !disabled}
       type="text"
       role="combobox"
       aria-label={label}
