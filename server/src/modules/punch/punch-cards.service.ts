@@ -886,6 +886,7 @@ export class PunchCardsService {
         currentSsrRateBps: getEffectiveCardDrawWeights(player.pitySSR).SSR,
       },
       collection,
+      viewerPlayerId: user.userId,
       players: ctx.players.map((member) => ({
         id: member.id,
         username: member.username,
