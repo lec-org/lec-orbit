@@ -81,6 +81,12 @@ import {
   MiniAppFunctionsDialog,
   type MiniAppFunctionsDialogTarget,
 } from './MiniAppFunctionsDialog';
+import {
+  findMissingFunctionRoutes,
+  parseManifestFunctionsPreview,
+  readSelectedGitHubFunctionFiles,
+  type SelectedGitHubFunctionFile,
+} from './githubFunctionsHelper';
 import styles from './Hub.module.css';
 
 type HubFilterTab = 'all' | 'miniapp' | 'minigame' | 'mine' | 'pending';
@@ -374,7 +380,32 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
   // GitHub 导入字段
   const [ghUrl, setGhUrl] = useState('');
   const [ghSha256, setGhSha256] = useState('');
+  const [ghIconUrl, setGhIconUrl] = useState('');
   const [ghManifestText, setGhManifestText] = useState('');
+  const [ghFnFiles, setGhFnFiles] = useState<SelectedGitHubFunctionFile[]>([]);
+  const [ghFnLoading, setGhFnLoading] = useState(false);
+  const ghFnReadSeqRef = useRef(0);
+  const ghFnLoadingRef = useRef(false);
+  const ghFnFilesInputRef = useRef<HTMLInputElement | null>(null);
+  const ghFnDirInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => () => {
+    ghFnReadSeqRef.current += 1;
+    ghFnLoadingRef.current = false;
+  }, []);
+
+  const ghManifestFunctions = useMemo(
+    () => parseManifestFunctionsPreview(ghManifestText),
+    [ghManifestText],
+  );
+  const ghMissingRoutes = useMemo(
+    () => (ghManifestFunctions ? findMissingFunctionRoutes(ghManifestFunctions.routes, ghFnFiles) : []),
+    [ghManifestFunctions, ghFnFiles],
+  );
+  const ghFnTotalBytes = useMemo(
+    () => ghFnFiles.reduce((sum, item) => sum + item.sizeBytes, 0),
+    [ghFnFiles],
+  );
 
   // 托管云函数工作台弹窗（源码审查 / Secrets / 日志）
   const [fnDialogTarget, setFnDialogTarget] = useState<MiniAppFunctionsDialogTarget | null>(null);
@@ -633,20 +664,73 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
     }
   };
 
+  const invalidateGitHubFnSelection = (opts?: { clearFiles?: boolean; clearError?: boolean }) => {
+    ghFnReadSeqRef.current += 1;
+    ghFnLoadingRef.current = false;
+    setGhFnLoading(false);
+    if (opts?.clearFiles) {
+      setGhFnFiles([]);
+    }
+    if (opts?.clearError) {
+      setUploadErr(null);
+    }
+  };
+
+  const handleUploadOpenChange = (open: boolean) => {
+    if (!open) {
+      invalidateGitHubFnSelection();
+    }
+    setUploadOpen(open);
+  };
+
+  const handleUploadSourceChange = (nextSource: 'zip' | 'github') => {
+    if (nextSource !== 'github') {
+      invalidateGitHubFnSelection();
+    }
+    setUploadSource(nextSource);
+  };
+
   const openUploadDialog = (target: WorkshopWork | null = null) => {
     if (target || uploadTarget) {
       setUploadSource('zip');
       setZipInfo(null);
       setGhUrl('');
       setGhSha256('');
+      setGhIconUrl('');
       setGhManifestText('');
+      invalidateGitHubFnSelection({ clearFiles: true });
       setUploadChangelog('');
       setUploadChannel('release');
       setDirectPublish(false);
+    } else {
+      invalidateGitHubFnSelection();
     }
     setUploadTarget(target);
     setUploadErr(null);
     setUploadOpen(true);
+  };
+
+  const handleSelectGitHubFnFiles = async (selectedFiles: readonly File[]) => {
+    if (selectedFiles.length === 0) return;
+    const seq = ghFnReadSeqRef.current + 1;
+    ghFnReadSeqRef.current = seq;
+    ghFnLoadingRef.current = true;
+    setGhFnLoading(true);
+    setGhFnFiles([]);
+    setUploadErr(null);
+    try {
+      const { files } = await readSelectedGitHubFunctionFiles(selectedFiles);
+      if (ghFnReadSeqRef.current !== seq) return;
+      ghFnLoadingRef.current = false;
+      setGhFnFiles(files);
+      setGhFnLoading(false);
+    } catch (err) {
+      if (ghFnReadSeqRef.current !== seq) return;
+      ghFnLoadingRef.current = false;
+      setGhFnFiles([]);
+      setGhFnLoading(false);
+      setUploadErr(err instanceof Error ? err.message : '读取云函数源码文件失败');
+    }
   };
 
   const handlePickZip = async () => {
@@ -672,6 +756,10 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
 
   const handleSubmitUpload = async (e: FormEvent) => {
     e.preventDefault();
+    if (uploadSource === 'github' && (ghFnLoadingRef.current || ghFnLoading)) {
+      setUploadErr('云函数源码正在读取中，请等待读取完成后再提交');
+      return;
+    }
     setUploadErr(null);
     setUploadSubmitting(true);
     try {
@@ -711,16 +799,44 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
           setUploadErr(`清单的作品 ID 是 ${manifest.id}，请使用 ID 为 ${uploadTarget.appId} 的清单。`);
           return;
         }
+        const cleanGhIconUrl = ghIconUrl.trim();
+        if (cleanGhIconUrl && !cleanGhIconUrl.startsWith('https://')) {
+          setUploadErr('图标直链仅支持 https:// 开头的图片地址');
+          return;
+        }
+        if (manifest.functions) {
+          if (ghFnFiles.length === 0) {
+            setUploadErr(`manifest.functions 已声明，请先选择 ${manifest.functions.dir}/ 云函数源码文件`);
+            return;
+          }
+          const missing = findMissingFunctionRoutes(manifest.functions.routes, ghFnFiles);
+          if (missing.length > 0) {
+            setUploadErr(
+              `云函数缺少以下路由入口文件：${missing.join('、')}（需提供 .ts / .js / .mjs）`,
+            );
+            return;
+          }
+        } else if (ghFnFiles.length > 0) {
+          setUploadErr('已选择云函数源码文件，请先在 orbit.manifest.json 中声明 functions 与 cloud.functions 权限');
+          return;
+        }
         await orbitServerApi.importGitHubMiniApp({
           bundleUrl: ghUrl.trim(),
           bundleSha256: ghSha256.trim(),
+          iconUrl: ghIconUrl.trim() || undefined,
           manifest,
+          functionFiles:
+            ghFnFiles.length > 0
+              ? ghFnFiles.map(({ path, contentBase64 }) => ({ path, contentBase64 }))
+              : undefined,
           ...submission,
         });
       }
 
       setUploadOpen(false);
       setZipInfo(null);
+      setGhIconUrl('');
+      invalidateGitHubFnSelection({ clearFiles: true });
       setUploadChangelog('');
       await refreshHubData({ afterWrite: true });
       const resolveTitle = () => {
@@ -834,6 +950,9 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
   ];
 
   const getSubmissionLabel = () => {
+    if (uploadSource === 'github' && ghFnLoading) {
+      return '读取源码中…';
+    }
     if (uploadTarget) {
       return '提交审核';
     }
@@ -889,6 +1008,11 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
         value={ghSha256}
         onValueChange={setGhSha256}
       />
+      <Input
+        placeholder="图标直链 iconUrl（选填，仅支持 https:// 图片地址）"
+        value={ghIconUrl}
+        onValueChange={setGhIconUrl}
+      />
       <Textarea
         className={styles.textarea}
         rows={5}
@@ -896,6 +1020,107 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
         value={ghManifestText}
         onValueChange={setGhManifestText}
       />
+      {(ghManifestFunctions || ghFnFiles.length > 0 || ghFnLoading) && (
+        <div className={styles.ghFnBox}>
+          <div className={styles.ghFnHeader}>
+            <span className={styles.ghFnTitle}>
+              <Cloud size={13} /> 云函数源码文件（{ghManifestFunctions?.dir ?? 'functions'}/）
+            </span>
+            <div className={styles.ghFnActions}>
+              <input
+                ref={ghFnFilesInputRef}
+                type="file"
+                multiple
+                accept=".ts,.js,.mjs,.json,.wasm"
+                className={styles.hiddenFileInput}
+                onChange={(ev) => {
+                  const picked = Array.from(ev.target.files ?? []);
+                  ev.target.value = '';
+                  void handleSelectGitHubFnFiles(picked);
+                }}
+              />
+              <input
+                ref={(el) => {
+                  ghFnDirInputRef.current = el;
+                  el?.setAttribute('webkitdirectory', '');
+                }}
+                type="file"
+                multiple
+                className={styles.hiddenFileInput}
+                onChange={(ev) => {
+                  const picked = Array.from(ev.target.files ?? []);
+                  ev.target.value = '';
+                  void handleSelectGitHubFnFiles(picked);
+                }}
+              />
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                icon={<Code2 size={13} />}
+                disabled={uploadSubmitting}
+                onClick={() => ghFnFilesInputRef.current?.click()}
+              >
+                选择源码文件
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                icon={<FolderOpen size={13} />}
+                disabled={uploadSubmitting}
+                onClick={() => ghFnDirInputRef.current?.click()}
+              >
+                选择目录
+              </Button>
+              {(ghFnFiles.length > 0 || ghFnLoading) && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  disabled={uploadSubmitting}
+                  onClick={() => invalidateGitHubFnSelection({ clearFiles: true, clearError: true })}
+                >
+                  清空
+                </Button>
+              )}
+            </div>
+          </div>
+          {ghFnFiles.length > 0 && (
+            <ul className={styles.ghFnFileList}>
+              {ghFnFiles.map((file) => (
+                <li key={file.path} className={styles.ghFnFileItem}>
+                  <span className={styles.ghFnFilePath}>{file.path}</span>
+                  <span className={styles.ghFnFileSize}>{formatBytesCompact(file.sizeBytes)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className={styles.ghFnMeta}>
+            {ghFnLoading && (
+              <span>正在读取云函数源码文件…</span>
+            )}
+            {!ghFnLoading && ghFnFiles.length > 0 && (
+              <span>已选 {ghFnFiles.length} 个文件 · 共 {formatBytesCompact(ghFnTotalBytes)}</span>
+            )}
+            {!ghFnLoading && ghManifestFunctions && ghMissingRoutes.length === 0 && ghFnFiles.length > 0 && (
+              <span className={styles.ghFnOk}>
+                已覆盖全部声明路由：{ghManifestFunctions.routes.join('、')}
+              </span>
+            )}
+            {!ghFnLoading && ghManifestFunctions && ghMissingRoutes.length > 0 && (
+              <span className={styles.ghFnWarn}>
+                待补齐路由入口：{ghMissingRoutes.join('、')}（需 .ts / .js / .mjs）
+              </span>
+            )}
+            {!ghFnLoading && !ghManifestFunctions && ghFnFiles.length > 0 && (
+              <span className={styles.ghFnWarn}>
+                当前 manifest 未声明 functions，请先在清单中添加 functions 与 cloud.functions 权限
+              </span>
+            )}
+          </div>
+        </div>
+      )}
     </div>;
   };
   const renderDeveloperTools = () => {
@@ -1754,7 +1979,7 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
       {/* 上传 / GitHub 导入 Dialog */}
       <OrbitModalDialog
         open={uploadOpen}
-        onOpenChange={setUploadOpen}
+        onOpenChange={handleUploadOpenChange}
         size="md"
         title={uploadTarget ? `上传《${uploadTarget.name}》的新版本` : '发布作品到 Orbit 工坊'}
         description={uploadTarget
@@ -1764,7 +1989,7 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
         <form className={styles.dialogBody} onSubmit={handleSubmitUpload}>
           <SegmentedControl
             value={uploadSource}
-            onValueChange={(v) => setUploadSource(v as 'zip' | 'github')}
+            onValueChange={(v) => handleUploadSourceChange(v as 'zip' | 'github')}
             options={[
               { value: 'zip', label: '上传 ZIP / .lecapp（≤ 100MB）' },
               { value: 'github', label: 'GitHub Releases 导入（大包）' },
@@ -1805,10 +2030,15 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
           {uploadErr && <Callout tone="danger">{uploadErr}</Callout>}
 
           <div className={styles.dialogFooter}>
-            <Button variant="secondary" size="sm" onClick={() => setUploadOpen(false)}>
+            <Button variant="secondary" size="sm" onClick={() => handleUploadOpenChange(false)}>
               取消
             </Button>
-            <Button variant="primary" size="sm" type="submit" disabled={uploadSubmitting}>
+            <Button
+              variant="primary"
+              size="sm"
+              type="submit"
+              disabled={uploadSubmitting || (uploadSource === 'github' && ghFnLoading)}
+            >
               {getSubmissionLabel()}
             </Button>
           </div>

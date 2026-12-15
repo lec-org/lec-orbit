@@ -17,7 +17,7 @@ describe('NestJS 12 (@nestjs/platform-node) HTTP 与 rawBody 冒烟测试', () =
 
   @Controller()
   class BodyLimitSmokeController {
-    @Post(['team-ledger/admin/entries', 'body-limit-smoke'])
+    @Post(['team-ledger/admin/entries', 'api/v1/apps/import-github', 'body-limit-smoke'])
     echo(@Body() body: { proofFileBase64: string }) {
       return { length: body.proofFileBase64.length };
     }
@@ -107,6 +107,21 @@ describe('NestJS 12 (@nestjs/platform-node) HTTP 与 rawBody 冒烟测试', () =
     const oversized = await post('/team-ledger/admin/entries', JSON.stringify({ proofFileBase64: 'A'.repeat(3 * 1024 * 1024) }));
     expect(oversized.status).toBe(413);
     await oversized.text();
+
+    // GitHub 导入端点单独放宽至 8 MiB（承接 5 MiB 云函数源码的 Base64 载荷），且不放宽其他端点
+    const fnBody = JSON.stringify({ proofFileBase64: Buffer.alloc(5 * 1024 * 1024).toString('base64') });
+    const ghImportOk = await post('/api/v1/apps/import-github', fnBody);
+    expect(ghImportOk.status).toBe(201);
+    expect(await ghImportOk.json()).toEqual({ length: Math.ceil((5 * 1024 * 1024) / 3) * 4 });
+    const ghImportOther = await post('/body-limit-smoke', fnBody);
+    expect(ghImportOther.status).toBe(413);
+    await ghImportOther.text();
+    const ghImportTooBig = await post(
+      '/api/v1/apps/import-github',
+      JSON.stringify({ proofFileBase64: 'A'.repeat(8 * 1024 * 1024) }),
+    );
+    expect(ghImportTooBig.status).toBe(413);
+    await ghImportTooBig.text();
   });
 
   it('OrbitHttpExceptionFilter 透出 BadRequestException 中文消息而非覆盖为 Bad Request', async () => {
