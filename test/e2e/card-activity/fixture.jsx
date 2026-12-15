@@ -23,14 +23,31 @@ const collection = [
 ];
 
 const gu = { displayName: '顾清', username: 'guqing' };
+const anotherGu = { ...gu, username: 'another.gu' };
 const zhou = { displayName: '周予安', username: 'zhouyuan' };
 const lin = { displayName: '林清扬', username: 'linqingyang.researchanddevelopment' };
 const longName = { displayName: '长名字'.repeat(30), username: 'profile.long' };
-const members = [{ ...gu, username: 'another.gu' }, gu, zhou, lin, longName].map(({ displayName, username }, i) => ({
+const members = [anotherGu, gu, zhou, lin, longName].map(({ displayName, username }, i) => ({
   id: `sso-${i}`, name: displayName, username, roles: ['member'], social: {}, enrollYear: 2025,
   avatar: `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect width="24" height="24" fill="${['#475569', '#468998', '#8e6ba8', '#b26848', '#677ab5'][i]}"/><circle cx="12" cy="9" r="4" fill="white"/><circle cx="12" cy="23" r="8" fill="white"/></svg>`)}`,
 }));
 window.setActivityDirectory = ready => useOrbitStore.setState({ studioMembers: ready ? members : [] });
+// 同名成员始终在榜且排在首位，随后再加入 @guqing 本人的考勤记录。
+window.setActivityAttendance = includeGu => {
+  const other = { ...anotherGu, userId: 'punch-other', realName: '顾清' };
+  const self = { ...gu, userId: 'punch-gu', realName: '顾清' };
+  const count = includeGu ? 2 : 1;
+  useOrbitStore.setState({
+    teamActive: [
+      { ...other, checkedInAt: '2026-12-15T15:00:00', durationSeconds: 2100 },
+      { ...self, checkedInAt: '2026-12-15T15:23:00', durationSeconds: 720 },
+    ].slice(0, count),
+    teamRanking: [
+      { ...other, rank: 1, totalDurationSeconds: 18000 },
+      { ...self, rank: 2, totalDurationSeconds: 9000 },
+    ].slice(0, count),
+  });
+};
 
 const events = [
   {

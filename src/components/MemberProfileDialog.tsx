@@ -135,10 +135,11 @@ function matchByMember<T extends { username?: string; realName?: string; display
   }
   const targetName = (member?.name || seed.realName || '').trim();
   if (targetName) {
-    const byRealName = list.find(
-      (item) =>
-        item.realName?.trim() === targetName ||
-        item.displayName.replace(/[（(].*[）)]$/, '').trim() === targetName,
+    // 只给缺少账号的旧记录按姓名兜底，不能借用另一账号的在岗或周榜数据。
+    const byRealName = list.find((item) =>
+      (!targetHandle || !item.username?.trim()) &&
+      (item.realName?.trim() === targetName ||
+        item.displayName.replace(/[（(].*[）)]$/, '').trim() === targetName),
     );
     if (byRealName) return byRealName;
   }

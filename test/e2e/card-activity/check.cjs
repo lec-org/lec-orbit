@@ -115,10 +115,22 @@ app.whenReady().then(async () => {
     if (inks.length <= 2) {
       // 同名的另一位成员排在目录第一项；验证新、旧记录点开的是相应 handle 的真实名片。
       const position = width === 1080 ? 0 : 2;
+      await js('window.setActivityAttendance(false)');
       await js(`document.querySelectorAll('ol p')[${position}].querySelector('button').click()`);
       await wait(`document.querySelector('[role=dialog][data-open]')?.innerText.includes('@guqing')`);
-      assert.match(await js(`document.querySelector('[role=dialog]').innerText`), /成员名片/);
+      const offline = await js(`document.querySelector('[role=dialog]').innerText`);
+      assert.match(offline, /成员名片/);
+      assert.match(offline, /暂未打卡/, '@guqing 不能借用同名 @another.gu 的在岗状态');
+      assert.match(offline, /暂无记录/, '@guqing 不能借用同名 @another.gu 的周榜记录');
+      assert.doesNotMatch(offline, /工作室专注中|本周第/);
       await capture(`profile-${theme}-${width}`);
+      await js('window.setActivityAttendance(true)');
+      await wait(`document.querySelector('[role=dialog][data-open]')?.innerText.includes('工作室专注中')`);
+      const online = await js(`document.querySelector('[role=dialog]').innerText`);
+      assert.match(online, /@guqing/);
+      assert.match(online, /已专注 12 分钟/);
+      assert.match(online, /2 小时 30 分/);
+      assert.match(online, /本周第 2 名/);
       await js(`document.querySelector('[role=dialog] button[aria-label=关闭]').click()`);
       await wait(`!document.querySelector('[role=dialog]')`);
     }
