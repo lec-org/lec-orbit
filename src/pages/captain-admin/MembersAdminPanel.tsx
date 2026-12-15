@@ -1,3 +1,4 @@
+import { OrbitPermission } from '@shared/permissions';
 import { ManagedMemberState } from '../../shared/business-enums';
 import { NetworkEligibility, PunchRole } from '../../shared/business-enums';
 import { invalidateAdminCache } from '@/services/queryCache';
@@ -49,7 +50,7 @@ export function MembersAdminPanel() {
 }
 
 function FormalMembers() {
-  const members = useAdminQuery(punchApi.fetchAdminMembers, '加载成员列表失败', true, { cacheKey: ['members'], ttlMs: 60_000 });
+  const members = useAdminQuery(punchApi.fetchAdminMembers, '加载成员列表失败', true, { permission: OrbitPermission.PunchMemberManage, cacheKey: ['members'], ttlMs: 60_000 });
   const studioMembers = useOrbitStore((s) => s.studioMembers);
   const [search, setSearch] = useState('');
   const [grade, setGrade] = useState('all');
@@ -199,7 +200,7 @@ function MemberEditor({ member, busy, onClose, onSave }: {
 }
 
 function EligibilityEntries() {
-  const entries = useAdminQuery(punchApi.fetchEligibilityEntries, '加载准入名单失败', true, { cacheKey: ['eligibility'], ttlMs: 60_000 });
+  const entries = useAdminQuery(punchApi.fetchEligibilityEntries, '加载准入名单失败', true, { permission: OrbitPermission.PunchMemberManage, cacheKey: ['eligibility'], ttlMs: 60_000 });
   const [editor, setEditor] = useState<MemberEligibilityEntry | 'new' | null>(null);
   const [removing, setRemoving] = useState<MemberEligibilityEntry | null>(null);
   const action = useAdminAction();

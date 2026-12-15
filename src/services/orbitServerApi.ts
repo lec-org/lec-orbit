@@ -8,6 +8,9 @@ import type {
   EconomyAsset, EconomyCredential, EconomyCredentialInput, EconomyGrantInput, EconomyIssuedCredential,
   EconomyLedgerItem, EconomyOrder, EconomyResolveInput, EconomyTipInput, EconomyWallet,
 } from '@shared/economy';
+import type { CapsuleUpdateHint } from '@shared/capsule';
+import type { OrbitPermission } from '@shared/permissions';
+import type { PetFeedResponseDTO, PetFoodId, PetProfileResponseDTO, UserBotTokenItemDTO } from '@shared/pet';
 import { getOrbitEndpoints } from '@shared/env';
 import type { MiniAppCatalogItem, MiniAppDetail, OrbitAppManifest } from '@shared/miniapp';
 import type {
@@ -291,9 +294,13 @@ export interface FreeBusySnapshotPayload {
 
 export type OrbitRealtimeDomain = 'orbit/center' | 'hub/presence';
 
-export interface OrbitWsEvent {
+export type OrbitWsEvent = {
   domain?: OrbitRealtimeDomain;
   seq?: number;
+} & ({
+  type: 'capsule.updated';
+  payload: CapsuleUpdateHint;
+} | {
   type:
     | 'orbit.ready'
     | 'announcement.created'
@@ -305,7 +312,7 @@ export interface OrbitWsEvent {
     | 'hub.presence.updated'
     | `${CalendarSignal}`;
   payload: Record<string, unknown>;
-}
+});
 
 export type OrbitMailTemplateId = string;
 
@@ -414,6 +421,28 @@ client.interceptors.response.use(
 );
 
 export const orbitServerApi = {
+  async fetchCurrentUser() {
+    const { data } = await client.get<{ userId: string; permissions?: OrbitPermission[] }>('/api/v1/me');
+    return data;
+  },
+  async listBotTokens() {
+    return (await client.get<{ items: UserBotTokenItemDTO[] }>('/api/v1/bot/tokens')).data;
+  },
+  async createBotToken(name: string) {
+    return (await client.post<{ item: UserBotTokenItemDTO; rawToken: string }>('/api/v1/bot/tokens', { name })).data;
+  },
+  async revokeBotToken(id: string) {
+    return (await client.delete<{ ok: boolean }>(`/api/v1/bot/tokens/${encodeURIComponent(id)}`)).data;
+  },
+  async sendBotTestPush(id: string) {
+    return (await client.post<{ ok: boolean; id: string; createdAt: string }>(`/api/v1/bot/tokens/${encodeURIComponent(id)}/test`)).data;
+  },
+  async getPetProfile() {
+    return (await client.get<PetProfileResponseDTO>('/api/v1/bot/pet/profile')).data;
+  },
+  async feedPet(foodId: PetFoodId, requestKey: string) {
+    return (await client.post<PetFeedResponseDTO>('/api/v1/bot/pet/feed', { foodId, requestKey })).data;
+  },
   async listEconomyCredentials() {
     const { data } = await client.get<{ items: EconomyCredential[] }>('/api/v1/admin/economy/credentials');
     return data.items;
@@ -664,8 +693,11 @@ export const orbitServerApi = {
     changelog: string;
     directPublish?: boolean;
     manifest: OrbitAppManifest;
+    functionFiles?: Array<{ path: string; contentBase64: string }>;
   }): Promise<MiniAppCatalogItem> {
-    const { data } = await client.post<MiniAppCatalogItem>('/api/v1/apps/import-github', input);
+    const { data } = await client.post<MiniAppCatalogItem>('/api/v1/apps/import-github', input, {
+      timeout: 60_000,
+    });
     return data;
   },
 
@@ -873,7 +905,7 @@ export const orbitServerApi = {
     return data;
   },
 
-  // ── 队长专属：招新发信与官方邮件发件箱（MailModule）──
+  // ── 招新发信与官方邮件发件箱（MailModule）──
 
   async getMailStatus(): Promise<OrbitMailServiceStatus> {
     const { data } = await client.get<OrbitMailServiceStatus>('/api/v1/mail/status');

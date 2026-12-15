@@ -9,7 +9,7 @@ import { punchApi } from '../../../src/services/punchApi';
 import { useOrbitStore } from '../../../src/stores/useOrbitStore';
 
 const fixture = window.fixture = { writes: [] };
-useOrbitStore.setState({ refreshNetworkStatus: async () => {} });
+useOrbitStore.setState({ auth: { authenticated: true, permissions: ['punch:network:manage'] }, refreshNetworkStatus: async () => {} });
 punchApi.fetchWifiFingerprintConfig = async () => ({ enabled: false, anchors: [], minMatchCount: 2, minRssi: -82 });
 punchApi.updateWifiFingerprintConfig = async next => {
   fixture.writes.push(next);

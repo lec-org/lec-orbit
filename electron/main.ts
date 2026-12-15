@@ -1,10 +1,14 @@
 import { CalendarSubscriptionSource } from '../src/shared/business-enums';
 import { WorkspaceDisplayMode } from '../src/shared/business-enums';
 /** Orbit（伴程）Electron 主进程入口：单实例锁、协议注册、三层存储、窗口管理与 IPC 编排。 */
-import { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, Notification, session, shell, systemPreferences } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, net, Notification, powerMonitor, protocol, session, shell, systemPreferences } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
+import { petAssetResponse } from './pet/petProtocol';
+import { DesktopPetMessageSchema, OrbitPetPackManifestSchema } from '../src/shared/pet';
+import { FloatingPositionSchema } from '../src/shared/ipc';
 import { z } from 'zod';
+import { CapsuleUpdateHintSchema } from '../src/shared/capsule';
 import { parseBlogUrl } from '../src/shared/blogUrl';
 import { getOrbitEndpoints } from '../src/shared/env';
 import { GlobalShortcutActionSchema, normalizeShortcut, type GlobalShortcutAction } from '../src/shared/shortcuts';
@@ -21,14 +25,13 @@ import {
   type QuickPunchRequest,
 } from '../src/shared/ipc';
 import {
+  HubLaunchSchema,
   MiniAppBoundsSchema,
   MiniAppDisplayModeSchema,
   MiniAppEngineSchema,
   MiniAppIdSchema,
-  MiniAppLaunchRoomContextSchema,
   MiniAppPermissionScopeSchema,
   MiniAppTypeSchema,
-  OrbitAppManifestSchema,
 } from '../src/shared/miniapp';
 import {
   ImportIcsFileInputSchema,
@@ -55,6 +58,8 @@ import {
 import { AuthService, ORBIT_SHARED_PARTITION } from './auth/authService';
 import { parseOrbitProtocolUrl } from './auth/protocol';
 import { resolveAutoLaunch } from './autoLaunch';
+import { CapsuleRegistry } from './capsules/capsuleRegistry';
+import { lecDocChannelConfig } from './capsules/capsuleSeed';
 import { LocalDocHost } from './doc/localDocHost';
 import {
   MiniAppContainerManager,
@@ -111,6 +116,17 @@ let configStore: ConfigStore;
 let secretStore: SecretStore;
 let localDb: LocalDB;
 let localDocHost: LocalDocHost;
+let capsuleRegistry: CapsuleRegistry | undefined;
+const suspendCapsules = () => capsuleRegistry?.onSuspend();
+const resumeCapsules = () => capsuleRegistry?.onResume();
+const networkRestored = (event: Electron.IpcMainEvent) => {
+  if (windowManager.acceptsMainFrame(event)) capsuleRegistry?.onNetworkRestored();
+};
+function capsuleUpdated(event: Electron.IpcMainEvent, payload: unknown) {
+  if (!windowManager.acceptsMainFrame(event)) return;
+  const hint = CapsuleUpdateHintSchema.safeParse(payload);
+  if (hint.success) capsuleRegistry?.notifyUpdated(hint.data.channel, hint.data.policySeq);
+}
 let authService: AuthService;
 let windowManager: WindowManager;
 let trayManager: TrayManager;
@@ -167,6 +183,99 @@ function handleProtocolUrl(rawUrl: string): void {
 
 function sendToMainWindow(channel: string, ...args: unknown[]): void {
   safeSendToWindow(windowManager?.getMainWindow(), channel, ...args);
+}
+
+function registerDocIpcHandlers(): void {
+  const handle = (channel: string, listener: (raw: unknown) => unknown) => {
+    ipcMain.handle(`orbit:doc:${channel}`, (event, raw) => {
+      if (!windowManager.acceptsMainFrame(event)) throw new Error('云文档控制仅供主窗口使用');
+      return listener(raw);
+    });
+  };
+  handle('activate', (raw) => {
+    const payload = z.object({ bounds: DocBoundsSchema, url: z.string().url().optional() }).parse(raw);
+    return windowManager.activateDoc(payload.bounds, payload.url);
+  });
+  handle('deactivate', () => windowManager.deactivateDoc());
+  handle('setBounds', (raw) =>
+    windowManager.setDocBounds(DocBoundsSchema.parse(raw)),
+  );
+  handle('setOverlayVisible', (raw) => {
+    const visible = z.boolean().parse(raw);
+    windowManager.setOverlayVisible(visible);
+    miniAppContainerManager?.setOverlayVisible(visible);
+    if (!visible) restoreCommandSourceFocus();
+  });
+  handle('navigate', (raw) =>
+    windowManager.navigateDoc(z.string().url().parse(raw)),
+  );
+  handle('goBack', () => windowManager.docGoBack());
+  handle('goForward', () => windowManager.docGoForward());
+  handle('checkCapsuleUpdate', () => windowManager.checkCapsuleUpdate());
+  handle('reload', () => windowManager.docReload());
+  handle('openExternal', () => windowManager.openDocExternal());
+  handle('getState', () => windowManager.getDocState());
+  handle('listRecents', (rawQuery) =>
+    localDb.listDocRecents(currentScopeKey(), z.string().optional().parse(rawQuery)),
+  );
+
+  // 所有新旧桥接事件共用同一入口，过期视图和非本地主框架均静默丢弃。
+  const onBridge = (channel: string, listener: (raw: unknown) => void) => {
+    ipcMain.on(`orbit:doc-bridge:${channel}`, (event, raw, boot) => {
+      if (windowManager.acceptsDocBridge(event, boot, raw)) listener(raw);
+    });
+  };
+  const bootReport = z.object({ attemptId: z.string().min(1).max(128), reason: z.string().max(1024).optional() });
+  for (const name of ['ready', 'bootFailed']) {
+    onBridge(name, (raw) => {
+      const report = bootReport.safeParse(raw);
+      if (report.success) windowManager.reportDocBoot(report.data.attemptId, name === 'ready', report.data.reason);
+    });
+  }
+  onBridge('confirmReload', (raw) => {
+    const reply = z.object({ requestId: z.string().uuid(), safe: z.boolean() }).safeParse(raw);
+    if (reply.success) windowManager.confirmDocReload(reply.data.requestId, reply.data.safe);
+  });
+  onBridge('editorState', (raw) => {
+    const parsed = z.object({
+      dirty: z.boolean(), pendingChanges: z.number().int().nonnegative(), pendingUploads: z.number().int().nonnegative(),
+      composing: z.boolean(), pendingForm: z.boolean(), drawing: z.boolean(),
+    }).safeParse(raw);
+    if (parsed.success) windowManager.reportDocEditorState(Object.values(parsed.data).some(Boolean));
+  });
+  onBridge('overlayChange', (raw) => {
+    if (typeof raw === 'boolean') windowManager.reportDocOverlay(raw);
+  });
+
+  // 来自内嵌 LecDoc 的极简只读桥接事件（同步页面上下文 & 触发原生申请编辑权弹窗）
+  onBridge('pageContext', (raw) => {
+    const parsed = z
+      .object({
+        pageId: z.string().max(128).optional(),
+        pageSlug: z.string().max(256).optional(),
+        pageTitle: z.string().max(256).optional(),
+        canEdit: z.boolean().optional(),
+        spaceName: z.string().max(128).optional(),
+      })
+      .safeParse(raw);
+    if (parsed.success) {
+      windowManager.updateDocPageContext(parsed.data);
+    }
+  });
+
+  onBridge('requestEdit', (raw) => {
+    const parsed = z
+      .object({
+        pageId: z.string().max(128).optional(),
+        pageSlug: z.string().max(256).optional(),
+        pageTitle: z.string().max(256).optional(),
+        reason: z.string().max(500).optional(),
+      })
+      .safeParse(raw);
+    if (parsed.success) {
+      sendToMainWindow('orbit:doc:editRequestTriggered', parsed.data);
+    }
+  });
 }
 
 function registerBlogIpcHandlers(): void {
@@ -480,7 +589,7 @@ function registerIpcHandlers(): void {
     authService.cancelExternalSignIn();
   });
   ipcMain.handle('orbit:auth:getApiToken', (_e, rawTarget) => {
-    const target = z.enum(['punch', 'orbit']).parse(rawTarget);
+    const target = z.enum(['orbit', 'sso', 'punch']).parse(rawTarget);
     return authService.getApiToken(target);
   });
   ipcMain.handle('orbit:auth:pickAndUploadAvatar', async () => {
@@ -526,31 +635,9 @@ function registerIpcHandlers(): void {
     return state;
   });
 
-  ipcMain.handle('orbit:doc:activate', (_e, raw) => {
-    const payload = z.object({ bounds: DocBoundsSchema, url: z.string().url().optional() }).parse(raw);
-    return windowManager.activateDoc(payload.bounds, payload.url);
-  });
-  ipcMain.handle('orbit:doc:deactivate', () => windowManager.deactivateDoc());
-  ipcMain.handle('orbit:doc:setBounds', (_e, raw) =>
-    windowManager.setDocBounds(DocBoundsSchema.parse(raw)),
-  );
-  ipcMain.handle('orbit:doc:setOverlayVisible', (_e, raw) => {
-    const visible = z.boolean().parse(raw);
-    windowManager.setOverlayVisible(visible);
-    miniAppContainerManager?.setOverlayVisible(visible);
-    if (!visible) restoreCommandSourceFocus();
-  });
-  ipcMain.handle('orbit:doc:navigate', (_e, raw) =>
-    windowManager.navigateDoc(z.string().url().parse(raw)),
-  );
-  ipcMain.handle('orbit:doc:goBack', () => windowManager.docGoBack());
-  ipcMain.handle('orbit:doc:goForward', () => windowManager.docGoForward());
-  ipcMain.handle('orbit:doc:reload', () => windowManager.docReload());
-  ipcMain.handle('orbit:doc:openExternal', () => windowManager.openDocExternal());
-  ipcMain.handle('orbit:doc:getState', () => windowManager.getDocState());
-  ipcMain.handle('orbit:doc:listRecents', (_e, rawQuery) =>
-    localDb.listDocRecents(currentScopeKey(), z.string().optional().parse(rawQuery)),
-  );
+  ipcMain.on('orbit:capsule:updated', capsuleUpdated);
+  ipcMain.on('orbit:capsule:networkRestored', networkRestored);
+  registerDocIpcHandlers();
   registerBlogIpcHandlers();
   registerScheduleIpcHandlers();
 
@@ -592,6 +679,10 @@ function registerIpcHandlers(): void {
     if (prev.theme !== next.theme) {
       windowManager.syncTheme(next.theme);
       miniAppContainerManager?.syncTheme(next.theme);
+    }
+    if (Object.keys(patch).some(key => key.startsWith('desktopPet'))) {
+      windowManager.syncDesktopPetVisibility();
+      windowManager.emitDesktopPetState();
     }
     if (prev.floatingBallEnabled !== next.floatingBallEnabled) {
       windowManager.syncFloatingBallEnabled(next.floatingBallEnabled);
@@ -641,11 +732,22 @@ function registerIpcHandlers(): void {
     clipboard.writeText(z.string().max(50_000).parse(rawText));
   });
   ipcMain.handle('orbit:system:notify', (_e, raw) => {
-    const payload = z.object({ title: z.string().min(1).max(120), body: z.string().max(400) }).parse(raw);
+    const { title, body, bot } = z.object({
+      title: z.string().min(1).max(120),
+      body: z.string().max(400),
+      bot: DesktopPetMessageSchema.pick({ level: true, url: true }).optional(),
+    }).parse(raw);
     if (Notification.isSupported()) {
-      const notif = new Notification({ title: payload.title, body: payload.body });
+      const labels = { error: '错误', warning: '警告', success: '成功', info: '消息' };
+      const notif = new Notification({
+        title: bot?.level ? `[${labels[bot.level]}] ${title}` : title,
+        body,
+        urgency: bot?.level === 'error' ? 'critical' : 'normal',
+      });
       notif.on('click', () => {
-        windowManager.showMainWindow();
+        if (bot?.url) void shell.openExternal(bot.url);
+        else if (bot) windowManager.openMainToTab('inbox');
+        else windowManager.showMainWindow();
       });
       notif.show();
     }
@@ -705,36 +807,6 @@ function registerIpcHandlers(): void {
     updater.getVersionChangelog(version),
   );
 
-  // 来自内嵌 LecDoc 的极简只读桥接事件（同步页面上下文 & 触发原生申请编辑权弹窗）
-  ipcMain.on('orbit:doc-bridge:pageContext', (_e, raw) => {
-    const parsed = z
-      .object({
-        pageId: z.string().max(128).optional(),
-        pageSlug: z.string().max(256).optional(),
-        pageTitle: z.string().max(256).optional(),
-        canEdit: z.boolean().optional(),
-        spaceName: z.string().max(128).optional(),
-      })
-      .safeParse(raw);
-    if (parsed.success) {
-      windowManager.updateDocPageContext(parsed.data);
-    }
-  });
-
-  ipcMain.on('orbit:doc-bridge:requestEdit', (_e, raw) => {
-    const parsed = z
-      .object({
-        pageId: z.string().max(128).optional(),
-        pageSlug: z.string().max(256).optional(),
-        pageTitle: z.string().max(256).optional(),
-        reason: z.string().max(500).optional(),
-      })
-      .safeParse(raw);
-    if (parsed.success) {
-      sendToMainWindow('orbit:doc:editRequestTriggered', parsed.data);
-    }
-  });
-
   ipcMain.handle('orbit:approve:getChallenge', (_e, rawId) =>
     authService.fetchApproveChallenge(z.string().min(16).max(128).parse(rawId)),
   );
@@ -759,6 +831,102 @@ function registerIpcHandlers(): void {
       }
     }
     return true;
+  });
+
+  const petId = OrbitPetPackManifestSchema.shape.id;
+  // 校验桌宠 IPC 发送方，严格限定主窗口或桌宠窗口的主帧，阻止沙箱 iframe 或未知窗口越权调用
+  const assertPetIpcSender = (
+    event: Electron.IpcMainInvokeEvent,
+    role: 'main' | 'pet' | 'mainOrPet',
+  ): void => {
+    const matchesMainFrame = (win: BrowserWindow | null) =>
+      Boolean(
+        win &&
+          !win.isDestroyed() &&
+          event.sender === win.webContents &&
+          event.senderFrame === win.webContents.mainFrame,
+      );
+    const allowed =
+      (role === 'main' && matchesMainFrame(windowManager.getMainWindow())) ||
+      (role === 'pet' && matchesMainFrame(windowManager.getPetWindow())) ||
+      (role === 'mainOrPet' &&
+        (matchesMainFrame(windowManager.getMainWindow()) ||
+          matchesMainFrame(windowManager.getPetWindow())));
+    if (!allowed) {
+      throw new Error('拒绝来自未授权窗口或子帧的桌宠 IPC 调用');
+    }
+  };
+  ipcMain.handle('orbit:pet:getState', (event) => {
+    assertPetIpcSender(event, 'mainOrPet');
+    return windowManager.getDesktopPetState();
+  });
+  ipcMain.handle('orbit:pet:listPacks', (event) => {
+    assertPetIpcSender(event, 'mainOrPet');
+    return windowManager.listPetPacks();
+  });
+  ipcMain.handle('orbit:pet:importPack', async (event) => {
+    assertPetIpcSender(event, 'main');
+    const choice = await dialog.showOpenDialog({
+      title: '导入桌宠包',
+      properties: ['openFile'],
+      filters: [{ name: '桌宠包 ZIP 或 pet.json', extensions: ['zip', 'json'] }],
+    });
+    if (choice.canceled || !choice.filePaths.length) return { ok: false, canceled: true };
+    return windowManager.importPetPackFromPath(choice.filePaths[0]);
+  });
+  ipcMain.handle('orbit:pet:removePack', (event, raw) => {
+    assertPetIpcSender(event, 'main');
+    return windowManager.removePetPack(petId.parse(raw));
+  });
+  ipcMain.handle('orbit:pet:selectPack', (event, raw) => {
+    assertPetIpcSender(event, 'main');
+    return windowManager.selectPetPack(petId.parse(raw));
+  });
+  ipcMain.handle('orbit:pet:pushMessage', (event, raw) => {
+    assertPetIpcSender(event, 'main');
+    return windowManager.pushDesktopPetMessage(DesktopPetMessageSchema.parse(raw));
+  });
+  ipcMain.handle('orbit:pet:notifyBubbleIdle', (event) => {
+    assertPetIpcSender(event, 'pet');
+    return windowManager.handlePetBubbleIdle();
+  });
+  ipcMain.handle('orbit:pet:notifyWalletChanged', (event) => {
+    assertPetIpcSender(event, 'mainOrPet');
+    return windowManager.notifyPetWalletChanged();
+  });
+  ipcMain.handle('orbit:pet:setIgnoreMouseEvents', (event, raw) => {
+    assertPetIpcSender(event, 'pet');
+    return windowManager.setPetIgnoreMouseEvents(z.boolean().parse(raw));
+  });
+  ipcMain.handle('orbit:pet:saveAnchorX', (event, raw) => {
+    assertPetIpcSender(event, 'pet');
+    return windowManager.savePetAnchorX(z.number().finite().parse(raw));
+  });
+  ipcMain.handle('orbit:pet:startDrag', (event, raw) => {
+    assertPetIpcSender(event, 'pet');
+    return windowManager.startPetDrag(FloatingPositionSchema.parse(raw));
+  });
+  ipcMain.handle('orbit:pet:dragMove', (event, raw) => {
+    assertPetIpcSender(event, 'pet');
+    return windowManager.movePetDrag(FloatingPositionSchema.parse(raw));
+  });
+  ipcMain.handle('orbit:pet:endDrag', (event) => {
+    assertPetIpcSender(event, 'pet');
+    return windowManager.endPetDrag();
+  });
+  ipcMain.handle('orbit:pet:openInbox', (event) => {
+    assertPetIpcSender(event, 'pet');
+    return windowManager.openMainToTab('inbox');
+  });
+  ipcMain.handle('orbit:pet:openSettings', (event) => {
+    assertPetIpcSender(event, 'pet');
+    return windowManager.openMainToTab('settings');
+  });
+  ipcMain.handle('orbit:pet:openExternalUrl', (event, raw) => {
+    assertPetIpcSender(event, 'pet');
+    const url = new URL(z.string().max(2048).parse(raw));
+    if (url.protocol !== 'https:' || url.username || url.password) throw new Error('仅允许 HTTPS 链接');
+    return shell.openExternal(url.href);
   });
 
   ipcMain.handle('orbit:floating:getState', () => windowManager.getFloatingState());
@@ -866,25 +1034,12 @@ function registerIpcHandlers(): void {
   ipcMain.handle('orbit:hub:listInstalled', () => miniAppPackageManager.listInstalled());
   ipcMain.handle('orbit:hub:getRuntimeSnapshot', () => miniAppContainerManager.getRuntimeSnapshot());
 
-  const hubLaunchSchema = z.object({
-    appId: MiniAppIdSchema,
-    mode: MiniAppDisplayModeSchema.optional(),
-    remoteBundle: z.object({
-      version: z.string().min(1).max(64),
-      bundleUrl: z.string().url(),
-      bundleSha256: z.string().max(128).default(''),
-      bundleSize: z.number().int().min(0).optional(),
-      manifest: OrbitAppManifestSchema.optional(),
-      iconUrl: z.string().optional(),
-    }).optional(),
-    launchRoom: MiniAppLaunchRoomContextSchema.optional(),
-  });
   ipcMain.handle('orbit:hub:prepare', (_e, raw) =>
-    miniAppContainerManager.prepareRemoteBundle(hubLaunchSchema.parse(raw)));
+    miniAppContainerManager.prepareRemoteBundle(HubLaunchSchema.parse(raw)));
   ipcMain.handle('orbit:hub:cancelLaunch', (_e, rawAppId) =>
     miniAppContainerManager.cancelLaunch(MiniAppIdSchema.parse(rawAppId)));
   ipcMain.handle('orbit:hub:launch', (_e, raw) =>
-    miniAppContainerManager.launch(hubLaunchSchema.parse(raw)));
+    miniAppContainerManager.launch(HubLaunchSchema.parse(raw)));
 
   ipcMain.handle('orbit:hub:launchLocalDir', (_e, raw) => {
     const payload = z
@@ -1108,6 +1263,11 @@ function cleanupBeforeQuit(): void {
   safe(() => miniAppContainerManager?.destroyAll());
   safe(() => windowManager?.destroyFloatingBallWindow());
   safe(() => updater?.stopAutoCheck());
+  safe(() => ipcMain.off('orbit:capsule:updated', capsuleUpdated));
+  safe(() => ipcMain.off('orbit:capsule:networkRestored', networkRestored));
+  safe(() => powerMonitor.off('suspend', suspendCapsules));
+  safe(() => powerMonitor.off('resume', resumeCapsules));
+  safe(() => capsuleRegistry?.dispose());
   safe(() => localDocHost?.stop());
   safe(() => authService?.dispose());
   for (const binding of Object.values(shortcutBindings)) safe(() => binding.replace(''));
@@ -1263,16 +1423,21 @@ app.whenReady().then(async () => {
   }
 
   // 博客 API 只向主渲染进程开放配置的源。外部博客视图使用独立 session。
-  const isDevRenderer = Boolean(process.env.ELECTRON_RENDERER_URL);
+  const isDevRenderer = !app.isPackaged && Boolean(process.env.ELECTRON_RENDERER_URL);
   const blogApiOrigin = new URL(getOrbitEndpoints().blogApiBase).origin;
   const cspHeader = isDevRenderer
     ? `default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https://sso.lecspace.top https://punch.lecspace.top https://doc.lecspace.top https://orbit.lecspace.top wss://orbit.lecspace.top ${blogApiOrigin} http://localhost:* ws://localhost:* http://127.0.0.1:* ws://127.0.0.1:*;`
     : `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https://sso.lecspace.top https://punch.lecspace.top https://doc.lecspace.top https://orbit.lecspace.top wss://orbit.lecspace.top ${blogApiOrigin};`;
+  protocol.handle('orbit-pet', (request) =>
+    petAssetResponse(request.url, windowManager, request.headers.get('origin')),
+  );
   session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
+    if (details.url.startsWith('orbit-pet:')) return callback({});
     callback({
       responseHeaders: {
         ...details.responseHeaders,
-        'Content-Security-Policy': [cspHeader],
+        'Content-Security-Policy': [windowManager?.isDesktopPetRenderer(details.webContentsId)
+          ? cspHeader + " frame-src 'self' orbit-pet:;" : cspHeader],
       },
     });
   });
@@ -1293,8 +1458,18 @@ app.whenReady().then(async () => {
       .catch(() => console.warn('[orbit:auth] 无法清理旧共享分区的认证 Cookie'));
   }
   localDb = new LocalDB(userDataDir);
-  localDocHost = new LocalDocHost({ getSession: () => sharedAuthSession });
-  await localDocHost.start();
+  localDocHost = new LocalDocHost({ getSession: () => sharedAuthSession, capsuleOnly: app.isPackaged });
+  if (app.isPackaged) {
+    capsuleRegistry = new CapsuleRegistry({
+      environment: 'production', persistence: localDb, userData: userDataDir,
+      resources: process.resourcesPath, orbitVersion: app.getVersion(), online: () => net.isOnline(),
+    });
+    capsuleRegistry.register(lecDocChannelConfig);
+    powerMonitor.on('suspend', suspendCapsules);
+    powerMonitor.on('resume', resumeCapsules);
+  }
+  const docCapsule = capsuleRegistry?.get(lecDocChannelConfig.channel);
+  await localDocHost.start().catch(() => console.warn('云文档本地服务启动失败，请稍后重试'));
   updater = new OrbitUpdater({
     onBeforeInstall: () => {
       cleanupBeforeQuit();
@@ -1323,7 +1498,7 @@ app.whenReady().then(async () => {
     docPreloadPath,
     localDocHost,
     {
-      devUrl: process.env.ELECTRON_RENDERER_URL,
+      devUrl: app.isPackaged ? undefined : process.env.ELECTRON_RENDERER_URL,
       htmlPath,
       iconPath: appIconPath,
     },
@@ -1341,7 +1516,10 @@ app.whenReady().then(async () => {
       canAutoBridgeDocSignIn: () => authService.canAutoBridgeDocSignIn(),
     },
     userDataDir,
+    docCapsule?.manager,
+    docCapsule?.health,
   );
+  capsuleRegistry?.start();
 
   trayManager = new TrayManager({
     onShowMain: () => windowManager.showMainWindow(),
@@ -1370,7 +1548,7 @@ app.whenReady().then(async () => {
     mainPreloadPath: preloadPath,
     miniAppPreloadPath,
     rendererEntry: {
-      devUrl: process.env.ELECTRON_RENDERER_URL,
+      devUrl: app.isPackaged ? undefined : process.env.ELECTRON_RENDERER_URL,
       htmlPath,
       iconPath: appIconPath,
     },
@@ -1402,6 +1580,7 @@ app.whenReady().then(async () => {
     }
     windowManager.onAuthSessionUpdated(state.authenticated);
     if (identityChanged) {
+      windowManager.resetDesktopPetSession();
       const summary = windowManager.resetFloatingPunchSummary(state.authenticated, lastAuth.authenticated);
       trayManager.updatePunchSummary(summary);
       clearAllPendingQuickPunch('登录状态已变更，请确认当前账号。');
@@ -1432,6 +1611,7 @@ app.whenReady().then(async () => {
     shortcutBindings[action].restore(initialCfg.globalShortcuts[action]);
   }
   trayManager.setFloatingBallEnabled(initialCfg.floatingBallEnabled);
+  windowManager.syncDesktopPetVisibility();
   windowManager.syncFloatingBallEnabled(initialCfg.floatingBallEnabled);
   windowManager.startHealthReminderTimer();
   updater.startAutoCheck();

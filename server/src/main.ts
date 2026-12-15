@@ -28,6 +28,7 @@ async function bootstrap(): Promise<void> {
       'Accept',
       'X-Orbit-Service-Token',
       'X-Orbit-Internal-Token',
+      'X-Orbit-Bot-Token',
       'X-Orbit-App-Id',
       'X-Orbit-Timestamp',
       'X-Orbit-Nonce',

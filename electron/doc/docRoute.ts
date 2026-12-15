@@ -211,6 +211,7 @@ export function injectBundledDocBootstrap(
   theme: OrbitDocTheme,
   resolvedTheme: 'light' | 'dark',
   upstreamConfig?: Partial<BundledDocPublicConfig> | null,
+  boot?: { attemptId: string; mountId: string },
 ): string {
   let result = html;
 
@@ -237,9 +238,15 @@ export function injectBundledDocBootstrap(
     // 确保不误带 COLLAB_URL
     delete (config as unknown as Record<string, unknown>).COLLAB_URL;
     const safeJson = JSON.stringify(config).replace(/</g, '\\u003c');
+    let bootstrap = '';
+    if (boot) {
+      // 只传本次启动标识。用替换函数保留 JSON 中的美元符号，避免触发字符串替换语法。
+      const ids = JSON.stringify({ attemptId: boot.attemptId, mountId: boot.mountId }).replace(/</g, '\\u003c');
+      bootstrap = `window.__ORBIT_CAPSULE_BOOT__=${ids};`;
+    }
     result = result.replace(
       WINDOW_CONFIG_PLACEHOLDER,
-      `<script>window.CONFIG=${safeJson};</script>`,
+      () => `<script>window.CONFIG=${safeJson};${bootstrap}</script>`,
     );
   }
 

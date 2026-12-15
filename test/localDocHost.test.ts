@@ -5,8 +5,11 @@ import http from 'node:http';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
+import { PassThrough } from 'node:stream';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { LocalDocHost as DocHost } from '../electron/doc/localDocHost';
+import { VerifiedAssetReader } from '../electron/capsules/capsuleVerifier';
+import { sha256Hex } from '../electron/archive/secureZipExtractor';
 import { getOrbitEndpoints } from '../src/shared/env';
 
 class FakeDocContents extends EventEmitter {
@@ -66,19 +69,98 @@ beforeEach(() => {
 afterEach(async () => {
   host?.stop();
   host = undefined;
-  if (upstream) {
+  if (upstream?.listening) {
     const closed = once(upstream, 'close');
     upstream.close();
     upstream.closeAllConnections();
     await closed;
-    upstream = undefined;
   }
+  localServer = undefined;
+  upstream = undefined;
+  mock.restore();
   if (distDir) {
     fs.rmSync(distDir, { recursive: true, force: true });
     distDir = undefined;
   }
   if (devUrl !== undefined) process.env.ORBIT_DOC_DEV_URL = devUrl;
 });
+
+/** 端口受限时只替换传输层，仍走宿主注册的请求、升级和响应流处理器。 */
+let localServer: http.Server | undefined;
+function useMemoryTransport() {
+  spyOn(http.Server.prototype, 'listen').mockImplementation(function (this: http.Server, port, address, ready) {
+    expect([port, address]).toEqual([0, '127.0.0.1']);
+    localServer = this;
+    this.address = () => ({ address, family: 'IPv4', port: 39101 });
+    queueMicrotask(ready);
+    return this;
+  });
+  spyOn(http, 'request').mockImplementation((options, listener) => {
+    const req = Object.assign(new PassThrough(), {
+      method: options.method, url: options.path, headers: options.headers, socket: new PassThrough(),
+      setTimeout: () => {},
+    });
+    const res = Object.assign(new PassThrough(), {
+      req, statusCode: 200, headers: {} as Record<string, string[]>,
+      setHeader(key: string, value: string) { this.headers[key.toLowerCase()] = [value]; },
+      writeHead(status: number) { this.statusCode = status; },
+    });
+    req.once('close', () => req.socket.destroy());
+    req.once('finish', () => upstream!.emit('request', req, res));
+    res.once('readable', () => listener(res));
+    return req;
+  });
+}
+
+async function fetchLocal(url: string, init: RequestInit = {}) {
+  const target = new URL(url);
+  const headers = new Headers(init.headers);
+  headers.set('Origin', target.origin);
+  if (target.pathname === DOC_PATH) headers.set('Accept', 'text/html');
+  if (!localServer) return fetch(url, { ...init, headers });
+  headers.set('Host', target.host);
+  const req = Object.assign(new PassThrough(), {
+    method: 'GET', url: target.pathname, headers: Object.fromEntries(headers), rawHeaders: [...headers].flat(),
+  });
+  const res = Object.assign(new PassThrough(), {
+    status: 200, headers: {} as Record<string, string>,
+    setHeader(key: string, value: string) { this.headers[key] = value; },
+    writeHead(status: number, fields: Record<string, string>) {
+      this.status = status;
+      Object.assign(this.headers, fields);
+      return this;
+    },
+  });
+  const chunks: Buffer[] = [];
+  res.on('data', (chunk) => chunks.push(chunk));
+  localServer.emit('request', req, res);
+  req.end();
+  await once(res, 'end');
+  const result = new Response(Buffer.concat(chunks), { status: res.status });
+  for (const [key, value] of Object.entries(res.headers)) {
+    for (const item of [value].flat()) result.headers.append(key, String(item));
+  }
+  return result;
+}
+
+function memorySocket() {
+  const client = new PassThrough();
+  const remote = new PassThrough();
+  const parse = (chunk: Buffer) => {
+    const [line, ...lines] = chunk.toString().trim().split('\r\n');
+    const pairs = lines.map((entry) => [entry.split(':')[0]!.toLowerCase(), entry.slice(entry.indexOf(':') + 1).trim()]);
+    return { method: 'GET', url: line!.split(' ')[1], rawHeaders: pairs.flat(), headers: Object.fromEntries(pairs) };
+  };
+  spyOn(net, 'connect').mockImplementation(({ port }) => {
+    expect(port).toBe(39102);
+    queueMicrotask(() => remote.emit('connect'));
+    return remote as net.Socket;
+  });
+  remote.once('data', (chunk) => upstream!.emit('upgrade', parse(chunk), remote));
+  client.once('data', (chunk) => localServer!.emit('upgrade', parse(chunk), new PassThrough(), Buffer.alloc(0)));
+  queueMicrotask(() => client.emit('connect'));
+  return client;
+}
 
 async function startHost(
   initialConfigWaitTimeoutMs: number,
@@ -91,9 +173,16 @@ async function startHost(
   fs.writeFileSync(path.join(distDir, ASSET_PATH), ASSET_BODY);
 
   upstream = http.createServer(handleUpstream);
-  upstream.listen(0, '127.0.0.1');
-  await once(upstream, 'listening');
-  const address = upstream.address();
+  let address: ReturnType<http.Server['address']>;
+  try {
+    upstream.listen(0, '127.0.0.1');
+    await once(upstream, 'listening');
+    address = upstream.address();
+  } catch (error) {
+    if (!['EPERM', 'EACCES', 'EADDRINUSE'].includes((error as NodeJS.ErrnoException).code ?? '')) throw error;
+    useMemoryTransport();
+    address = { address: '127.0.0.1', family: 'IPv4', port: 39102 };
+  }
   if (!address || typeof address === 'string') throw new Error('临时上游未监听 TCP 端口');
 
   host = new LocalDocHost({
@@ -109,7 +198,7 @@ async function startHost(
 }
 
 async function readLocal(origin: string, pathname = DOC_PATH): Promise<string> {
-  const response = await fetch(`${origin}${pathname}`, { signal: AbortSignal.timeout(2_000) });
+  const response = await fetchLocal(`${origin}${pathname}`, { signal: AbortSignal.timeout(2_000) });
   expect(response.status).toBe(200);
   return response.text();
 }
@@ -119,6 +208,24 @@ function expectLimits(html: string, upload: string, importLimit: string): void {
   expect(html).toContain(`"FILE_IMPORT_SIZE_LIMIT":"${importLimit}"`);
   expect(html).not.toContain('COLLAB_URL');
 }
+
+test('同一监听地址从内置目录切到两代胶囊，切换空档不能回退内置资源', async () => {
+  const origin = await startHost(300, (_req, res) => res.end(UPSTREAM_HTML));
+  expect(await readLocal(origin, ASSET_PATH)).toBe(ASSET_BODY);
+  for (const id of ['第一版', '第二版']) {
+    const rootDir = path.join(distDir!, id);
+    fs.mkdirSync(path.join(rootDir, 'assets'), { recursive: true });
+    fs.writeFileSync(path.join(rootDir, ASSET_PATH), id);
+    const bytes = Buffer.from(id);
+    const reader = new VerifiedAssetReader(rootDir, { schemaVersion: 1, channel: 'lec-doc',
+      files: [{ path: ASSET_PATH.slice(1), size: bytes.length, sha256: sha256Hex(bytes) }] });
+    host!.mountCapsule({ mountId: id, artifactId: id, rootDir, reader, activeRequests: 0, draining: false,
+      boot: { attemptId: id, mountId: id, artifactId: id, startedAt: 1, stage: 'H0' } });
+    expect(await readLocal(origin, ASSET_PATH)).toBe(id);
+    expect(await host!.unmountCapsule(id)).toBe(true);
+    expect((await fetchLocal(origin + ASSET_PATH)).status).toBe(503);
+  }
+});
 
 test('上游快速响应时首次打开文档即注入线上上传和导入上限', async () => {
   const origin = await startHost(300, async (_req, res) => {
@@ -222,7 +329,7 @@ function createCookieSession(setCookie = async (_details: Electron.CookiesSetDet
   return { cookies, getSession: () => session };
 }
 
-test('HTTP proxy merges the selected session cookies and mirrors Set-Cookie into that session and localhost', async () => {
+test('HTTP 代理合并共享会话 Cookie 并将响应写回会话和本地源', async () => {
   const { cookies, getSession } = createCookieSession();
   const { promise: received, resolve: receive } = Promise.withResolvers<http.IncomingHttpHeaders>();
   const origin = await startHost(300, (req, res) => {
@@ -232,7 +339,7 @@ test('HTTP proxy merges the selected session cookies and mirrors Set-Cookie into
     res.end('forwarded');
   }, getSession);
 
-  const response = await fetch(`${origin}/api/doc`, {
+  const response = await fetchLocal(`${origin}/api/doc`, {
     headers: { Cookie: 'shared=local; extra=yes' },
     signal: AbortSignal.timeout(2_000),
   });
@@ -246,12 +353,12 @@ test('HTTP proxy merges the selected session cookies and mirrors Set-Cookie into
   expect(response.headers.getSetCookie()).toEqual(['docSid=updated; Path=/; HttpOnly; SameSite=Lax']);
 });
 
-test('WebSocket proxy forwards the requested path and selected session cookies in the upstream handshake', async () => {
+test('协作隧道保留握手路径并转发共享会话 Cookie', async () => {
   const { cookies, getSession } = createCookieSession();
   const origin = await startHost(300, (_req, res) => res.end(UPSTREAM_HTML), getSession);
 
   const target = new URL(origin);
-  const client = net.connect({ host: target.hostname, port: Number(target.port) });
+  const client = localServer ? memorySocket() : net.connect({ host: target.hostname, port: Number(target.port) });
   try {
     await once(client, 'connect');
     const request = once(upstream!, 'upgrade', { signal: AbortSignal.timeout(2_000) });
@@ -271,7 +378,7 @@ test('WebSocket proxy forwards the requested path and selected session cookies i
   }
 });
 
-test('Doc logout drains already issued cookie writes without waiting for or applying late upstream Set-Cookie', async () => {
+test('登出排空已发出的 Cookie 写入，迟到响应不得写入新会话', async () => {
   const issued = Promise.withResolvers<void>();
   const { cookies, getSession } = createCookieSession(() => issued.promise);
   const late = Promise.withResolvers<http.ServerResponse>();
@@ -285,11 +392,11 @@ test('Doc logout drains already issued cookie writes without waiting for or appl
     res.end('issued');
   }, getSession);
 
-  const issuedResponse = await fetch(`${origin}/api/issued`, { signal: AbortSignal.timeout(2_000) });
+  const issuedResponse = await fetchLocal(`${origin}/api/issued`, { signal: AbortSignal.timeout(2_000) });
   expect(await issuedResponse.text()).toBe('issued');
   expect(cookies.set).toHaveBeenCalledTimes(1);
 
-  const lateResponse = fetch(`${origin}/api/late`, { signal: AbortSignal.timeout(2_000) });
+  const lateResponse = fetchLocal(`${origin}/api/late`, { signal: AbortSignal.timeout(2_000) });
   const lateUpstream = await late.promise;
   let drained = false;
   const reset = host!.invalidateSessionCookies().then(() => { drained = true; });
@@ -306,7 +413,7 @@ test('Doc logout drains already issued cookie writes without waiting for or appl
   expect(cookies.set).toHaveBeenCalledTimes(1);
 });
 
-test('Doc device grant skips challenge creation only; ordinary Doc OAuth and eligible silent bridge still run', async () => {
+test('设备授权仅跳过挑战创建，常规认证和符合条件的静默桥接仍可用', async () => {
   const { getSession } = createCookieSession();
   const approval = mock(async (_id: string) => true);
   let deviceGrant = true;
@@ -340,7 +447,7 @@ test('Doc device grant skips challenge creation only; ordinary Doc OAuth and eli
   expect(wc.executeJavaScript).toHaveBeenCalledTimes(2);
 });
 
-test('Doc session reset closes the old WebContents and reopens an active Doc tab only after auth cleanup', async () => {
+test('账号重置立即关闭旧视图，清理后才重新打开仍活跃的文档标签', async () => {
   const { getSession } = createCookieSession();
   const approval = mock(async (_id: string) => true);
   const wm = new WindowManager(

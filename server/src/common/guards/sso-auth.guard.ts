@@ -38,7 +38,7 @@ export class SsoAuthGuard implements CanActivate {
     const user = await this.authService.verifyToken(token, {
       requireOrbitRead: paths.some((item) => typeof item === 'string' && /^\/?api\/v1(?:\/|$)/.test(item)),
     });
-    if (!user.isStudio && !user.isCaptain) {
+    if (!user.isStudio) {
       throw new ForbiddenException('仅限工作室正式成员访问');
     }
 

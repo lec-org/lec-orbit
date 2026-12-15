@@ -7,7 +7,7 @@ import {
   writeSessionNavState,
 } from '../src/stores/useOrbitStore';
 import { mount, setupDom } from './helpers/queryDom';
-import { setupOrbit } from './helpers/orbitQueries';
+import { member, setupOrbit } from './helpers/orbitQueries';
 
 afterEach(() => {
   try {
@@ -61,6 +61,7 @@ test('页面导航状态在当前窗口重载周期内持久保留，非法或�
 test('应用导航已移除网页打卡与 Punch 后台，并更新官网、云盘、GitHub、工坊文档与 Logto 后台图标', async () => {
   setupDom();
   setupOrbit();
+  useOrbitStore.setState({ auth: member('队长', true) });
   const ids = STUDIO_PRODUCTS.map((item) => item.id);
   expect(ids).not.toContain('lec-punch');
   expect(ids).not.toContain('punch-admin');

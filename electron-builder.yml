@@ -13,6 +13,8 @@ extraResources:
     to: lec-doc-dist
     filter:
       - '**/*'
+  - from: resources/lec-doc-seed.json
+    to: lec-doc-seed.json
   - from: resources/icons
     to: icons
     filter:

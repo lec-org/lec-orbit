@@ -1,4 +1,5 @@
 import { DesktopUpdateStage } from '../../shared/business-enums';
+import { canAccessAdminWorkspace, hasOrbitPermission, OrbitPermission, orbitRoleLabel } from '@shared/permissions';
 import { OrbitNavKey } from '../../shared/business-enums';
 import { GlassButton } from '@lec-space/ui/button';
 import { GlassSlider } from '@lec-space/ui/slider';
@@ -16,7 +17,7 @@ import { Avatar } from '@lec-space/ui/avatar';
 /** 偏好设置页：账号与身份管理（复用 Logto Account API 换头像与改密码）、外观主题、托盘、快捷键与缓存更新。 */
 import { SubmitReportDialog } from '@/components/SubmitReportDialog';
 import { GlobalShortcutSettings } from '@/pages/settings/GlobalShortcutSettings';
-import { useEffect, useRef, useState, type FormEvent, type JSX } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type JSX } from 'react';
 
 import {
   Download,
@@ -37,6 +38,7 @@ import { getOrbitClient } from '@/services/orbitClient';
 import { notifyToast } from '@/services/orbitToast';
 import { useOrbitStore } from '@/stores/useOrbitStore';
 import { backdropPresets, resolveBackdropPreset, type BackdropTheme } from '@/components/ui/backdropPresets';
+import { PushBotPetCard } from './PushBotPetCard';
 import { SocialBindingsCard } from './SocialBindingsCard';
 import { StudioInvitesCard } from './StudioInvitesCard';
 import styles from './Settings.module.css';
@@ -58,6 +60,7 @@ async function refreshWindowsAutoLaunch() {
 }
 
 export function SettingsPage({ theme }: { theme: BackdropTheme }): JSX.Element {
+  const authEpoch = useOrbitStore((s) => s.authEpoch);
   const auth = useOrbitStore((s) => s.auth);
   const config = useOrbitStore((s) => s.config);
   const feverThreshold = useOrbitStore((s) => s.feverThreshold);
@@ -170,99 +173,92 @@ export function SettingsPage({ theme }: { theme: BackdropTheme }): JSX.Element {
   const [passwordBusy, setPasswordBusy] = useState(false);
   const [passwordError, setPasswordError] = useState<string | null>(null);
 
-
-  const openAvatarDialog = () => {
-    setAvatarUrlInput(auth.profile?.avatar ?? '');
+  const avatarRequest = useRef(0);
+  const passwordRequest = useRef(0);
+  const closeAvatarDialog = useCallback(() => {
+    avatarRequest.current++;
+    setAvatarDialogOpen(false);
+    setAvatarUrlInput('');
     setAvatarError(null);
-    setAvatarDialogOpen(true);
-  };
-
-  const openPasswordDialog = () => {
+    setAvatarBusy(false);
+  }, []);
+  const closePasswordDialog = useCallback(() => {
+    passwordRequest.current++;
+    setPasswordDialogOpen(false);
     setCurrentPassword('');
     setNewPassword('');
     setConfirmPassword('');
     setPasswordError(null);
-    setPasswordDialogOpen(true);
+    setPasswordBusy(false);
+  }, []);
+
+  // 账号切换、登出或卸载时立即关闭并清空头像/改密弹窗与在途请求状态
+  useLayoutEffect(() => {
+    closeAvatarDialog();
+    closePasswordDialog();
+    return () => {
+      avatarRequest.current++;
+      passwordRequest.current++;
+    };
+  }, [authEpoch, auth.authenticated, auth.profile?.subject, closeAvatarDialog, closePasswordDialog]);
+
+  const isCurrentAccount = () => {
+    const current = useOrbitStore.getState();
+    return current.authEpoch === authEpoch && current.auth.authenticated &&
+      current.auth.profile?.subject === auth.profile?.subject;
   };
 
-  const handleUploadLocalAvatar = async () => {
-    setAvatarBusy(true);
-    setAvatarError(null);
-    try {
-      const res = await getOrbitClient().auth.pickAndUploadAvatar();
-      if (res.cancelled) return;
-      if (res.ok) {
-        if (res.auth) setAuthState(res.auth);
-        setAvatarDialogOpen(false);
-        notifyToast({
-          tone: 'success',
-          title: '头像已更新',
-          description: res.message || '新头像已同步至 LecSSO 统一身份中心。',
-        });
-        return;
-      }
-      setAvatarError(res.message || '上传头像失败，请重试。');
-    } catch (err) {
-      setAvatarError(err instanceof Error ? err.message : '上传头像失败，请重试。');
-    } finally {
-      setAvatarBusy(false);
-    }
+  const openAvatarDialog = () => {
+    setAvatarUrlInput(auth.profile?.avatar ?? '');
+    setAvatarDialogOpen(true);
   };
 
-  const handleSaveAvatarUrl = async (event: FormEvent) => {
-    event.preventDefault();
-    const trimmed = avatarUrlInput.trim();
-    if (!trimmed) {
+  const updateAvatar = async (avatarUrl?: string | null) => {
+    if (avatarBusy || !isCurrentAccount()) return;
+    if (avatarUrl === '') {
       setAvatarError('请输入有效的 HTTP/HTTPS 图片链接，或直接点击上方上传本地图片。');
       return;
     }
-    setAvatarBusy(true);
-    setAvatarError(null);
-    try {
-      const res = await getOrbitClient().auth.updateAvatarUrl({ avatarUrl: trimmed });
-      if (res.ok) {
-        if (res.auth) setAuthState(res.auth);
-        setAvatarDialogOpen(false);
-        notifyToast({
-          tone: 'success',
-          title: '头像已更新',
-          description: res.message || '新头像已同步至 LecSSO 统一身份中心。',
-        });
-        return;
-      }
-      setAvatarError(res.message || '更新头像链接失败。');
-    } catch (err) {
-      setAvatarError(err instanceof Error ? err.message : '更新头像链接失败。');
-    } finally {
-      setAvatarBusy(false);
+    const request = ++avatarRequest.current;
+    const current = () => request === avatarRequest.current && isCurrentAccount();
+    let failure = '更新头像链接失败。';
+    if (avatarUrl === undefined) {
+      failure = '上传头像失败，请重试。';
+    } else if (avatarUrl === null) {
+      failure = '清空头像失败。';
     }
-  };
-
-  const handleClearAvatar = async () => {
     setAvatarBusy(true);
     setAvatarError(null);
     try {
-      const res = await getOrbitClient().auth.updateAvatarUrl({ avatarUrl: null });
-      if (res.ok) {
-        if (res.auth) setAuthState(res.auth);
-        setAvatarDialogOpen(false);
-        notifyToast({
-          tone: 'info',
-          title: '已恢复默认头像',
-          description: 'LecSSO 头像已清空，将显示姓名首字头像。',
-        });
+      const res = avatarUrl === undefined
+        ? await getOrbitClient().auth.pickAndUploadAvatar()
+        : await getOrbitClient().auth.updateAvatarUrl({ avatarUrl });
+      if (!current() || res.cancelled) return;
+      if (!res.ok) {
+        setAvatarError(res.message || failure);
         return;
       }
-      setAvatarError(res.message || '清空头像失败。');
+      if (res.auth && res.auth.profile?.subject === auth.profile?.subject) setAuthState(res.auth);
+      closeAvatarDialog();
+      notifyToast(avatarUrl === null ? {
+        tone: 'info',
+        title: '已恢复默认头像',
+        description: 'LecSSO 头像已清空，将显示姓名首字头像。',
+      } : {
+        tone: 'success',
+        title: '头像已更新',
+        description: res.message || '新头像已同步至 LecSSO 统一身份中心。',
+      });
     } catch (err) {
-      setAvatarError(err instanceof Error ? err.message : '清空头像失败。');
+      if (current()) setAvatarError(err instanceof Error ? err.message : failure);
     } finally {
-      setAvatarBusy(false);
+      if (current()) setAvatarBusy(false);
     }
   };
 
   const handleChangePassword = async (event: FormEvent) => {
     event.preventDefault();
+    if (passwordBusy || !isCurrentAccount()) return;
     if (!currentPassword) {
       setPasswordError('请输入当前密码。');
       return;
@@ -279,15 +275,15 @@ export function SettingsPage({ theme }: { theme: BackdropTheme }): JSX.Element {
       setPasswordError('新密码不能与当前密码相同。');
       return;
     }
+    const request = ++passwordRequest.current;
+    const current = () => request === passwordRequest.current && isCurrentAccount();
     setPasswordBusy(true);
     setPasswordError(null);
     try {
       const res = await getOrbitClient().auth.changePassword({ currentPassword, newPassword });
+      if (!current()) return;
       if (res.ok) {
-        setCurrentPassword('');
-        setNewPassword('');
-        setConfirmPassword('');
-        setPasswordDialogOpen(false);
+        closePasswordDialog();
         notifyToast({
           tone: 'success',
           title: '密码已修改',
@@ -297,9 +293,9 @@ export function SettingsPage({ theme }: { theme: BackdropTheme }): JSX.Element {
       }
       setPasswordError(res.message || '修改密码失败，请核对当前密码与密码复杂度要求。');
     } catch (err) {
-      setPasswordError(err instanceof Error ? err.message : '修改密码失败，请重试。');
+      if (current()) setPasswordError(err instanceof Error ? err.message : '修改密码失败，请重试。');
     } finally {
-      setPasswordBusy(false);
+      if (current()) setPasswordBusy(false);
     }
   };
 
@@ -393,7 +389,7 @@ export function SettingsPage({ theme }: { theme: BackdropTheme }): JSX.Element {
   const resolveSettingsPage = () => {
     if (auth.authenticated) {
       return `${auth.profile?.username ?? auth.profile?.subject ?? ''} · ${
-                        auth.isStudioMember ? 'lec-studio 正式成员' : '外部账号 / Applicant'
+                        orbitRoleLabel(auth)
         }`;
     }
     return `身份中心：${endpoints.ssoEndpoint}`;
@@ -406,14 +402,14 @@ export function SettingsPage({ theme }: { theme: BackdropTheme }): JSX.Element {
           <p className={styles.subheading}>账号与身份、外观与桌面行为、全局快捷键、存储与版本</p>
         </div>
         {auth.authenticated && <SubmitReportDialog />}
-        {auth.authenticated && auth.isAdmin && (
+        {canAccessAdminWorkspace(auth) && (
           <GlassButton
             material="tinted"
             size="sm"
             iconPosition="start" icon={<ShieldCheck size={14} />}
             onClick={() => setActiveTab(OrbitNavKey.CaptainAdmin)}
           >
-            前往队长管理
+            前往管理中心
           </GlassButton>
         )}
       </header>
@@ -463,7 +459,7 @@ export function SettingsPage({ theme }: { theme: BackdropTheme }): JSX.Element {
                   variant="default"
                   size="sm"
                   icon={<KeyRound size={14} />}
-                  onClick={openPasswordDialog}
+                  onClick={() => setPasswordDialogOpen(true)}
                 >
                   修改密码
                 </Button>
@@ -487,10 +483,11 @@ export function SettingsPage({ theme }: { theme: BackdropTheme }): JSX.Element {
         {auth.authenticated && (
           <SocialBindingsCard key={auth.profile?.subject ?? 'guest'} />
         )}
-        {auth.authenticated && auth.isStudioMember && auth.isAdmin && auth.profile && (
+        {auth.authenticated && auth.isStudioMember && hasOrbitPermission(auth, OrbitPermission.PunchMemberManage) && auth.profile && (
           <StudioInvitesCard key={auth.profile.subject} />
         )}
 
+        <PushBotPetCard key={authEpoch} />
         <section aria-labelledby="appearance-title">
           <h2 className={styles.groupTitle} id="appearance-title">外观与桌面行为</h2>
           <div className={styles.settingGrid} onKeyDownCapture={activateSwitchOnEnter}>
@@ -821,7 +818,7 @@ export function SettingsPage({ theme }: { theme: BackdropTheme }): JSX.Element {
 
       <OrbitModalDialog
         open={avatarDialogOpen} dismissible={!avatarBusy}
-        onOpenChange={setAvatarDialogOpen}
+        onOpenChange={(open) => { if (!open) closeAvatarDialog(); }}
         size="sm"
         title="更换 LecSSO 头像"
         description="上传后的头像会通过 LecSSO Account API 同步至 Orbit、LecPunch 与工作室其他应用。"
@@ -838,7 +835,7 @@ export function SettingsPage({ theme }: { theme: BackdropTheme }): JSX.Element {
                 variant="primary"
                 icon={<Upload size={15} />}
                 aria-busy={avatarBusy} disabled={avatarBusy}
-                onClick={() => void handleUploadLocalAvatar()}
+                onClick={() => void updateAvatar()}
               >
                 选择本地图片上传
               </Button>
@@ -846,7 +843,7 @@ export function SettingsPage({ theme }: { theme: BackdropTheme }): JSX.Element {
             </div>
           </div>
 
-          <form className={styles.dialogForm} onSubmit={handleSaveAvatarUrl}>
+          <form className={styles.dialogForm} onSubmit={(event) => { event.preventDefault(); void updateAvatar(avatarUrlInput.trim()); }}>
             <label className={styles.field}>
               <span className={styles.fieldLabel}>或填写头像图片链接（HTTPS）</span>
               <Input
@@ -865,7 +862,7 @@ export function SettingsPage({ theme }: { theme: BackdropTheme }): JSX.Element {
                   type="button"
 
                   disabled={avatarBusy}
-                  onClick={() => void handleClearAvatar()}
+                  onClick={() => void updateAvatar(null)}
                 >
                   恢复默认
                 </Button>
@@ -878,7 +875,7 @@ export function SettingsPage({ theme }: { theme: BackdropTheme }): JSX.Element {
                   size="sm"
                   type="button"
                   disabled={avatarBusy}
-                  onClick={() => setAvatarDialogOpen(false)}
+                  onClick={closeAvatarDialog}
                 >
                   取消
                 </Button>
@@ -893,7 +890,7 @@ export function SettingsPage({ theme }: { theme: BackdropTheme }): JSX.Element {
 
       <OrbitModalDialog
         open={passwordDialogOpen} dismissible={!passwordBusy}
-        onOpenChange={setPasswordDialogOpen}
+        onOpenChange={(open) => { if (!open) closePasswordDialog(); }}
         size="sm"
         title="修改 LecSSO 登录密码"
         description="将先校验当前密码，再按 LecSSO 安全策略更新你的统一身份密码。"
@@ -941,7 +938,7 @@ placeholder="再次输入新密码"
                 size="sm"
                 type="button"
                 disabled={passwordBusy}
-                onClick={() => setPasswordDialogOpen(false)}
+                onClick={closePasswordDialog}
               >
                 取消
               </Button>

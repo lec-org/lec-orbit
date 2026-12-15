@@ -1,3 +1,4 @@
+import { OrbitPermission } from '@shared/permissions';
 import { PunchMemberState } from '../../shared/business-enums';
 import { invalidateAdminCache } from '@/services/queryCache';
 import { MemberMention } from '@/components/MemberMention';
@@ -17,7 +18,7 @@ import { AdminConfirm, AdminEmpty, AdminQueryState, useAdminAction, useAdminQuer
 import styles from './AttendanceNetworkAllowlistPanel.module.css';
 
 export function AttendanceNetworkAllowlistPanel() {
-  const list = useAdminQuery(punchApi.fetchAdminNetworkAllowlist, '加载打卡白名单失败', true, { cacheKey: ['network/allowlist'], ttlMs: 20_000 });
+  const list = useAdminQuery(punchApi.fetchAdminNetworkAllowlist, '加载打卡白名单失败', true, { permission: OrbitPermission.PunchNetworkManage, cacheKey: ['network/allowlist'], ttlMs: 20_000 });
   const action = useAdminAction();
   const refreshNetworkStatus = useOrbitStore((state) => state.refreshNetworkStatus);
   const [profile, setProfile] = useState<MemberProfileSeed | null>(null);

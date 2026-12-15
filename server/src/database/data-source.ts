@@ -13,6 +13,9 @@ import { MiniAppKvEntity } from '../modules/miniapps/entities/mini-app-kv.entity
 import { MiniAppPlayRecordEntity } from '../modules/miniapps/entities/mini-app-play-record.entity.js';
 import { MiniAppPlayDailyEntity } from '../modules/miniapps/entities/mini-app-play-daily.entity.js';
 import { MiniAppRatingEntity } from '../modules/miniapps/entities/mini-app-rating.entity.js';
+import { UserBotTokenEntity } from '../modules/bot-pet/entities/user-bot-token.entity.js';
+import { UserPetProfileEntity } from '../modules/bot-pet/entities/user-pet-profile.entity.js';
+import { AddUserBotTokensAndPetProfiles1766100000000 } from './migrations/1766100000000-AddUserBotTokensAndPetProfiles.js';
 import { EconomyAccountEntity } from '../modules/economy/entities/economy-account.entity.js';
 import { EconomyHoldEntity } from '../modules/economy/entities/economy-hold.entity.js';
 import { EconomyLedgerEntryEntity } from '../modules/economy/entities/economy-ledger-entry.entity.js';
@@ -102,6 +105,8 @@ export const ALL_ENTITIES = [
   MiniAppPlayRecordEntity,
   MiniAppPlayDailyEntity,
   MiniAppRatingEntity,
+  UserBotTokenEntity,
+  UserPetProfileEntity,
   EconomyAccountEntity,
   EconomyHoldEntity,
   EconomyLedgerEntryEntity,
@@ -162,6 +167,7 @@ export const ALL_MIGRATIONS = [
   IndexAngelDevilCardReceipts1765800000000,
   AddCalendarOccurrences1765900000000,
   AddCapsuleRegistryTables1766000000000,
+  AddUserBotTokensAndPetProfiles1766100000000,
 ];
 
 export function buildTypeOrmOptions(cfg: AppConfig): DataSourceOptions {

@@ -50,6 +50,7 @@ import {
 } from '@/services/orbitServerApi';
 import { notifyToast } from '@/services/orbitToast';
 import { useCalendarStore } from '@/stores/useCalendarStore';
+import { isStudioCaptain } from '@shared/permissions';
 import { useOrbitStore } from '@/stores/useOrbitStore';
 import { useScheduleStore } from '@/stores/useScheduleStore';
 import styles from './MemberProfileDialog.module.css';
@@ -70,6 +71,10 @@ export interface MemberProfileSeed {
 }
 
 const ROLE_LABELS: Record<string, { label: string; tone: 'info' | 'warning' | 'neutral' }> = {
+  'studio-admin': { label: '超管', tone: 'info' },
+  maintainer: { label: '维护者', tone: 'info' },
+  'release-ops': { label: '发布运维', tone: 'info' },
+  'economy-admin': { label: '财务专员', tone: 'info' },
   captain: { label: '工作室队长', tone: 'info' },
   'lec-captain': { label: '工作室队长', tone: 'info' },
   admin: { label: '管理员', tone: 'info' },
@@ -83,7 +88,7 @@ export function resolvePrimaryStudioRole(roles: readonly string[]): {
   tone: 'info' | 'warning' | 'neutral';
 } {
   const lowered = roles.map((r) => r.toLowerCase());
-  for (const key of ['captain', 'lec-captain', 'admin', 'senior-captain', 'member']) {
+  for (const key of ['studio-admin', 'captain', 'lec-captain', 'maintainer', 'release-ops', 'economy-admin', 'admin', 'senior-captain', 'member']) {
     if (lowered.includes(key)) {
       return ROLE_LABELS[key]!;
     }
@@ -443,7 +448,7 @@ export function MemberProfileDialog({ seed, onClose }: MemberProfileDialogProps)
               username: resolved.handle ?? targetUserId,
               avatar: resolved.avatar ?? '',
               enrollYear: resolved.member?.enrollYear ?? null,
-              isCaptain: (resolved.member?.roles ?? []).some((r) => /captain|admin/i.test(r)),
+              isCaptain: isStudioCaptain(resolved.member?.roles ?? []),
             },
             false,
           ),
@@ -459,7 +464,7 @@ export function MemberProfileDialog({ seed, onClose }: MemberProfileDialogProps)
               username: auth.profile?.username || 'me',
               avatar: myCard?.avatar || auth.profile?.avatar || '',
               enrollYear: myCard?.enrollYear ?? null,
-              isCaptain: auth.isAdmin,
+              isCaptain: isStudioCaptain(auth.profile?.organizationRoles ?? []),
             },
             true,
           ),
@@ -477,7 +482,6 @@ export function MemberProfileDialog({ seed, onClose }: MemberProfileDialogProps)
       localEvents,
       studioMembers,
       auth.profile,
-      auth.isAdmin,
     ],
   );
 

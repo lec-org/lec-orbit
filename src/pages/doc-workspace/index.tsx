@@ -1,5 +1,5 @@
 /** LecDoc 原生一体化工作区宿主：全屏无缝承载本地 LecDoc 前端包、WebContentsView 坐标同步、弹窗避让与编辑权申请弹窗。 */
-import { useEffect, useMemo, useRef, useState, type FormEvent, type JSX } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type JSX } from 'react';
 import { Button } from '@lec-space/ui/plain-button';
 import { OrbitModalDialog } from '@/components/ui';
 import { Field, FieldLabel } from '@lec-space/ui/field';
@@ -8,7 +8,8 @@ import { Callout } from '@lec-space/ui/callout';
 import { getOrbitClient, isDesktopRuntime } from '@/services/orbitClient';
 import { orbitServerApi } from '@/services/orbitServerApi';
 import { notifyToast } from '@/services/orbitToast';
-import { useOrbitStore } from '@/stores/useOrbitStore';
+import { DesktopUpdateStage } from '@/shared/business-enums';
+import { selectAccountScope, useOrbitStore } from '@/stores/useOrbitStore';
 import styles from './DocWorkspace.module.css';
 
 function extractDocPageKey(rawUrl: string): string | null {
@@ -24,17 +25,38 @@ function extractDocPageKey(rawUrl: string): string | null {
   }
 }
 
+function formatSize(bytes: number) {
+  if (bytes < 1024) return bytes + ' 字节';
+  if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+  return (bytes / 1024 / 1024).toFixed(1) + ' MB';
+}
+
 export function DocWorkspacePage(): JSX.Element {
   const docState = useOrbitStore((s) => s.docState);
   const setDocState = useOrbitStore((s) => s.setDocState);
+  const scope = useOrbitStore(selectAccountScope);
   const hostRef = useRef<HTMLDivElement>(null);
+  const reqSessionRef = useRef(0);
+  const prevScopeRef = useRef(scope);
 
+  const [refreshing, setRefreshing] = useState(false);
+  const [offline, setOffline] = useState(() => window.navigator?.onLine === false);
   const [reqOpen, setReqOpen] = useState(false);
   const [reqReason, setReqReason] = useState('');
   const [reqOverridePageKey, setReqOverridePageKey] = useState<string | null>(null);
   const [reqOverrideTitle, setReqOverrideTitle] = useState<string | null>(null);
   const [reqSubmitting, setReqSubmitting] = useState(false);
   const [reqError, setReqError] = useState<string | null>(null);
+
+  const closeEditRequest = useCallback(() => {
+    reqSessionRef.current += 1;
+    setReqOpen(false);
+    setReqReason('');
+    setReqError(null);
+    setReqOverridePageKey(null);
+    setReqOverrideTitle(null);
+    setReqSubmitting(false);
+  }, []);
 
   const currentPageKey = useMemo(
     () => docState.pageContext?.pageId || docState.pageContext?.pageSlug || extractDocPageKey(docState.url),
@@ -43,11 +65,23 @@ export function DocWorkspacePage(): JSX.Element {
   const activeRequestPageKey = reqOverridePageKey || currentPageKey;
   const activeRequestTitle = reqOverrideTitle || docState.pageContext?.pageTitle || docState.title || '当前文档';
 
+  useLayoutEffect(() => {
+    if (prevScopeRef.current === scope) return;
+    prevScopeRef.current = scope;
+    closeEditRequest();
+  }, [scope, closeEditRequest]);
+
+  useEffect(() => () => {
+    reqSessionRef.current += 1;
+  }, []);
+
   useEffect(() => {
     const off = getOrbitClient().doc.onEditRequestTriggered((payload) => {
+      reqSessionRef.current += 1;
+      setReqSubmitting(false);
       setReqOverridePageKey(payload.pageId || payload.pageSlug || null);
       setReqOverrideTitle(payload.pageTitle || null);
-      if (payload.reason) setReqReason(payload.reason);
+      setReqReason(payload.reason ?? '');
       setReqError(null);
       setReqOpen(true);
     });
@@ -57,6 +91,7 @@ export function DocWorkspacePage(): JSX.Element {
 
   useEffect(() => {
     const orbit = getOrbitClient();
+    let disposed = false;
     const measureAndSync = (activate: boolean) => {
       const el = hostRef.current;
       if (!el) return;
@@ -68,7 +103,11 @@ export function DocWorkspacePage(): JSX.Element {
         height: Math.max(0, Math.round(rect.height)),
       };
       if (activate) {
-        void orbit.doc.activate(bounds).then(setDocState);
+        // 主进程可能先推送就绪状态，再返回激活时的准备快照。
+        const previous = useOrbitStore.getState().docState;
+        void orbit.doc.activate(bounds).then((snapshot) => {
+          if (!disposed && useOrbitStore.getState().docState === previous) setDocState(snapshot);
+        });
       } else {
         void orbit.doc.setBounds(bounds);
       }
@@ -78,47 +117,132 @@ export function DocWorkspacePage(): JSX.Element {
     const observer = new ResizeObserver(() => measureAndSync(false));
     if (hostRef.current) observer.observe(hostRef.current);
     const onResize = () => measureAndSync(false);
+    const syncNetwork = () => setOffline(window.navigator?.onLine === false);
+    window.addEventListener('online', syncNetwork);
+    window.addEventListener('offline', syncNetwork);
     window.addEventListener('resize', onResize);
 
     return () => {
+      disposed = true;
       observer.disconnect();
+      window.removeEventListener('online', syncNetwork);
+      window.removeEventListener('offline', syncNetwork);
       window.removeEventListener('resize', onResize);
       void orbit.doc.deactivate();
     };
   }, [setDocState]);
 
+  const refreshDoc = async () => {
+    if (refreshing) return;
+    setRefreshing(true);
+    try {
+      await getOrbitClient().doc.reload();
+    } catch {
+      notifyToast({ tone: 'danger', title: '云文档刷新失败，请稍后重试' });
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
+  const checkOrbit = async () => {
+    setRefreshing(true);
+    try {
+      const result = await getOrbitClient().system.checkUpdate();
+      if (result.stage === DesktopUpdateStage.Error) throw new Error('检查失败');
+      const title = result.available ? '发现新版 Orbit，请前往设置下载并安装' : '当前没有可用的 Orbit 更新';
+      notifyToast({ tone: 'info', title });
+    } catch {
+      notifyToast({ tone: 'danger', title: '无法检查 Orbit 更新，请检查网络后重试' });
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
+  const download = docState.capsuleDownload;
+  let recoveryTitle = '暂时无法打开云文档';
+  if (docState.capsuleUpgrade) recoveryTitle = '请先升级 Orbit 再打开云文档';
+  if (download) recoveryTitle = '正在更新云文档';
+
   const handleSubmitEditRequest = async (e: FormEvent) => {
     e.preventDefault();
-    if (!activeRequestPageKey) {
+    if (reqSubmitting) return;
+    const submitScope = selectAccountScope(useOrbitStore.getState());
+    if (submitScope !== scope) return;
+    const targetPageKey = activeRequestPageKey;
+    if (!targetPageKey) {
       setReqError('请先打开具体文档页面再申请编辑权限。');
       return;
     }
+    const session = reqSessionRef.current;
+    const isStillCurrent = () =>
+      reqSessionRef.current === session && selectAccountScope(useOrbitStore.getState()) === submitScope;
+    const reason = reqReason.trim() || '申请协作编辑该文档';
     setReqSubmitting(true);
     setReqError(null);
     try {
-      const res = await orbitServerApi.createDocEditRequest(
-        activeRequestPageKey,
-        reqReason.trim() || '申请协作编辑该文档',
-      );
-      setReqOpen(false);
-      setReqReason('');
-      setReqOverridePageKey(null);
-      setReqOverrideTitle(null);
+      const res = await orbitServerApi.createDocEditRequest(targetPageKey, reason);
+      if (!isStillCurrent()) return;
+      closeEditRequest();
       notifyToast({
         tone: 'success',
         title: '编辑权限申请已发出',
         description: res.description,
       });
     } catch (err) {
+      if (!isStillCurrent()) return;
       setReqError(err instanceof Error ? err.message : '提交编辑权限申请失败，请稍后重试。');
     } finally {
-      setReqSubmitting(false);
+      if (isStillCurrent()) setReqSubmitting(false);
     }
   };
 
   return (
     <div className={styles.wrapper}>
+      {offline && docState.mounted && !docState.capsuleRecovery && (
+        <div className={styles.updateBar} role="status">当前处于离线状态，文档同步和协作可能暂时不可用</div>
+      )}
+      {/* 提示条独占一行，原生视图只使用下方剩余空间的实测坐标。 */}
+      {!docState.capsulePreparing && !docState.capsuleRecovery && (docState.capsuleUpdateReady || docState.capsuleUpdatingMessage) && (
+        <div className={styles.updateBar} role="status">
+          <span>{docState.capsuleUpdatingMessage || '云文档已更新，刷新后生效'}</span>
+          <Button variant="secondary" size="sm" type="button" disabled={refreshing} onClick={refreshDoc}>
+            立即刷新
+          </Button>
+        </div>
+      )}
       <div ref={hostRef} className={styles.viewport}>
+        {docState.capsuleRecovery && !docState.overlayHidden && (
+          <div className={styles.placeholder} role="status">
+            <p className={styles.placeholderTitle}>{recoveryTitle}</p>
+            {download && (
+              <>
+                <progress className={styles.progress} value={download.bytes} max={download.total} aria-label="云文档下载进度" />
+                <p className={styles.placeholderSub}>已下载 {formatSize(download.bytes)} / {formatSize(download.total)}</p>
+              </>
+            )}
+            {!download && !docState.capsuleUpgrade && (
+              <p className={styles.placeholderSub}>{docState.capsuleUpdatingMessage}</p>
+            )}
+            <div className={styles.actions}>
+              {!download && (
+                <Button variant="primary" type="button" disabled={refreshing}
+                  onClick={docState.capsuleUpgrade ? checkOrbit : refreshDoc}>
+                  {docState.capsuleUpgrade ? '检查更新 Orbit' : '重试'}
+                </Button>
+              )}
+              {docState.capsuleRemoteAllowed && (
+                <Button variant="secondary" type="button" onClick={() => {
+                  void getOrbitClient().doc.openExternal().catch(() => notifyToast({ tone: 'danger', title: '无法打开浏览器' }));
+                }}>在浏览器中打开</Button>
+              )}
+            </div>
+          </div>
+        )}
+        {docState.capsulePreparing && !docState.overlayHidden && (
+          <div className={styles.placeholder} role="status">
+            <p className={styles.placeholderTitle}>正在准备云文档…</p>
+          </div>
+        )}
         {(!isDesktopRuntime() || docState.overlayHidden) && (
           <div className={styles.placeholder}>
             <p className={styles.placeholderTitle}>
@@ -139,11 +263,8 @@ export function DocWorkspacePage(): JSX.Element {
         open={reqOpen}
         dismissible={!reqSubmitting}
         onOpenChange={(open) => {
-          setReqOpen(open);
-          if (!open) {
-            setReqOverridePageKey(null);
-            setReqOverrideTitle(null);
-          }
+          if (!open) closeEditRequest();
+          else setReqOpen(true);
         }}
         size="sm"
         title="申请云文档编辑权限"
@@ -160,7 +281,7 @@ export function DocWorkspacePage(): JSX.Element {
           </Field>
           {reqError && <Callout tone="danger">{reqError}</Callout>}
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-            <Button variant="secondary" size="sm" type="button" disabled={reqSubmitting} onClick={() => setReqOpen(false)}>
+            <Button variant="secondary" size="sm" type="button" disabled={reqSubmitting} onClick={closeEditRequest}>
               取消
             </Button>
             <Button variant="primary" size="sm" type="submit" disabled={reqSubmitting} aria-busy={reqSubmitting}>

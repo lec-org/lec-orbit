@@ -15,6 +15,17 @@ import {
   SWPU_CHENGDU_DEFAULT_SLOTS,
 } from '@shared/schedule';
 
+import { BUILTIN_DEFAULT_PET_PACK, type DesktopPetWindowState } from '../shared/pet';
+
+async function browserPetState(): Promise<DesktopPetWindowState> {
+  return {
+    enabled: fallbackConfig.desktopPetEnabled, visible: false, pack: BUILTIN_DEFAULT_PET_PACK,
+    scale: fallbackConfig.desktopPetScale, petTheme: fallbackConfig.desktopPetTheme,
+    roamEnabled: fallbackConfig.desktopPetRoamEnabled, anchorX: fallbackConfig.desktopPetAnchorX,
+    displayMode: fallbackConfig.desktopPetDisplayMode, theme: fallbackConfig.theme,
+  };
+}
+
 let fallbackConfig: OrbitConfig = OrbitConfigSchema.parse({});
 
 const fallbackAuth: AuthState = {
@@ -79,6 +90,7 @@ const browserFallback: OrbitBridge = {
     signOut: async () => fallbackAuth,
     onStateChanged: () => () => undefined,
   },
+  capsule: { notifyUpdated: () => {} },
   doc: {
     activate: async () => fallbackDocState,
     deactivate: async () => undefined,
@@ -87,6 +99,7 @@ const browserFallback: OrbitBridge = {
     navigate: async () => undefined,
     goBack: async () => undefined,
     goForward: async () => undefined,
+    checkCapsuleUpdate: async () => undefined,
     reload: async () => undefined,
     openExternal: async () => {
       window.open(fallbackDocState.url, '_blank', 'noopener,noreferrer');
@@ -162,6 +175,29 @@ const browserFallback: OrbitBridge = {
     closeWindow: async () => undefined,
     onChallengeReceived: () => () => undefined,
     promptBiometric: async () => true,
+  },
+  pet: {
+    getState: browserPetState,
+    listPacks: async () => [BUILTIN_DEFAULT_PET_PACK],
+    importPack: async () => ({ ok: false, message: '请在 Orbit 桌面端管理桌宠包。' }),
+    removePack: async () => ({ ok: false, message: '请在 Orbit 桌面端管理桌宠包。' }),
+    selectPack: browserPetState,
+    pushMessage: async () => undefined,
+    notifyBubbleIdle: async () => undefined,
+    notifyWalletChanged: async () => undefined,
+    setIgnoreMouseEvents: async () => undefined,
+    saveAnchorX: async () => undefined,
+    onCursor: () => () => undefined,
+    startDrag: async () => undefined,
+    dragMove: async () => undefined,
+    endDrag: async () => undefined,
+    openInbox: async () => undefined,
+    openSettings: async () => undefined,
+    openExternalUrl: async () => undefined,
+    onStateChanged: () => () => undefined,
+    onMessage: () => () => undefined,
+    onWalletChanged: () => () => undefined,
+    onNavigateMain: () => () => undefined,
   },
   floating: {
     getState: async () => ({

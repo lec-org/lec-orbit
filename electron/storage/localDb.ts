@@ -54,6 +54,7 @@ import {
   type UpsertCalendarTaskInput,
 } from '../../src/shared/calendar';
 import type { ParsedCalendarEntry } from '../../src/shared/icsParser';
+import type { CapsuleArtifactRecord, CapsuleChannelState, CapsulePersistencePort, CapsuleScope } from '../capsules/capsuleTypes';
 
 interface SqliteStatementLike {
   run: (...params: unknown[]) => unknown;
@@ -96,8 +97,9 @@ function openNativeSqlite(dbPath: string): SqliteDatabaseLike | null {
   return null;
 }
 
-export class LocalDB {
+export class LocalDB implements CapsulePersistencePort {
   private db: SqliteDatabaseLike | null;
+  private readonly diskBacked: boolean;
   /** 可重入写事务深度计数，支持批量导入外层单事务原子回滚。 */
   private writeTxDepth = 0;
   private readonly memoryCache = new Map<string, { value: string; updatedAt: number }>();
@@ -121,6 +123,7 @@ export class LocalDB {
       fs.mkdirSync(userDataDir, { recursive: true });
     }
     const dbPath = dbFileName === ':memory:' ? ':memory:' : path.join(userDataDir, dbFileName);
+    this.diskBacked = dbPath !== ':memory:';
     this.db = openNativeSqlite(dbPath);
     if (this.db) {
       this.initSchema();
@@ -377,6 +380,137 @@ export class LocalDB {
         `);
       });
     }
+
+    if (version < 6) {
+      this.withWriteTx(() => {
+        this.db!.exec(`
+          CREATE TABLE IF NOT EXISTS capsule_channels (
+            environment TEXT NOT NULL, channel TEXT NOT NULL,
+            highest_policy_seq INTEGER NOT NULL DEFAULT 0,
+            accepted_policy TEXT, payload_sha256 TEXT, etag TEXT,
+            staged_artifact_id TEXT, active_artifact_id TEXT,
+            last_known_good_id TEXT, previous_good_id TEXT,
+            pending_boot TEXT, last_successful_check_at INTEGER,
+            last_policy_changed_at INTEGER, last_check_error TEXT,
+            PRIMARY KEY (environment, channel)
+          );
+          CREATE TABLE IF NOT EXISTS capsule_artifacts (
+            environment TEXT NOT NULL, channel TEXT NOT NULL,
+            artifact_id TEXT NOT NULL, revision INTEGER NOT NULL,
+            signed_policy TEXT NOT NULL, files_sha256 TEXT NOT NULL,
+            installed_at INTEGER NOT NULL, healthy_at INTEGER,
+            failed_versions TEXT, gc_pending INTEGER NOT NULL DEFAULT 0,
+            PRIMARY KEY (environment, channel, artifact_id),
+            UNIQUE (environment, channel, revision)
+          );
+          PRAGMA user_version = 6;
+        `);
+      });
+    }
+  }
+
+  /** SQLite 的临时内存库也不能提供跨重启的防重放下限。 */
+  isPersistent(): boolean {
+    return this.diskBacked && this.db !== null;
+  }
+
+  private capsuleDb(): SqliteDatabaseLike {
+    if (!this.db || !this.isPersistent()) throw new Error('胶囊持久化不可用');
+    return this.db;
+  }
+
+  getCapsuleChannel({ environment, channel }: CapsuleScope): CapsuleChannelState | null {
+    const row = this.capsuleDb().prepare(
+      'SELECT * FROM capsule_channels WHERE environment = ? AND channel = ?',
+    ).get(environment, channel);
+    if (!row) return null;
+    return {
+      environment, channel,
+      highestPolicySeq: Number(row.highest_policy_seq),
+      acceptedPolicy: row.accepted_policy == null ? null : JSON.parse(String(row.accepted_policy)),
+      payloadSha256: row.payload_sha256 as string | null,
+      etag: row.etag as string | null,
+      stagedArtifactId: row.staged_artifact_id as string | null,
+      activeArtifactId: row.active_artifact_id as string | null,
+      lastKnownGoodId: row.last_known_good_id as string | null,
+      previousGoodId: row.previous_good_id as string | null,
+      pendingBoot: row.pending_boot == null ? null : JSON.parse(String(row.pending_boot)),
+      lastSuccessfulCheckAt: row.last_successful_check_at as number | null,
+      lastPolicyChangedAt: row.last_policy_changed_at as number | null,
+      lastCheckError: row.last_check_error as string | null,
+    };
+  }
+
+  listCapsuleArtifacts({ environment, channel }: CapsuleScope): CapsuleArtifactRecord[] {
+    return this.capsuleDb().prepare(
+      'SELECT * FROM capsule_artifacts WHERE environment = ? AND channel = ?',
+    ).all(environment, channel).map((row) => ({
+      environment, channel,
+      artifactId: String(row.artifact_id),
+      revision: Number(row.revision),
+      signedPolicy: JSON.parse(String(row.signed_policy)),
+      filesSha256: String(row.files_sha256),
+      installedAt: Number(row.installed_at),
+      healthyAt: row.healthy_at as number | null,
+      failedVersions: JSON.parse(String(row.failed_versions ?? '[]')),
+      gcPending: Boolean(row.gc_pending),
+    }));
+  }
+
+  /** 目录操作已在事务外完成。这里仅同步提交同一渠道的元数据和指针。 */
+  saveCapsuleChannel(state: CapsuleChannelState, records: CapsuleArtifactRecord[] = [], removeId?: string): void {
+    const db = this.capsuleDb();
+    const { environment, channel } = state;
+    this.withWriteTx(() => {
+      const prior = this.getCapsuleChannel(state);
+      if (prior && (prior.highestPolicySeq > state.highestPolicySeq ||
+          (prior.highestPolicySeq === state.highestPolicySeq && prior.payloadSha256 !== state.payloadSha256))) {
+        throw new Error('胶囊策略序号倒退或摘要冲突');
+      }
+      for (const item of records) {
+        if (item.environment !== environment || item.channel !== channel) throw new Error('制品作用域不匹配');
+        db.prepare(`INSERT INTO capsule_artifacts
+          (environment, channel, artifact_id, revision, signed_policy, files_sha256,
+           installed_at, healthy_at, failed_versions, gc_pending)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          ON CONFLICT(environment, channel, artifact_id) DO UPDATE SET
+            signed_policy = excluded.signed_policy, installed_at = excluded.installed_at,
+            healthy_at = excluded.healthy_at, failed_versions = excluded.failed_versions,
+            gc_pending = excluded.gc_pending
+          WHERE revision = excluded.revision AND files_sha256 = excluded.files_sha256`)
+          .run(environment, channel, item.artifactId, item.revision, JSON.stringify(item.signedPolicy),
+            item.filesSha256, item.installedAt, item.healthyAt, JSON.stringify(item.failedVersions), Number(item.gcPending));
+        if (!db.prepare('SELECT changes() AS changed').get()?.changed) throw new Error('制品修订号或清单摘要冲突');
+      }
+      if (removeId) {
+        db.prepare('DELETE FROM capsule_artifacts WHERE environment = ? AND channel = ? AND artifact_id = ?')
+          .run(environment, channel, removeId);
+      }
+      for (const id of new Set([state.stagedArtifactId, state.activeArtifactId, state.lastKnownGoodId,
+        state.previousGoodId, state.pendingBoot?.artifactId])) {
+        if (id == null) continue;
+        if (!db.prepare(`SELECT 1 FROM capsule_artifacts
+            WHERE environment = ? AND channel = ? AND artifact_id = ? AND gc_pending = 0`).get(environment, channel, id)) {
+          throw new Error('胶囊指针未指向本渠道可用制品');
+        }
+      }
+      db.prepare(`INSERT INTO capsule_channels
+        (environment, channel, highest_policy_seq, accepted_policy, payload_sha256, etag,
+         staged_artifact_id, active_artifact_id, last_known_good_id, previous_good_id,
+         pending_boot, last_successful_check_at, last_policy_changed_at, last_check_error)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(environment, channel) DO UPDATE SET
+          highest_policy_seq = excluded.highest_policy_seq, accepted_policy = excluded.accepted_policy,
+          payload_sha256 = excluded.payload_sha256, etag = excluded.etag,
+          staged_artifact_id = excluded.staged_artifact_id, active_artifact_id = excluded.active_artifact_id,
+          last_known_good_id = excluded.last_known_good_id, previous_good_id = excluded.previous_good_id,
+          pending_boot = excluded.pending_boot, last_successful_check_at = excluded.last_successful_check_at,
+          last_policy_changed_at = excluded.last_policy_changed_at, last_check_error = excluded.last_check_error`)
+        .run(environment, channel, state.highestPolicySeq, state.acceptedPolicy && JSON.stringify(state.acceptedPolicy),
+          state.payloadSha256, state.etag, state.stagedArtifactId, state.activeArtifactId, state.lastKnownGoodId,
+          state.previousGoodId, state.pendingBoot && JSON.stringify(state.pendingBoot), state.lastSuccessfulCheckAt,
+          state.lastPolicyChangedAt, state.lastCheckError);
+    });
   }
 
   withWriteTx<T>(fn: () => T): T {

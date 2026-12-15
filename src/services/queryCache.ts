@@ -8,8 +8,9 @@ export function accountScope(auth: AuthState, epoch: number) {
     const start = role.lastIndexOf(':') + 1;
     return role.slice(0, start) + role.slice(start).trim().toLowerCase();
   }).filter(Boolean))].sort();
+  const organizations = [...new Set(auth.profile?.organizations ?? [])].sort();
   return JSON.stringify([epoch, auth.authenticated, auth.profile?.subject ?? null, auth.isStudioMember,
-    auth.isAdmin, roles, organizationRoles]);
+    auth.isAdmin, roles, organizations, organizationRoles, auth.permissions && [...new Set(auth.permissions)].sort()]);
 }
 
 /** 渲染进程的服务地址在启动时固定。域对应只读操作，参数对象不受属性顺序影响。 */

@@ -4,8 +4,14 @@
  * - LecPunch 私有资产（lec-private/punch/...）：卡牌立绘与举报附件图鉴权读写。
  */
 import { createHash, createHmac } from 'node:crypto';
-import { Inject, Injectable } from '@nestjs/common';
+import { createReadStream } from 'node:fs';
+import http from 'node:http';
+import https from 'node:https';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import { APP_CONFIG, type AppConfig } from '../../config/env.config.js';
+
+const STREAM_PUT_TIMEOUT_MS = 600_000;
+const SHA256_HEX_RE = /^[0-9a-f]{64}$/i;
 
 function sha256Hex(data: Buffer | string): string {
   return createHash('sha256').update(data).digest('hex');
@@ -41,6 +47,8 @@ interface S3TargetConfig {
 
 @Injectable()
 export class S3StorageService {
+  private readonly logger = new Logger(S3StorageService.name);
+
   constructor(@Inject(APP_CONFIG) private readonly cfg: AppConfig) {}
 
   isConfigured(): boolean {
@@ -52,13 +60,37 @@ export class S3StorageService {
     return Boolean(p.endpoint && p.bucket && p.accessKey && p.secretKey);
   }
 
-  /** 对任意 RustFS 桶执行 AWS SigV4 签名请求（支持 GET / PUT / DELETE）。 */
-  private async signedRequest(
+  private getPublicTarget(): S3TargetConfig {
+    return {
+      endpoint: this.cfg.s3Endpoint,
+      bucket: this.cfg.s3Bucket,
+      region: this.cfg.s3Region,
+      accessKey: this.cfg.s3AccessKey,
+      secretKey: this.cfg.s3SecretKey,
+    };
+  }
+
+  private resolvePublicKey(relKey: string): { cleanRel: string; fullKey: string } {
+    const cleanRel = relKey.replace(/^\/+/, '');
+    const fullKey =
+      this.cfg.s3KeyPrefix && !cleanRel.startsWith(`${this.cfg.s3KeyPrefix}/`)
+        ? `${this.cfg.s3KeyPrefix}/${cleanRel}`
+        : cleanRel;
+    return { cleanRel, fullKey };
+  }
+
+  /** 按公开静态桶规范生成对象公开直链（与 putPublicObject 返回规则一致）。 */
+  publicUrlFor(relKey: string): string {
+    const cleanRel = relKey.replace(/^\/+/, '');
+    return `${this.cfg.s3PublicBaseUrl}/${cleanRel}`;
+  }
+
+  private buildSignedRequestSpec(
     target: S3TargetConfig,
     method: 'GET' | 'PUT' | 'DELETE',
     fullKey: string,
-    opts?: { body?: Buffer; contentType?: string },
-  ): Promise<Response> {
+    opts: { payloadHash: string; contentType?: string; contentLength?: number },
+  ): { parsed: URL; targetUrl: string; headers: Record<string, string> } {
     const parsed = new URL(target.endpoint);
     const canonicalUri = `/${encodeS3Path(`${target.bucket}/${fullKey}`)}`;
     const targetUrl = `${parsed.protocol}//${parsed.host}${canonicalUri}`;
@@ -66,10 +98,10 @@ export class S3StorageService {
     const now = new Date();
     const amzDate = now.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
     const dateStamp = amzDate.slice(0, 8);
-    const payloadHash = sha256Hex(opts?.body ?? '');
+    const payloadHash = opts.payloadHash;
 
     const headerPairs: Array<[string, string]> = [];
-    if (opts?.contentType) {
+    if (opts.contentType) {
       headerPairs.push(['content-type', opts.contentType]);
     }
     headerPairs.push(
@@ -105,18 +137,37 @@ export class S3StorageService {
       `AWS4-HMAC-SHA256 Credential=${target.accessKey}/${credentialScope}, ` +
       `SignedHeaders=${signedHeaders}, Signature=${signature}`;
 
-    const reqHeaders: Record<string, string> = {
+    const headers: Record<string, string> = {
       'x-amz-content-sha256': payloadHash,
       'x-amz-date': amzDate,
       Authorization: authHeader,
     };
-    if (opts?.contentType) {
-      reqHeaders['Content-Type'] = opts.contentType;
+    if (opts.contentType) {
+      headers['Content-Type'] = opts.contentType;
     }
+    if (opts.contentLength !== undefined) {
+      headers['Content-Length'] = String(opts.contentLength);
+    }
+
+    return { parsed, targetUrl, headers };
+  }
+
+  /** 对任意 RustFS 桶执行 AWS SigV4 签名请求（支持 GET / PUT / DELETE）。 */
+  private async signedRequest(
+    target: S3TargetConfig,
+    method: 'GET' | 'PUT' | 'DELETE',
+    fullKey: string,
+    opts?: { body?: Buffer; contentType?: string },
+  ): Promise<Response> {
+    const payloadHash = sha256Hex(opts?.body ?? '');
+    const { targetUrl, headers } = this.buildSignedRequestSpec(target, method, fullKey, {
+      payloadHash,
+      contentType: opts?.contentType,
+    });
 
     return fetch(targetUrl, {
       method,
-      headers: reqHeaders,
+      headers,
       body: opts?.body ? new Uint8Array(opts.body) : undefined,
       signal: AbortSignal.timeout(120_000),
     });
@@ -127,20 +178,10 @@ export class S3StorageService {
     if (!this.isConfigured()) {
       throw new Error('RustFS 对象存储尚未配置');
     }
-    const cleanRel = relKey.replace(/^\/+/, '');
-    const fullKey =
-      this.cfg.s3KeyPrefix && !cleanRel.startsWith(`${this.cfg.s3KeyPrefix}/`)
-        ? `${this.cfg.s3KeyPrefix}/${cleanRel}`
-        : cleanRel;
+    const { cleanRel, fullKey } = this.resolvePublicKey(relKey);
 
     const resp = await this.signedRequest(
-      {
-        endpoint: this.cfg.s3Endpoint,
-        bucket: this.cfg.s3Bucket,
-        region: this.cfg.s3Region,
-        accessKey: this.cfg.s3AccessKey,
-        secretKey: this.cfg.s3SecretKey,
-      },
+      this.getPublicTarget(),
       'PUT',
       fullKey,
       { body: data, contentType },
@@ -151,7 +192,160 @@ export class S3StorageService {
       throw new Error(`上传 RustFS 失败（HTTP ${resp.status}）: ${body}`);
     }
 
-    return `${this.cfg.s3PublicBaseUrl}/${cleanRel}`;
+    return this.publicUrlFor(cleanRel);
+  }
+
+  /**
+   * 从磁盘文件流式上传大对象到公开 RustFS 桶（避免 150–500 MB 大包整块读入内存 OOM）。
+   * 调用方在落盘时已完成精确字节统计与 SHA256 计算，此处直接流式 PUT 并声明 Content-Length。
+   */
+  async putPublicFileStream(
+    relKey: string,
+    filePath: string,
+    sizeBytes: number,
+    sha256HexStr: string,
+    contentType: string,
+    signal?: AbortSignal,
+  ): Promise<string> {
+    if (!this.isConfigured()) {
+      throw new Error('RustFS 对象存储尚未配置');
+    }
+    if (!Number.isSafeInteger(sizeBytes) || sizeBytes < 0) {
+      throw new Error('无效的文件字节大小');
+    }
+    const normalizedSha = sha256HexStr.trim().toLowerCase();
+    if (!SHA256_HEX_RE.test(normalizedSha)) {
+      throw new Error('无效的 SHA256 校验值');
+    }
+    if (signal?.aborted) {
+      throw new Error('上传 RustFS 已中止');
+    }
+
+    const { cleanRel, fullKey } = this.resolvePublicKey(relKey);
+    const { parsed, targetUrl, headers } = this.buildSignedRequestSpec(
+      this.getPublicTarget(),
+      'PUT',
+      fullKey,
+      {
+        payloadHash: normalizedSha,
+        contentType,
+        contentLength: sizeBytes,
+      },
+    );
+
+    await new Promise<void>((resolve, reject) => {
+      let settled = false;
+      let responseReceived = false;
+      const transport = parsed.protocol === 'https:' ? https : http;
+      const fileStream = createReadStream(filePath);
+      let req: http.ClientRequest | undefined;
+
+      const finish = (err?: Error) => {
+        if (settled) return;
+        settled = true;
+        if (signal) {
+          signal.removeEventListener('abort', onAbort);
+        }
+        // 统一销毁文件流并在出错时销毁 HTTP 请求，避免文件句柄或底层 socket 泄漏
+        if (!fileStream.destroyed) {
+          fileStream.destroy();
+        }
+        if (err && req && !req.destroyed) {
+          req.destroy(err);
+        }
+        if (err) {
+          reject(err);
+        } else {
+          resolve();
+        }
+      };
+
+      req = transport.request(
+        targetUrl,
+        {
+          method: 'PUT',
+          headers,
+        },
+        (res) => {
+          responseReceived = true;
+          const status = res.statusCode ?? 0;
+          const chunks: Buffer[] = [];
+          let collected = 0;
+          res.on('data', (chunk: Buffer) => {
+            if (status >= 200 && status < 300) return;
+            if (collected < 512) {
+              const slice = chunk.subarray(0, 512 - collected);
+              chunks.push(slice);
+              collected += slice.length;
+            }
+          });
+          res.on('error', (err) => finish(err));
+          res.on('close', () => {
+            if (!res.complete) {
+              finish(new Error('RustFS 响应连接意外中断'));
+            }
+          });
+          res.on('end', () => {
+            if (status >= 200 && status < 300) {
+              finish();
+            } else {
+              const body = Buffer.concat(chunks).toString('utf8').trim();
+              finish(new Error(`上传 RustFS 失败（HTTP ${status}）: ${body}`));
+            }
+          });
+        },
+      );
+
+      const onAbort = () => {
+        finish(new Error('上传 RustFS 已中止'));
+      };
+
+      if (signal) {
+        signal.addEventListener('abort', onAbort, { once: true });
+      }
+
+      req.setTimeout(STREAM_PUT_TIMEOUT_MS, () => {
+        finish(new Error('流式上传 RustFS 超时'));
+      });
+
+      req.on('error', (err) => {
+        finish(err);
+      });
+
+      req.on('close', () => {
+        if (!settled && !responseReceived) {
+          finish(new Error('上传 RustFS 连接异常关闭'));
+        }
+      });
+
+      fileStream.on('error', (err) => {
+        finish(err);
+      });
+
+      fileStream.pipe(req);
+    });
+
+    return this.publicUrlFor(cleanRel);
+  }
+
+  /** 删除公开桶中的过期缓存对象（404 视为成功，容错不抛中断主流程）。 */
+  async deletePublicObject(relKey: string): Promise<void> {
+    if (!this.isConfigured()) return;
+    const trimmed = relKey.trim();
+    if (!trimmed) return;
+    const { fullKey } = this.resolvePublicKey(trimmed);
+    try {
+      const resp = await this.signedRequest(this.getPublicTarget(), 'DELETE', fullKey);
+      if (!resp.ok && resp.status !== 404) {
+        const body = (await resp.text().catch(() => '')).slice(0, 256).trim();
+        this.logger.warn(`删除公开 RustFS 对象失败（${fullKey}, HTTP ${resp.status}）: ${body}`);
+      } else {
+        // 消费或取消 2xx / 404 响应体，避免底层 HTTP 连接池泄漏
+        await resp.body?.cancel().catch(() => undefined);
+      }
+    } catch (error) {
+      this.logger.warn(`删除公开 RustFS 对象异常（${fullKey}）`, error);
+    }
   }
 
   /** 从 LecPunch 私有桶读取对象（卡牌立绘 / 举报图片），不存在时返回 null。 */

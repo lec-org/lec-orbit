@@ -276,6 +276,13 @@ export class NotificationsService {
     if (record.targetUserId !== user.userId) {
       throw new ForbiddenException('仅被通知的审批人可处理该请求');
     }
+    if (user.isTestAccount) {
+      throw new ForbiddenException(
+        record.eventType === NotificationKind.DocEditRequest
+          ? '受控测试账号不可审批正式文档协作申请'
+          : '受控测试账号不可处理正式通知操作',
+      );
+    }
     if (record.actionStatus !== ApprovalState.Pending) {
       throw new ConflictException('该申请已处理，无需重复操作');
     }

@@ -1,3 +1,4 @@
+import { OrbitPermission } from '@shared/permissions';
 import { invalidateAdminCache } from '@/services/queryCache';
 import { MemberMention, resolveStudioMemberByHint } from '@/components/MemberMention';
 import { MemberProfileDialog, type MemberProfileSeed } from '@/components/MemberProfileDialog';
@@ -25,7 +26,7 @@ export function ReportsAdminPanel() {
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<AdminReportItem | null>(null);
   const load = useCallback(() => punchApi.fetchAdminReports(page), [page]);
-  const reports = useAdminQuery(load, '加载反馈失败', true, { cacheKey: ['reports', page] });
+  const reports = useAdminQuery(load, '加载反馈失败', true, { permission: OrbitPermission.PunchReportManage, cacheKey: ['reports', page] });
   const data = reports.data;
   const pages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
 

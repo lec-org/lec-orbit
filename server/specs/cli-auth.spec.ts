@@ -2,6 +2,7 @@ import 'reflect-metadata';
 import { afterAll, beforeAll, describe, expect, it, mock, spyOn } from 'bun:test';
 import { type ExecutionContext, type INestApplication, UnauthorizedException } from '@nestjs/common';
 import { PATH_METADATA } from '@nestjs/common/constants.js';
+import { Reflector } from '@nestjs/core';
 import { NodeAdapter } from '@nestjs/platform-node';
 import { Test } from '@nestjs/testing';
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT, type JWTPayload } from 'jose';
@@ -14,6 +15,8 @@ import { StudioCalendarController } from '../src/modules/calendar/studio-calenda
 import { StudioCalendarService } from '../src/modules/calendar/studio-calendar.service.js';
 import { CapsuleAdminController } from '../src/modules/capsules/capsule-admin.controller.js';
 import { CapsuleRegistryService } from '../src/modules/capsules/capsule-registry.service.js';
+import { PunchAuthGuard } from '../src/modules/punch/punch-auth.guard.js';
+import { RealtimeHub } from '../src/modules/realtime/realtime.hub.js';
 import { RosterController } from '../src/modules/roster/roster.controller.js';
 import { RosterService } from '../src/modules/roster/roster.service.js';
 
@@ -171,6 +174,40 @@ describe('客户端访问受保护接口', () => {
     }
   });
 
+  it('公共 CLI 不透明令牌首次访问和从胶囊路由命中缓存均要求 orbit:read', async () => {
+    const fetch = spyOn(globalThis, 'fetch');
+    const claims = { sub: 'member', client_id: cli, aud: orbit, organization_id: 'lec-studio', scope: P.CapsuleRead };
+    try {
+      fetch.mockResolvedValueOnce(Response.json(claims));
+      expect((await request(me, 'opaque-no-read')).statusCode).toBe(403);
+      fetch.mockResolvedValueOnce(Response.json(claims));
+      expect((await request(channels, 'opaque-cached')).statusCode).toBe(200);
+      expect((await request(me, 'opaque-cached')).statusCode).toBe(403);
+      fetch.mockResolvedValueOnce(Response.json({ ...claims, scope: 'orbit:read' }));
+      expect((await request(me, 'opaque-reader')).statusCode).toBe(200);
+      expect(fetch).toHaveBeenCalledTimes(3);
+    } finally {
+      fetch.mockRestore();
+    }
+  });
+
+  it('WebSocket 升级拒绝缺少 orbit:read 的公共 CLI，允许有读取权限的同一客户端', async () => {
+    const hub = new RealtimeHub(cfg, auth);
+    const handleUpgrade = mock();
+    Object.assign(hub, { wss: { handleUpgrade } });
+    const socket = { write: mock(), destroy: mock() };
+    const url = new URL('http://localhost/api/v1/ws');
+    const upgrade = (token: string) => hub['handleUpgrade'](
+      { headers: { authorization: 'Bearer ' + token } } as never, socket as never, Buffer.alloc(0), url,
+    );
+    await upgrade(await sign({ scope: P.CapsuleRead }));
+    expect(handleUpgrade).not.toHaveBeenCalled();
+    expect(socket.write.mock.calls[0]?.[0]).toContain('403 Forbidden');
+    expect(socket.destroy).toHaveBeenCalledTimes(1);
+    await upgrade(await sign());
+    expect(handleUpgrade).toHaveBeenCalledTimes(1);
+  });
+
   it('数组路由任一别名属于业务接口都要求读取权限，并安全忽略非字符串元数据', async () => {
     class MultiPathController {}
     const token = await sign({ scope: P.CapsuleRead });
@@ -256,7 +293,61 @@ describe('客户端访问受保护接口', () => {
     expect((await request(me, token)).json()).toEqual(identity);
     findOne.mockClear();
     const complete = await sign({ name: '令牌姓名', username: 'member-login' });
-    expect((await request(me, complete)).json()).toEqual({ ...identity, displayName: '令牌姓名', username: 'member-login' });
+    expect((await request(me, complete)).json()).toMatchObject({ ...identity, displayName: '令牌姓名', username: 'member-login' });
     expect(findOne).not.toHaveBeenCalled();
+  });
+
+  it('PunchAuthGuard 拒绝仅含 platform:capsule:read 且缺少 orbit:read 的公共 CLI 令牌，放行带 orbit:read 令牌', async () => {
+    const memberRow = {
+      id: 'punch-u-1',
+      ssoSub: 'member',
+      teamId: 1,
+      username: 'member-login',
+      displayName: '成员甲',
+      role: 'member',
+      status: 'active',
+      enrollYear: 2024,
+      avatarUrl: null,
+    };
+    const userRepo = {
+      findOne: mock(async () => ({ ...memberRow })),
+      save: mock(async (row: unknown) => row),
+      manager: {
+        getRepository: () => ({
+          findOne: async () => null,
+        }),
+      },
+    };
+    const economyLedger = {
+      mergeLegacyAccountIfNeeded: mock(async () => undefined),
+    };
+    const punchGuard = new PunchAuthGuard(
+      auth,
+      new Reflector(),
+      userRepo as never,
+      {} as never,
+      economyLedger as never,
+      { findOne: async () => null } as never,
+    );
+    const makeCtx = (token: string) =>
+      ({
+        getHandler: () => (() => undefined),
+        getClass: () => class DummyPunchController {},
+        switchToHttp: () => ({
+          getRequest: () => ({
+            method: 'GET',
+            headers: { authorization: 'Bearer ' + token },
+          }),
+        }),
+      }) as unknown as ExecutionContext;
+
+    const capsuleOnlyJwt = await sign({ scope: P.CapsuleRead });
+    await expect(punchGuard.canActivate(makeCtx(capsuleOnlyJwt))).rejects.toMatchObject({
+      status: 403,
+      message: expect.stringContaining('orbit:read'),
+    });
+
+    const readerJwt = await sign({ scope: 'orbit:read ' + P.CapsuleRead });
+    expect(await punchGuard.canActivate(makeCtx(readerJwt))).toBe(true);
   });
 });

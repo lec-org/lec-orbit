@@ -1,3 +1,4 @@
+import { OrbitPermission } from '@shared/permissions';
 import { invalidateAdminCache } from '@/services/queryCache';
 import { GlassButton } from '@lec-space/ui/button';
 import { GlassTabs } from '@lec-space/ui/tabs';
@@ -42,7 +43,7 @@ export function NetworkPolicyAdminPanel() {
 }
 
 function NetworkPolicySettings() {
-  const policy = useAdminQuery(punchApi.fetchAdminNetworkPolicy, '加载 IP 白名单策略失败', true, { cacheKey: ['network/policy'], ttlMs: 20_000 });
+  const policy = useAdminQuery(punchApi.fetchAdminNetworkPolicy, '加载 IP 白名单策略失败', true, { permission: OrbitPermission.PunchNetworkManage, cacheKey: ['network/policy'], ttlMs: 20_000 });
   return (
     <AdminQueryState {...policy}>
       {policy.data && <NetworkPolicyForm initial={policy.data} />}
@@ -120,7 +121,7 @@ function NetworkPolicyForm({ initial }: { initial: NetworkPolicyAdminConfig }) {
 }
 
 function NetworkDiagnostics() {
-  const debug = useAdminQuery(punchApi.fetchAdminNetworkDebug, '加载网络诊断失败', true, { cacheKey: ['network/debug'] });
+  const debug = useAdminQuery(punchApi.fetchAdminNetworkDebug, '加载网络诊断失败', true, { permission: OrbitPermission.PunchNetworkManage, cacheKey: ['network/debug'] });
   const action = useAdminAction();
   const refreshNetworkStatus = useOrbitStore((state) => state.refreshNetworkStatus);
   const current = debug.data;

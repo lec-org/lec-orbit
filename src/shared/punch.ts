@@ -9,6 +9,8 @@ export const MAX_SESSION_SECONDS = 5 * 3600;
 export const DEFAULT_WEEK_TARGET_SECONDS = 28 * 3600;
 
 export interface PunchUser {
+  lecUserId?: string;
+  permissions?: import('./permissions').OrbitPermission[];
   id: string;
   username?: string;
   displayName?: string;

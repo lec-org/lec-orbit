@@ -285,13 +285,50 @@ export const MiniAppLaunchRoomContextSchema = z.object({
 });
 export type MiniAppLaunchRoomContext = z.infer<typeof MiniAppLaunchRoomContextSchema>;
 
+function isSafeHttpBundleUrl(raw: string): boolean {
+  try {
+    const parsed = new URL(raw);
+    return (
+      (parsed.protocol === 'http:' || parsed.protocol === 'https:') &&
+      !parsed.username &&
+      !parsed.password
+    );
+  } catch {
+    return false;
+  }
+}
+
+export const HubLaunchSchema = z.object({
+  appId: MiniAppIdSchema,
+  mode: MiniAppDisplayModeSchema.optional(),
+  remoteBundle: z
+    .object({
+      version: z.string().min(1).max(64),
+      sourceType: z.enum(['rustfs', 'github']).optional(),
+      bundleUrl: z.string().url().refine(isSafeHttpBundleUrl, '仅允许不含凭据的 HTTP(S) 地址'),
+      mirrorBundleUrl: z
+        .string()
+        .url()
+        .refine(isSafeHttpBundleUrl, '仅允许不含凭据的 HTTP(S) 地址')
+        .optional(),
+      bundleSha256: z.string().max(128).default(''),
+      bundleSize: z.number().int().min(0).optional(),
+      manifest: OrbitAppManifestSchema.optional(),
+      iconUrl: z.string().optional(),
+    })
+    .optional(),
+  launchRoom: MiniAppLaunchRoomContextSchema.optional(),
+});
+
 export interface MiniAppLaunchInput {
   appId: string;
   mode?: MiniAppDisplayMode;
   /** 若需先下载并缓存线上包，传入最新版本信息。 */
   remoteBundle?: {
     version: string;
+    sourceType?: 'rustfs' | 'github';
     bundleUrl: string;
+    mirrorBundleUrl?: string;
     bundleSha256: string;
     bundleSize?: number;
     manifest?: OrbitAppManifest;
@@ -325,6 +362,7 @@ export interface MiniAppVersionItem {
   status: `${AppReviewState}`;
   sourceType: 'rustfs' | 'github';
   bundleUrl: string;
+  mirrorBundleUrl?: string;
   bundleSha256: string;
   bundleSize: number;
   iconUrl?: string;

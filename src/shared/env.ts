@@ -9,7 +9,7 @@ export interface OrbitEndpoints {
   ssoOrganizationId: string;
   punchApiBase: string;
   punchWebUrl: string;
-  punchApiResource: string;
+  orbitApiResource: string;
   docWebUrl: string;
   orbitApiBase: string;
   orbitWsUrl: string;
@@ -51,7 +51,7 @@ export const ORBIT_ENDPOINTS: OrbitEndpoints = {
   ssoOrganizationId: 'lec-studio',
   punchApiBase,
   punchWebUrl: 'https://punch.lecspace.top',
-  punchApiResource: 'https://api.lecpunch.lec.org',
+  orbitApiResource: 'https://orbit.lecspace.top/api',
   docWebUrl: 'https://doc.lecspace.top',
   orbitApiBase,
   orbitWsUrl,

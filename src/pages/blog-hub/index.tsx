@@ -17,6 +17,7 @@ import { GlassToolbarButton } from '@lec-space/ui/toolbar';
 import { ArrowLeft, ArrowRight, BookOpen, Copy, ExternalLink, House, Pencil, Plus, RefreshCw, RotateCcw, Trash2, Users } from '@lec-space/icons';
 import { parseBlogUrl, resolveBlogWriteUrl } from '@shared/blogUrl';
 import { BlogSiteLogo } from '@/components/BlogSiteLogo';
+import { hasOrbitPermission, OrbitPermission } from '@shared/permissions';
 import { blogApi, hasBlogDevCaptain, hasBlogDevIdentity, type MemberBlogItem } from '@/services/blogApi';
 import { getOrbitClient, isDesktopRuntime } from '@/services/orbitClient';
 import { notifyToast } from '@/services/orbitToast';
@@ -71,7 +72,8 @@ function MemberStrip({ members, selectedId, loading, onRead }: {
     const strip = stripRef.current!;
     function scrollHorizontally(event: WheelEvent) {
       if (event.ctrlKey || event.shiftKey || event.deltaX || !event.deltaY || strip.scrollWidth <= strip.clientWidth) return;
-      const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? strip.clientWidth : 1;
+      const pageOrPixel = event.deltaMode === 2 ? strip.clientWidth : 1;
+      const unit = event.deltaMode === 1 ? 16 : pageOrPixel;
       event.preventDefault();
       strip.scrollLeft += event.deltaY * unit;
     }
@@ -154,7 +156,7 @@ function BlogWorkspace(): JSX.Element {
   const hostRef = useRef<HTMLDivElement>(null);
   const desktop = isDesktopRuntime();
   const canAccess = auth.authenticated || hasBlogDevIdentity();
-  const canHide = auth.isAdmin || (!auth.authenticated && hasBlogDevCaptain());
+  const canHide = hasOrbitPermission(auth, OrbitPermission.PunchMemberManage) || (!auth.authenticated && hasBlogDevCaptain());
   const canEmbed = desktop && canAccess && mode === 'browse' && selectedBlogUserId !== null;
   const orbit = getOrbitClient();
 
@@ -251,7 +253,7 @@ function BlogWorkspace(): JSX.Element {
   }
 
   async function hideBlog(): Promise<void> {
-    if (!hideTarget) return;
+    if (!canHide || !hideTarget) return;
     const startEpoch = useOrbitStore.getState().authEpoch;
     try {
       await blogApi.adminHideBlog(hideTarget.userId);
@@ -453,7 +455,7 @@ function BlogWorkspace(): JSX.Element {
           </ScrollArea>}
         </DrawerContent>
       </Drawer>
-      <OrbitAlertDialog requireSlideToConfirm open={Boolean(hideTarget)} onOpenChange={(next) => { if (!next) setHideTarget(null); }}
+      <OrbitAlertDialog requireSlideToConfirm open={canHide && Boolean(hideTarget)} onOpenChange={(next) => { if (!next) setHideTarget(null); }}
         title="下架成员博客" description={`下架后，${hideTarget?.blogTitle || (hideTarget && memberName(hideTarget)) || '该成员'}的博客和文章将从成员列表及最新动态中隐藏。`}
         confirmLabel="确认下架" onConfirm={hideBlog} />
     </section>

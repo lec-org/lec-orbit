@@ -1,7 +1,9 @@
+import { parseBotPayload } from '@/services/botPayload';
 import { NotificationSignal, DesktopUpdateStage, PunchReceiptState } from '../shared/business-enums';
 import { ApprovalState, CaptainPanelKey, GrowthPanelKey, NotificationKind, OrbitNavKey } from '../shared/business-enums';
 /** Orbit 全局状态管理（Zustand）：协调身份、配置、弹窗避让与本地缓存。 */
-import { accountScope, orbitQueries, queryKey } from '@/services/queryCache';
+import { accountScope, orbitQueries, permissionDenied, queryKey } from '@/services/queryCache';
+import { resolveEffectivePermissions } from '@shared/permissions';
 import { DEFAULT_WEEK_TARGET_SECONDS, getCurrentPunchIsoWeek } from '@shared/punch';
 import { create } from 'zustand';
 import { useScheduleStore } from './useScheduleStore';
@@ -19,6 +21,7 @@ import {
   type FloatingPunchResult,
   type QuickPunchRequest,
 } from '@shared/ipc';
+import { CapsuleUpdateHintSchema } from '@shared/capsule';
 import { parseBlogUrl } from '@shared/blogUrl';
 import type {
   InstalledMiniAppRecord,
@@ -137,12 +140,13 @@ interface OrbitStoreState {
   ready: boolean;
   /** 身份或角色切换后递增，用于隔离本次认证的读取。 */
   authEpoch: number;
+  permissionsRetryNeeded: boolean;
   activeTab: OrbitNavTab;
   /** 队长管理二级子页：为 null 时展示一级平铺入口卡片，选中后切换为顶部二级导航工作区。 */
   captainAdminSection: CaptainAdminSection | null;
   growthSegment: GrowthSegment;
   config: OrbitConfigSnapshot;
-  auth: AuthState;
+  auth: AuthState & { permissionsPending?: boolean };
   authRestoreRetrying: boolean;
   docState: DocViewState;
   docRecents: DocRecentItem[];
@@ -265,6 +269,8 @@ const initialAuth: AuthState = {
 };
 
 const initialDoc: DocViewState = {
+  capsuleUpdateReady: false,
+  capsulePreparing: false,
   active: false,
   mounted: false,
   hibernated: false,
@@ -312,6 +318,45 @@ export function selectAccountScope(state: OrbitStoreState) {
 let initializedEpoch: number | undefined;
 let restoring: { epoch: number; started: Set<string> } | undefined;
 let pendingAuth: AuthState | undefined;
+
+/** 明确拒绝时不得用另一资源的角色扩大授权，旧服务才允许回退。 */
+async function readPermissions(auth: AuthState) {
+  let legacy = false;
+  try {
+    const me = await orbitServerApi.fetchCurrentUser();
+    if (me.userId && me.userId !== auth.profile?.subject) return [];
+    if (me.permissions !== undefined) return Array.isArray(me.permissions) ? me.permissions : [];
+    legacy = true;
+  } catch (error) {
+    if (permissionDenied(error)) return [];
+  }
+  try {
+    const me = await punchApi.fetchCurrentUser();
+    if (!me || (me.lecUserId && me.lecUserId !== auth.profile?.subject)) return [];
+    if (me.permissions === undefined) return undefined;
+    return Array.isArray(me.permissions) ? me.permissions : [];
+  } catch (error) {
+    if (permissionDenied(error)) return [];
+    return legacy ? undefined : null;
+  }
+}
+
+/** IPC 先到时暂缓管理入口，切号或更新身份后抛弃旧请求。 */
+function syncPermissions(auth: AuthState, epoch: number): OrbitStoreState['auth'] {
+  if (!auth.authenticated) return { ...auth, permissions: undefined };
+  if (auth.permissions !== undefined) return auth;
+  const pending = { ...auth, permissionsPending: true };
+  void readPermissions(auth).then(permissions => {
+    const state = useOrbitStore.getState();
+    if (state.auth !== pending || state.authEpoch !== epoch) return;
+    useOrbitStore.setState({
+      auth: permissions === undefined ? auth : { ...auth, permissions: permissions ?? [] },
+      permissionsRetryNeeded: permissions === null,
+    });
+  });
+  return pending;
+}
+
 let hubVisit = 0;
 let hubOverviewRequest = 0;
 let hubLocalRequest = 0;
@@ -420,6 +465,7 @@ const initialSessionNav = readSessionNavState();
 export const useOrbitStore = create<OrbitStoreState>((set, get) => ({
   ready: false,
   authEpoch: 0,
+  permissionsRetryNeeded: false,
   activeTab: initialSessionNav.activeTab,
   captainAdminSection: initialSessionNav.captainAdminSection,
   growthSegment: initialSessionNav.growthSegment,
@@ -509,7 +555,8 @@ export const useOrbitStore = create<OrbitStoreState>((set, get) => ({
       ready: true,
       config,
       authEpoch: epoch,
-      auth,
+      auth: syncPermissions(auth, epoch),
+      permissionsRetryNeeded: false,
       docState,
       blogState,
       docRecents: accountScope(auth, 0) === accountScope(authSnapshot, 0) ? docRecents : [],
@@ -619,6 +666,18 @@ export const useOrbitStore = create<OrbitStoreState>((set, get) => ({
 
   setAuthState: (auth) => {
     const previous = get().auth;
+    // 同一身份的头像更新、令牌续期不会携带权限，保留当前快照，只有实际变更才重置账号缓存。
+    if (auth.authenticated && auth.permissions === undefined && previous.permissions !== undefined &&
+        accountScope(auth, 0) === accountScope({ ...previous, permissions: undefined }, 0)) {
+      const snapshot = { ...auth, permissions: previous.permissions };
+      set({ auth: snapshot, permissionsRetryNeeded: false });
+      void readPermissions(auth).then(permissions => {
+        if (get().auth !== snapshot) return;
+        get().setAuthState({ ...auth, permissions: permissions === undefined ? resolveEffectivePermissions(auth) : permissions ?? [] });
+        if (permissions === null) set({ permissionsRetryNeeded: true });
+      });
+      return;
+    }
     const changed = accountScope(auth, 0) !== accountScope(previous, 0);
     const epoch = get().authEpoch + Number(changed);
     if (changed) {
@@ -637,7 +696,7 @@ export const useOrbitStore = create<OrbitStoreState>((set, get) => ({
     }
     if (!get().ready) {
       pendingAuth = auth;
-      set({ auth, authEpoch: epoch });
+      set({ permissionsRetryNeeded: false, auth: { ...auth, permissionsPending: auth.authenticated && auth.permissions === undefined }, authEpoch: epoch });
       return;
     }
     if (changed) {
@@ -688,7 +747,7 @@ export const useOrbitStore = create<OrbitStoreState>((set, get) => ({
         orbitNotifications: [],
       });
     }
-    set({ auth, authEpoch: epoch, loginModalOpen: !auth.authenticated });
+    set({ auth: syncPermissions(auth, epoch), permissionsRetryNeeded: false, authEpoch: epoch, loginModalOpen: !auth.authenticated });
     syncOverlayWithMain(get());
     startInitialReads(get());
     if (auth.authenticated) void get().refreshDocRecents();
@@ -712,12 +771,12 @@ export const useOrbitStore = create<OrbitStoreState>((set, get) => ({
   },
 
   signOut: async () => {
-    const previousAuth = get().auth;
+    const previousEpoch = get().authEpoch;
     try {
       const auth = await getOrbitClient().auth.signOut();
       const currentAuth = get().auth;
       // 等待撤销期间可能已重新登录，不用退出结果覆盖新会话。
-      if (auth.authenticated || (currentAuth.authenticated && currentAuth !== previousAuth)) return;
+      if (auth.authenticated || (currentAuth.authenticated && get().authEpoch !== previousEpoch)) return;
       get().setAuthState(auth);
       if (auth.notice !== 'remote-revoke-failed' && auth.notice !== 'local-clear-failed' &&
           auth.notice !== 'local-clear-and-device-revoke-failed') {
@@ -1295,6 +1354,10 @@ export const useOrbitStore = create<OrbitStoreState>((set, get) => ({
     sequences.clear();
     reconciled.clear();
     if (connected && get().auth.authenticated) {
+      const { auth, authEpoch, permissionsRetryNeeded } = get();
+      if (permissionsRetryNeeded) {
+        set({ auth: syncPermissions({ ...auth, permissions: undefined }, authEpoch), permissionsRetryNeeded: false });
+      }
       // 首连复用启动读取。若读取已在建连前完成，沿用常规轮询，直到连接内成功补齐。
       if (wsHasConnected) repairRealtimeDomain('orbit/center');
       else if (orbitCenterAttemptedEpoch !== get().authEpoch) void get().refreshOrbitCenter();
@@ -1310,6 +1373,11 @@ export const useOrbitStore = create<OrbitStoreState>((set, get) => ({
 
   syncStaleData: (minIntervalMs = 15_000, resumed = false) => {
     if (!get().auth.authenticated) return;
+    // 联网、窗口唤醒与定时同步共用此入口。请求期间合并重复唤醒。
+    const { auth, authEpoch, permissionsRetryNeeded } = get();
+    if (permissionsRetryNeeded) {
+      set({ auth: syncPermissions({ ...auth, permissions: undefined }, authEpoch), permissionsRetryNeeded: false });
+    }
     const now = Date.now();
     if (get().studioMembersError) void get().refreshStudioMembers();
     if (get().blogsError && !get().blogsLoading) void get().refreshMemberBlogs();
@@ -1536,7 +1604,9 @@ export const useOrbitStore = create<OrbitStoreState>((set, get) => ({
         if (activeVer) {
           remoteBundle = {
             version: activeVer.version,
+            sourceType: activeVer.sourceType,
             bundleUrl: activeVer.bundleUrl,
+            mirrorBundleUrl: activeVer.mirrorBundleUrl,
             bundleSha256: activeVer.bundleSha256,
             bundleSize: activeVer.bundleSize,
             manifest: activeVer.manifest,
@@ -1610,6 +1680,11 @@ export const useOrbitStore = create<OrbitStoreState>((set, get) => ({
   },
 
   applyOrbitWsEvent: (event) => {
+    if (event.type === 'capsule.updated') {
+      const hint = CapsuleUpdateHintSchema.safeParse(event.payload);
+      if (hint.success) getOrbitClient().capsule.notifyUpdated(hint.data.channel, hint.data.policySeq);
+      return;
+    }
     if (event.type === 'orbit.ready') {
       if (wsConnected && Array.isArray(event.payload.domains)) {
         for (const domain of event.payload.domains) {
@@ -1727,6 +1802,21 @@ export const useOrbitStore = create<OrbitStoreState>((set, get) => ({
         orbitServerOnline: true,
         orbitNotifications: [notif, ...s.orbitNotifications.filter((n) => n.id !== notif.id)],
       }));
+      if (notif.sourceApp === 'orbit-bot') {
+        const { silent, botName, level, mood, bubbleText, url } = parseBotPayload(notif.payload);
+        if (silent) return;
+        const { id, title, body, createdAt } = notif;
+        const { pet, system } = getOrbitClient();
+        void pet.pushMessage({ id, title, body, createdAt, level, mood, bubbleText, silent: false, ...(url && { url }) });
+        void system.notify(title, (body || bubbleText || botName).slice(0, 400), { level, url });
+        notifyToast({
+          tone: level, title, description: body || bubbleText || botName,
+          action: url
+            ? { label: '打开链接', onClick: () => void system.openExternal(url) }
+            : { label: '前往查看', onClick: () => get().setActiveTab(OrbitNavKey.Inbox) },
+        });
+        return;
+      }
       const isBlogEvent = notif.sourceApp === 'lec-blog';
       if (isBlogEvent && get().auth.authenticated && (get().activeTab === OrbitNavKey.Blogs || get().memberBlogs.length > 0)) {
         void get().refreshMemberBlogs();

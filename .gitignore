@@ -3,6 +3,7 @@ out/
 dist/
 release/
 resources/lec-doc-dist/
+resources/lec-doc-seed.json
 resources/native/
 server/orbit-server
 server/*.exe

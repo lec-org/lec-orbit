@@ -1,3 +1,4 @@
+import { hasOrbitPermission, OrbitPermission } from '@shared/permissions';
 import { MiniAppInstallStage, MiniAppKind, MiniAppPublicationState } from '../../shared/business-enums';
 import { AppLaunchState, AppReviewState, WorkspaceDisplayMode } from '../../shared/business-enums';
 import { GlassButton } from '@lec-space/ui/button';
@@ -5,9 +6,9 @@ import { GlassButton } from '@lec-space/ui/button';
  * Orbit「工坊（Hub）」页面：
  * - 统一承载工作室内部小程序与小游戏（支持 Web / Cocos / Unity / Godot）
  * - 支持三态启动与切换：右侧伴随栏（sidepanel）、主区全幅（workspace）、独立窗口（standalone）
- * - 内置本地目录/DevServer 实时调试台 + ZIP 上传（<=100MB RustFS）& GitHub Releases 大包导入 + 队长审核流
+ * - 内置本地目录/DevServer 实时调试台 + ZIP 上传（<=100MB RustFS）& GitHub Releases 大包导入 + 审核流
  */
-import { useEffect, useMemo, useRef, useState, type FormEvent, type JSX } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type JSX } from 'react';
 import { Button, IconButton } from '@lec-space/ui/plain-button';
 import { OrbitModalDialog } from '@/components/ui/OrbitModalDialog';
 import { Empty } from '@lec-space/ui/empty';
@@ -80,6 +81,12 @@ import {
   MiniAppFunctionsDialog,
   type MiniAppFunctionsDialogTarget,
 } from './MiniAppFunctionsDialog';
+import {
+  findMissingFunctionRoutes,
+  parseManifestFunctionsPreview,
+  readSelectedGitHubFunctionFiles,
+  type SelectedGitHubFunctionFile,
+} from './githubFunctionsHelper';
 import styles from './Hub.module.css';
 
 type HubFilterTab = 'all' | 'miniapp' | 'minigame' | 'mine' | 'pending';
@@ -113,7 +120,7 @@ function describeWorkshopAction(action: WorkshopAction): string {
   if (action.type === 'reject') return build + ' 将被移出审核队列，作者需要重新提交审核。';
   return action.type === 'withdraw'
     ? `撤回后，${build} 将移出待审核队列。你可以从「我的作品」重新送审或上传新版本。`
-    : `将 ${build} 的原构建包提交给队长审核。`;
+    : `将 ${build} 的原构建包提交审核。`;
 }
 
 function formatPlayingAgo(iso: string): string {
@@ -318,6 +325,8 @@ export function HubPage(): JSX.Element {
 
 function HubWorkspace({ scope }: { scope: string }): JSX.Element {
   const auth = useOrbitStore((s) => s.auth);
+  const canReview = hasOrbitPermission(auth, OrbitPermission.MiniappReview);
+  const canManageApps = hasOrbitPermission(auth, OrbitPermission.MiniappManage);
   const hubRuntime = useOrbitStore((s) => s.hubRuntime);
   const hubBuiltins = useOrbitStore((s) => s.hubBuiltins);
   const hubInstalled = useOrbitStore((s) => s.hubInstalled);
@@ -371,10 +380,39 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
   // GitHub 导入字段
   const [ghUrl, setGhUrl] = useState('');
   const [ghSha256, setGhSha256] = useState('');
+  const [ghIconUrl, setGhIconUrl] = useState('');
   const [ghManifestText, setGhManifestText] = useState('');
+  const [ghFnFiles, setGhFnFiles] = useState<SelectedGitHubFunctionFile[]>([]);
+  const [ghFnLoading, setGhFnLoading] = useState(false);
+  const ghFnReadSeqRef = useRef(0);
+  const ghFnLoadingRef = useRef(false);
+  const ghFnFilesInputRef = useRef<HTMLInputElement | null>(null);
+  const ghFnDirInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => () => {
+    ghFnReadSeqRef.current += 1;
+    ghFnLoadingRef.current = false;
+  }, []);
+
+  const ghManifestFunctions = useMemo(
+    () => parseManifestFunctionsPreview(ghManifestText),
+    [ghManifestText],
+  );
+  const ghMissingRoutes = useMemo(
+    () => (ghManifestFunctions ? findMissingFunctionRoutes(ghManifestFunctions.routes, ghFnFiles) : []),
+    [ghManifestFunctions, ghFnFiles],
+  );
+  const ghFnTotalBytes = useMemo(
+    () => ghFnFiles.reduce((sum, item) => sum + item.sizeBytes, 0),
+    [ghFnFiles],
+  );
 
   // 托管云函数工作台弹窗（源码审查 / Secrets / 日志）
   const [fnDialogTarget, setFnDialogTarget] = useState<MiniAppFunctionsDialogTarget | null>(null);
+  // 切号或登出时立即关闭托管云函数弹窗，防止上一账号的密钥或日志残留展示
+  useLayoutEffect(() => {
+    setFnDialogTarget(null);
+  }, [scope]);
   // 作品互动统计 & 评分弹窗（全员可看谁玩过）
   const [engagementTarget, setEngagementTarget] = useState<MiniAppEngagementTarget | null>(null);
   // 点击作者或玩家 Mention 弹出的工作室成员名片
@@ -549,7 +587,9 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
       remoteBundle: targetVer
         ? {
             version: targetVer.version,
+            sourceType: targetVer.sourceType,
             bundleUrl: targetVer.bundleUrl,
+            mirrorBundleUrl: targetVer.mirrorBundleUrl,
             bundleSha256: targetVer.bundleSha256,
             bundleSize: targetVer.bundleSize,
             manifest: targetVer.manifest,
@@ -628,20 +668,73 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
     }
   };
 
+  const invalidateGitHubFnSelection = (opts?: { clearFiles?: boolean; clearError?: boolean }) => {
+    ghFnReadSeqRef.current += 1;
+    ghFnLoadingRef.current = false;
+    setGhFnLoading(false);
+    if (opts?.clearFiles) {
+      setGhFnFiles([]);
+    }
+    if (opts?.clearError) {
+      setUploadErr(null);
+    }
+  };
+
+  const handleUploadOpenChange = (open: boolean) => {
+    if (!open) {
+      invalidateGitHubFnSelection();
+    }
+    setUploadOpen(open);
+  };
+
+  const handleUploadSourceChange = (nextSource: 'zip' | 'github') => {
+    if (nextSource !== 'github') {
+      invalidateGitHubFnSelection();
+    }
+    setUploadSource(nextSource);
+  };
+
   const openUploadDialog = (target: WorkshopWork | null = null) => {
     if (target || uploadTarget) {
       setUploadSource('zip');
       setZipInfo(null);
       setGhUrl('');
       setGhSha256('');
+      setGhIconUrl('');
       setGhManifestText('');
+      invalidateGitHubFnSelection({ clearFiles: true });
       setUploadChangelog('');
       setUploadChannel('release');
       setDirectPublish(false);
+    } else {
+      invalidateGitHubFnSelection();
     }
     setUploadTarget(target);
     setUploadErr(null);
     setUploadOpen(true);
+  };
+
+  const handleSelectGitHubFnFiles = async (selectedFiles: readonly File[]) => {
+    if (selectedFiles.length === 0) return;
+    const seq = ghFnReadSeqRef.current + 1;
+    ghFnReadSeqRef.current = seq;
+    ghFnLoadingRef.current = true;
+    setGhFnLoading(true);
+    setGhFnFiles([]);
+    setUploadErr(null);
+    try {
+      const { files } = await readSelectedGitHubFunctionFiles(selectedFiles);
+      if (ghFnReadSeqRef.current !== seq) return;
+      ghFnLoadingRef.current = false;
+      setGhFnFiles(files);
+      setGhFnLoading(false);
+    } catch (err) {
+      if (ghFnReadSeqRef.current !== seq) return;
+      ghFnLoadingRef.current = false;
+      setGhFnFiles([]);
+      setGhFnLoading(false);
+      setUploadErr(err instanceof Error ? err.message : '读取云函数源码文件失败');
+    }
   };
 
   const handlePickZip = async () => {
@@ -667,6 +760,10 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
 
   const handleSubmitUpload = async (e: FormEvent) => {
     e.preventDefault();
+    if (uploadSource === 'github' && (ghFnLoadingRef.current || ghFnLoading)) {
+      setUploadErr('云函数源码正在读取中，请等待读取完成后再提交');
+      return;
+    }
     setUploadErr(null);
     setUploadSubmitting(true);
     try {
@@ -674,7 +771,7 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
         targetAppId: uploadTarget?.appId,
         channel: uploadTarget ? 'release' as const : uploadChannel,
         changelog: uploadChangelog.trim(),
-        directPublish: !uploadTarget && auth.isAdmin && directPublish,
+        directPublish: !uploadTarget && canReview && uploadChannel === 'release' && directPublish,
       };
       if (uploadSource === 'zip') {
         if (!zipInfo) {
@@ -706,16 +803,47 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
           setUploadErr(`清单的作品 ID 是 ${manifest.id}，请使用 ID 为 ${uploadTarget.appId} 的清单。`);
           return;
         }
+        const cleanGhIconUrl = ghIconUrl.trim();
+        if (cleanGhIconUrl && !cleanGhIconUrl.startsWith('https://')) {
+          setUploadErr('图标直链仅支持 https:// 开头的图片地址');
+          return;
+        }
+        if (manifest.functions) {
+          if (ghFnFiles.length === 0) {
+            setUploadErr(`manifest.functions 已声明，请先选择 ${manifest.functions.dir}/ 云函数源码文件`);
+            return;
+          }
+          const missing = findMissingFunctionRoutes(manifest.functions.routes, ghFnFiles);
+          if (missing.length > 0) {
+            setUploadErr(
+              `云函数缺少以下路由入口文件：${missing.join('、')}（需提供 .ts / .js / .mjs）`,
+            );
+            return;
+          }
+        } else if (ghFnFiles.length > 0) {
+          setUploadErr('已选择云函数源码文件，请先在 orbit.manifest.json 中声明 functions 与 cloud.functions 权限');
+          return;
+        }
         await orbitServerApi.importGitHubMiniApp({
           bundleUrl: ghUrl.trim(),
           bundleSha256: ghSha256.trim(),
+          iconUrl: ghIconUrl.trim() || undefined,
           manifest,
+          functionFiles:
+            ghFnFiles.length > 0
+              ? ghFnFiles.map(({ path, contentBase64 }) => ({ path, contentBase64 }))
+              : undefined,
           ...submission,
         });
       }
 
       setUploadOpen(false);
       setZipInfo(null);
+      setGhUrl('');
+      setGhSha256('');
+      setGhManifestText('');
+      setGhIconUrl('');
+      invalidateGitHubFnSelection({ clearFiles: true });
       setUploadChangelog('');
       await refreshHubData({ afterWrite: true });
       const resolveTitle = () => {
@@ -733,7 +861,7 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
         description:
           submission.directPublish
             ? '全员现在即可在工坊中启动体验。'
-            : '已提交至工坊版本队列，队长审核通过后全员可见。',
+            : '已提交至工坊版本队列，审核通过后全员可见。',
       });
     } catch (err) {
       setUploadErr(err instanceof Error ? err.message : '上传失败，请检查网络或配置');
@@ -744,7 +872,7 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
 
   const approveVersion = async (card: UnifiedHubCard) => {
     const ver = getPendingRelease(card.catalogItem);
-    if (!ver) return;
+    if (!canReview || !ver) return;
     try {
       await orbitServerApi.reviewMiniAppVersion(
         card.appId,
@@ -774,6 +902,7 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
 
   const submitWorkshopAction = async () => {
     if (!workshopAction || workshopActionSubmitting) return;
+    if (workshopAction.type === 'reject' && !canReview) return;
     setWorkshopActionSubmitting(true);
     setWorkshopActionError('');
     try {
@@ -814,7 +943,7 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
   };
 
   const resolveSegItems = () => {
-    if (auth.isAdmin) {
+    if (canReview) {
       return [{ value: 'pending', label: `待审核${pendingCount ? ` (${pendingCount})` : ''}` }];
     }
     return [];
@@ -828,6 +957,9 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
   ];
 
   const getSubmissionLabel = () => {
+    if (uploadSource === 'github' && ghFnLoading) {
+      return '读取源码中…';
+    }
     if (uploadTarget) {
       return '提交审核';
     }
@@ -883,6 +1015,11 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
         value={ghSha256}
         onValueChange={setGhSha256}
       />
+      <Input
+        placeholder="图标直链 iconUrl（选填，仅支持 https:// 图片地址）"
+        value={ghIconUrl}
+        onValueChange={setGhIconUrl}
+      />
       <Textarea
         className={styles.textarea}
         rows={5}
@@ -890,6 +1027,107 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
         value={ghManifestText}
         onValueChange={setGhManifestText}
       />
+      {(ghManifestFunctions || ghFnFiles.length > 0 || ghFnLoading) && (
+        <div className={styles.ghFnBox}>
+          <div className={styles.ghFnHeader}>
+            <span className={styles.ghFnTitle}>
+              <Cloud size={13} /> 云函数源码文件（{ghManifestFunctions?.dir ?? 'functions'}/）
+            </span>
+            <div className={styles.ghFnActions}>
+              <input
+                ref={ghFnFilesInputRef}
+                type="file"
+                multiple
+                accept=".ts,.js,.mjs,.json,.wasm"
+                className={styles.hiddenFileInput}
+                onChange={(ev) => {
+                  const picked = Array.from(ev.target.files ?? []);
+                  ev.target.value = '';
+                  void handleSelectGitHubFnFiles(picked);
+                }}
+              />
+              <input
+                ref={(el) => {
+                  ghFnDirInputRef.current = el;
+                  el?.setAttribute('webkitdirectory', '');
+                }}
+                type="file"
+                multiple
+                className={styles.hiddenFileInput}
+                onChange={(ev) => {
+                  const picked = Array.from(ev.target.files ?? []);
+                  ev.target.value = '';
+                  void handleSelectGitHubFnFiles(picked);
+                }}
+              />
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                icon={<Code2 size={13} />}
+                disabled={uploadSubmitting}
+                onClick={() => ghFnFilesInputRef.current?.click()}
+              >
+                选择源码文件
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                icon={<FolderOpen size={13} />}
+                disabled={uploadSubmitting}
+                onClick={() => ghFnDirInputRef.current?.click()}
+              >
+                选择目录
+              </Button>
+              {(ghFnFiles.length > 0 || ghFnLoading) && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  disabled={uploadSubmitting}
+                  onClick={() => invalidateGitHubFnSelection({ clearFiles: true, clearError: true })}
+                >
+                  清空
+                </Button>
+              )}
+            </div>
+          </div>
+          {ghFnFiles.length > 0 && (
+            <ul className={styles.ghFnFileList}>
+              {ghFnFiles.map((file) => (
+                <li key={file.path} className={styles.ghFnFileItem}>
+                  <span className={styles.ghFnFilePath}>{file.path}</span>
+                  <span className={styles.ghFnFileSize}>{formatBytesCompact(file.sizeBytes)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className={styles.ghFnMeta}>
+            {ghFnLoading && (
+              <span>正在读取云函数源码文件…</span>
+            )}
+            {!ghFnLoading && ghFnFiles.length > 0 && (
+              <span>已选 {ghFnFiles.length} 个文件 · 共 {formatBytesCompact(ghFnTotalBytes)}</span>
+            )}
+            {!ghFnLoading && ghManifestFunctions && ghMissingRoutes.length === 0 && ghFnFiles.length > 0 && (
+              <span className={styles.ghFnOk}>
+                已覆盖全部声明路由：{ghManifestFunctions.routes.join('、')}
+              </span>
+            )}
+            {!ghFnLoading && ghManifestFunctions && ghMissingRoutes.length > 0 && (
+              <span className={styles.ghFnWarn}>
+                待补齐路由入口：{ghMissingRoutes.join('、')}（需 .ts / .js / .mjs）
+              </span>
+            )}
+            {!ghFnLoading && !ghManifestFunctions && ghFnFiles.length > 0 && (
+              <span className={styles.ghFnWarn}>
+                当前 manifest 未声明 functions，请先在清单中添加 functions 与 cloud.functions 权限
+              </span>
+            )}
+          </div>
+        </div>
+      )}
     </div>;
   };
   const renderDeveloperTools = () => {
@@ -1147,20 +1385,24 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
     return <div className={styles.grid}>
       {filteredCards.map((card) => {
         const pendingVersion = getPendingRelease(card.catalogItem);
-        const isMyWork = tab === 'mine' && card.catalogItem?.ownerId === auth.profile?.subject;
+        const isOwner = Boolean(auth.authenticated && auth.profile?.subject && card.catalogItem?.ownerId === auth.profile.subject);
+        const isMyWork = tab === 'mine' && isOwner;
+        const canManageFunctions = isOwner || canManageApps;
         const isPublished = card.catalogItem?.status === MiniAppPublicationState.Published;
         // 旧版服务端下架时可能保留待审构建，管理按钮须兼容这一状态。
         const canManageWork = isMyWork && card.catalogItem?.pendingVersion !== undefined;
         const recoveryVersion = card.catalogItem?.recoveryVersion;
         const canUploadNewVersion = !pendingVersion && (recoveryVersion || card.catalogItem?.status === MiniAppPublicationState.Suspended);
-        const isReviewTab = auth.isAdmin && tab === 'pending';
+        const isReviewTab = canReview && tab === 'pending';
         const launchVersion = card.catalogItem ? getCardVersion(card.catalogItem, tab) : undefined;
         const hasCloudFunctions = Boolean(
           launchVersion?.manifest?.functions ||
           launchVersion?.manifest?.permissions?.scopes?.includes('cloud.functions'),
         );
         const opensPendingBuild = pendingVersion && launchVersion?.id === pendingVersion.id;
-        const canOpen = !auth.isAdmin || isReviewTab || isMyWork || !opensPendingBuild;
+        const canOpen = isReviewTab || isOwner || !opensPendingBuild;
+        const showFunctions = Boolean(launchVersion) && canManageFunctions && !isReviewTab && (isMyWork || hasCloudFunctions);
+        const canDelete = card.catalogItem?.canDeleteGame && (isOwner || canManageApps);
         const running = hubRuntime.apps.find((a) => a.appId === card.appId);
         const task = launchTasks.get(card.appId);
         const hasLaunchTask = task && task.status !== AppLaunchState.Cancelled;
@@ -1383,9 +1625,9 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
 
               {installProgress && <InstallProgress progress={installProgress} />}
 
-              {canManageWork && (
+              {(canManageWork || showFunctions || canDelete) && (
                 <div className={styles.reviewBar}>
-                  {launchVersion && (
+                  {showFunctions && launchVersion && (
                     <Button
                       variant="secondary"
                       size="sm"
@@ -1394,6 +1636,7 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
                         setFnDialogTarget({
                           appId: card.appId,
                           appName: card.name,
+                          canManage: canManageFunctions,
                           versionId: launchVersion.id,
                           versionLabel: launchVersion.version,
                           initialTab: hasCloudFunctions ? 'source' : 'secrets',
@@ -1403,7 +1646,7 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
                       云函数管理
                     </Button>
                   )}
-                  {pendingVersion && (
+                  {canManageWork && pendingVersion && (
                     <Button
                       variant="secondary"
                       size="sm"
@@ -1418,7 +1661,7 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
                       撤回送审
                     </Button>
                   )}
-                  {isPublished && (
+                  {canManageWork && isPublished && (
                     <Button
                       variant="destructive"
                       size="sm"
@@ -1427,7 +1670,7 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
                       下架作品
                     </Button>
                   )}
-                  {recoveryVersion && (
+                  {canManageWork && recoveryVersion && (
                     <Button
                       variant="primary"
                       size="sm"
@@ -1442,14 +1685,14 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
                       重新送审
                     </Button>
                   )}
-                  {canUploadNewVersion && (
+                  {canManageWork && canUploadNewVersion && (
                     <Button variant="secondary" size="sm"
                       onClick={() => openUploadDialog({ appId: card.appId, name: card.name })}
                     >
                       上传新版本
                     </Button>
                   )}
-                  {card.catalogItem?.canDeleteGame && (
+                  {canDelete && (
                     <Button
                       variant="destructive"
                       size="sm"
@@ -1472,6 +1715,7 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
                         setFnDialogTarget({
                           appId: card.appId,
                           appName: card.name,
+                          canManage: canManageFunctions,
                           versionId: pendingVersion.id,
                           versionLabel: pendingVersion.version,
                           initialTab: 'source',
@@ -1742,17 +1986,17 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
       {/* 上传 / GitHub 导入 Dialog */}
       <OrbitModalDialog
         open={uploadOpen}
-        onOpenChange={setUploadOpen}
+        onOpenChange={handleUploadOpenChange}
         size="md"
         title={uploadTarget ? `上传《${uploadTarget.name}》的新版本` : '发布作品到 Orbit 工坊'}
         description={uploadTarget
-          ? `请保留清单里的作品 ID「${uploadTarget.appId}」，建议提高 version 后重新打包。新版本由队长审核，历史版本和存档保留。`
+          ? `请保留清单里的作品 ID「${uploadTarget.appId}」，建议提高 version 后重新打包。新版本需审核，历史版本和存档保留。`
           : '≤ 100 MB 构建包支持直传校园 RustFS；超过 100 MB 的重型小游戏可通过 GitHub Releases 链接零校园带宽导入。'}
       >
         <form className={styles.dialogBody} onSubmit={handleSubmitUpload}>
           <SegmentedControl
             value={uploadSource}
-            onValueChange={(v) => setUploadSource(v as 'zip' | 'github')}
+            onValueChange={(v) => handleUploadSourceChange(v as 'zip' | 'github')}
             options={[
               { value: 'zip', label: '上传 ZIP / .lecapp（≤ 100MB）' },
               { value: 'github', label: 'GitHub Releases 导入（大包）' },
@@ -1779,24 +2023,29 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
             onValueChange={setUploadChangelog}
           />
 
-          {!uploadTarget && auth.isAdmin && uploadChannel === 'release' && (
+          {!uploadTarget && canReview && uploadChannel === 'release' && (
             <label className={styles.checkboxRow}>
               <input
                 type="checkbox"
                 checked={directPublish}
                 onChange={(e) => setDirectPublish(e.target.checked)}
               />
-              <span>队长免审直接上架</span>
+              <span>免审直接上架</span>
             </label>
           )}
 
           {uploadErr && <Callout tone="danger">{uploadErr}</Callout>}
 
           <div className={styles.dialogFooter}>
-            <Button variant="secondary" size="sm" onClick={() => setUploadOpen(false)}>
+            <Button variant="secondary" size="sm" onClick={() => handleUploadOpenChange(false)}>
               取消
             </Button>
-            <Button variant="primary" size="sm" type="submit" disabled={uploadSubmitting}>
+            <Button
+              variant="primary"
+              size="sm"
+              type="submit"
+              disabled={uploadSubmitting || (uploadSource === 'github' && ghFnLoading)}
+            >
               {getSubmissionLabel()}
             </Button>
           </div>

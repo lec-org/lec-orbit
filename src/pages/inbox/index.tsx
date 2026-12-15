@@ -1,8 +1,9 @@
+import { hasOrbitPermission, OrbitPermission } from '@shared/permissions';
 import { PunchReceiptState } from '../../shared/business-enums';
 import { openMeetingDocument } from '@/services/meetingDocument';
 import { ApprovalState, NotificationKind, OrbitNavKey } from '../../shared/business-enums';
 import { GlassButton } from '@lec-space/ui/button';
-/** 统一通知与公告中心：左侧「应用图标 + 名称」竖向频道列表，右侧实时消息流 / 审批卡片 / 队长富文本公告与 IM 全员已读回执。 */
+/** 统一通知与公告中心：左侧「应用图标 + 名称」竖向频道列表，右侧实时消息流 / 审批卡片 / 富文本公告与 IM 全员已读回执。 */
 import { OrbitModalDialog } from '@/components/ui/OrbitModalDialog';
 import { SubmitReportDialog } from '@/components/SubmitReportDialog';
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type JSX, type ReactNode } from 'react';
@@ -52,8 +53,10 @@ import {
   ShieldCheck,
   Underline,
   Users,
+  Bot,
   X,
 } from 'lucide-react';
+import { parseBotPayload } from '@/services/botPayload';
 import { parseBlogUrl } from '@shared/blogUrl';
 import { MemberMention, MemberMentionList, type MemberMentionHint } from '@/components/MemberMention';
 import { MemberProfileDialog, type MemberProfileSeed } from '@/components/MemberProfileDialog';
@@ -86,6 +89,7 @@ type ChannelKey =
   | 'lec-drive'
   | 'lec-oj'
   | 'lec-sso'
+  | 'orbit-bot'
   | 'orbit';
 
 interface AppChannelMeta {
@@ -109,10 +113,14 @@ const APP_CHANNELS: readonly AppChannelMeta[] = [
   {
     id: 'announcements',
     name: '工作室公告',
-    subtitle: '队长发布 · 已读回执',
+    subtitle: '工作室发布 · 已读回执',
     icon: <Megaphone size={15} />,
     accentClass: 'iconAnn',
     group: 'overview',
+  },
+  {
+    id: 'orbit-bot', name: '推送 Bot', subtitle: '个人 Bot · 桌宠推送',
+    icon: <Bot size={15} />, accentClass: 'iconBot', group: 'apps',
   },
   {
     id: 'lec-doc',
@@ -173,6 +181,7 @@ const APP_CHANNELS: readonly AppChannelMeta[] = [
 ];
 
 const SOURCE_LABELS: Record<string, string> = {
+  'orbit-bot': '推送 Bot',
   'lec-doc': '乐程云文档',
   'lec-blog': '成员博客',
   'lec-punch': '考勤打卡',
@@ -202,6 +211,7 @@ function resolveSourceVisual(sourceApp: string): { icon: ReactNode; accentClass:
 
 function normalizeSourceChannel(sourceApp: string): ChannelKey {
   const s = sourceApp.trim().toLowerCase();
+  if (s === 'orbit-bot') return s;
   if (s === 'lec-doc' || s.startsWith('lec-doc-') || s.startsWith('lecdoc')) return 'lec-doc';
   if (s === 'lec-blog') return 'lec-blog';
   if (s === 'lec-punch' || s.startsWith('lec-punch-') || s.startsWith('lecpunch')) return 'lec-punch';
@@ -212,12 +222,37 @@ function normalizeSourceChannel(sourceApp: string): ChannelKey {
   return 'orbit';
 }
 
+const BOT_LEVEL_TONE: Record<'info' | 'success' | 'warning' | 'error', 'brand' | 'success' | 'warning' | 'danger'> = {
+  info: 'brand',
+  success: 'success',
+  warning: 'warning',
+  error: 'danger',
+};
+
+function BotMetadata({ item }: { item: OrbitNotificationItem }) {
+  if (item.sourceApp !== 'orbit-bot') return null;
+  const { botName, level, url } = parseBotPayload(item.payload);
+  return (
+    <div className={styles.botMeta}>
+      {botName && <Tag className={styles.botName} size="sm">{botName}</Tag>}
+      <Tag size="sm" tone={BOT_LEVEL_TONE[level]}>{level}</Tag>
+      {url && <Button size="sm" onClick={() => void getOrbitClient().system.openExternal(url)}>打开链接</Button>}
+    </div>
+  );
+}
+
 function sourceTagLabel(sourceApp: string): string {
   return SOURCE_LABELS[sourceApp.trim().toLowerCase()] ?? sourceApp;
 }
 
 export function InboxPage(): JSX.Element {
+  const scope = useOrbitStore((s) => `${s.authEpoch}:${s.auth.authenticated}:${s.auth.profile?.subject ?? ''}`);
+  return <InboxContent key={scope} />;
+}
+
+function InboxContent(): JSX.Element {
   const auth = useOrbitStore((s) => s.auth);
+  const canManageAnnouncements = hasOrbitPermission(auth, OrbitPermission.AnnouncementManage);
   const punchNotifications = useOrbitStore((s) => s.notifications);
   const ackPunchNotification = useOrbitStore((s) => s.ackNotification);
   const orbitServerOnline = useOrbitStore((s) => s.orbitServerOnline);
@@ -250,7 +285,7 @@ export function InboxPage(): JSX.Element {
   const [receiptsTab, setReceiptsTab] = useState<'read' | 'unread'>('read');
   const [reminding, setReminding] = useState(false);
 
-  // 队长富文本公告编辑器弹窗
+  // 富文本公告编辑器弹窗
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editorTitle, setEditorTitle] = useState('');
@@ -291,31 +326,51 @@ export function InboxPage(): JSX.Element {
     return () => clearTimeout(timer);
   }, [viewingAnn]);
 
+  const receiptRequest = useRef<{ announcementId: string } | null>(null);
+  useEffect(() => () => { receiptRequest.current = null; }, []);
+
+  const closeReceipts = () => {
+    receiptRequest.current = null;
+    setReceiptsOpen(false);
+    setReceiptsData(null);
+    setReceiptsLoading(false);
+    setReminding(false);
+  };
+
   const openReceiptsModal = async (annId: string) => {
     setReceiptsData(null);
+    // 每次打开都创建独立标识，同一公告关闭后再打开也不会复用旧请求。
+    const request = { announcementId: annId };
+    receiptRequest.current = request;
+    setReminding(false);
     setReceiptsOpen(true);
     setReceiptsLoading(true);
     setReceiptsTab('read');
     try {
       const data = await orbitServerApi.getAnnouncementReceipts(annId);
+      if (receiptRequest.current !== request) return;
+      if (data.announcementId !== annId) throw new Error('公告回执不匹配，请重新打开。');
       setReceiptsData(data);
     } catch (err) {
+      if (receiptRequest.current !== request) return;
       notifyToast({
         tone: 'error',
         title: '获取已读清单失败',
         description: err instanceof Error ? err.message : '请稍后重试。',
       });
-      setReceiptsOpen(false);
+      closeReceipts();
     } finally {
-      setReceiptsLoading(false);
+      if (receiptRequest.current === request) setReceiptsLoading(false);
     }
   };
 
   const handleRemindUnread = async () => {
-    if (!receiptsData || reminding) return;
+    const request = receiptRequest.current;
+    if (!canManageAnnouncements || !receiptsData || reminding || request?.announcementId !== receiptsData.announcementId) return;
     setReminding(true);
     try {
-      const res = await orbitServerApi.remindUnread(receiptsData.announcementId);
+      const res = await orbitServerApi.remindUnread(request.announcementId);
+      if (receiptRequest.current !== request) return;
       notifyToast({
         tone: 'success',
         title: '提醒已发送',
@@ -325,13 +380,14 @@ export function InboxPage(): JSX.Element {
             : '全员均已阅读该公告，无需提醒。',
       });
     } catch (err) {
+      if (receiptRequest.current !== request) return;
       notifyToast({
         tone: 'error',
         title: '发送提醒失败',
         description: err instanceof Error ? err.message : '请稍后重试。',
       });
     } finally {
-      setReminding(false);
+      if (receiptRequest.current === request) setReminding(false);
     }
   };
 
@@ -532,6 +588,7 @@ export function InboxPage(): JSX.Element {
       'lec-drive': 0,
       'lec-oj': 0,
       'lec-sso': 0,
+      'orbit-bot': 0,
       orbit: 0,
     };
     counts.announcements = orbitAnnouncements.filter((a) => !a.isReadByMe).length;
@@ -623,7 +680,7 @@ export function InboxPage(): JSX.Element {
               { value: 'unread', label: `未读 (${receiptsData.unreadCount})` },
             ]}
           />
-          {auth.isAdmin && receiptsData.unreadCount > 0 && (
+          {canManageAnnouncements && receiptsData.unreadCount > 0 && (
             <Button
               variant="primary"
               size="sm"
@@ -651,9 +708,9 @@ export function InboxPage(): JSX.Element {
             <Empty
               title="暂无工作室公告"
               description={
-                auth.isAdmin
+                canManageAnnouncements
                   ? '点击右上角「发布公告」，可使用富文本编辑并追踪全员已读/未读回执。'
-                  : '队长发布新公告后会第一时间推送到这里。'
+                  : '工作室发布新公告后会第一时间推送到这里。'
               }
             />
           </Card>;
@@ -678,7 +735,7 @@ export function InboxPage(): JSX.Element {
               <div className={styles.annAuthor}>
                 <MemberMention
                   size="small"
-                  name={ann.authorName || '队长'}
+                  name={ann.authorName || '工作室'}
                   avatar={ann.authorAvatar}
                   onSelectMember={setProfileSeed}
                 />
@@ -701,7 +758,7 @@ export function InboxPage(): JSX.Element {
                 <Button variant="secondary" size="sm" onClick={() => setViewingAnn(ann)}>
                   阅读全文
                 </Button>
-                {auth.isAdmin && (
+                {canManageAnnouncements && (
                   <>
                     <Button
                       variant="secondary"
@@ -871,6 +928,7 @@ export function InboxPage(): JSX.Element {
                       </div>
                       <p className={styles.itemBody}>{displayBody}</p>
                     </div>
+                    <BotMetadata item={item} />
                     <div className={styles.itemMetaRow}>
                       <span className={styles.itemTime}>
                         {new Date(item.createdAt).toLocaleString('zh-CN')}
@@ -1093,7 +1151,7 @@ export function InboxPage(): JSX.Element {
           <div className={styles.headerActions} onKeyDownCapture={activateSwitchOnEnter}>
             {auth.authenticated && <SubmitReportDialog />}
             {activeChannel === 'announcements' ? (
-              auth.isAdmin && (
+              canManageAnnouncements && (
                 <Button
                   variant="primary"
                   size="sm"
@@ -1360,7 +1418,7 @@ export function InboxPage(): JSX.Element {
                     查看本次 Commit
                   </Button>
                 )}
-                {detail.devtronUrl && (
+                {detail.devtronUrl && hasOrbitPermission(auth, OrbitPermission.CapsulePublish) && (
                   <Button
                     variant="secondary"
                     size="sm"
@@ -1375,6 +1433,7 @@ export function InboxPage(): JSX.Element {
           }
           return <div className={styles.changelogBox}>
             <div className={styles.changelogTitle}>{viewingNotif.title}</div>
+            <BotMetadata item={viewingNotif} />
             <p className={styles.itemBody} style={{ marginTop: 6 }}>
               {viewingNotif.body}
             </p>
@@ -1472,7 +1531,7 @@ export function InboxPage(): JSX.Element {
       {/* IM 风格全员已读/未读清单弹窗（所有成员可见） */}
       <OrbitModalDialog
         open={receiptsOpen}
-        onOpenChange={setReceiptsOpen}
+        onOpenChange={(open) => { if (!open) closeReceipts(); }}
         size="md"
         title="公告阅读回执"
         description={
@@ -1484,9 +1543,9 @@ export function InboxPage(): JSX.Element {
         {renderReceipts()}
       </OrbitModalDialog>
 
-      {/* 队长富文本公告编辑器弹窗 */}
+      {/* 富文本公告编辑器弹窗 */}
       <OrbitModalDialog
-        open={editorOpen}
+        open={canManageAnnouncements && editorOpen}
         onOpenChange={setEditorOpen}
         size="lg"
         title={
@@ -1599,7 +1658,7 @@ export function InboxPage(): JSX.Element {
         </div>
       </OrbitModalDialog>
 
-      <OrbitAlertDialog requireSlideToConfirm open={Boolean(withdrawTarget)} title={'撤回《' + (withdrawTarget?.title ?? '') + '》'}
+      <OrbitAlertDialog requireSlideToConfirm open={canManageAnnouncements && Boolean(withdrawTarget)} title={'撤回《' + (withdrawTarget?.title ?? '') + '》'}
         description="撤回后所有成员将不可见且无法恢复。" confirmLabel="撤回公告"
         onOpenChange={(open) => { if (!open) setWithdrawTarget(null); }}
         onConfirm={async () => { if (withdrawTarget) await handleDeleteAnnouncement(withdrawTarget.id); }} />

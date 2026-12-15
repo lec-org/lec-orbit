@@ -1,9 +1,10 @@
+import { hasOrbitPermission, OrbitPermission } from '@shared/permissions';
 import { GlassTabs } from '@lec-space/ui/tabs';
 import { Tag } from '@lec-space/ui/tag';
 import { Callout } from '@lec-space/ui/callout';
 import { Button } from '@lec-space/ui/plain-button';
 /**
- * 队长专属：招新发信与官方邮件中心协调壳（轻量容器，只负责三大独立子视图的切换与模板列表同步）：
+ * 招新发信与官方邮件中心协调壳（轻量容器，只负责三大独立子视图的切换与模板列表同步）：
  * - 「发信」：MailComposeView —— 极简发信工作台（单人 / 批量一体 + 动态关键信息 + 实时预览）；
  * - 「模板管理」：MailTemplatesView —— 独立维护模板库（新建 / 编辑 / 复制 / 删除 / 恢复系统默认）；
  * - 「发件箱记录」：MailOutboxView —— 投递审计、失败重投与取消。
@@ -32,7 +33,7 @@ import {
   orbitServerApi, type OrbitMailStatusCounts,
 } from '@/services/orbitServerApi';
 import { notifyToast } from '@/services/orbitToast';
-import { useOrbitStore } from '@/stores/useOrbitStore';
+import { selectAccountScope, useOrbitStore } from '@/stores/useOrbitStore';
 import { MailComposeView } from './MailComposeView';
 import { MailOutboxView } from './MailOutboxView';
 import { MailTemplatesView } from './MailTemplatesView';
@@ -51,7 +52,13 @@ interface MailAdminPanelProps {
   onImmersiveChange?: (immersive: boolean) => void;
 }
 
-export function MailAdminPanel({ onImmersiveChange }: MailAdminPanelProps): JSX.Element {
+export function MailAdminPanel(props: MailAdminPanelProps) {
+  const allowed = useOrbitStore(s => hasOrbitPermission(s.auth, OrbitPermission.MailManage));
+  const scope = useOrbitStore(selectAccountScope);
+  return allowed ? <MailAdminPanelContent key={scope} {...props} /> : null;
+}
+
+function MailAdminPanelContent({ onImmersiveChange }: MailAdminPanelProps): JSX.Element {
   const userSubject = useOrbitStore((s) => s.auth.profile?.subject ?? 'guest');
   const draftScope = useMemo(() => {
     const apiBase = getOrbitEndpoints().orbitApiBase;
@@ -114,7 +121,7 @@ export function MailAdminPanel({ onImmersiveChange }: MailAdminPanelProps): JSX.
           '当前连接的线上服务端尚未升级 MailModule，模板编辑暂存本机、可完整预览排版；升级后将提示一键同步至云端。',
         );
       } else if (err instanceof OrbitHttpError && err.status === 403) {
-        setServiceNotice('仅工作室现任队长有权调用发信接口。');
+        setServiceNotice('当前账号没有邮件管理权限。');
       } else {
         setServiceNotice(
           err instanceof Error ? err.message : '暂未连接到邮件服务，请检查网络或重新登录后重试。',
@@ -151,8 +158,10 @@ export function MailAdminPanel({ onImmersiveChange }: MailAdminPanelProps): JSX.
     null,
   );
 
-const executeMigrateLocalDrafts = async () => {
+  const executeMigrateLocalDrafts = async () => {
     if (pendingLocalDrafts.length === 0 || migratingDrafts) return;
+    const scope = selectAccountScope(useOrbitStore.getState());
+    const current = () => mounted.current && scope === selectAccountScope(useOrbitStore.getState());
     const remoteCodes = new Set(templates.map((t) => t.code));
     setMigratingDrafts(true);
     let synced = 0;
@@ -176,23 +185,25 @@ const executeMigrateLocalDrafts = async () => {
           variables: draft.variables,
         };
         try {
+          if (!current()) return;
           if (remoteCodes.has(draft.code)) {
             await orbitServerApi.updateMailTemplate(draft.code, payload);
           } else {
             await orbitServerApi.createMailTemplate(payload);
-            remoteCodes.add(draft.code);
           }
+          if (!current()) return;
+          remoteCodes.add(draft.code);
           // 每成功一条立即从本地暂存剔除，防止部分失败重试时对已成功项报 409 冲突
           removeLocalDraftTemplate(draft.code, draftScope);
           synced += 1;
         } catch (itemErr) {
+          if (!current()) return;
           remaining.push(draft);
           lastError = itemErr;
         }
       }
       setPendingLocalDrafts(remaining);
       if (remaining.length === 0) {
-        clearLocalDraftTemplates(draftScope);
         notifyToast({ tone: 'success', title: `已将 ${synced} 份本地模板草稿同步至云端` });
       } else {
         notifyToast({
@@ -203,7 +214,7 @@ const executeMigrateLocalDrafts = async () => {
       }
       await loadAll(true, synced > 0);
     } finally {
-      setMigratingDrafts(false);
+      if (current()) setMigratingDrafts(false);
     }
   };
 
@@ -378,7 +389,7 @@ const executeMigrateLocalDrafts = async () => {
           </div>
 
           {serviceNotice && <Callout tone="info">{serviceNotice}</Callout>}
-          {readOnly && <Callout tone="info">受控测试账号仅可查看及预览邮件模板。发信和发件箱仅对正式队长开放。</Callout>}
+          {readOnly && <Callout tone="info">受控测试账号仅可查看及预览邮件模板。发信和发件箱不可用。</Callout>}
           {!readOnly && !isLocalTemplateFallback && pendingLocalDrafts.length > 0 && (
             <Callout
               tone="info"

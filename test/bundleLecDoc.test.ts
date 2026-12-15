@@ -138,6 +138,9 @@ describe('bundle-lec-doc 离线产物完整性校验', () => {
       targetDir,
     });
     expect(res.status).toBe('synced');
+    const seed = JSON.parse(fs.readFileSync(path.join(root, 'lec-doc-seed.json'), 'utf8'));
+    expect(seed).toMatchObject({ schemaVersion: 1, kind: 'development', channel: 'lec-doc' });
+    expect(Date.parse(seed.builtAt)).toBeFinite();
     expect(validateBundledLecDocDir(targetDir).ok).toBe(true);
 
     // 二次执行 --skip-if-present 时，完整目标目录才会真正跳过

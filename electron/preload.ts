@@ -77,7 +77,7 @@ const bridge: OrbitBridge = {
       }
     },
     cancelExternalSignIn: () => ipcRenderer.invoke('orbit:auth:cancelExternalSignIn'),
-    getApiToken: (target: 'punch' | 'orbit') =>
+    getApiToken: (target: 'orbit' | 'sso' | 'punch') =>
       ipcRenderer.invoke('orbit:auth:getApiToken', target),
     pickAndUploadAvatar: () => ipcRenderer.invoke('orbit:auth:pickAndUploadAvatar'),
     updateAvatarUrl: (input: UpdateAvatarUrlInput) =>
@@ -96,6 +96,9 @@ const bridge: OrbitBridge = {
       return () => ipcRenderer.removeListener('orbit:auth:stateChanged', wrapped);
     },
   },
+  capsule: {
+    notifyUpdated: (channel, policySeq) => ipcRenderer.send('orbit:capsule:updated', { channel, policySeq }),
+  },
   doc: {
     activate: (bounds: DocBounds, url?: string) =>
       ipcRenderer.invoke('orbit:doc:activate', { bounds, url }),
@@ -106,6 +109,7 @@ const bridge: OrbitBridge = {
     navigate: (url: string) => ipcRenderer.invoke('orbit:doc:navigate', url),
     goBack: () => ipcRenderer.invoke('orbit:doc:goBack'),
     goForward: () => ipcRenderer.invoke('orbit:doc:goForward'),
+    checkCapsuleUpdate: () => ipcRenderer.invoke('orbit:doc:checkCapsuleUpdate'),
     reload: () => ipcRenderer.invoke('orbit:doc:reload'),
     openExternal: () => ipcRenderer.invoke('orbit:doc:openExternal'),
     getState: () => ipcRenderer.invoke('orbit:doc:getState'),
@@ -156,8 +160,8 @@ const bridge: OrbitBridge = {
     setGlobalShortcut: (action, accelerator) => ipcRenderer.invoke('orbit:system:setGlobalShortcut', action, accelerator),
     openExternal: (url: string) => ipcRenderer.invoke('orbit:system:openExternal', url),
     copyText: (text: string) => ipcRenderer.invoke('orbit:system:copyText', text),
-    notify: (title: string, body: string) =>
-      ipcRenderer.invoke('orbit:system:notify', { title, body }),
+    notify: (title, body, bot) =>
+      ipcRenderer.invoke('orbit:system:notify', { title, body, bot }),
     updateTrayPunch: (summary: TrayPunchSummary, subject: string | null) =>
       ipcRenderer.invoke('orbit:system:updateTrayPunch', summary, subject),
     scanWifi: (options?: WifiScanOptions) =>
@@ -209,6 +213,49 @@ const bridge: OrbitBridge = {
       return () => ipcRenderer.removeListener('orbit:approve:challenge', wrapped);
     },
     promptBiometric: (reason: string) => ipcRenderer.invoke('orbit:approve:promptBiometric', reason),
+  },
+  pet: {
+    getState: () => ipcRenderer.invoke('orbit:pet:getState'),
+    listPacks: () => ipcRenderer.invoke('orbit:pet:listPacks'),
+    importPack: () => ipcRenderer.invoke('orbit:pet:importPack'),
+    removePack: (packId) => ipcRenderer.invoke('orbit:pet:removePack', packId),
+    selectPack: (packId) => ipcRenderer.invoke('orbit:pet:selectPack', packId),
+    pushMessage: (message) => ipcRenderer.invoke('orbit:pet:pushMessage', message),
+    notifyBubbleIdle: () => ipcRenderer.invoke('orbit:pet:notifyBubbleIdle'),
+    notifyWalletChanged: () => ipcRenderer.invoke('orbit:pet:notifyWalletChanged'),
+    setIgnoreMouseEvents: (ignore) => ipcRenderer.invoke('orbit:pet:setIgnoreMouseEvents', ignore),
+    saveAnchorX: anchorX => ipcRenderer.invoke('orbit:pet:saveAnchorX', anchorX),
+    onCursor: listener => {
+      const wrapped = (_event: Electron.IpcRendererEvent, value: Parameters<typeof listener>[0]) => listener(value);
+      ipcRenderer.on('orbit:pet:cursor', wrapped);
+      return () => ipcRenderer.removeListener('orbit:pet:cursor', wrapped);
+    },
+    startDrag: (cursor) => ipcRenderer.invoke('orbit:pet:startDrag', cursor),
+    dragMove: (cursor) => ipcRenderer.invoke('orbit:pet:dragMove', cursor),
+    endDrag: () => ipcRenderer.invoke('orbit:pet:endDrag'),
+    openInbox: () => ipcRenderer.invoke('orbit:pet:openInbox'),
+    openSettings: () => ipcRenderer.invoke('orbit:pet:openSettings'),
+    openExternalUrl: (url) => ipcRenderer.invoke('orbit:pet:openExternalUrl', url),
+    onStateChanged: (listener) => {
+      const wrapped = (_event: Electron.IpcRendererEvent, value: Parameters<typeof listener>[0]) => listener(value);
+      ipcRenderer.on('orbit:pet:stateChanged', wrapped);
+      return () => ipcRenderer.removeListener('orbit:pet:stateChanged', wrapped);
+    },
+    onMessage: (listener) => {
+      const wrapped = (_event: Electron.IpcRendererEvent, value: Parameters<typeof listener>[0]) => listener(value);
+      ipcRenderer.on('orbit:pet:message', wrapped);
+      return () => ipcRenderer.removeListener('orbit:pet:message', wrapped);
+    },
+    onWalletChanged: (listener) => {
+      const wrapped = (_event: Electron.IpcRendererEvent) => listener();
+      ipcRenderer.on('orbit:pet:walletChanged', wrapped);
+      return () => ipcRenderer.removeListener('orbit:pet:walletChanged', wrapped);
+    },
+    onNavigateMain: (listener) => {
+      const wrapped = (_event: Electron.IpcRendererEvent, value: Parameters<typeof listener>[0]) => listener(value);
+      ipcRenderer.on('orbit:pet:navigateMain', wrapped);
+      return () => ipcRenderer.removeListener('orbit:pet:navigateMain', wrapped);
+    },
   },
   floating: {
     getState: () => ipcRenderer.invoke('orbit:floating:getState'),
@@ -369,3 +416,6 @@ const bridge: OrbitBridge = {
 };
 
 contextBridge.exposeInMainWorld('orbit', bridge);
+
+// 仅主窗口的网络恢复通知由主进程接收，页面无需新增可调用的桥接能力。
+window.addEventListener('online', () => ipcRenderer.send('orbit:capsule:networkRestored'));
