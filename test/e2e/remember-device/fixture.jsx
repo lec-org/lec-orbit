@@ -10,15 +10,18 @@ const fallback = getOrbitClient();
 const signedOut = { authenticated: false, profile: null, isStudioMember: false, isAdmin: false, canRememberDevice: true };
 const signedIn = { ...signedOut, authenticated: true, profile: { subject: 'test', username: 'orbit-test' } };
 const cancelled = { status: 'error', message: '已取消浏览器登录。' };
-let authListener;
+const authListeners = new Set();
+const notifyAuth = state => {
+  for (const listener of [...authListeners]) listener(state);
+};
 let finishExternal;
 
 const fixture = window.fixture = {
   password: [], mfa: [], external: [], copies: [], restore: [], opened: 0,
   nextSignOut: 'remote-revoke-failed',
   state: () => useOrbitStore.getState().auth,
-  emit: (patch = {}) => authListener({ ...signedOut, ...patch }),
-  authenticated: (patch = {}) => authListener({ ...signedIn, ...patch }),
+  emit: (patch = {}) => notifyAuth({ ...signedOut, ...patch }),
+  authenticated: (patch = {}) => notifyAuth({ ...signedIn, ...patch }),
   completeExternal: (patch = {}) => finishExternal({ status: 'authenticated', auth: { ...signedIn, ...patch } }),
   startDelayedSignOut: () => {
     fixture.deferSignOut = true;
@@ -36,8 +39,8 @@ window.orbit = {
   auth: {
     ...fallback.auth,
     onStateChanged: listener => {
-      authListener = listener;
-      return () => { authListener = undefined; };
+      authListeners.add(listener);
+      return () => { authListeners.delete(listener); };
     },
     getState: async () => ({ ...signedOut, restoreStatus: 'restoring' }),
     retryRestore: () => new Promise(resolve => {

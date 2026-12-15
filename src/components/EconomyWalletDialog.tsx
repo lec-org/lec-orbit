@@ -13,7 +13,8 @@ import { Tag } from '@lec-space/ui/tag';
 import type { EconomyAsset } from '@shared/economy';
 import { orbitServerApi } from '@/services/orbitServerApi';
 import { useOrbitStore } from '@/stores/useOrbitStore';
-import { formatAdminTime, useAdminQuery } from '@/pages/captain-admin/adminPanelShared';
+import { formatAdminTime } from '@/pages/captain-admin/adminPanelShared';
+import { usePersonalQuery } from '@/pages/settings/usePersonalResource';
 import { EconomyTransferForm } from './EconomyTransferForm';
 import styles from '@/components/AdminSurface.module.css';
 
@@ -47,16 +48,19 @@ function WalletQueryState({ loading, error, reload, children }: { loading: boole
   return <>{children}</>;
 }
 
+const loadMyWallet = () => orbitServerApi.getMyEconomyWallet();
 const loadWalletOrders = () => orbitServerApi.listMyEconomyOrders();
 
 function WalletView({ onClose }: { onClose: () => void }) {
   const [section, setSection] = useState('ledger');
   const [asset, setAsset] = useState('all');
-  const wallet = useAdminQuery(orbitServerApi.getMyEconomyWallet, '加载钱包失败');
+  const signedIn = useOrbitStore((state) => state.auth.authenticated);
+  // 个人钱包、账单与交易订单面向所有已登录成员开放，不能复用仅限管理员工作台的 useAdminQuery
+  const wallet = usePersonalQuery(loadMyWallet, '加载钱包失败', signedIn);
   const loadLedger = useCallback(() => orbitServerApi.listMyEconomyLedger({
     asset: asset === 'all' ? undefined : asset as EconomyAsset, limit: 100,
   }), [asset]);
-  const ledger = useAdminQuery(loadLedger, '加载钱包账单失败', section === 'ledger');
+  const ledger = usePersonalQuery(loadLedger, '加载钱包账单失败', signedIn && section === 'ledger');
   const reloadWallet = wallet.reload;
   const reloadLedger = ledger.reload;
   useEffect(() => {
@@ -67,7 +71,7 @@ function WalletView({ onClose }: { onClose: () => void }) {
     window.addEventListener('orbit:wallet-changed', refresh);
     return () => window.removeEventListener('orbit:wallet-changed', refresh);
   }, [reloadWallet, reloadLedger, section]);
-  const orders = useAdminQuery(loadWalletOrders, '加载交易订单失败', section === 'orders');
+  const orders = usePersonalQuery(loadWalletOrders, '加载交易订单失败', signedIn && section === 'orders');
   const refreshCardGame = useOrbitStore((state) => state.refreshCardGame);
   const info = wallet.data;
   const tipLimit = info ? Math.min(info.coinBalance, info.quotas.maxCoinPerOrder, info.quotas.dailyCoinRemaining) : 0;
