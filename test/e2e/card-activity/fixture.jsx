@@ -17,7 +17,7 @@ const events = [
   {
     id: 'ten', at: '2026-12-15T16:48:00', kind: 'draw', message: '十连抽卡成功',
     draw: {
-      count: 10, ssrPity: true, radianceCount: 1,
+      count: 10, ssrPity: true, radianceCount: 1, fromCatalog: true,
       cards: [
         { id: 'card-19', name: '五谷丰登', rarity: 'SSR' }, speed,
         { id: 'card-12', name: '天使卡', rarity: 'SR' }, shield, speed,

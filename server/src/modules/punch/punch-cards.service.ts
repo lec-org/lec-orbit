@@ -162,6 +162,7 @@ interface CardEventResult {
   message?: string;
   gainedCardId?: string;
   gainedCardIds?: string[];
+  drawCards?: CardNoticeCard[];
   drawCount?: number;
   ssrPity?: boolean;
   radianceCount?: number;
@@ -173,20 +174,29 @@ function describeDraw(result: CardEventResult) {
   if (!Array.isArray(ids) || (ids.length !== 1 && ids.length !== 10) ||
       (result.drawCount !== undefined && result.drawCount !== ids.length)) return;
   const cards: CardNoticeCard[] = [];
-  for (const id of ids) {
-    if (typeof id !== 'string') return;
-    const internalId = resolveInternalCardId(id);
-    const card = CARD_CATALOG.find((item) => item.id === internalId);
-    if (!card) return;
-    cards.push({ id: toPublicCardId(card.id), name: card.name, rarity: card.rarity });
+  if (result.drawCards) {
+    if (result.drawCards.length !== ids.length) return;
+    for (const [index, card] of result.drawCards.entries()) {
+      if (card.id !== ids[index]) return;
+      cards.push(card);
+    }
+  } else {
+    // 旧回执只有编号，曾经调级的卡不能将现在的稀有度当作当时的奖励。
+    for (const id of ids) {
+      if (typeof id !== 'string') return;
+      const internalId = resolveInternalCardId(id);
+      const card = CARD_CATALOG.find((item) => item.id === internalId);
+      if (!card) return;
+      cards.push({ id: toPublicCardId(card.id), name: card.name, rarity: card.rarity });
+    }
   }
   const ssrPity = result.ssrPity === true;
   const radianceCount = result.radianceCount ?? 0;
   const labels = cards.map((card) => `${card.rarity}「${card.name}」`);
   const title = cards.length === 10 ? '十连抽' : '抽卡';
   return {
-    draw: { cards, count: cards.length, ssrPity, radianceCount },
-    message: `${title}获得 ${labels.join('、')}${ssrPity ? ' · SSR 保底' : ''}${radianceCount ? ' · 捕获明光' : ''}`,
+    draw: { cards, count: cards.length, ssrPity, radianceCount, fromCatalog: !result.drawCards },
+    message: `${title}获得 ${labels.join('、')}${ssrPity ? ' · SSR 保底' : ''}${radianceCount ? ' · 捕获明光' : ''}${result.drawCards ? '' : '（稀有度按当前图鉴显示）'}`,
   };
 }
 
@@ -1313,6 +1323,9 @@ export class PunchCardsService {
           ...(engineRes.gainedCardId ? { gainedCardId: toPublicCardId(engineRes.gainedCardId) } : {}),
           ...(engineRes.gainedCardIds
             ? { gainedCardIds: engineRes.gainedCardIds.map(toPublicCardId) }
+            : {}),
+          ...(input.action === 'draw' && engineRes.gainedCardIds
+            ? { drawCards: engineRes.gainedCardIds.map(noticeCard) }
             : {}),
           ...(engineRes.drawAnimation ? { drawAnimation: engineRes.drawAnimation } : {}),
           ...(engineRes.ssrPity !== undefined ? { ssrPity: engineRes.ssrPity } : {}),

@@ -32,6 +32,8 @@ app.whenReady().then(async () => {
   assert.deepEqual(rows[0].cards, ['R时间胶囊']);
   assert.doesNotMatch(rows[0].text, /抽卡获得|保底|捕获明光|×1/);
   assert.match(rows[1].text, /共 10 张/);
+  assert.doesNotMatch(rows[0].text, /当前图鉴/);
+  assert.match(rows[1].text, /稀有度按当前图鉴显示/);
   assert.match(rows[1].text, /SSR 保底/);
   assert.match(rows[1].text, /捕获明光 1 次/);
   assert.doesNotMatch(rows[1].text, /十连抽卡成功|额外|11 张/);

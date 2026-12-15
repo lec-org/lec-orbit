@@ -43,6 +43,7 @@ function DrawDetails({ draw }: { draw: NonNullable<CardGameEvent['draw']> }) {
           </li>
         ))}
       </ul>
+      {draw.fromCatalog && <span className={styles.eventTime}>稀有度按当前图鉴显示</span>}
     </div>
   );
 }

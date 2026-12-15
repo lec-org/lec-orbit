@@ -214,6 +214,8 @@ test.skipIf(!dsn)('单次和批量融卡隔离回执，并在同一事务内结�
     expect(entry.draw).toMatchObject({ count: 1, cards: [{ id: draw.result.gainedCardId, name: gained.name, rarity: gained.rarity }] });
     expect(entry.message).toContain(gained.name);
     expect(entry.message).toContain(gained.rarity);
+    expect(entry.draw?.fromCatalog).toBe(false);
+    expect(draw.result.drawCards).toEqual(entry.draw?.cards);
     expect(draw.state.events.filter((event) => event.draw)).toHaveLength(1);
     expect(draw.state.events.map((event) => event.kind)).toContain('fuse-batch');
 
@@ -222,6 +224,10 @@ test.skipIf(!dsn)('单次和批量融卡隔离回执，并在同一事务内结�
     await games.update(game.id, { receipts: {
       ten: { ...legacy, result: { action: 'draw', gainedCardIds: tenIds, drawCount: 10, ssrPity: true, radianceCount: 1 } },
       old: { ...legacy, result: { action: 'draw', gainedCardId: 'r-add' } },
+      changed: { ...legacy, result: { action: 'draw', gainedCardId: 'card-03' } },
+      changedAgain: { ...legacy, result: { action: 'draw', gainedCardId: 'card-10' } },
+      snapshot: { ...legacy, result: { action: 'draw', gainedCardId: 'card-10',
+        drawCards: [{ id: 'card-10', name: '乐不思蜀', rarity: 'R' }] } },
       unknown: { ...legacy, result: { action: 'draw', gainedCardId: 'removed', message: '旧卡已下架' } },
       text: { ...legacy, result: { message: '历史结算' } },
       other: { ...legacy, actorId: 'another', result: { action: 'draw', gainedCardId: 'n-shield' } },
@@ -232,6 +238,15 @@ test.skipIf(!dsn)('单次和批量融卡隔离回执，并在同一事务内结�
     expect(ten.draw?.cards).toHaveLength(10);
     expect(ten.draw?.cards[0]).toEqual({ id: cardId, name: '仁王盾', rarity: 'N' });
     expect(ten.message).toContain('万箭穿心');
+    for (const id of ['changed', 'changedAgain']) {
+      const historical = events.find((event) => event.id === id)!;
+      expect(historical.draw?.fromCatalog).toBe(true);
+      expect(historical.message).toContain('稀有度按当前图鉴显示');
+    }
+    const saved = events.find((event) => event.id === 'snapshot')!;
+    expect(saved.draw?.fromCatalog).toBe(false);
+    expect(saved.draw?.cards[0].rarity).toBe('R');
+    expect(saved.message).toBe('抽卡获得 R「乐不思蜀」');
     expect(events.find((event) => event.id === 'old')?.draw?.cards[0].name).toBe('加时卡');
     expect(events.find((event) => event.id === 'unknown')?.message).toBe('旧卡已下架');
     expect(events.find((event) => event.id === 'text')?.message).toBe('历史结算');

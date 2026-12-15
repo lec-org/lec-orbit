@@ -672,6 +672,8 @@ export interface CardGameEvent {
   kind?: CardGameActionInput['action'] | 'defense' | 'interaction';
   draw?: {
     cards: CardResultItem[];
+    /** 无结算快照的旧回执，稀有度取自当前图鉴。 */
+    fromCatalog?: boolean;
     count: number;
     ssrPity: boolean;
     radianceCount: number;
@@ -846,6 +848,7 @@ export interface CardGameActionResult {
   effects?: CardActionEffect[];
   gainedCardId?: string;
   gainedCardIds?: string[];
+  drawCards?: CardResultItem[];
   drawAnimation?: 'blue' | 'purple' | 'gold' | 'radiance';
   ssrPity?: boolean;
   drawCount?: 10;
