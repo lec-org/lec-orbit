@@ -421,6 +421,40 @@
 
 .eventMsg {
   margin: 0;
+  line-height: 2.1;
+}
+
+.eventMsg .rarityChip,
+.eventMention {
+  max-width: calc(100% - 4px);
+  margin-inline: 2px;
+  vertical-align: middle;
+}
+
+.eventMsg .rarityChip {
+  display: inline-block;
+  padding: 1px 3px;
+  border-radius: 5px;
+  font-size: inherit;
+  font-weight: 600;
+  line-height: 1.55;
+  letter-spacing: normal;
+}
+
+.eventGain,
+.eventLoss {
+  display: inline-block;
+  max-width: 100%;
+  line-height: 1.55;
+  font-variant-numeric: tabular-nums;
+}
+
+.eventGain {
+  color: color-mix(in srgb, var(--lg-success) 78%, var(--lg-fg));
+}
+
+.eventLoss {
+  color: color-mix(in srgb, var(--lg-danger) 85%, var(--lg-fg));
 }
 
 .eventDraw,
@@ -450,9 +484,9 @@
 }
 
 /* 加深浅色背景上的小号文字，深色主题沿用背包的稀有度配色。 */
-:where(.eventCards) .rarityChipSSR { color: #92400e; }
-:where(.eventCards) .rarityChipSR { color: #7e22ce; }
-:where(.eventCards) .rarityChipR { color: #075985; }
+:where(.eventList) .rarityChipSSR { color: #92400e; }
+:where(.eventList) .rarityChipSR { color: #7e22ce; }
+:where(.eventList) .rarityChipR { color: #075985; }
 
 @container (max-width: 480px) {
   .eventRow { grid-template-columns: 30px minmax(0, 1fr); column-gap: 10px; }

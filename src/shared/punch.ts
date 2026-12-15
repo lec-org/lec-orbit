@@ -664,12 +664,17 @@ export interface CardGamePlayer {
   enrollYear: number;
 }
 
+/** 动态中的成员以 handle 匹配工作室名片；考勤内部 ID 不是 LecSSO 用户 ID。 */
+export type CardEventPart = string | { member: Pick<CardEffectPlayer, 'username' | 'displayName'> }
+  | { card: CardResultItem } | { deltaSeconds: number };
+
 export interface CardGameEvent {
   id: string;
   at: string;
   message: string;
   /** 旧服务端和纯文本回执可能没有分类或抽卡明细。 */
   kind?: CardGameActionInput['action'] | 'defense' | 'interaction';
+  parts?: CardEventPart[];
   draw?: {
     cards: CardResultItem[];
     /** 无结算快照的旧回执，稀有度取自当前图鉴。 */

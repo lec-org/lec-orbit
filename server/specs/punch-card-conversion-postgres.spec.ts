@@ -251,6 +251,58 @@ test.skipIf(!dsn)('单次和批量融卡隔离回执，并在同一事务内结�
     expect(events.find((event) => event.id === 'unknown')?.message).toBe('旧卡已下架');
     expect(events.find((event) => event.id === 'text')?.message).toBe('历史结算');
     expect(events.some((event) => event.id === 'other')).toBe(false);
+
+    const sender = { id: 'sender', displayName: '队友（甲）', username: 'friend.a' };
+    const target = { id: actor.userId, displayName: '同学', username: 'student.1' };
+    const actionCard = { id: toPublicCardId('r-add'), name: '加时卡', rarity: 'R' } as const;
+    const defenseCard = { id: cardId, name: '仁王盾', rarity: 'N' } as const;
+    const incoming = { ...legacy, actorId: sender.id, result: { message: '他人私有回执' } };
+    const effect = { target, kind: 'time', outcome: 'applied', deltaSeconds: 1800 };
+    const notice = { at: legacy.at, sender, card: actionCard };
+    await games.update(game.id, { receipts: {
+      sent: { ...legacy, result: { action: 'gift', actionCard, effects: [{ target: sender, detail: '收到一张卡片' }] } },
+      received: { ...incoming, gift: { recipientId: actor.userId, notice } },
+      usage: { ...legacy, result: { action: 'use', actionCard, effects: [
+        { ...effect, outcome: 'reflected', actualTarget: sender, deltaSeconds: -900 },
+        { ...effect, outcome: 'blocked' },
+      ] } },
+      incoming: { ...incoming, interactions: [
+        { recipientId: 'someone-else', notice: { ...notice, effects: [{ ...effect, target: { ...target, username: 'not-for-me' } }] } },
+        { recipientId: actor.userId, notice: { ...notice, effects: [effect] } },
+      ] },
+      defense: { ...incoming, defenses: [{ recipientId: actor.userId, notice: { events: [
+        { attacker: sender, attackCard: actionCard, defenseCard, outcome: 'blocked' },
+      ] } }] },
+      legacy: { ...legacy, result: { action: 'use', message: '旧记录', effects: [{ targetId: 'old' }] } },
+    } });
+    const feed = (await cards.getMe(actor)).events;
+    const byId = (id: string) => feed.find((event) => event.id === id)!;
+    const friend = { member: { username: sender.username, displayName: sender.displayName } };
+    expect(byId('sent').parts).toContainEqual(friend);
+    expect(byId('received').parts).toEqual(['收到 ', friend, ' 赠送的', { card: actionCard }]);
+    expect(byId('usage').parts).toContainEqual({ deltaSeconds: -900 });
+    expect(byId('usage').parts).not.toContainEqual({ deltaSeconds: 1800 });
+    expect(byId('usage').message).toContain('反弹至 队友（甲）（friend.a），扣除 15 分钟');
+    expect(byId('incoming').parts).toContainEqual({ deltaSeconds: 1800 });
+    expect(byId('defense').parts).toContainEqual({ card: defenseCard });
+    expect(byId('legacy').message).toBe('旧记录');
+    expect(JSON.stringify(feed)).not.toMatch(/他人私有回执|not-for-me/);
+
+    // 走真实结算和归档路径，双向验证同一条回执的发起人与收件人视角。
+    const teammate = { ...actor, userId: 'teammate', ssoSub: 'orbit-teammate', username: 'mate.a', displayName: '同学甲' };
+    await users.insert({ id: teammate.userId, logtoUserId: teammate.ssoSub, teamId: teammate.teamId,
+      username: teammate.username, displayName: teammate.displayName, enrollYear: teammate.enrollYear, createdAt: now, updatedAt: now });
+    for (const action of ['gift', 'use'] as const) {
+      const requestKey = `real-${action}`;
+      const { state } = await controller.performAction(actor, { action, requestKey, cardId: actionCard.id, targetId: teammate.userId });
+      const { receiptKey } = await receipts.findOneByOrFail({ actorId: actor.userId, requestKey });
+      const outgoing = state.events.find((event) => event.id === receiptKey)!;
+      const received = (await cards.getMe(teammate)).events.find((event) => event.id === receiptKey)!;
+      expect(outgoing.parts).toContainEqual({ member: { username: teammate.username, displayName: teammate.displayName } });
+      expect(received.parts).toContainEqual({ member: { username: actor.username, displayName: actor.displayName } });
+      expect(received.parts).toContainEqual({ card: actionCard });
+      expect(received.kind).toBe(action === 'gift' ? 'gift' : 'interaction');
+    }
   } finally {
     try {
       await db.query('DROP SCHEMA IF EXISTS "' + schema + '" CASCADE');

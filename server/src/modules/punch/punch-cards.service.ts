@@ -159,6 +159,9 @@ interface CardNoticeCard {
 
 interface CardEventResult {
   action?: z.infer<typeof CardActionSchema>['action'];
+  actionCard?: CardNoticeCard;
+  copiedCard?: CardNoticeCard;
+  effects?: CardReceiptInteraction['notice']['effects'];
   message?: string;
   gainedCardId?: string;
   gainedCardIds?: string[];
@@ -240,6 +243,51 @@ interface CardReceiptInteraction {
       detail?: string;
     }>;
   };
+}
+
+type CardEventPart = string | { member: Pick<CardNoticePerson, 'username' | 'displayName'> }
+  | { card: CardNoticeCard } | { deltaSeconds: number };
+
+interface CardActivity {
+  id: string;
+  at: string;
+  message: string;
+  kind?: CardEventResult['action'] | 'defense' | 'interaction';
+  parts?: CardEventPart[];
+  draw?: NonNullable<ReturnType<typeof describeDraw>>['draw'];
+}
+
+function mention({ username, displayName }: CardNoticePerson) {
+  return { member: { username, displayName } };
+}
+
+function appendEffects(parts: CardEventPart[], effects: CardReceiptInteraction['notice']['effects']) {
+  for (const effect of effects) {
+    parts.push('；', mention(effect.target), '：');
+    if (effect.outcome === 'blocked') {
+      parts.push('被防御或免疫抵消');
+      continue;
+    }
+    if (effect.outcome === 'reflected' && effect.actualTarget) {
+      parts.push('反弹至 ', mention(effect.actualTarget), '，');
+    }
+    if (effect.kind === CardActionKind.Time && effect.outcome !== 'no-effect' && typeof effect.deltaSeconds === 'number') {
+      parts.push({ deltaSeconds: effect.deltaSeconds });
+    } else {
+      parts.push(effect.detail ?? '未产生时长变化');
+    }
+  }
+}
+
+/** 原客户端继续读取 message，新客户端不必从显示名和标点反推成员身份。 */
+function describeEvent(parts: CardEventPart[]) {
+  const message = parts.map((part) => {
+    if (typeof part === 'string') return part;
+    if ('member' in part) return `${part.member.displayName}（${part.member.username}）`;
+    if ('card' in part) return `「${part.card.name}」`;
+    return `${part.deltaSeconds < 0 ? '扣除' : '增加'} ${Math.abs(part.deltaSeconds) / 60} 分钟`;
+  }).join('');
+  return { parts, message };
 }
 
 function sha256Hex(value: string): string {
@@ -597,7 +645,7 @@ export class PunchCardsService {
   }
 
   /** 加载当前成员最近 20 条卡牌动态（合并已归档回执与 legacy receipts）。 */
-  private async loadEvents(game: PunchCardGameEntity, actorId: string) {
+  private async loadEvents(game: PunchCardGameEntity, actorId: string): Promise<CardActivity[]> {
     const rows = await this.receiptRepo
       .createQueryBuilder('r')
       .where('r.team_id = :teamId', { teamId: game.teamId })
@@ -673,47 +721,40 @@ export class PunchCardsService {
       .sort((a, b) => b.at.localeCompare(a.at) || a.receiptKey.localeCompare(b.receiptKey))
       .slice(0, 20)
       .map((row) => {
-        const defenseMsg = row.defenses
-          ?.find((item) => item.recipientId === actorId)
-          ?.notice.events.map(
-            (event) =>
-              `${event.attacker.displayName}（${event.attacker.username}）使用「${event.attackCard.name}」；已自动消耗「${event.defenseCard.name}」${event.outcome === 'reflected' ? '反弹攻击' : '成功防御'}`,
-          )
-          .join('；');
+        const event = { id: row.receiptKey, at: row.at };
+        const parts: CardEventPart[] = [];
+        // 接收者只看发给自己的通知，不透出群体操作的其他目标或发起者的完整回执。
+        const defended = row.defenses?.find((item) => item.recipientId === actorId);
+        for (const defense of defended?.notice.events ?? []) {
+          if (parts.length) parts.push('；');
+          parts.push(mention(defense.attacker), '使用', { card: defense.attackCard }, '；已自动消耗',
+            { card: defense.defenseCard }, defense.outcome === 'reflected' ? '反弹攻击' : '成功防御');
+        }
+        if (parts.length) return { ...event, kind: 'defense', ...describeEvent(parts) };
 
-        const interactionMsg = row.interactions
-          ?.filter((item) => item.recipientId === actorId)
-          .map(
-            ({ notice }) =>
-              `${notice.sender.displayName}（${notice.sender.username}）对你使用「${notice.card.name}」；${notice.effects
-                .map((effect) =>
-                  {
-                    if (effect.outcome === 'blocked') {
-                      return '防御或免疫抵消，未生效';
-                    }
-                    if (effect.kind === 'time' && effect.outcome !== 'no-effect') {
-                      return `${(effect.actualTarget ?? effect.target).displayName}${(effect.deltaSeconds ?? 0) < 0 ? '扣除' : '增加'} ${Math.abs(effect.deltaSeconds ?? 0) / 60} 分钟`;
-                    }
-                    return effect.detail ?? '未产生时长变化';
-                  },
-                )
-                .join('；')}`,
-          )
-          .join('；');
+        for (const { recipientId, notice } of row.interactions ?? []) {
+          if (recipientId !== actorId) continue;
+          if (parts.length) parts.push('；');
+          parts.push(mention(notice.sender), '对你使用', { card: notice.card });
+          appendEffects(parts, notice.effects);
+        }
+        if (parts.length) return { ...event, kind: 'interaction', ...describeEvent(parts) };
+        if (row.gift?.recipientId === actorId) {
+          const { sender, card } = row.gift.notice;
+          return { ...event, kind: 'gift', ...describeEvent(['收到 ', mention(sender), ' 赠送的', { card }]) };
+        }
+        if (row.actorId !== actorId) return { ...event, message: '卡牌操作完成' };
 
-        const giftMsg =
-          row.gift?.recipientId === actorId
-            ? `收到 ${row.gift.notice.sender.displayName}（${row.gift.notice.sender.username}）赠送的「${row.gift.notice.card.name}」`
-            : undefined;
-
-        const kind = defenseMsg ? 'defense' : interactionMsg ? 'interaction' : giftMsg ? 'gift' : row.result.action;
-        return {
-          id: row.receiptKey,
-          at: row.at,
-          kind,
-          message: defenseMsg || interactionMsg || giftMsg || row.result.message || '卡牌操作完成',
-          ...(kind === 'draw' && row.actorId === actorId ? describeDraw(row.result) : undefined),
-        };
+        const { action: kind, message, actionCard, copiedCard, effects } = row.result;
+        if ((kind === 'gift' || kind === 'use') && actionCard && Array.isArray(effects) && effects.length &&
+            effects.every((effect) => effect?.target?.username)) {
+          parts.push(kind === 'gift' ? '已赠送' : '已使用', { card: actionCard });
+          if (copiedCard) parts.push('复制', { card: copiedCard });
+          appendEffects(parts, effects);
+          return { ...event, kind, ...describeEvent(parts) };
+        }
+        return { ...event, kind, message: message || '卡牌操作完成',
+          ...(kind === 'draw' ? describeDraw(row.result) : undefined) };
       });
   }
 
