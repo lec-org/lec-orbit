@@ -109,14 +109,15 @@ export class CapsuleHealth {
     this.observer = observer;
     const local = (url: string) => URL.parse(url)?.origin === localOrigin;
     const navigating = (details: { isMainFrame: boolean; isSameDocument: boolean }) => {
-      if (this.boot !== boot || !details.isMainFrame || details.isSameDocument) return;
+      if (this.boot !== boot || !details.isMainFrame || details.isSameDocument || this.stage === 'failed') return;
       this.readyReported = false;
       this.loaded = false;
       // 观察期进入授权页面后，新的本地文档仍需完成加载和首绘，再继续剩余观察时间。
       if (this.stage === 'H3') {
         this.observationLeft = this.cancelTimer ? Math.max(0, this.deadline - this.clock.now()) : this.remaining;
       }
-      if (this.stage === 'H3' || this.stage === 'healthy') {
+      // 已晋升挂载每次非同文档主框架导航（包括前一次仍在 H1/H2 时被新导航取代）均重置 H1 预算。
+      if (this.promoted || this.stage === 'H3' || this.stage === 'healthy') {
         this.enter('H1');
       }
     };
