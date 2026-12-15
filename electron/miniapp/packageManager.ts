@@ -24,11 +24,15 @@ import type { LocalDB } from '../storage/localDb';
 import { extractZipFileSafelyAsync, inspectZipBundle, type ExtractZipResult } from './zipExtractor';
 
 const GITHUB_MAX_BUNDLE_BYTES = 500 * 1024 * 1024; // GitHub Releases 大包兜底上限 500MB
+const GITHUB_MAX_UNCOMPRESSED_BYTES = 800 * 1024 * 1024;
+const MIRROR_HEADER_TIMEOUT_MS = 15_000;
 
 interface RemoteInstallParams {
   appId: string;
   version: string;
+  sourceType?: string;
   bundleUrl: string;
+  mirrorBundleUrl?: string;
   bundleSha256?: string;
 }
 
@@ -53,6 +57,15 @@ function isGitHubDownloadUrl(rawUrl: string): boolean {
       u.hostname.endsWith('.githubusercontent.com') ||
       u.hostname === 'objects.githubusercontent.com'
     );
+  } catch {
+    return false;
+  }
+}
+
+function isHttpDownloadUrl(rawUrl: string): boolean {
+  try {
+    const u = new URL(rawUrl);
+    return u.protocol === 'https:' || u.protocol === 'http:';
   } catch {
     return false;
   }
@@ -282,24 +295,61 @@ export class MiniAppPackageManager {
       return existing;
     }
 
-    const isGithub = isGitHubDownloadUrl(params.bundleUrl);
-    const maxBytes = isGithub ? GITHUB_MAX_BUNDLE_BYTES : MINIAPP_MAX_BUNDLE_BYTES;
+    const isGithubSource = params.sourceType === 'github' || isGitHubDownloadUrl(params.bundleUrl);
+    const maxBytes = isGithubSource ? GITHUB_MAX_BUNDLE_BYTES : MINIAPP_MAX_BUNDLE_BYTES;
+    const maxUncompressedBytes = isGithubSource ? GITHUB_MAX_UNCOMPRESSED_BYTES : undefined;
     const safeVersionDir = params.version.replace(/[^a-zA-Z0-9._-]/g, '_').replace(/\.+$/, '_');
     const appBaseDir = path.join(this.appsRootDir, params.appId);
     // Fresh publication path even for a republished version; never swap files under a live view.
     const installDir = path.join(appBaseDir, `build-${crypto.randomUUID()}`);
     const tempZipPath = path.join(appBaseDir, `${safeVersionDir}.download.tmp`);
 
+    const candidates: Array<{ url: string; isMirror: boolean }> = [];
+    const mirrorUrl = params.mirrorBundleUrl?.trim();
+    if (mirrorUrl && mirrorUrl !== params.bundleUrl && isHttpDownloadUrl(mirrorUrl)) {
+      candidates.push({ url: mirrorUrl, isMirror: true });
+    }
+    candidates.push({ url: params.bundleUrl, isMirror: false });
+
     let record: InstalledMiniAppRecord | undefined;
     try {
       await fs.promises.mkdir(appBaseDir, { recursive: true });
       signal.throwIfAborted();
-      const actualSha256 = await this.downloadBundle(params.bundleUrl, tempZipPath, maxBytes, signal, onProgress);
-      signal.throwIfAborted();
-      onProgress?.({ stage: MiniAppInstallStage.Verifying, percent: null });
-      signal.throwIfAborted();
-      if (expectedSha256 && expectedSha256 !== actualSha256) {
-        throw new Error('构建包 SHA256 校验不匹配，已拒绝加载');
+      let actualSha256 = '';
+      for (let idx = 0; idx < candidates.length; idx += 1) {
+        const candidate = candidates[idx];
+        try {
+          signal.throwIfAborted();
+          const downloadedSha256 = await this.downloadBundle(
+            candidate.url,
+            tempZipPath,
+            maxBytes,
+            signal,
+            onProgress,
+            candidate.isMirror ? MIRROR_HEADER_TIMEOUT_MS : undefined,
+          );
+          signal.throwIfAborted();
+          onProgress?.({ stage: MiniAppInstallStage.Verifying, percent: null });
+          signal.throwIfAborted();
+          if (expectedSha256 && expectedSha256 !== downloadedSha256) {
+            throw new Error('构建包 SHA256 校验不匹配，已拒绝加载');
+          }
+          actualSha256 = downloadedSha256;
+          break;
+        } catch (err) {
+          if (signal.aborted || isMiniAppInstallCancelledError(err)) {
+            throw err;
+          }
+          if (idx < candidates.length - 1) {
+            await fs.promises.rm(tempZipPath, { force: true });
+            console.warn(
+              `[orbit:hub] mirror download failed for ${params.appId}@${params.version}, falling back to origin:`,
+              err,
+            );
+            continue;
+          }
+          throw err;
+        }
       }
 
       await extractZipFileSafelyAsync(tempZipPath, installDir, {
@@ -307,7 +357,7 @@ export class MiniAppPackageManager {
         expectedAppId: params.appId,
         preverifiedSha256: actualSha256,
         maxCompressedBytes: maxBytes,
-        maxUncompressedBytes: isGithub ? 800 * 1024 * 1024 : undefined,
+        maxUncompressedBytes,
         onProgress: onProgress && (({ extractedFiles, totalFiles, percent }) =>
           onProgress({ stage: MiniAppInstallStage.Extracting, extractedFiles, totalFiles, percent })),
         onBeforeCommit: async (extracted) => {
@@ -353,10 +403,17 @@ export class MiniAppPackageManager {
     maxBytes: number,
     installSignal: AbortSignal,
     onProgress?: (progress: InstallProgressUpdate) => void,
+    headerTimeoutMs?: number,
   ): Promise<string> {
     const controller = new AbortController();
     const signal = AbortSignal.any([installSignal, controller.signal]);
     const sizeLimitError = () => new Error(`远程构建包超出允许体积上限 (${Math.round(maxBytes / 1024 / 1024)} MB)`);
+    let headerTimer: ReturnType<typeof setTimeout> | undefined;
+    if (headerTimeoutMs) {
+      headerTimer = setTimeout(() => {
+        controller.abort(new Error('镜像源响应超时'));
+      }, headerTimeoutMs);
+    }
     try {
       // 构建包由公开对象存储或 GitHub Releases 分发，下载请求不携带 Orbit 凭据。
       const resp = await fetch(bundleUrl, {
@@ -366,6 +423,10 @@ export class MiniAppPackageManager {
         redirect: 'follow',
         signal,
       });
+      if (headerTimer) {
+        clearTimeout(headerTimer);
+        headerTimer = undefined;
+      }
       if (!resp.ok || !resp.body) throw new Error(`下载构建包失败（HTTP ${resp.status}）`);
 
       const encoding = resp.headers.get('content-encoding');
@@ -413,6 +474,9 @@ export class MiniAppPackageManager {
       reportProgress(true);
       return hash.digest('hex');
     } finally {
+      if (headerTimer) {
+        clearTimeout(headerTimer);
+      }
       controller.abort();
     }
   }

@@ -552,7 +552,9 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
       remoteBundle: targetVer
         ? {
             version: targetVer.version,
+            sourceType: targetVer.sourceType,
             bundleUrl: targetVer.bundleUrl,
+            mirrorBundleUrl: targetVer.mirrorBundleUrl,
             bundleSha256: targetVer.bundleSha256,
             bundleSize: targetVer.bundleSize,
             manifest: targetVer.manifest,
