@@ -351,7 +351,12 @@ test('HubLaunchSchema 完整透传 mirrorBundleUrl 与 sourceType 并拒绝非 H
   expect(rustfsParsed.remoteBundle?.sourceType).toBe('rustfs');
   expect(rustfsParsed.remoteBundle?.mirrorBundleUrl).toBeUndefined();
 
-  for (const invalidMirror of ['file:///tmp/evil.zip', 'ftp://mirror.local/a.zip', 'javascript:alert(1)']) {
+  for (const invalidMirror of [
+    'file:///tmp/evil.zip',
+    'ftp://mirror.local/a.zip',
+    'javascript:alert(1)',
+    'https://user:pass@drive.lecspace.top/miniapps/gh-cache/a.zip',
+  ]) {
     expect(() =>
       HubLaunchSchema.parse({
         appId: 'demo-game',
@@ -364,6 +369,17 @@ test('HubLaunchSchema 完整透传 mirrorBundleUrl 与 sourceType 并拒绝非 H
       }),
     ).toThrow();
   }
+
+  expect(() =>
+    HubLaunchSchema.parse({
+      appId: 'demo-game',
+      remoteBundle: {
+        version: '1.0.0',
+        sourceType: 'github',
+        bundleUrl: 'https://token:secret@github.com/lec-org/demo/releases/download/v1/demo.zip',
+      },
+    }),
+  ).toThrow();
 
   expect(() =>
     HubLaunchSchema.parse({

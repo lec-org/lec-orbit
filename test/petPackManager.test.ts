@@ -113,6 +113,14 @@ test('sandbox entry, local assets and traversal checks', async () => {
   const response = await petAssetResponse(pack.sandboxEntryUrl!, host);
   expect(response.status).toBe(200);
   expect(response.headers.get('Access-Control-Allow-Origin')).toBeNull();
+  expect(response.headers.get('Vary')).toBe('Origin');
+  // 沙箱 iframe（Origin: null）请求同包 .mjs / fetch 资产时仅回显 null，非 null 来源不返回 ACAO
+  const sandboxCorsResp = await petAssetResponse(pack.sandboxEntryUrl!, host, 'null');
+  expect(sandboxCorsResp.status).toBe(200);
+  expect(sandboxCorsResp.headers.get('Access-Control-Allow-Origin')).toBe('null');
+  expect(sandboxCorsResp.headers.get('Vary')).toBe('Origin');
+  const foreignOriginResp = await petAssetResponse(pack.sandboxEntryUrl!, host, 'https://evil.example');
+  expect(foreignOriginResp.headers.get('Access-Control-Allow-Origin')).toBeNull();
   const csp = response.headers.get('Content-Security-Policy') ?? '';
   expect(csp).toContain(`script-src orbit-pet://pack/${pack.id}/ 'unsafe-inline';`);
   expect(csp).toContain(`style-src orbit-pet://pack/${pack.id}/ 'unsafe-inline';`);

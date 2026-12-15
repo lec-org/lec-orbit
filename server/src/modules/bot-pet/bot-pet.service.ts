@@ -164,9 +164,13 @@ export class BotPetService implements OnModuleDestroy {
     }
 
     const cutoff = now - BOT_PUSH_RATE_LIMIT_WINDOW_MS;
-    if (now >= this.nextCleanup) {
+    if (now >= this.nextCleanup || this.pushes.size >= 10_000) {
       for (const [key, times] of this.pushes) {
         if (times[times.length - 1] <= cutoff) this.pushes.delete(key);
+      }
+      // 防止 Redis 故障期间本机降级限流表被海量随机 IP 打爆内存
+      if (this.pushes.size >= 10_000) {
+        this.pushes.clear();
       }
       this.nextCleanup = now + BOT_PUSH_RATE_LIMIT_WINDOW_MS;
     }

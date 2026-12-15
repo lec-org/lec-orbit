@@ -56,7 +56,11 @@ export function buildPetPackCsp(packId: string): string {
 
 export type PetProtocolHost = Pick<WindowManager, 'resolvePetPackAsset' | 'getActivePetPackId'>;
 
-export async function petAssetResponse(url: string, manager: PetProtocolHost): Promise<Response> {
+export async function petAssetResponse(
+  url: string,
+  manager: PetProtocolHost,
+  requestOrigin?: string | null,
+): Promise<Response> {
   if (hasParentTraversalInUrl(url)) {
     return new Response(null, { status: 404 });
   }
@@ -73,14 +77,18 @@ export async function petAssetResponse(url: string, manager: PetProtocolHost): P
       const ext = path.extname(file).toLowerCase();
       const contentType = mime[ext];
       if (!contentType) return new Response(null, { status: 404 });
-      return new Response(await readFile(file), {
-        headers: {
-          'Content-Type': contentType,
-          'Cache-Control': 'no-store',
-          'X-Content-Type-Options': 'nosniff',
-          'Content-Security-Policy': buildPetPackCsp(id),
-        },
-      });
+      const headers: Record<string, string> = {
+        'Content-Type': contentType,
+        'Cache-Control': 'no-store',
+        'X-Content-Type-Options': 'nosniff',
+        'Content-Security-Policy': buildPetPackCsp(id),
+        Vary: 'Origin',
+      };
+      // 沙箱 iframe（sandbox="allow-scripts" 无 allow-same-origin）以 Origin: null 请求同包 .mjs / fetch 资产，仅对其回显 null，禁止通配 *
+      if (requestOrigin === 'null') {
+        headers['Access-Control-Allow-Origin'] = 'null';
+      }
+      return new Response(await readFile(file), { headers });
     }
   } catch (error) {
     if (!(error instanceof URIError) && (error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;

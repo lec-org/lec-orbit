@@ -277,24 +277,28 @@ describe('BotPetService tokens & public push', () => {
     await expect(service.pushWithBotToken(rawToken, { title: 'after-revoke' })).rejects.toThrow(UnauthorizedException);
   });
 
-  it('在查数据库前按客户端 IP 限流（支持 x-forwarded-for 首个合法 IP）并限制测试推送频率', async () => {
+  it('在查数据库前按客户端 IP 限流（按可信跳数自右向左取 x-forwarded-for 防止伪造左侧 IP）并限制测试推送频率', async () => {
     const { service, alice, findOneByToken } = createHarness();
     const controller = new BotPushPublicController(service);
 
-    expect(extractBotPushClientIp({ headers: { 'x-forwarded-for': 'not-an-ip, 203.0.113.10, 10.0.0.1' }, ip: '127.0.0.1' })).toBe('203.0.113.10');
+    // 默认单跳反代：取最右侧合法 IP，防止攻击者伪造左侧 XFF 绕过限流
+    expect(extractBotPushClientIp({ headers: { 'x-forwarded-for': '1.2.3.4, 203.0.113.10' }, ip: '127.0.0.1' })).toBe('203.0.113.10');
+    expect(extractBotPushClientIp({ headers: { 'x-forwarded-for': ['1.2.3.4', '203.0.113.10, ::ffff:198.51.100.9'] } })).toBe('198.51.100.9');
+    expect(extractBotPushClientIp({ headers: { 'x-forwarded-for': '1.2.3.4, 203.0.113.10, 10.0.0.1' } }, 2)).toBe('203.0.113.10');
     expect(extractBotPushClientIp({ ip: '::ffff:198.51.100.7' })).toBe('198.51.100.7');
     expect(extractBotPushClientIp(undefined)).toBe('unknown');
 
-    // 匿名伪造格式合法但不存在的令牌连续请求超过 IP 限流上限后，直接返回 429 且不再查询数据库
+    // 攻击者旋转左侧伪造 IP，但代理追加的真实客户端 IP 不变：超过限流上限后直接 429 且不再查库
     const fakeToken = 'obot_' + 'a'.repeat(48);
-    const req = { headers: { 'x-forwarded-for': '198.51.100.42, 10.0.0.2' } };
     for (let i = 0; i < BOT_PUSH_IP_RATE_LIMIT_MAX; i += 1) {
-      await expect(controller.push('Bearer ' + fakeToken, undefined, { title: 'probe' }, req)).rejects.toThrow(UnauthorizedException);
+      const spoofedReq = { headers: { 'x-forwarded-for': `203.0.113.${i + 1}, 198.51.100.42` } };
+      await expect(controller.push('Bearer ' + fakeToken, undefined, { title: 'probe' }, spoofedReq)).rejects.toThrow(UnauthorizedException);
     }
     const dbCallsAtLimit = findOneByToken.mock.calls.length;
     expect(dbCallsAtLimit).toBe(BOT_PUSH_IP_RATE_LIMIT_MAX);
 
-    await expect(controller.push('Bearer ' + fakeToken, undefined, { title: 'probe' }, req)).rejects.toMatchObject({ status: 429 });
+    const nextSpoofedReq = { headers: { 'x-forwarded-for': '192.0.2.99, 198.51.100.42' } };
+    await expect(controller.push('Bearer ' + fakeToken, undefined, { title: 'probe' }, nextSpoofedReq)).rejects.toMatchObject({ status: 429 });
     expect(findOneByToken.mock.calls.length).toBe(dbCallsAtLimit);
 
     // sendTestPush 同样受用户级限流（10 次/分钟）保护

@@ -1428,7 +1428,9 @@ app.whenReady().then(async () => {
   const cspHeader = isDevRenderer
     ? `default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https://sso.lecspace.top https://punch.lecspace.top https://doc.lecspace.top https://orbit.lecspace.top wss://orbit.lecspace.top ${blogApiOrigin} http://localhost:* ws://localhost:* http://127.0.0.1:* ws://127.0.0.1:*;`
     : `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https://sso.lecspace.top https://punch.lecspace.top https://doc.lecspace.top https://orbit.lecspace.top wss://orbit.lecspace.top ${blogApiOrigin};`;
-  protocol.handle('orbit-pet', request => petAssetResponse(request.url, windowManager));
+  protocol.handle('orbit-pet', (request) =>
+    petAssetResponse(request.url, windowManager, request.headers.get('origin')),
+  );
   session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
     if (details.url.startsWith('orbit-pet:')) return callback({});
     callback({

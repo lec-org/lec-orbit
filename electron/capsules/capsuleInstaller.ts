@@ -98,7 +98,8 @@ async function renameWithWindowsRetry(
       if (!code || !RENAME_RETRYABLE_CODES.has(code) || attempt === maxAttempts - 1) {
         throw error;
       }
-      if (await exists(dest)) return;
+      // 若目标目录已存在，立即抛出交由外层 catch 执行 reuse() 完整性复核，禁止绕过校验直接放行
+      if (await exists(dest)) throw error;
       await new Promise((resolve) => setTimeout(resolve, 40 * (attempt + 1)));
     }
   }

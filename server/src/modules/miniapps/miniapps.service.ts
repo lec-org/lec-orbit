@@ -560,9 +560,13 @@ export class MiniAppsService implements OnModuleDestroy {
       } catch (dbError) {
         const allGh = await this.versionRepo
           .find({ where: { appId: ver.appId, sourceType: 'github' } })
-          .catch(() => [] as MiniAppVersionEntity[]);
-        const referencedElsewhere = allGh.some((v) => v.bundleKey === cacheKey);
-        if (!referencedElsewhere && typeof this.s3.deletePublicObject === 'function') {
+          .catch(() => null);
+        // 仅在数据库明确返回且确认无任何存活版本引用该 cacheKey 时才删除，防止 DB 瞬时异常误删同 SHA256 共享对象
+        if (
+          allGh !== null &&
+          !allGh.some((v) => v.bundleKey === cacheKey) &&
+          typeof this.s3.deletePublicObject === 'function'
+        ) {
           await this.s3.deletePublicObject(cacheKey);
         }
         throw dbError;
