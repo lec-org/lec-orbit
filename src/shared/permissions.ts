@@ -1,4 +1,4 @@
-import { CaptainPanelKey } from './business-enums';
+import { CaptainPanelKey, StudioRole } from './business-enums';
 import { getOrbitEndpoints } from './env';
 import type { AuthState } from './ipc';
 import { hasStudioRole } from './studioRole';
@@ -63,14 +63,26 @@ export function isStudioCaptain(roles: readonly string[]) {
   return hasStudioRole(roles, getOrbitEndpoints().ssoOrganizationId, ['captain', 'lec-captain']);
 }
 
-function studioRoles(auth: AuthState) {
+function scopedRoleNames(auth: AuthState) {
   const org = getOrbitEndpoints().ssoOrganizationId;
   const profile = auth.profile;
   // 多组织账号不能把无前缀的其他组织角色带入工作室。
   if (profile?.organizations?.length && !profile.organizations.includes(org)) return [];
   const names = profile?.organizationRoles ?? [];
-  const scoped = (profile?.organizations?.length ?? 0) > 1 ? names.filter(name => name.includes(':')) : names;
+  return (profile?.organizations?.length ?? 0) > 1 ? names.filter(name => name.includes(':')) : names;
+}
+
+function studioRoles(auth: AuthState) {
+  const org = getOrbitEndpoints().ssoOrganizationId;
+  const scoped = scopedRoleNames(auth);
   return roles.filter(([role]) => hasStudioRole(scoped, org, [role]));
+}
+
+/** 仅预筛 LecSSO 的工作室队长角色；客户端及账号限制以邀请码接口实际授权为准。 */
+export function canManageStudioInvites(auth: AuthState) {
+  return auth.isStudioMember && hasOrbitPermission(auth, OrbitPermission.PunchMemberManage) &&
+    hasStudioRole(scopedRoleNames(auth), getOrbitEndpoints().ssoOrganizationId,
+      [StudioRole.Captain, StudioRole.Admin, StudioRole.LegacyCaptain]);
 }
 
 export function orbitRoleLabel(auth: AuthState) {

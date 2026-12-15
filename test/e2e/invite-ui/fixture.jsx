@@ -7,17 +7,24 @@ import { StudioInvitesCard } from '../../../src/pages/settings/StudioInvitesCard
 
 const invite = { id: 'test', code: 'LEC-TEST', label: 'A'.repeat(128), status: 'active',
   maxUses: 25, usedCount: 0, allowedStudentNumbers: [], expiresAt: null };
-const fixture = window.fixture = { requests: [], clipboard: [], failCopy: false, failRevoke: false, failCreate: false, empty: false };
+const fixture = window.fixture = { requests: [], clipboard: [], failCopy: false, failCreate: false, empty: false,
+  denied: '', holdList: true, failList: false, generation: 0 };
 window.orbit = { auth: {
-  listStudioInvites: async () => fixture.empty ? [] : [invite],
+  listStudioInvites: async () => {
+    if (fixture.holdList) await new Promise(resolve => { fixture.releaseList = resolve; });
+    if (fixture.denied === 'list') return null;
+    if (fixture.failList) throw Error("Error invoking remote method 'orbit:auth:listStudioInvites': Error: 邀请码操作失败（HTTP 503）");
+    return fixture.empty ? [] : [invite];
+  },
   createStudioInvite: async input => {
     fixture.requests.push(input);
+    if (fixture.denied === 'create') return null;
     if (fixture.failCreate) throw Error('邀请码请求参数无效。');
     await new Promise(resolve => { fixture.release = resolve; });
     return {...invite, id: 'second', code: 'LEC-NEW', label: input.label};
   },
   revokeStudioInvite: async id => {
-    if (fixture.failRevoke) throw Error('仅工作室队长可管理邀请码。');
+    if (fixture.denied === 'revoke') return null;
     return {...invite, id, status: 'revoked'};
   },
 }, system: {
@@ -33,6 +40,7 @@ const root = createRoot(document.querySelector('#root'));
 fixture.unmount = () => root.unmount();
 fixture.theme = theme => {
   document.documentElement.dataset.theme = theme;
-  root.render(<UIProvider locale="zh-CN" colorScheme={theme}><StudioInvitesCard /></UIProvider>);
+  root.render(<UIProvider locale="zh-CN" colorScheme={theme}><StudioInvitesCard key={fixture.generation} /></UIProvider>);
 };
+fixture.remount = () => { fixture.generation++; fixture.theme(document.documentElement.dataset.theme); };
 fixture.theme('light');
