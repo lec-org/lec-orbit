@@ -13,7 +13,7 @@ import { PunchAttendanceSessionEntity, PunchDurationAdjustmentEntity } from '../
 import { PunchCardActionArchiveEntity, PunchCardGameEntity, PunchCardWeekArchiveEntity } from '../src/modules/punch/entities/punch-cards.entities.js';
 import { PunchTeamEntity, PunchUserEntity } from '../src/modules/punch/entities/punch-core.entities.js';
 import type { PunchAuthUser } from '../src/modules/punch/punch-auth.guard.js';
-import { createGameState, getPlayerWeek, toPublicCardId } from '../src/modules/punch/punch-card-engine.js';
+import { CARD_CATALOG, createGameState, getPlayerWeek, toPublicCardId } from '../src/modules/punch/punch-card-engine.js';
 import { PunchCardsController, PunchCardsService } from '../src/modules/punch/punch-cards.service.js';
 import type { PunchTitlesService } from '../src/modules/punch/punch-titles.service.js';
 import { PunchUsersService } from '../src/modules/punch/punch-users.service.js';
@@ -206,6 +206,51 @@ test.skipIf(!dsn)('单次和批量融卡隔离回执，并在同一事务内结�
     expect(await games.findOneByOrFail({ teamId: actor.teamId })).toMatchObject({ revision: afterBatch.revision, state: afterBatch.state });
     expect(await receipts.countBy({ actorId: actor.userId })).toBe(2);
     expect((await ledger.getWalletSummary(actor.ssoSub)).coinBalance).toBe(12);
+
+    // 融卡也有 gainedCardIds，不能当作抽卡。单抽从真实回执还原，旧快照同时覆盖十连、未知卡和纯文本。
+    const draw = await controller.performAction(actor, { action: 'draw', requestKey: 'single-draw' });
+    const gained = CARD_CATALOG.find((card) => toPublicCardId(card.id) === draw.result.gainedCardId)!;
+    const entry = draw.state.events.find((event) => event.kind === 'draw')!;
+    expect(entry.draw).toMatchObject({ count: 1, cards: [{ id: draw.result.gainedCardId, name: gained.name, rarity: gained.rarity }] });
+    expect(entry.message).toContain(gained.name);
+    expect(entry.message).toContain(gained.rarity);
+    expect(entry.draw?.fromCatalog).toBe(false);
+    expect(draw.result.drawCards).toEqual(entry.draw?.cards);
+    expect(draw.state.events.filter((event) => event.draw)).toHaveLength(1);
+    expect(draw.state.events.map((event) => event.kind)).toContain('fuse-batch');
+
+    const legacy = { at: now.toISOString(), actorId: actor.userId };
+    const tenIds = [...Array(8).fill('n-shield'), ...Array(2).fill(toPublicCardId('ssr-arrows'))];
+    await games.update(game.id, { receipts: {
+      ten: { ...legacy, result: { action: 'draw', gainedCardIds: tenIds, drawCount: 10, ssrPity: true, radianceCount: 1 } },
+      old: { ...legacy, result: { action: 'draw', gainedCardId: 'r-add' } },
+      changed: { ...legacy, result: { action: 'draw', gainedCardId: 'card-03' } },
+      changedAgain: { ...legacy, result: { action: 'draw', gainedCardId: 'card-10' } },
+      snapshot: { ...legacy, result: { action: 'draw', gainedCardId: 'card-10',
+        drawCards: [{ id: 'card-10', name: '乐不思蜀', rarity: 'R' }] } },
+      unknown: { ...legacy, result: { action: 'draw', gainedCardId: 'removed', message: '旧卡已下架' } },
+      text: { ...legacy, result: { message: '历史结算' } },
+      other: { ...legacy, actorId: 'another', result: { action: 'draw', gainedCardId: 'n-shield' } },
+    } });
+    const events = (await cards.getMe(actor)).events;
+    const ten = events.find((event) => event.id === 'ten')!;
+    expect(ten.draw).toMatchObject({ count: 10, ssrPity: true, radianceCount: 1 });
+    expect(ten.draw?.cards).toHaveLength(10);
+    expect(ten.draw?.cards[0]).toEqual({ id: cardId, name: '仁王盾', rarity: 'N' });
+    expect(ten.message).toContain('万箭穿心');
+    for (const id of ['changed', 'changedAgain']) {
+      const historical = events.find((event) => event.id === id)!;
+      expect(historical.draw?.fromCatalog).toBe(true);
+      expect(historical.message).toContain('稀有度按当前图鉴显示');
+    }
+    const saved = events.find((event) => event.id === 'snapshot')!;
+    expect(saved.draw?.fromCatalog).toBe(false);
+    expect(saved.draw?.cards[0].rarity).toBe('R');
+    expect(saved.message).toBe('抽卡获得 R「乐不思蜀」');
+    expect(events.find((event) => event.id === 'old')?.draw?.cards[0].name).toBe('加时卡');
+    expect(events.find((event) => event.id === 'unknown')?.message).toBe('旧卡已下架');
+    expect(events.find((event) => event.id === 'text')?.message).toBe('历史结算');
+    expect(events.some((event) => event.id === 'other')).toBe(false);
   } finally {
     try {
       await db.query('DROP SCHEMA IF EXISTS "' + schema + '" CASCADE');

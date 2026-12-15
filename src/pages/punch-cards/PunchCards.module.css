@@ -368,33 +368,96 @@
 }
 
 .eventsCard {
-  padding: 16px 20px;
+  container-type: inline-size;
+  flex-shrink: 0;
+  width: min(100%, 800px);
+  padding: 4px 18px;
 }
 
-.eventList {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
+.eventList,
+.eventCards {
+  list-style: none;
+  margin: 0;
+  padding: 0;
 }
 
 .eventRow {
-  display: flex;
+  display: grid;
+  grid-template-columns: 30px 88px minmax(0, 1fr);
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 8px 0;
-  border-bottom: 1px solid var(--lg-border);
+  gap: 4px 12px;
+  padding: 10px 0;
   font-size: 13px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
 }
 
-.eventRow:last-child {
-  border-bottom: none;
+.eventRow + .eventRow {
+  border-top: 1px solid var(--lg-border);
+}
+
+.eventIcon {
+  display: grid;
+  place-items: center;
+  align-self: start;
+  margin-top: 4px;
+  height: 30px;
+  border-radius: 50%;
+  color: var(--orbit-action-ink);
+  background: color-mix(in srgb, var(--lg-brand) 10%, transparent);
+}
+
+.eventMeta {
+  align-self: start;
+  display: flex;
+  flex-direction: column;
 }
 
 .eventTime {
   font-size: 12px;
   color: var(--lg-fg-muted);
   white-space: nowrap;
+}
+
+.eventMsg {
+  margin: 0;
+}
+
+.eventDraw,
+.eventCards,
+.eventCards > li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.eventDraw,
+.eventCards {
+  flex-wrap: wrap;
+}
+
+.eventCards {
+  column-gap: 16px;
+}
+
+.eventCards .rarityChip {
+  flex-shrink: 0;
+  padding: 2px 6px;
+}
+
+.eventCards .qtyBadge {
+  white-space: nowrap;
+}
+
+/* 加深浅色背景上的小号文字，深色主题沿用背包的稀有度配色。 */
+:where(.eventCards) .rarityChipSSR { color: #92400e; }
+:where(.eventCards) .rarityChipSR { color: #7e22ce; }
+:where(.eventCards) .rarityChipR { color: #075985; }
+
+@container (max-width: 480px) {
+  .eventRow { grid-template-columns: 30px minmax(0, 1fr); column-gap: 10px; }
+  .eventIcon { grid-row: span 2; margin-top: 0; }
+  .eventMeta { flex-flow: row wrap; align-items: baseline; column-gap: 10px; }
 }
 
 .detailModal {

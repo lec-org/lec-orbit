@@ -668,6 +668,16 @@ export interface CardGameEvent {
   id: string;
   at: string;
   message: string;
+  /** 旧服务端和纯文本回执可能没有分类或抽卡明细。 */
+  kind?: CardGameActionInput['action'] | 'defense' | 'interaction';
+  draw?: {
+    cards: CardResultItem[];
+    /** 无结算快照的旧回执，稀有度取自当前图鉴。 */
+    fromCatalog?: boolean;
+    count: number;
+    ssrPity: boolean;
+    radianceCount: number;
+  };
 }
 
 export interface CardEffectPlayer {
@@ -838,6 +848,7 @@ export interface CardGameActionResult {
   effects?: CardActionEffect[];
   gainedCardId?: string;
   gainedCardIds?: string[];
+  drawCards?: CardResultItem[];
   drawAnimation?: 'blue' | 'purple' | 'gold' | 'radiance';
   ssrPity?: boolean;
   drawCount?: 10;
