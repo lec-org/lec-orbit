@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from 'bun:test';
+import { afterEach, expect, spyOn, test } from 'bun:test';
 import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -7,6 +7,7 @@ import { lecDocChannelConfig } from '../electron/capsules/capsuleSeed';
 import { CapsuleInstaller, capsulePaths } from '../electron/capsules/capsuleInstaller';
 import type { CapsuleSource } from '../electron/capsules/sources/orbitCapsuleSource';
 import { buildTestZip } from './helpers/miniappZip';
+import { first, setup as setupManager } from './helpers/capsule';
 import vector from '../server/scripts/capsule/policy-vector.json';
 
 const roots: string[] = [];
@@ -65,6 +66,30 @@ test('仅在完整复核后原子发布，复用目录不下载、不覆盖、�
   await fs.writeFile(lazy, '损坏资源');
   await expect(installer.install(target)).rejects.toThrow(/SHA256/);
   expect(await fs.readFile(lazy, 'utf8')).toBe('损坏资源');
+});
+
+test('提交后 Windows 占用 .part 不影响安装成功和 Staged 通知', async () => {
+  const { manager, store } = await setupManager();
+  const phases: string[] = [];
+  manager.onProgress(({ phase }) => phases.push(phase));
+  const remove = fs.rm;
+  const busy = spyOn(fs, 'rm').mockImplementation(async (file, options) => {
+    if (String(file).endsWith('.part')) {
+      throw Object.assign(new Error('文件被占用'), { code: 'EBUSY' });
+    }
+    await remove(file, options);
+  });
+  const warning = spyOn(console, 'warn').mockImplementation(() => {});
+  try {
+    await manager.checkForUpdate();
+    expect(warning).toHaveBeenCalledWith(expect.any(String), expect.stringMatching(/\.part$/), 'EBUSY');
+    expect(store.state().stagedArtifactId).toBe(first);
+    expect(phases.at(-1)).toBe('Staged');
+    expect(await manager.prepareMount()).toMatchObject({ kind: 'local', mount: { artifactId: first } });
+  } finally {
+    busy.mockRestore();
+    warning.mockRestore();
+  }
 });
 
 test('清单篡改先于下载拦截，ZIP 摘要、长度和落盘字节被篡改均拒绝发布', async () => {

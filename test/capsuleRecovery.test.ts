@@ -168,6 +168,62 @@ test('12 可交互编辑器先握手，否决后保留视图，观察期崩溃�
   next.health.dispose();
 });
 
+test('H3 故障握手通过后从 B 回退到健康 A，两次自动恢复都保留本次打开的失败记录', async () => {
+  const { manager, resources, publish, source, store } = await setup();
+  await prepareLecDocSeed(await publish(), resources, trust);
+  const good = await manager.prepareMount();
+  if (good.kind !== 'local') throw new Error('种子未挂载');
+  await manager.confirmHealthy(good.mount.boot);
+  await manager.releaseMount(good.mount.mountId);
+  source.policy = b;
+  await manager.checkForUpdate();
+  const { wm, health } = workspace(manager);
+  const prepare = spyOn(manager, 'prepareMount');
+  wm.activateDoc(bounds);
+  const opening = spyOn(health, 'newOpening');
+  for (const [index, artifactId] of [second, first].entries()) {
+    await eventually(() => views.length === index + 1);
+    const wc = views[index].webContents;
+    const boot = store.state().pendingBoot!;
+    expect(boot.artifactId).toBe(artifactId);
+    wm.reportDocBoot(boot.attemptId, true);
+    wm.reportDocBoot(boot.attemptId, false, '根边界故障');
+    await eventually(() => !!wc.reloadId);
+    wm.confirmDocReload(wc.reloadId, true);
+    expect(wc.destroyed).toBe(true);
+    expect(health.failedAttempts).toEqual([second, first].slice(0, index + 1));
+  }
+  await eventually(() => wm.getDocState().capsuleRecovery === true);
+  expect(opening).not.toHaveBeenCalled();
+  expect(prepare.mock.calls).toEqual([[[]], [[second]], [[second, first]]]);
+  await wm.docReload();
+  await eventually(() => views.length === 3);
+  expect(opening).toHaveBeenCalledTimes(1);
+  expect(health.failedAttempts).toEqual([]);
+  health.dispose();
+});
+
+test('H3 晋升后整页导航未报告首绘，超时后退出加载并保留健康版本', async () => {
+  const { manager, store } = await setup();
+  await manager.checkForUpdate();
+  const time = capsuleClock();
+  const { wm, health } = workspace(manager, time);
+  wm.activateDoc(bounds);
+  await eventually(() => views.length === 1);
+  wm.reportDocBoot(store.state().pendingBoot!.attemptId, true);
+  time.tick(15_000);
+  await store.serial(() => {});
+  expect(store.state().lastKnownGoodId).toBe(first);
+  await views[0].webContents.loadURL(origin + '/next');
+  expect(views[0].visible).toBe(false);
+  time.tick(20_000);
+  expect(wm.getDocState()).toMatchObject({ capsulePreparing: false, capsuleRecovery: true });
+  await eventually(() => !store.state().activeArtifactId);
+  expect(store.state().lastKnownGoodId).toBe(first);
+  expect(store.records()[0].failedVersions).toEqual([]);
+  health.dispose();
+});
+
 test('13 单点登录可见，登录服务无法访问时给出原生重试入口，不隔离本地制品', async () => {
   const { manager, store } = await setup();
   await manager.checkForUpdate();

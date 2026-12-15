@@ -32,6 +32,8 @@ export class CapsuleHealth {
   private observer?: Observer;
   private detach?: () => void;
   private stage: Stage = 'H1';
+  // 晋升属于挂载，入口加载和首绘计时属于每次整页导航。
+  private promoted = false;
   private readyReported = false;
   private loaded = false;
   private serviceUnavailable = false;
@@ -81,6 +83,7 @@ export class CapsuleHealth {
       this.cancelTimer = undefined;
       if (stage === 'H3') {
         this.stage = 'healthy';
+        this.promoted = true;
         void this.manager.confirmHealthy(boot).catch(() => {
           if (this.boot === boot) this.fail('应用健康状态未能确认，请安全刷新');
         });
@@ -112,6 +115,8 @@ export class CapsuleHealth {
       // 观察期进入授权页面后，新的本地文档仍需完成加载和首绘，再继续剩余观察时间。
       if (this.stage === 'H3') {
         this.observationLeft = this.cancelTimer ? Math.max(0, this.deadline - this.clock.now()) : this.remaining;
+      }
+      if (this.stage === 'H3' || this.stage === 'healthy') {
         this.enter('H1');
       }
     };
@@ -119,7 +124,7 @@ export class CapsuleHealth {
       if (this.boot !== boot || !local(wc.getURL()) || this.stage === 'failed') return;
       this.loaded = true;
       if (this.stage === 'H1') {
-        this.advance('H1');
+        if (!this.promoted) this.advance('H1');
         this.enter('H2');
       }
       if (this.readyReported) this.reportReady(boot);
@@ -166,8 +171,13 @@ export class CapsuleHealth {
     this.readyReported = true;
     if (!this.loaded || this.stage === 'H1') return;
     if (this.stage === 'H2') {
-      this.advance('H2');
-      this.enter('H3');
+      if (this.promoted) {
+        this.stopTimer();
+        this.stage = 'healthy';
+      } else {
+        this.advance('H2');
+        this.enter('H3');
+      }
     }
     this.observer?.ready();
   }
@@ -191,7 +201,7 @@ export class CapsuleHealth {
     const { boot, observer } = this;
     if (!boot || !observer || this.stage === 'failed') return;
     this.stopTimer();
-    const attributable = fault && (this.stage !== 'healthy' || fault === 'integrity');
+    const attributable = fault && (!this.promoted || fault === 'integrity');
     this.stage = 'failed';
     if (!attributable) return observer.failed(message, false, gone);
     this.failures.push(boot.artifactId);
@@ -208,6 +218,7 @@ export class CapsuleHealth {
     this.detach = undefined;
     this.observer = undefined;
     this.boot = undefined;
+    this.promoted = false;
     this.readyReported = false;
     this.loaded = false;
     this.serviceUnavailable = false;
