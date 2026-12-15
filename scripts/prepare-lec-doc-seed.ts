@@ -1,8 +1,9 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
 import { extractCapsuleZip, verifyCapsulePolicy } from '../electron/capsules/capsuleVerifier';
-import { OrbitCapsuleSource, productionOrigin } from '../electron/capsules/sources/orbitCapsuleSource';
+import { CapsuleHttpError, OrbitCapsuleSource, productionOrigin } from '../electron/capsules/sources/orbitCapsuleSource';
 import { lecDocChannelConfig, type SeedTrust } from '../electron/capsules/capsuleSeed';
 import { productionTrust, resourcesDir, verifyLecDocSeed } from './verify-lec-doc-seed';
 
@@ -11,6 +12,19 @@ interface Options {
   fromDir?: string;
   /** 正式分发源或其固定的胶囊端点。 */
   baseUrl?: string;
+}
+
+/** 仅打包时容忍滚动发布的短暂网关故障。源已在抛错前取消响应并清理 ZIP 临时文件。 */
+async function retryGateway<T>(request: () => Promise<T>): Promise<T> {
+  for (const waitMs of [500, 1_000]) {
+    try {
+      return await request();
+    } catch (error) {
+      if (!(error instanceof CapsuleHttpError) || ![502, 503, 504].includes(error.status)) throw error;
+      await delay(waitMs);
+    }
+  }
+  return request();
 }
 
 async function readLocal(file: string, limit: number) {
@@ -30,7 +44,7 @@ export async function prepareLecDocSeed({ fromDir, baseUrl }: Options, resources
   if (!trust.keys.size) throw new Error('请先在 capsuleKeys.ts 配置正式验签公钥');
   const response = fromDir
     ? { notModified: false, bytes: await readLocal(path.join(fromDir, 'policy.json'), 65536) }
-    : await source.fetchPolicy();
+    : await retryGateway(() => source.fetchPolicy());
   if (response.notModified) throw new Error('发布端未返回策略快照');
   const { envelope, policy } = verifyCapsulePolicy(response.bytes, trust.keys, trust.scope);
   const { artifactId, zipBytes } = policy.target;
@@ -48,8 +62,8 @@ export async function prepareLecDocSeed({ fromDir, baseUrl }: Options, resources
       files = await readLocal(prefix + '.files.json', 2 * 1024 * 1024);
       await fs.writeFile(zip, await readLocal(prefix + '.zip', zipBytes));
     } else {
-      files = await source.fetchFilesManifest(artifactId);
-      await source.downloadZip(artifactId, zip, {});
+      files = await retryGateway(() => source.fetchFilesManifest(artifactId));
+      await retryGateway(() => source.downloadZip(artifactId, zip));
     }
     const filesManifest = await extractCapsuleZip(zip, path.join(stage, name), policy.target, files, trust.scope);
     await fs.writeFile(path.join(stage, meta), JSON.stringify({

@@ -7,6 +7,12 @@ import type { CapsuleScope } from '../capsuleTypes';
 export const productionOrigin = 'https://orbit.lecspace.top';
 type Environment = CapsuleScope['environment'];
 
+export class CapsuleHttpError extends Error {
+  constructor(readonly status: number) {
+    super(`胶囊请求失败（HTTP ${status}）`);
+  }
+}
+
 export interface DownloadOptions {
   signal?: AbortSignal;
   /** 累计写入文件的实际字节数。 */
@@ -102,7 +108,7 @@ export class OrbitCapsuleSource implements CapsuleSource {
     await response.body?.cancel().catch(() => {});
     // 即使同源也不能跳出三个固定端点。
     if (response.status >= 300 && response.status < 400) throw new Error('拒绝胶囊重定向或异常缓存响应');
-    throw new Error(`胶囊请求失败（HTTP ${response.status}）`);
+    throw new CapsuleHttpError(response.status);
   }
 
   async fetchPolicy(etag?: string, signal?: AbortSignal) {

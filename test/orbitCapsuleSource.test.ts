@@ -3,7 +3,7 @@ import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { sha256Hex } from '../electron/archive/secureZipExtractor';
-import { OrbitCapsuleSource } from '../electron/capsules/sources/orbitCapsuleSource';
+import { CapsuleHttpError, OrbitCapsuleSource } from '../electron/capsules/sources/orbitCapsuleSource';
 
 const id = 'a'.repeat(64);
 const original = globalThis.fetch;
@@ -71,6 +71,18 @@ test('虚拟渠道使用独立预发路由，无条件请求不能接受 304', a
   await expect(staging.fetchPolicy()).rejects.toThrow(/缓存/);
   mock(() => new Response(null, { status: 304, headers: { ETag: '"other"' } }));
   await expect(staging.fetchPolicy('"demo"')).rejects.toThrow(/缓存/);
+});
+
+test('运行时遇到网关错误直接报告 HTTP 状态，不执行打包脚本的重试', async () => {
+  let calls = 0;
+  mock(() => {
+    calls++;
+    return new Response(null, { status: 503 });
+  });
+  const result = source.fetchPolicy();
+  await expect(result).rejects.toBeInstanceOf(CapsuleHttpError);
+  await expect(result).rejects.toMatchObject({ status: 503, message: '胶囊请求失败（HTTP 503）' });
+  expect(calls).toBe(1);
 });
 
 test('拒绝跨源、降级和跳出固定路径的重定向，不向新地址重发', async () => {
