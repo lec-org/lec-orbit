@@ -1,8 +1,9 @@
-import { OrbitPermission } from '@shared/permissions';
+import { canManageStudioInvites, OrbitPermission } from '@shared/permissions';
 import { ManagedMemberState } from '../../shared/business-enums';
 import { NetworkEligibility, PunchRole } from '../../shared/business-enums';
 import { invalidateAdminCache } from '@/services/queryCache';
 import { MemberProfileDialog, type MemberProfileSeed } from '@/components/MemberProfileDialog';
+import { StudioInvitesCard } from '@/pages/settings/StudioInvitesCard';
 import { GlassButton } from '@lec-space/ui/button';
 import { GlassTabs } from '@lec-space/ui/tabs';
 import { Table } from '@lec-space/ui/table';
@@ -41,9 +42,11 @@ const eligibilityStatuses = [
 
 export function MembersAdminPanel() {
   const [section, setSection] = useState('members');
+  const auth = useOrbitStore(s => s.auth);
   return (
     <div className={surfaceStyles.adminStack}>
       <div className={surfaceStyles.adminToolbar}><GlassTabs aria-label="成员管理区" options={sections} value={section} onValueChange={setSection} /></div>
+      {auth.profile && canManageStudioInvites(auth) && <StudioInvitesCard key={auth.profile.subject} />}
       {section === 'members' ? <FormalMembers /> : <EligibilityEntries />}
     </div>
   );

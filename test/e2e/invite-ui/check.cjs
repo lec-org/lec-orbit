@@ -11,6 +11,11 @@ app.whenReady().then(async () => {
     throw Error(`UI assertion timed out: ${code}; ${await js('document.body.innerText')}`);
   }
   await win.loadURL(process.argv.at(-1));
+  async function expand() {
+    await wait(`document.querySelector('summary')?.textContent === '工作室邀请码'`);
+    await js(`document.querySelector('summary').click()`);
+    await wait(`document.body.innerText.includes('生效中')`);
+  }
   const hidden = `!document.querySelector('form,input,textarea,button,code') && !document.body.innerText.trim()`;
   await wait(`typeof window.fixture?.releaseList === 'function'`);
   assert.equal(await js(hidden), true, 'form visible before list authorization');
@@ -26,7 +31,7 @@ app.whenReady().then(async () => {
   assert.equal(await js(`document.body.innerText.includes('Error invoking remote method')`), false, 'Electron IPC prefix visible');
   assert.equal(await js(`!!document.querySelector('form,code')`), false, 'failed list exposed invite data');
   await js(`fixture.failList=false; btn('重试').click()`);
-  await wait(`document.body.innerText.includes('生效中')`);
+  await expand();
   assert.deepEqual(await js(`[...document.querySelectorAll('input')].map(e=>e.value)`), ['', '25', '14']);
   for (const width of [800, 360]) {
     win.setContentSize(width, 900);
@@ -59,16 +64,16 @@ app.whenReady().then(async () => {
   await js(`fixture.denied='revoke'; btn('作废').click()`);
   await wait(hidden);
   await js(`fixture.denied=''; fixture.remount()`);
-  await wait(`document.body.innerText.includes('生效中')`);
+  await expand();
   await js(`fixture.denied='create'; fill(0,'拒绝创建'); document.querySelector('form').requestSubmit()`);
   await wait(hidden);
   assert.equal(await js('fixture.clipboard.length'), 1, 'denied create copied a link');
   await js(`fixture.denied=''; fixture.remount()`);
-  await wait(`document.body.innerText.includes('生效中')`);
+  await expand();
   await js(`fixture.denied='list'; btn('刷新列表').click()`);
   await wait(hidden);
   await js(`fixture.denied=''; fixture.remount()`);
-  await wait(`document.body.innerText.includes('生效中')`);
+  await expand();
   await js(`fixture.empty=true; btn('刷新列表').click()`);
   await wait(`document.body.innerText.includes('暂无已创建的邀请码')`);
   await js(`fixture.failCopy=false; fill(0,'切换账号'); document.querySelector('form').requestSubmit()`);

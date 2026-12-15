@@ -1,11 +1,10 @@
 import { DesktopUpdateStage } from '../../shared/business-enums';
-import { canAccessAdminWorkspace, canManageStudioInvites, orbitRoleLabel } from '@shared/permissions';
+import { canAccessAdminWorkspace, orbitRoleLabel } from '@shared/permissions';
 import { OrbitNavKey } from '../../shared/business-enums';
 import { GlassButton } from '@lec-space/ui/button';
 import { GlassSlider } from '@lec-space/ui/slider';
 import { PasswordInput } from '@lec-space/ui/password-input';
 import { Tag } from '@lec-space/ui/tag';
-import { activateSwitchOnEnter } from '@/components/ui/switchKeyboard';
 import { GlassSwitch } from '@lec-space/ui/switch';
 import { SegmentedControl } from '@lec-space/ui/segmented-control';
 import { Callout } from '@lec-space/ui/callout';
@@ -40,7 +39,7 @@ import { useOrbitStore } from '@/stores/useOrbitStore';
 import { backdropPresets, resolveBackdropPreset, type BackdropTheme } from '@/components/ui/backdropPresets';
 import { PushBotPetCard } from './PushBotPetCard';
 import { SocialBindingsCard } from './SocialBindingsCard';
-import { StudioInvitesCard } from './StudioInvitesCard';
+import { SettingsNavigation, SettingsPanel } from './SettingsNavigation';
 import styles from './Settings.module.css';
 
 // 任务管理器可以在 Orbit 运行时更改启动项。只同步这一项，保留尚未落盘的偏好预览。
@@ -62,6 +61,8 @@ async function refreshWindowsAutoLaunch() {
 export function SettingsPage({ theme }: { theme: BackdropTheme }): JSX.Element {
   const authEpoch = useOrbitStore((s) => s.authEpoch);
   const auth = useOrbitStore((s) => s.auth);
+  const category = useOrbitStore((s) => s.settingsCategory);
+  const identity = `${authEpoch}:${auth.authenticated}:${auth.profile?.subject ?? ''}`;
   const config = useOrbitStore((s) => s.config);
   const feverThreshold = useOrbitStore((s) => s.feverThreshold);
   const updateConfig = useOrbitStore((s) => s.updateConfig);
@@ -75,6 +76,14 @@ export function SettingsPage({ theme }: { theme: BackdropTheme }): JSX.Element {
   const [clearCacheOpen, setClearCacheOpen] = useState(false);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [changelogDialogOpen, setChangelogDialogOpen] = useState(false);
+
+  // 名片或桌宠可直接切换分类。离开存储时卸载整棵日志（含独立的贡献者名片），返回不重开。
+  useEffect(() => {
+    if (category !== 'storage') {
+      setChangelogDialogOpen(false);
+      setClearCacheOpen(false);
+    }
+  }, [category]);
 
   useEffect(() => {
     void refreshWindowsAutoLaunch();
@@ -397,11 +406,8 @@ export function SettingsPage({ theme }: { theme: BackdropTheme }): JSX.Element {
   return (
     <div className={styles.page}>
       <header className={styles.header}>
-        <div className={styles.headerText}>
-          <h1 className={styles.heading}>设置</h1>
-          <p className={styles.subheading}>账号与身份、外观与桌面行为、全局快捷键、存储与版本</p>
-        </div>
-        {auth.authenticated && <SubmitReportDialog />}
+        <h1 className={styles.heading}>设置</h1>
+        {auth.authenticated && <SubmitReportDialog key={identity} />}
         {canAccessAdminWorkspace(auth) && (
           <GlassButton
             material="tinted"
@@ -414,7 +420,9 @@ export function SettingsPage({ theme }: { theme: BackdropTheme }): JSX.Element {
         )}
       </header>
 
-      <div className={styles.sectionStack}>
+      <SettingsNavigation value={category} onChange={settingsCategory => useOrbitStore.setState({ settingsCategory })} />
+
+      <SettingsPanel id="account" current={category}>
         <Card>
           <div className={styles.accountRow}>
             <div className={styles.accountLeft}>
@@ -480,17 +488,13 @@ export function SettingsPage({ theme }: { theme: BackdropTheme }): JSX.Element {
           </div>
         </Card>
 
-        {auth.authenticated && (
-          <SocialBindingsCard key={auth.profile?.subject ?? 'guest'} />
-        )}
-        {auth.profile && canManageStudioInvites(auth) && (
-          <StudioInvitesCard key={auth.profile.subject} />
-        )}
+        {auth.authenticated && <SocialBindingsCard key={identity} active={category === 'account'} />}
+      </SettingsPanel>
 
-        <PushBotPetCard key={authEpoch} />
+      <SettingsPanel id="appearance" current={category}>
         <section aria-labelledby="appearance-title">
-          <h2 className={styles.groupTitle} id="appearance-title">外观与桌面行为</h2>
-          <div className={styles.settingGrid} onKeyDownCapture={activateSwitchOnEnter}>
+          <h2 className={styles.groupTitle} id="appearance-title">界面与底板</h2>
+          <div className={styles.settingGrid}>
             <div className={`${styles.settingTile} ${styles.themeTile}`}>
               <div className={styles.settingTileInfo}>
                 <div className={styles.settingTitle}>界面主题</div>
@@ -523,7 +527,7 @@ export function SettingsPage({ theme }: { theme: BackdropTheme }): JSX.Element {
                 })}
               </div>
             </div>
-            <GlassSwitch className={`${styles.settingTile} ${styles.motionTile}`} labelSide="left" size="md"
+            <GlassSwitch className={styles.settingTile} labelSide="left" size="md"
               label={<span className={styles.settingTitle}>底板柔缓流动</span>}
               description={<span className={styles.settingDesc}>
                 {backdropPresets[resolveBackdropPreset(config.backdropPreset)].supportsMotion
@@ -532,6 +536,18 @@ export function SettingsPage({ theme }: { theme: BackdropTheme }): JSX.Element {
               </span>}
               checked={config.backdropMotion ?? true} onCheckedChange={(checked) => void safeUpdateConfig({ backdropMotion: checked })} />
 
+            <GlassSwitch className={styles.settingTile} labelSide="left" size="md"
+              label={<span className={styles.settingTitle}>狂热打卡符文火焰</span>}
+              description={<span className={styles.settingDesc}>同时在岗达 {feverThreshold} 人时显示动画，关闭不影响加成</span>}
+              checked={config.frenzyFlamesEnabled}
+              onCheckedChange={(checked) => void safeUpdateConfig({ frenzyFlamesEnabled: checked })}
+            />
+          </div>
+        </section>
+
+        <section aria-labelledby="desktop-title">
+          <h2 className={styles.groupTitle} id="desktop-title">程序坞与桌面行为</h2>
+          <div className={styles.settingGrid}>
             <div className={styles.dockBlock} role="group" aria-labelledby="dock-prefs-title">
               <div className={styles.dockBlockHeader}>
                 <div>
@@ -591,12 +607,29 @@ export function SettingsPage({ theme }: { theme: BackdropTheme }): JSX.Element {
             </div>
 
             <GlassSwitch className={styles.settingTile} labelSide="left" size="md"
-              label={<span className={styles.settingTitle}>狂热打卡符文火焰</span>}
-              description={<span className={styles.settingDesc}>同时在岗达 {feverThreshold} 人时显示动画，关闭不影响加成</span>}
-              checked={config.frenzyFlamesEnabled}
-              onCheckedChange={(checked) => void safeUpdateConfig({ frenzyFlamesEnabled: checked })}
+              label={<span className={styles.settingTitle}>关闭时最小化到托盘</span>}
+              description={<span className={styles.settingDesc}>保持打卡计时与通知常驻后台运行</span>}
+              checked={config.closeToTray}
+              onCheckedChange={(checked) => void safeUpdateConfig({ closeToTray: checked })}
             />
 
+            <GlassSwitch className={styles.settingTile} labelSide="left" size="md"
+              label={<span className={styles.settingTitle}>开机自动启动</span>}
+              description={<span className={styles.settingDesc}>{config.autoLaunchUnavailable
+                ? '无法确认 Windows 启动项状态，切回此窗口可重试'
+                : '打包安装后生效，便于日常考勤与 SSO 授权'}</span>}
+              disabled={config.autoLaunchUnavailable}
+              checked={config.autoLaunch}
+              onCheckedChange={(checked) => void safeUpdateConfig({ autoLaunch: checked })}
+            />
+          </div>
+        </section>
+      </SettingsPanel>
+
+      <SettingsPanel id="reminders" current={category}>
+        <section aria-labelledby="reminders-title">
+          <h2 className={styles.groupTitle} id="reminders-title">悬浮球与提醒</h2>
+          <div className={styles.settingGrid}>
             <div className={styles.floatingBlock} role="group" aria-labelledby="floating-prefs-title">
               <div className={styles.floatingBlockHeader}>
                 <div className={styles.settingTileInfo}>
@@ -734,32 +767,22 @@ export function SettingsPage({ theme }: { theme: BackdropTheme }): JSX.Element {
               </div>
             </div>
 
-            <GlassSwitch className={styles.settingTile} labelSide="left" size="md"
+            <GlassSwitch className={`${styles.settingTile} ${styles.reminderTile}`} labelSide="left" size="md"
               label={<span className={styles.settingTitle}>专注日程提醒</span>}
               description={<span className={styles.settingDesc}>按打卡时长与日程发送轻柔桌面通知</span>}
               checked={config.remindersEnabled}
               onCheckedChange={(checked) => void safeUpdateConfig({ remindersEnabled: checked })}
             />
 
-            <GlassSwitch className={styles.settingTile} labelSide="left" size="md"
-              label={<span className={styles.settingTitle}>关闭时最小化到托盘</span>}
-              description={<span className={styles.settingDesc}>保持打卡计时与通知常驻后台运行</span>}
-              checked={config.closeToTray}
-              onCheckedChange={(checked) => void safeUpdateConfig({ closeToTray: checked })}
-            />
-
-            <GlassSwitch className={styles.settingTile} labelSide="left" size="md"
-              label={<span className={styles.settingTitle}>开机自动启动</span>}
-              description={<span className={styles.settingDesc}>{config.autoLaunchUnavailable
-                ? '无法确认 Windows 启动项状态，切回此窗口可重试'
-                : '打包安装后生效，便于日常考勤与 SSO 授权'}</span>}
-              disabled={config.autoLaunchUnavailable}
-              checked={config.autoLaunch}
-              onCheckedChange={(checked) => void safeUpdateConfig({ autoLaunch: checked })}
-            />
           </div>
         </section>
+      </SettingsPanel>
 
+      <SettingsPanel id="pet" current={category} key={`pet:${identity}`}>
+        <PushBotPetCard active={category === 'pet'} />
+      </SettingsPanel>
+
+      <SettingsPanel id="storage" current={category}>
         <GlobalShortcutSettings />
 
         <Card>
@@ -794,12 +817,13 @@ export function SettingsPage({ theme }: { theme: BackdropTheme }): JSX.Element {
             </div>
           </div>
         </Card>
-      </div>
+      </SettingsPanel>
 
-      <OrbitAlertDialog open={clearCacheOpen} onOpenChange={setClearCacheOpen} requireSlideToConfirm
+      <OrbitAlertDialog open={category === 'storage' && clearCacheOpen} onOpenChange={setClearCacheOpen} requireSlideToConfirm
         title="清理本地缓存" description="将清空本机接口缓存与文档访问记录。周报草稿会保留。"
         confirmLabel="清理缓存" onConfirm={handleClearCache} />
-      <UpdateChangelogDialog
+      {category === 'storage' && <UpdateChangelogDialog
+        key={`changelog:${identity}`}
         open={changelogDialogOpen}
         onOpenChange={setChangelogDialogOpen}
         mode={updateInfo?.available ? 'update' : 'history'}
@@ -814,10 +838,10 @@ export function SettingsPage({ theme }: { theme: BackdropTheme }): JSX.Element {
         rawNotes={updateInfo?.releaseNotes}
         changelog={updateInfo?.available ? updateInfo.changelog : undefined}
         updateInfo={updateInfo?.available ? updateInfo : undefined}
-      />
+      />}
 
       <OrbitModalDialog
-        open={avatarDialogOpen} dismissible={!avatarBusy}
+        open={category === 'account' && avatarDialogOpen} dismissible={!avatarBusy}
         onOpenChange={(open) => { if (!open) closeAvatarDialog(); }}
         size="sm"
         title="更换 LecSSO 头像"
@@ -889,7 +913,7 @@ export function SettingsPage({ theme }: { theme: BackdropTheme }): JSX.Element {
       </OrbitModalDialog>
 
       <OrbitModalDialog
-        open={passwordDialogOpen} dismissible={!passwordBusy}
+        open={category === 'account' && passwordDialogOpen} dismissible={!passwordBusy}
         onOpenChange={(open) => { if (!open) closePasswordDialog(); }}
         size="sm"
         title="修改 LecSSO 登录密码"

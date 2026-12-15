@@ -915,7 +915,7 @@ export function App(): JSX.Element {
   useEffect(() => {
     if (isAuxiliaryWindow) return;
     const { pet } = getOrbitClient();
-    const offNav = pet.onNavigateMain(tab => setActiveTab(tab));
+    const offNav = pet.onNavigateMain(tab => setActiveTab(tab, tab === OrbitNavKey.Settings ? 'pet' : undefined));
     const offWallet = pet.onWalletChanged(() => {
       window.dispatchEvent(new Event('orbit:wallet-changed'));
       const store = useOrbitStore.getState();
