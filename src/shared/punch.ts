@@ -668,6 +668,14 @@ export interface CardGameEvent {
   id: string;
   at: string;
   message: string;
+  /** 旧服务端和纯文本回执可能没有分类或抽卡明细。 */
+  kind?: CardGameActionInput['action'] | 'defense' | 'interaction';
+  draw?: {
+    cards: CardResultItem[];
+    count: number;
+    ssrPity: boolean;
+    radianceCount: number;
+  };
 }
 
 export interface CardEffectPlayer {

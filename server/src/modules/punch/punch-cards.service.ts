@@ -157,6 +157,39 @@ interface CardNoticeCard {
   rarity: CardRarity;
 }
 
+interface CardEventResult {
+  action?: z.infer<typeof CardActionSchema>['action'];
+  message?: string;
+  gainedCardId?: string;
+  gainedCardIds?: string[];
+  drawCount?: number;
+  ssrPity?: boolean;
+  radianceCount?: number;
+}
+
+/** 只从结算回执还原奖励，不能用当前库存猜测历史抽卡，也不能将融拆所得算作抽卡。 */
+function describeDraw(result: CardEventResult) {
+  const ids = result.gainedCardIds ?? [result.gainedCardId];
+  if (!Array.isArray(ids) || (ids.length !== 1 && ids.length !== 10) ||
+      (result.drawCount !== undefined && result.drawCount !== ids.length)) return;
+  const cards: CardNoticeCard[] = [];
+  for (const id of ids) {
+    if (typeof id !== 'string') return;
+    const internalId = resolveInternalCardId(id);
+    const card = CARD_CATALOG.find((item) => item.id === internalId);
+    if (!card) return;
+    cards.push({ id: toPublicCardId(card.id), name: card.name, rarity: card.rarity });
+  }
+  const ssrPity = result.ssrPity === true;
+  const radianceCount = result.radianceCount ?? 0;
+  const labels = cards.map((card) => `${card.rarity}「${card.name}」`);
+  const title = cards.length === 10 ? '十连抽' : '抽卡';
+  return {
+    draw: { cards, count: cards.length, ssrPity, radianceCount },
+    message: `${title}获得 ${labels.join('、')}${ssrPity ? ' · SSR 保底' : ''}${radianceCount ? ' · 捕获明光' : ''}`,
+  };
+}
+
 interface CardReceiptGift {
   recipientId: string;
   notice: {
@@ -576,7 +609,7 @@ export class PunchCardsService {
         receiptKey: string;
         actorId: string;
         at: string;
-        result: { message?: string };
+        result: CardEventResult;
         gift?: CardReceiptGift | null;
         defenses?: CardReceiptDefense[] | null;
         interactions?: CardReceiptInteraction[] | null;
@@ -588,7 +621,7 @@ export class PunchCardsService {
         receiptKey: r.receiptKey,
         actorId: r.actorId,
         at: r.at,
-        result: (r.result ?? {}) as { message?: string },
+        result: r.result ?? {},
         gift: (r.gift ?? null) as CardReceiptGift | null,
         defenses: (r.defenses ?? null) as CardReceiptDefense[] | null,
         interactions: (r.interactions ?? null) as CardReceiptInteraction[] | null,
@@ -600,7 +633,7 @@ export class PunchCardsService {
       {
         actorId?: string;
         at?: string;
-        result?: { message?: string };
+        result?: CardEventResult;
         gift?: CardReceiptGift;
         defenses?: CardReceiptDefense[];
         interactions?: CardReceiptInteraction[];
@@ -663,10 +696,13 @@ export class PunchCardsService {
             ? `收到 ${row.gift.notice.sender.displayName}（${row.gift.notice.sender.username}）赠送的「${row.gift.notice.card.name}」`
             : undefined;
 
+        const kind = defenseMsg ? 'defense' : interactionMsg ? 'interaction' : giftMsg ? 'gift' : row.result.action;
         return {
           id: row.receiptKey,
           at: row.at,
+          kind,
           message: defenseMsg || interactionMsg || giftMsg || row.result.message || '卡牌操作完成',
+          ...(kind === 'draw' && row.actorId === actorId ? describeDraw(row.result) : undefined),
         };
       });
   }
