@@ -432,6 +432,7 @@ function FunctionsDialogContent({
     <>
     <OrbitModalDialog
       open={target !== null}
+      transitionKey={activeTab}
       onOpenChange={(open) => {
         if (!open) onClose();
       }}

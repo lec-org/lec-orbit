@@ -277,6 +277,7 @@ export function SwpuImportDialog({ open, onOpenChange }: SwpuImportDialogProps):
       open={open}
       onOpenChange={onOpenChange}
       size="lg"
+      transitionKey={sourceTab}
       title="导入课程表"
       description="首期原生适配西南石油大学金智教务（登录态仅留在你本机隔离会话中，Orbit 不触碰也不存储教务密码）。"
     >
