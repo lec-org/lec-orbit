@@ -2,6 +2,8 @@ import { createHash, randomBytes } from 'node:crypto';
 
 export const MAX_ACTIVE_BOT_TOKENS_PER_USER = 5;
 export const BOT_PUSH_RATE_LIMIT_MAX = 20;
+export const BOT_PUSH_IP_RATE_LIMIT_MAX = 60;
+export const BOT_TEST_PUSH_RATE_LIMIT_MAX = 10;
 export const BOT_PUSH_RATE_LIMIT_WINDOW_MS = 60_000;
 
 export const PET_FOOD_CATALOG = [

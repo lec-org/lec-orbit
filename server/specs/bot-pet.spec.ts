@@ -1,14 +1,17 @@
 import 'reflect-metadata';
-import { BotPushPublicController } from '../src/modules/bot-pet/bot-push-public.controller.js';
-import { describe, expect, it } from 'bun:test';
+import { BotPushPublicController, extractBotPushClientIp } from '../src/modules/bot-pet/bot-push-public.controller.js';
+import { describe, expect, it, mock } from 'bun:test';
 import { BadRequestException, ConflictException, HttpException, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import type { DataSource, EntityManager, Repository } from 'typeorm';
+import { loadAppConfig } from '../src/config/env.config.js';
 import type { AuthUser } from '../src/modules/auth/auth.types.js';
 import type { EconomyLedgerService } from '../src/modules/economy/economy-ledger.service.js';
 import type { EconomyAccountEntity } from '../src/modules/economy/entities/economy-account.entity.js';
 import type { NotificationsService } from '../src/modules/notifications/notifications.service.js';
 import {
+  BOT_PUSH_IP_RATE_LIMIT_MAX,
   BOT_PUSH_RATE_LIMIT_MAX,
+  BOT_TEST_PUSH_RATE_LIMIT_MAX,
   MAX_ACTIVE_BOT_TOKENS_PER_USER,
   computeDecayedSatiety,
   computePetLevelProgress,
@@ -27,21 +30,23 @@ function createHarness() {
   const processedKeys = new Map<string, { delta: number; title: string }>();
   const pushedEvents: Array<Record<string, unknown>> = [];
 
+  const findOneByToken = mock(async (where: Record<string, unknown>) => {
+    for (const row of tokenRows.values()) {
+      if (where.id && row.id !== where.id) continue;
+      if (where.userId && row.userId !== where.userId) continue;
+      if (where.tokenHash && row.tokenHash !== where.tokenHash) continue;
+      if ('revokedAt' in where && row.revokedAt !== null) continue;
+      return row;
+    }
+    return null;
+  });
+
   const tokensRepo = {
     find: async ({ where }: { where: Array<{ userId: string }> }) => {
       const uid = where[0]?.userId;
       return [...tokenRows.values()].filter((r) => r.userId === uid);
     },
-    findOneBy: async (where: Record<string, unknown>) => {
-      for (const row of tokenRows.values()) {
-        if (where.id && row.id !== where.id) continue;
-        if (where.userId && row.userId !== where.userId) continue;
-        if (where.tokenHash && row.tokenHash !== where.tokenHash) continue;
-        if ('revokedAt' in where && row.revokedAt !== null) continue;
-        return row;
-      }
-      return null;
-    },
+    findOneBy: findOneByToken,
     update: async (criteria: string | Record<string, unknown>, patch: Partial<UserBotTokenEntity>) => {
       let affected = 0;
       for (const row of tokenRows.values()) {
@@ -172,7 +177,7 @@ function createHarness() {
     isTestAccount: false,
   };
 
-  return { service, alice, tokenRows, profileRows, balances, pushedEvents };
+  return { service, alice, tokenRows, profileRows, balances, pushedEvents, findOneByToken };
 }
 
 describe('BotPet pure helpers', () => {
@@ -270,6 +275,53 @@ describe('BotPetService tokens & public push', () => {
 
     await service.revokeToken('u-alice', item.id);
     await expect(service.pushWithBotToken(rawToken, { title: 'after-revoke' })).rejects.toThrow(UnauthorizedException);
+  });
+
+  it('在查数据库前按客户端 IP 限流（支持 x-forwarded-for 首个合法 IP）并限制测试推送频率', async () => {
+    const { service, alice, findOneByToken } = createHarness();
+    const controller = new BotPushPublicController(service);
+
+    expect(extractBotPushClientIp({ headers: { 'x-forwarded-for': 'not-an-ip, 203.0.113.10, 10.0.0.1' }, ip: '127.0.0.1' })).toBe('203.0.113.10');
+    expect(extractBotPushClientIp({ ip: '::ffff:198.51.100.7' })).toBe('198.51.100.7');
+    expect(extractBotPushClientIp(undefined)).toBe('unknown');
+
+    // 匿名伪造格式合法但不存在的令牌连续请求超过 IP 限流上限后，直接返回 429 且不再查询数据库
+    const fakeToken = 'obot_' + 'a'.repeat(48);
+    const req = { headers: { 'x-forwarded-for': '198.51.100.42, 10.0.0.2' } };
+    for (let i = 0; i < BOT_PUSH_IP_RATE_LIMIT_MAX; i += 1) {
+      await expect(controller.push('Bearer ' + fakeToken, undefined, { title: 'probe' }, req)).rejects.toThrow(UnauthorizedException);
+    }
+    const dbCallsAtLimit = findOneByToken.mock.calls.length;
+    expect(dbCallsAtLimit).toBe(BOT_PUSH_IP_RATE_LIMIT_MAX);
+
+    await expect(controller.push('Bearer ' + fakeToken, undefined, { title: 'probe' }, req)).rejects.toMatchObject({ status: 429 });
+    expect(findOneByToken.mock.calls.length).toBe(dbCallsAtLimit);
+
+    // sendTestPush 同样受用户级限流（10 次/分钟）保护
+    const { item } = await service.createToken('u-alice', '测试机器人');
+    for (let i = 0; i < BOT_TEST_PUSH_RATE_LIMIT_MAX; i += 1) {
+      await expect(service.sendTestPush(alice, item.id)).resolves.toMatchObject({ ok: true });
+    }
+    await expect(service.sendTestPush(alice, item.id)).rejects.toMatchObject({ status: 429 });
+  });
+
+  it('Redis 限流客户端关闭 offlineQueue，避免断连时阻塞请求', () => {
+    const cfg = loadAppConfig({ REDIS_URL: 'redis://127.0.0.1:6399' });
+    const service = new BotPetService(
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      cfg,
+    );
+    try {
+      const redis = (service as unknown as { redis?: { options?: { enableOfflineQueue?: boolean } } }).redis;
+      expect(redis?.options?.enableOfflineQueue).toBe(false);
+    } finally {
+      service.onModuleDestroy();
+    }
   });
 });
 

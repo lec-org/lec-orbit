@@ -235,14 +235,23 @@ export class S3StorageService {
 
     await new Promise<void>((resolve, reject) => {
       let settled = false;
+      let responseReceived = false;
       const transport = parsed.protocol === 'https:' ? https : http;
       const fileStream = createReadStream(filePath);
+      let req: http.ClientRequest | undefined;
 
       const finish = (err?: Error) => {
         if (settled) return;
         settled = true;
         if (signal) {
           signal.removeEventListener('abort', onAbort);
+        }
+        // 统一销毁文件流并在出错时销毁 HTTP 请求，避免文件句柄或底层 socket 泄漏
+        if (!fileStream.destroyed) {
+          fileStream.destroy();
+        }
+        if (err && req && !req.destroyed) {
+          req.destroy(err);
         }
         if (err) {
           reject(err);
@@ -251,13 +260,14 @@ export class S3StorageService {
         }
       };
 
-      const req = transport.request(
+      req = transport.request(
         targetUrl,
         {
           method: 'PUT',
           headers,
         },
         (res) => {
+          responseReceived = true;
           const status = res.statusCode ?? 0;
           const chunks: Buffer[] = [];
           let collected = 0;
@@ -287,10 +297,7 @@ export class S3StorageService {
       );
 
       const onAbort = () => {
-        const abortErr = new Error('上传 RustFS 已中止');
-        fileStream.destroy(abortErr);
-        req.destroy(abortErr);
-        finish(abortErr);
+        finish(new Error('上传 RustFS 已中止'));
       };
 
       if (signal) {
@@ -298,19 +305,20 @@ export class S3StorageService {
       }
 
       req.setTimeout(STREAM_PUT_TIMEOUT_MS, () => {
-        const timeoutErr = new Error('流式上传 RustFS 超时');
-        fileStream.destroy(timeoutErr);
-        req.destroy(timeoutErr);
-        finish(timeoutErr);
+        finish(new Error('流式上传 RustFS 超时'));
       });
 
       req.on('error', (err) => {
-        fileStream.destroy();
         finish(err);
       });
 
+      req.on('close', () => {
+        if (!settled && !responseReceived) {
+          finish(new Error('上传 RustFS 连接异常关闭'));
+        }
+      });
+
       fileStream.on('error', (err) => {
-        req.destroy(err);
         finish(err);
       });
 
@@ -331,6 +339,9 @@ export class S3StorageService {
       if (!resp.ok && resp.status !== 404) {
         const body = (await resp.text().catch(() => '')).slice(0, 256).trim();
         this.logger.warn(`删除公开 RustFS 对象失败（${fullKey}, HTTP ${resp.status}）: ${body}`);
+      } else {
+        // 消费或取消 2xx / 404 响应体，避免底层 HTTP 连接池泄漏
+        await resp.body?.cancel().catch(() => undefined);
       }
     } catch (error) {
       this.logger.warn(`删除公开 RustFS 对象异常（${fullKey}）`, error);

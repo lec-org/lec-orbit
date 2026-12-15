@@ -46,8 +46,12 @@ const SHA256_HEX_RE = /^[0-9a-fA-F]{64}$/;
 const REVIEW_CLOSED = '该版本已不在待审核队列中，请刷新工坊';
 const REVIEW_PENDING = '该作品已有待审核版本，请先撤回该版本';
 const GITHUB_MIRROR_MAX_BYTES = 500 * 1024 * 1024;
-const GITHUB_MIRROR_TIMEOUT_MS = 600_000;
+const GITHUB_MIRROR_DOWNLOAD_TIMEOUT_MS = 600_000;
+const GITHUB_MIRROR_IDLE_TIMEOUT_MS = 45_000;
+const GITHUB_MIRROR_UPLOAD_TIMEOUT_MS = 300_000;
 const GITHUB_MIRROR_MAX_CONCURRENCY = 2;
+const GITHUB_MIRROR_MAX_QUEUE_SIZE = 64;
+const GITHUB_MIRROR_SHUTDOWN_WAIT_MS = 3_000;
 const GITHUB_MIRROR_MAX_REDIRECTS = 5;
 const GITHUB_MIRROR_KEY_PREFIX = 'miniapps/gh-cache/';
 const GITHUB_MIRROR_TRANSIENT_COOLDOWN_MS = 5 * 60 * 1000;
@@ -231,6 +235,8 @@ export class MiniAppsService implements OnModuleDestroy {
   private readonly mirrorTasks = new Map<string, Promise<void>>();
   private readonly mirrorAbortController = new AbortController();
   private activeMirrorCount = 0;
+  private mirrorIdleTimeoutMs = GITHUB_MIRROR_IDLE_TIMEOUT_MS;
+  private mirrorShutdownWaitMs = GITHUB_MIRROR_SHUTDOWN_WAIT_MS;
 
   constructor(
     private readonly dataSource: DataSource,
@@ -247,9 +253,49 @@ export class MiniAppsService implements OnModuleDestroy {
     private readonly engagementService?: MiniAppsEngagementService,
   ) {}
 
-  onModuleDestroy(): void {
+  async onModuleDestroy(): Promise<void> {
     this.queuedMirrors.length = 0;
     this.mirrorAbortController.abort();
+    const tasks = [...this.mirrorTasks.values()];
+    if (tasks.length === 0) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      await Promise.race([
+        Promise.allSettled(tasks),
+        new Promise<void>((resolve) => {
+          timer = setTimeout(resolve, this.mirrorShutdownWaitMs);
+        }),
+      ]);
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+
+  private pruneExpiredMirrorCooldowns(now = Date.now()): void {
+    for (const [key, expiresAt] of this.mirrorCooldownUntil) {
+      if (expiresAt <= now) {
+        this.mirrorCooldownUntil.delete(key);
+      }
+    }
+  }
+
+  private setMirrorCooldown(versionId: string, durationMs: number): void {
+    const now = Date.now();
+    this.pruneExpiredMirrorCooldowns(now);
+    this.mirrorCooldownUntil.set(versionId, now + durationMs);
+  }
+
+  private isEligibleForPublicMirror(
+    version: MiniAppVersionEntity | null | undefined,
+  ): boolean {
+    if (!version || version.sourceType !== 'github' || Boolean(version.bundleKey)) {
+      return false;
+    }
+    // 仅正式发布渠道（approved 或 release 待审）允许回源写入公开桶，跳过 preview 体验版
+    if (version.channel === 'preview') {
+      return false;
+    }
+    return version.status === 'approved' || version.status === 'pending';
   }
 
   private isMirrorStorageReady(): boolean {
@@ -279,12 +325,7 @@ export class MiniAppsService implements OnModuleDestroy {
   private scheduleMirrorCandidates(versions: ReadonlyArray<MiniAppVersionEntity | null | undefined>): void {
     if (!this.isMirrorStorageReady()) return;
     for (const version of versions) {
-      if (
-        version &&
-        version.sourceType === 'github' &&
-        !version.bundleKey &&
-        (version.status === 'approved' || version.status === 'pending')
-      ) {
+      if (version && this.isEligibleForPublicMirror(version)) {
         this.scheduleGitHubMirror(version.id);
       }
     }
@@ -297,8 +338,14 @@ export class MiniAppsService implements OnModuleDestroy {
     if (this.inflightMirrors.has(versionId)) {
       return;
     }
+    const now = Date.now();
+    this.pruneExpiredMirrorCooldowns(now);
     const cooldownUntil = this.mirrorCooldownUntil.get(versionId);
-    if (cooldownUntil && Date.now() < cooldownUntil) {
+    if (cooldownUntil && now < cooldownUntil) {
+      return;
+    }
+    // 限制待回源队列上限，防止突发大流量无限堆积内存
+    if (this.queuedMirrors.length >= GITHUB_MIRROR_MAX_QUEUE_SIZE) {
       return;
     }
     this.inflightMirrors.add(versionId);
@@ -374,30 +421,59 @@ export class MiniAppsService implements OnModuleDestroy {
       return;
     }
     const ver = await this.versionRepo.findOne({ where: { id: versionId } });
-    if (
-      !ver ||
-      ver.sourceType !== 'github' ||
-      ver.bundleKey ||
-      (ver.status !== 'approved' && ver.status !== 'pending')
-    ) {
+    if (!ver || !this.isEligibleForPublicMirror(ver)) {
+      return;
+    }
+    const app = await this.appRepo.findOne({ where: { id: ver.appId } });
+    if (!app || app.status === 'deleted') {
+      return;
+    }
+    // 受控测试账号的作品与上传版本禁止回源写入公开桶
+    const ownerIsTest = await this.roster.isUserTestAccount(app.ownerId).catch(() => true);
+    const uploaderIsTest =
+      ver.uploaderId !== app.ownerId
+        ? await this.roster.isUserTestAccount(ver.uploaderId).catch(() => true)
+        : ownerIsTest;
+    if (ownerIsTest || uploaderIsTest) {
       return;
     }
     if (!isAllowedGitHubReleaseUrl(ver.bundleUrl)) {
-      this.mirrorCooldownUntil.set(versionId, Date.now() + GITHUB_MIRROR_PERMANENT_COOLDOWN_MS);
+      this.setMirrorCooldown(versionId, GITHUB_MIRROR_PERMANENT_COOLDOWN_MS);
       return;
     }
     const expectedSha = ver.bundleSha256.trim().toLowerCase();
     if (!SHA256_HEX_RE.test(expectedSha)) {
-      this.mirrorCooldownUntil.set(versionId, Date.now() + GITHUB_MIRROR_PERMANENT_COOLDOWN_MS);
+      this.setMirrorCooldown(versionId, GITHUB_MIRROR_PERMANENT_COOLDOWN_MS);
       return;
     }
 
-    const timeoutSignal = AbortSignal.timeout(GITHUB_MIRROR_TIMEOUT_MS);
-    const signal = AbortSignal.any([this.mirrorAbortController.signal, timeoutSignal]);
+    // 下载阶段超时（含单块空闲超时）与 S3 上传超时分离，避免慢速下载吞噬上传窗口或半连接挂死
+    const idleAbortController = new AbortController();
+    const downloadTimeoutSignal = AbortSignal.timeout(GITHUB_MIRROR_DOWNLOAD_TIMEOUT_MS);
+    const downloadSignal = AbortSignal.any([
+      this.mirrorAbortController.signal,
+      downloadTimeoutSignal,
+      idleAbortController.signal,
+    ]);
+    let idleTimer: ReturnType<typeof setTimeout> | undefined;
+    const clearIdleTimer = () => {
+      if (idleTimer) {
+        clearTimeout(idleTimer);
+        idleTimer = undefined;
+      }
+    };
+    const resetIdleTimer = () => {
+      clearIdleTimer();
+      idleTimer = setTimeout(() => {
+        idleAbortController.abort(new Error('GitHub 下载流空闲超时'));
+      }, this.mirrorIdleTimeoutMs);
+    };
+
     const tmpPath = path.join(os.tmpdir(), `orbit-gh-mirror-${ver.id}-${randomUUID()}.zip.tmp`);
 
     try {
-      const resp = await this.fetchGitHubBundleResponse(ver.bundleUrl, signal);
+      resetIdleTimer();
+      const resp = await this.fetchGitHubBundleResponse(ver.bundleUrl, downloadSignal);
       const declaredLength = Number(resp.headers.get('content-length'));
       if (Number.isFinite(declaredLength) && declaredLength > GITHUB_MIRROR_MAX_BYTES) {
         await resp.body?.cancel().catch(() => undefined);
@@ -409,11 +485,13 @@ export class MiniAppsService implements OnModuleDestroy {
       const hash = createHash('sha256');
       let totalBytes = 0;
       const source = Readable.fromWeb(resp.body as NodeReadableStream<Uint8Array>);
+      resetIdleTimer();
       await pipeline(
         source,
         async function* (chunks: AsyncIterable<Buffer>) {
           for await (const chunk of chunks) {
-            signal.throwIfAborted();
+            resetIdleTimer();
+            downloadSignal.throwIfAborted();
             totalBytes += chunk.length;
             if (totalBytes > GITHUB_MIRROR_MAX_BYTES) {
               throw new GitHubMirrorPermanentError('GitHub 大包流式下载超出 500 MB 上限');
@@ -423,8 +501,9 @@ export class MiniAppsService implements OnModuleDestroy {
           }
         },
         fs.createWriteStream(tmpPath),
-        { signal },
+        { signal: downloadSignal },
       );
+      clearIdleTimer();
 
       if (totalBytes <= 0) {
         throw new GitHubMirrorPermanentError('GitHub 大包内容为空');
@@ -435,18 +514,67 @@ export class MiniAppsService implements OnModuleDestroy {
         this.logger.warn(
           `GitHub 大包回源 SHA256 校验失败（app=${ver.appId}, ver=${ver.id}, expected=${expectedSha}, actual=${actualSha256}），已丢弃临时文件`,
         );
-        this.mirrorCooldownUntil.set(versionId, Date.now() + GITHUB_MIRROR_PERMANENT_COOLDOWN_MS);
+        this.setMirrorCooldown(versionId, GITHUB_MIRROR_PERMANENT_COOLDOWN_MS);
         return;
       }
 
+      const uploadSignal = AbortSignal.any([
+        this.mirrorAbortController.signal,
+        AbortSignal.timeout(GITHUB_MIRROR_UPLOAD_TIMEOUT_MS),
+      ]);
       const cacheKey = `${GITHUB_MIRROR_KEY_PREFIX}${ver.appId}/${expectedSha.slice(0, 16)}.zip`;
-      await this.s3.putPublicFileStream(cacheKey, tmpPath, totalBytes, actualSha256, 'application/zip', signal);
+      await this.s3.putPublicFileStream(cacheKey, tmpPath, totalBytes, actualSha256, 'application/zip', uploadSignal);
 
-      const updateFields: { bundleKey: string; bundleSize?: string } = { bundleKey: cacheKey };
-      if (!ver.bundleSize || Number(ver.bundleSize) === 0) {
-        updateFields.bundleSize = String(totalBytes);
+      // 持有 app 悲观锁复核应用未删除且版本仍为有效状态，防止与删除/撤回/驳回竞态留下孤儿对象
+      let committed = false;
+      let shouldDeleteUploadedKey = false;
+      try {
+        const txResult = await this.dataSource.transaction(async (manager) => {
+          const lockedApp = await manager.findOne(MiniAppEntity, {
+            where: { id: ver.appId },
+            lock: { mode: 'pessimistic_write' },
+          });
+          const versionsRepo = manager.getRepository(MiniAppVersionEntity);
+          const latestVer = await versionsRepo.findOneBy({ id: ver.id, appId: ver.appId });
+          const appAlive = Boolean(lockedApp && lockedApp.status !== 'deleted');
+          const verStillValid = Boolean(
+            latestVer &&
+            latestVer.sourceType === 'github' &&
+            latestVer.channel !== 'preview' &&
+            (latestVer.status === 'approved' || latestVer.status === 'pending'),
+          );
+          if (!appAlive || !verStillValid) {
+            const allGh = await versionsRepo.find({ where: { appId: ver.appId, sourceType: 'github' } });
+            const referencedElsewhere = allGh.some((v) => v.id !== ver.id && v.bundleKey === cacheKey);
+            return { committed: false, referencedElsewhere };
+          }
+          const updateFields: { bundleKey: string; bundleSize?: string } = { bundleKey: cacheKey };
+          if (!latestVer!.bundleSize || Number(latestVer!.bundleSize) === 0) {
+            updateFields.bundleSize = String(totalBytes);
+          }
+          await versionsRepo.update({ id: ver.id }, updateFields);
+          return { committed: true, referencedElsewhere: true };
+        });
+        committed = txResult.committed;
+        shouldDeleteUploadedKey = !txResult.committed && !txResult.referencedElsewhere;
+      } catch (dbError) {
+        const allGh = await this.versionRepo
+          .find({ where: { appId: ver.appId, sourceType: 'github' } })
+          .catch(() => [] as MiniAppVersionEntity[]);
+        const referencedElsewhere = allGh.some((v) => v.bundleKey === cacheKey);
+        if (!referencedElsewhere && typeof this.s3.deletePublicObject === 'function') {
+          await this.s3.deletePublicObject(cacheKey);
+        }
+        throw dbError;
       }
-      await this.versionRepo.update({ id: ver.id }, updateFields);
+
+      if (shouldDeleteUploadedKey && typeof this.s3.deletePublicObject === 'function') {
+        await this.s3.deletePublicObject(cacheKey);
+      }
+      if (!committed) {
+        return;
+      }
+
       this.mirrorCooldownUntil.delete(versionId);
       await this.cleanupStaleGitHubMirrors(ver.appId);
     } catch (error) {
@@ -456,11 +584,12 @@ export class MiniAppsService implements OnModuleDestroy {
       const cooldownMs = error instanceof GitHubMirrorPermanentError
         ? GITHUB_MIRROR_PERMANENT_COOLDOWN_MS
         : GITHUB_MIRROR_TRANSIENT_COOLDOWN_MS;
-      this.mirrorCooldownUntil.set(versionId, Date.now() + cooldownMs);
+      this.setMirrorCooldown(versionId, cooldownMs);
       this.logger.warn(
         `GitHub 大包回源镜像失败（app=${ver.appId}, ver=${ver.id}）：${error instanceof Error ? error.message : String(error)}`,
       );
     } finally {
+      clearIdleTimer();
       await fs.promises.rm(tmpPath, { force: true }).catch(() => undefined);
     }
   }
@@ -470,44 +599,56 @@ export class MiniAppsService implements OnModuleDestroy {
       return;
     }
     try {
-      const app = await this.appRepo.findOne({ where: { id: appId } });
-      const ghVersions = await this.versionRepo.find({
-        where: { appId, sourceType: 'github' },
-        order: { createdAt: 'DESC', id: 'DESC' },
+      // 在持有 app 悲观锁的事务内计算保留集并置空过期 bundleKey，提交后再执行外部 S3 删除
+      const keysToDelete = await this.dataSource.transaction(async (manager) => {
+        const lockedApp = await manager.findOne(MiniAppEntity, {
+          where: { id: appId },
+          lock: { mode: 'pessimistic_write' },
+        });
+        const versionsRepo = manager.getRepository(MiniAppVersionEntity);
+        const ghVersions = await versionsRepo.find({
+          where: { appId, sourceType: 'github' },
+          order: { createdAt: 'DESC', id: 'DESC' },
+        });
+        if (ghVersions.length === 0) return [] as string[];
+
+        const keptVersionIds = new Set<string>();
+        if (lockedApp && lockedApp.status !== 'deleted') {
+          if (lockedApp.activeVersionId) {
+            keptVersionIds.add(lockedApp.activeVersionId);
+          }
+          const latestApproved = ghVersions.find((version) => version.status === 'approved');
+          if (latestApproved) {
+            keptVersionIds.add(latestApproved.id);
+          }
+          for (const version of ghVersions) {
+            if (isPendingRelease(version)) {
+              keptVersionIds.add(version.id);
+            }
+          }
+        }
+
+        const keptKeys = new Set<string>();
+        for (const version of ghVersions) {
+          if (keptVersionIds.has(version.id) && version.bundleKey.startsWith(GITHUB_MIRROR_KEY_PREFIX)) {
+            keptKeys.add(version.bundleKey);
+          }
+        }
+
+        const staleVersions = ghVersions.filter(
+          (version) => !keptVersionIds.has(version.id) && version.bundleKey.startsWith(GITHUB_MIRROR_KEY_PREFIX),
+        );
+        const toDelete = new Set<string>();
+        for (const stale of staleVersions) {
+          const oldKey = stale.bundleKey;
+          await versionsRepo.update({ id: stale.id }, { bundleKey: '' });
+          if (!keptKeys.has(oldKey)) {
+            toDelete.add(oldKey);
+          }
+        }
+        return [...toDelete];
       });
-      if (ghVersions.length === 0) return;
 
-      const keptVersionIds = new Set<string>();
-      if (app?.activeVersionId) {
-        keptVersionIds.add(app.activeVersionId);
-      }
-      if (ghVersions[0]) {
-        keptVersionIds.add(ghVersions[0].id);
-      }
-      for (const version of ghVersions) {
-        if (isPendingRelease(version)) {
-          keptVersionIds.add(version.id);
-        }
-      }
-
-      const keptKeys = new Set<string>();
-      for (const version of ghVersions) {
-        if (keptVersionIds.has(version.id) && version.bundleKey.startsWith(GITHUB_MIRROR_KEY_PREFIX)) {
-          keptKeys.add(version.bundleKey);
-        }
-      }
-
-      const staleVersions = ghVersions.filter(
-        (version) => !keptVersionIds.has(version.id) && version.bundleKey.startsWith(GITHUB_MIRROR_KEY_PREFIX),
-      );
-      const keysToDelete = new Set<string>();
-      for (const stale of staleVersions) {
-        const oldKey = stale.bundleKey;
-        await this.versionRepo.update({ id: stale.id }, { bundleKey: '' });
-        if (!keptKeys.has(oldKey)) {
-          keysToDelete.add(oldKey);
-        }
-      }
       for (const oldKey of keysToDelete) {
         await this.s3.deletePublicObject(oldKey);
       }
@@ -523,8 +664,10 @@ export class MiniAppsService implements OnModuleDestroy {
     try {
       const app = await this.appRepo.findOne({ where: { id: appId } });
       if (!app || app.status === 'deleted' || !app.activeVersionId) return;
+      const ownerIsTest = await this.roster.isUserTestAccount(app.ownerId).catch(() => true);
+      if (ownerIsTest) return;
       const ver = await this.versionRepo.findOne({ where: { id: app.activeVersionId, appId } });
-      if (ver && ver.sourceType === 'github' && !ver.bundleKey) {
+      if (ver && this.isEligibleForPublicMirror(ver)) {
         this.scheduleGitHubMirror(ver.id);
       }
     } catch {
@@ -724,7 +867,9 @@ export class MiniAppsService implements OnModuleDestroy {
         recovery,
         (v) => this.resolveMirrorBundleUrl(v),
       );
-      this.scheduleMirrorCandidates([active, latest, pending]);
+      if (!user.isTestAccount) {
+        this.scheduleMirrorCandidates([active, latest, pending]);
+      }
       if (!pending && isDeletableGame(a) && canDeleteGame(user, a)) item.canDeleteGame = true;
       items.push(item);
     }
@@ -793,7 +938,9 @@ export class MiniAppsService implements OnModuleDestroy {
       ? await this.reviewableReleases(this.versionRepo, appId).orderBy('v.created_at', 'DESC').addOrderBy('v.id', 'DESC').getOne()
       : null;
 
-    this.scheduleMirrorCandidates([active, latest, pending]);
+    if (!user.isTestAccount) {
+      this.scheduleMirrorCandidates([active, latest, pending]);
+    }
     const resolveMirror = (v: MiniAppVersionEntity) => this.resolveMirrorBundleUrl(v);
     return {
       ...toCatalogDTO(app, active ?? undefined, latest, pending ?? undefined, undefined, resolveMirror),
@@ -1079,7 +1226,7 @@ export class MiniAppsService implements OnModuleDestroy {
 
     const pending = isPendingRelease(savedVer) ? savedVer : undefined;
     if (pending) await this.notifyPending(user, savedApp, pending);
-    if (savedVer.sourceType === 'github' && !savedVer.bundleKey) {
+    if (!user.isTestAccount && this.isEligibleForPublicMirror(savedVer)) {
       this.scheduleGitHubMirror(savedVer.id);
     }
 
@@ -1224,10 +1371,10 @@ export class MiniAppsService implements OnModuleDestroy {
       targetUserId: ver.uploaderId,
     }).catch((error: unknown) => this.logger.warn(`工坊审核结果通知发送失败（${ver.id}）`, error));
 
-    if (decision === 'approve' && ver.sourceType === 'github') {
-      if (!ver.bundleKey) {
+    if (decision === 'approve' && ver.sourceType === 'github' && !reviewer.isTestAccount) {
+      if (this.isEligibleForPublicMirror(ver)) {
         this.scheduleGitHubMirror(ver.id);
-      } else {
+      } else if (ver.bundleKey) {
         void this.cleanupStaleGitHubMirrors(app.id);
       }
     }
@@ -1275,7 +1422,7 @@ export class MiniAppsService implements OnModuleDestroy {
       app.updatedAt = new Date();
       await manager.save(MiniAppEntity, app);
     });
-    if (switchedVersion) {
+    if (switchedVersion && !user.isTestAccount) {
       this.scheduleMirrorCandidates([switchedVersion]);
     }
     return { ok: true };

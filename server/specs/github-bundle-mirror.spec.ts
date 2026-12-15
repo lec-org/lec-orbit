@@ -270,7 +270,7 @@ function createMirrorHarness(): MirrorHarness {
 
   const roster: Pick<RosterService, 'listActiveUserIdsWithPermission' | 'isUserTestAccount'> = {
     listActiveUserIdsWithPermission: async () => ['captain-1'],
-    isUserTestAccount: async () => false,
+    isUserTestAccount: async (uid: string) => uid.startsWith('tester-'),
   };
 
   const notifications: Pick<NotificationsService, 'createAndPush'> = {
@@ -478,16 +478,19 @@ describe('GitHub Releases RustFS 懒回源缓存镜像', () => {
     await harness.service.importFromGitHub(author, {
       bundleUrl: 'https://github.com/lec-org/bad-sha/releases/download/v1.0.0/app.zip',
       bundleSha256: validSha,
+      channel: 'release',
       manifest: makeManifest('bad-sha-app', '1.0.0'),
     });
     await harness.service.importFromGitHub(author, {
       bundleUrl: 'https://github.com/lec-org/too-large/releases/download/v1.0.0/app.zip',
       bundleSha256: validSha,
+      channel: 'release',
       manifest: makeManifest('too-large-app', '1.0.0'),
     });
     await harness.service.importFromGitHub(author, {
       bundleUrl: 'https://github.com/lec-org/bad-redirect/releases/download/v1.0.0/app.zip',
       bundleSha256: validSha,
+      channel: 'release',
       manifest: makeManifest('bad-redirect-app', '1.0.0'),
     });
 
@@ -667,6 +670,181 @@ describe('GitHub Releases RustFS 懒回源缓存镜像', () => {
     const afterList = await harness.service.list(player, {});
     expect(afterList[0]?.activeVersion?.mirrorBundleUrl).toBe(`https://oss.campus.test/${expectedKey}`);
 
-    harness.service.onModuleDestroy();
+    await harness.service.onModuleDestroy();
+  });
+
+  it('跳过 preview 体验版与受控测试账号版本，绝不向公开桶回源', async () => {
+    const harness = createMirrorHarness();
+    const author = makeUser('author-preview', [OrbitPermission.MiniappReview]);
+    const tester: AuthUser = { ...makeUser('tester-1', [OrbitPermission.MiniappReview]), isTestAccount: true };
+    const zipBytes = Buffer.from('preview-or-test-bundle');
+    const zipSha = sha256(zipBytes);
+
+    const fetchSpy = spyOn(globalThis, 'fetch').mockImplementation((async () => {
+      return streamResponse([zipBytes]);
+    }) as unknown as typeof fetch);
+    restoreFns.push(() => fetchSpy.mockRestore());
+
+    // 1) 普通成员上传 preview 体验版不应触发公开桶回源
+    await harness.service.importFromGitHub(author, {
+      bundleUrl: 'https://github.com/lec-org/preview-game/releases/download/v1/p.zip',
+      bundleSha256: zipSha,
+      channel: 'preview',
+      manifest: makeManifest('preview-game', '1.0.0'),
+    });
+
+    // 2) 测试账号即使传 release + directPublish 也不应触发公开桶回源
+    await harness.service.importFromGitHub(tester, {
+      bundleUrl: 'https://github.com/lec-org/test-game/releases/download/v1/t.zip',
+      bundleSha256: zipSha,
+      channel: 'release',
+      directPublish: true,
+      manifest: makeManifest('test-game', '1.0.0'),
+    });
+
+    await harness.service.list(author, {});
+    await harness.service.list(tester, {});
+    await harness.waitForMirrors();
+
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(harness.uploadedStreams).toHaveLength(0);
+    await harness.service.onModuleDestroy();
+  });
+
+  it('回源下载流中途卡死触发分块重置空闲超时，且队列上限 64 与过期冷却表惰性清理生效', async () => {
+    const harness = createMirrorHarness();
+    const author = makeUser('author-idle', [OrbitPermission.MiniappReview]);
+    (harness.service as unknown as { mirrorIdleTimeoutMs: number }).mirrorIdleTimeoutMs = 40;
+    const payload = Buffer.from('stalled-stream-bytes');
+
+    const fetchSpy = spyOn(globalThis, 'fetch').mockImplementation((async () => {
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(payload.subarray(0, 6));
+        },
+      });
+      return new Response(body, { status: 200 });
+    }) as unknown as typeof fetch);
+    restoreFns.push(() => fetchSpy.mockRestore());
+
+    await harness.service.importFromGitHub(author, {
+      bundleUrl: 'https://github.com/lec-org/stall/releases/download/v1/stall.zip',
+      bundleSha256: sha256(payload),
+      channel: 'release',
+      manifest: makeManifest('stall-game', '1.0.0'),
+    });
+    await harness.waitForMirrors();
+    expect(harness.uploadedStreams).toHaveLength(0);
+
+    // 验证冷却表惰性清理与队列上限 64
+    const internal = harness.service as unknown as {
+      mirrorCooldownUntil: Map<string, number>;
+      queuedMirrors: string[];
+      activeMirrorCount: number;
+      scheduleGitHubMirror: (id: string) => void;
+    };
+    internal.mirrorCooldownUntil.set('expired-ver', Date.now() - 1000);
+    internal.activeMirrorCount = 2; // 占满并发，使新任务进入 queuedMirrors
+    for (let i = 0; i < 80; i += 1) {
+      internal.scheduleGitHubMirror(`queued-${i}`);
+    }
+    expect(internal.mirrorCooldownUntil.has('expired-ver')).toBe(false);
+    expect(internal.queuedMirrors.length).toBe(64);
+
+    internal.activeMirrorCount = 0;
+    await harness.service.onModuleDestroy();
+  });
+
+  it('回源写库前应用被删除或版本已撤回时立即删除刚上传的孤儿对象；且 S3 连接提前关闭不挂起并消费 DELETE 响应体', async () => {
+    const harness = createMirrorHarness();
+    const author = makeUser('author-race', [OrbitPermission.MiniappReview]);
+    const zipBytes = Buffer.from('race-condition-bundle');
+    const zipSha = sha256(zipBytes);
+
+    let onUploadStart: (() => void) | undefined;
+    const uploadStarted = new Promise<void>((resolve) => {
+      onUploadStart = resolve;
+    });
+    let releaseUpload: (() => void) | undefined;
+    const uploadGate = new Promise<void>((resolve) => {
+      releaseUpload = resolve;
+    });
+
+    const origPut = (harness.service as unknown as { s3: S3StorageService }).s3.putPublicFileStream;
+    (harness.service as unknown as { s3: S3StorageService }).s3.putPublicFileStream = async (...args) => {
+      onUploadStart?.();
+      await uploadGate;
+      return origPut(...args);
+    };
+
+    const fetchSpy = spyOn(globalThis, 'fetch').mockImplementation((async () => {
+      return streamResponse([zipBytes]);
+    }) as unknown as typeof fetch);
+    restoreFns.push(() => fetchSpy.mockRestore());
+
+    const created = await harness.service.importFromGitHub(author, {
+      bundleUrl: 'https://github.com/lec-org/race/releases/download/v1/race.zip',
+      bundleSha256: zipSha,
+      channel: 'release',
+      manifest: makeManifest('race-game', '1.0.0'),
+    });
+    const verId = created.pendingVersion!.id;
+
+    // 等回源进入上传阶段后，模拟版本被撤回且应用被删除
+    await uploadStarted;
+    harness.versions.get(verId)!.status = 'withdrawn';
+    harness.apps.get('race-game')!.status = 'deleted';
+    releaseUpload?.();
+
+    await harness.waitForMirrors();
+    const uploadedKey = `miniapps/gh-cache/race-game/${zipSha.slice(0, 16)}.zip`;
+    expect(harness.versions.get(verId)?.bundleKey).toBe('');
+    expect(harness.deletedKeys).toEqual([uploadedKey]);
+
+    // 验证 S3StorageService: req 提前 close 不挂起，deletePublicObject 取消 404/200 响应体
+    const cfg = loadAppConfig({
+      LEC_S3_ENDPOINT: 'http://rustfs.campus.local:9000',
+      LEC_S3_BUCKET: 'lec-public',
+      LEC_S3_REGION: 'us-east-1',
+      LEC_S3_ACCESS_KEY: 'test-ak',
+      LEC_S3_SECRET_KEY: 'test-sk',
+      LEC_S3_PUBLIC_URL: 'https://oss.campus.test/orbit/',
+      LEC_S3_KEY_PREFIX: 'orbit',
+    });
+    const storage = new S3StorageService(cfg);
+    const tmpFile = path.join(os.tmpdir(), `s3-close-spec-${randomUUID()}.zip`);
+    await fs.promises.writeFile(tmpFile, zipBytes);
+
+    const reqSpy = spyOn(http, 'request').mockImplementation((() => {
+      const reqStream = new PassThrough() as unknown as http.ClientRequest;
+      (reqStream as unknown as { setTimeout: () => http.ClientRequest }).setTimeout = () => reqStream;
+      queueMicrotask(() => reqStream.emit('close'));
+      return reqStream;
+    }) as never);
+    restoreFns.push(() => reqSpy.mockRestore());
+
+    try {
+      await expect(
+        storage.putPublicFileStream('miniapps/gh-cache/demo/close.zip', tmpFile, zipBytes.length, zipSha, 'application/zip'),
+      ).rejects.toThrow(/关闭/);
+    } finally {
+      await fs.promises.rm(tmpFile, { force: true });
+    }
+
+    let cancelled = false;
+    const fakeResp = {
+      ok: true,
+      status: 204,
+      body: {
+        cancel: async () => {
+          cancelled = true;
+        },
+      },
+    } as unknown as Response;
+    fetchSpy.mockResolvedValueOnce(fakeResp);
+    await storage.deletePublicObject('miniapps/gh-cache/demo/close.zip');
+    expect(cancelled).toBe(true);
+
+    await harness.service.onModuleDestroy();
   });
 });

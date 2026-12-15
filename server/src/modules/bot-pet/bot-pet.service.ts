@@ -15,7 +15,8 @@ import { NotificationsService } from '../notifications/notifications.service.js'
 import { UserBotTokenEntity } from './entities/user-bot-token.entity.js';
 import { UserPetProfileEntity } from './entities/user-pet-profile.entity.js';
 import {
-  BOT_PUSH_RATE_LIMIT_MAX, BOT_PUSH_RATE_LIMIT_WINDOW_MS, MAX_ACTIVE_BOT_TOKENS_PER_USER,
+  BOT_PUSH_IP_RATE_LIMIT_MAX, BOT_PUSH_RATE_LIMIT_MAX, BOT_PUSH_RATE_LIMIT_WINDOW_MS,
+  BOT_TEST_PUSH_RATE_LIMIT_MAX, MAX_ACTIVE_BOT_TOKENS_PER_USER,
   PET_FOOD_CATALOG, computeDecayedSatiety, computePetLevelProgress, generateRawBotToken,
   hashBotToken, isSafeHttpsUrl,
 } from './bot-pet.constants.js';
@@ -65,7 +66,11 @@ export class BotPetService implements OnModuleDestroy {
   ) {
     if (config?.redisUrl) {
       this.redis = new Redis(config.redisUrl, {
-        lazyConnect: true, maxRetriesPerRequest: 1, connectTimeout: 1500, commandTimeout: 2000,
+        lazyConnect: true,
+        maxRetriesPerRequest: 1,
+        connectTimeout: 1500,
+        commandTimeout: 2000,
+        enableOfflineQueue: false,
       });
       this.redis.on('error', error => this.logger.warn(error.message));
     }
@@ -113,6 +118,12 @@ export class BotPetService implements OnModuleDestroy {
   }
 
   async sendTestPush(user: AuthUser, tokenId: string) {
+    await this.checkRateLimit(
+      `test:${user.userId}`,
+      BOT_TEST_PUSH_RATE_LIMIT_MAX,
+      Date.now(),
+      '测试推送过于频繁，请稍后重试',
+    );
     const token = await this.tokens.findOneBy({
       id: z.string().uuid().parse(tokenId), userId: user.userId, revokedAt: IsNull(),
     });
@@ -129,19 +140,24 @@ export class BotPetService implements OnModuleDestroy {
     return { ok: true, id: dto.id, createdAt: dto.createdAt };
   }
 
-  private async checkRateLimit(id: string, now: number) {
+  private async checkRateLimit(
+    bucketKey: string,
+    maxRequests: number,
+    now: number,
+    message = '推送过于频繁，请稍后重试',
+  ) {
     if (this.redis) {
       const count = await this.redis.eval(`
         local n = redis.call('INCR', KEYS[1])
         if n == 1 then redis.call('PEXPIRE', KEYS[1], ARGV[1]) end
         return n
-      `, 1, 'orbit:bot:push:' + id, BOT_PUSH_RATE_LIMIT_WINDOW_MS).catch(() => {
+      `, 1, 'orbit:bot:push:' + bucketKey, BOT_PUSH_RATE_LIMIT_WINDOW_MS).catch(() => {
         this.logger.warn('Redis 限流不可用，回退到本机限流');
         return null;
       });
       if (typeof count === 'number') {
-        if (count > BOT_PUSH_RATE_LIMIT_MAX) {
-          throw new HttpException('推送过于频繁，请稍后重试', HttpStatus.TOO_MANY_REQUESTS);
+        if (count > maxRequests) {
+          throw new HttpException(message, HttpStatus.TOO_MANY_REQUESTS);
         }
         return;
       }
@@ -154,20 +170,27 @@ export class BotPetService implements OnModuleDestroy {
       }
       this.nextCleanup = now + BOT_PUSH_RATE_LIMIT_WINDOW_MS;
     }
-    const recent = (this.pushes.get(id) ?? []).filter((time) => time > cutoff);
-    if (recent.length >= BOT_PUSH_RATE_LIMIT_MAX) {
-      throw new HttpException('推送过于频繁，请稍后重试', HttpStatus.TOO_MANY_REQUESTS);
+    const recent = (this.pushes.get(bucketKey) ?? []).filter((time) => time > cutoff);
+    if (recent.length >= maxRequests) {
+      throw new HttpException(message, HttpStatus.TOO_MANY_REQUESTS);
     }
     recent.push(now);
-    this.pushes.set(id, recent);
+    this.pushes.set(bucketKey, recent);
   }
 
-  async pushWithBotToken(rawToken: string, rawBody: unknown) {
+  async pushWithBotToken(rawToken: string, rawBody: unknown, clientIp?: string) {
+    const now = new Date();
+    // 在访问数据库校验 Token 之前执行 IP 级限流，防止匿名伪造随机令牌打满数据库连接池
+    await this.checkRateLimit(
+      `ip:${clientIp || 'unknown'}`,
+      BOT_PUSH_IP_RATE_LIMIT_MAX,
+      now.getTime(),
+      '来源请求过于频繁，请稍后重试',
+    );
     if (!/^obot_[a-f0-9]{48,64}$/.test(rawToken)) throw new UnauthorizedException();
     const token = await this.tokens.findOneBy({ tokenHash: hashBotToken(rawToken), revokedAt: IsNull() });
     if (!token) throw new UnauthorizedException();
-    const now = new Date();
-    await this.checkRateLimit(token.id, now.getTime());
+    await this.checkRateLimit(`token:${token.id}`, BOT_PUSH_RATE_LIMIT_MAX, now.getTime());
     const { title, body, level, mood, bubbleText, url, silent } = PushSchema.parse(rawBody);
     const defaultMood = { success: 'happy', info: 'talking', warning: 'alert', error: 'alert' };
     await this.tokens.update(token.id, { lastUsedAt: now });
