@@ -26,6 +26,7 @@ interface CapsuleEditorState {
 export interface OrbitCapsuleBridgeV1 {
   readonly isOrbit: true;
   readonly protocolVersion: 1;
+  /** 应用壳提交后上报。H1/H2 期间视图可能隐藏，禁止仅依赖 requestAnimationFrame。 */
   reportReady(payload: { attemptId: string }): void;
   reportBootFailed(payload: { attemptId: string; reason?: string }): void;
   reportEditorState(state: CapsuleEditorState): void;

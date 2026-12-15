@@ -286,6 +286,29 @@ test('仅明确的顶层授权回调可跨站，切换账号后未完成的 Cook
   expect(http.request).toHaveBeenCalledTimes(1);
 });
 
+test('代理透传未登录 401 而不标记服务故障，403、5xx 和网络中断仍上报', async () => {
+  const failure = mock(() => {});
+  host.mountCapsule(await makeMount('甲'), undefined, undefined, failure);
+  for (const statusCode of [401, 403, 503, null]) {
+    failure.mockClear();
+    spyOn(http, 'request').mockImplementationOnce((_options, respond) => {
+      const stream = Object.assign(new PassThrough(), { setTimeout() {} });
+      stream.resume();
+      stream.once('finish', () => {
+        if (statusCode === null) return stream.emit('error', new Error('网络中断'));
+        const reply = Object.assign(new PassThrough(), { statusCode, headers: {} });
+        respond(reply);
+        reply.end('upstream');
+      });
+      return stream as never;
+    });
+    const result = await request('/api/auth/me', { origin }).done;
+    expect(result.status).toBe(statusCode ?? 502);
+    if (statusCode !== null) expect(result.body.toString()).toBe('upstream');
+    expect(failure).toHaveBeenCalledTimes(statusCode === 401 ? 0 : 1);
+  }
+});
+
 test('胶囊切账号排空已发出的写入，旧请求的迟到响应不能向任一端写入 Cookie', async () => {
   const mount = await makeMount('甲');
   host.mountCapsule(mount);

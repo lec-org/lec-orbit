@@ -51,11 +51,17 @@ async function runSingleFixture(electronBin, port, fixture) {
       args.unshift('--no-sandbox', '--enable-unsafe-swiftshader');
     }
     const child = spawn(electronBin, args, { stdio: 'inherit' });
-    const timer = setTimeout(() => child.kill(), 60000);
+    // Electron 收到终止信号后可能以 0 退出，不能把卡住的启动握手当作通过。
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      console.error(`Electron fixture timed out: ${fixture}`);
+      child.kill();
+    }, 60000);
     try {
       return await new Promise((resolve, reject) => {
         child.on('error', reject);
-        child.on('exit', (code) => resolve(code ?? 1));
+        child.on('exit', (code) => resolve(timedOut ? 1 : code ?? 1));
       });
     } finally {
       clearTimeout(timer);

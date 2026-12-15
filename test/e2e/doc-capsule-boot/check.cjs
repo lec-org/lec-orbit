@@ -1,0 +1,87 @@
+const { app, BrowserWindow, ipcMain, session, WebContentsView } = require('electron');
+const assert = require('node:assert/strict');
+const { execFileSync } = require('node:child_process');
+const { once } = require('node:events');
+const { readFileSync } = require('node:fs');
+const path = require('node:path');
+
+app.disableHardwareAcceleration();
+app.on('web-contents-created', (_, wc) => wc.on('preload-error', (_event, file, error) => console.error(file, error)));
+app.whenReady().then(async () => {
+  // 独立构建真实宿主与沙箱 preload，不依赖已有的 out/ 或已登录的用户配置。
+  const out = path.join(app.getPath('userData'), 'boot-test');
+  execFileSync('bun', ['build', './electron/windows/windowManager.ts', './electron/capsules/capsuleHealth.ts',
+    './electron/capsules/capsuleSeed.ts', './electron/capsules/capsuleKeys.ts',
+    './electron/doc/localDocHost.ts', './electron/doc/docPreload.ts',
+    '--target', 'node', '--format', 'cjs', '--outdir', out, '-e', 'electron']);
+  const { WindowManager } = require(path.join(out, 'windows/windowManager.js'));
+  const { CapsuleHealth } = require(path.join(out, 'capsules/capsuleHealth.js'));
+  const { LocalDocHost } = require(path.join(out, 'doc/localDocHost.js'));
+  const host = new LocalDocHost({ capsuleOnly: true, upstreamUrl: new URL(process.argv.at(-1)).origin });
+  const { origin } = await host.start();
+  const isolated = session.fromPartition('doc-boot-test');
+  isolated.webRequest.onBeforeRequest(({ url }, done) => {
+    done({ cancel: /^(https?|wss?):/.test(url) && new URL(url).origin !== origin });
+  });
+  const win = new BrowserWindow({ width: 720, height: 520, show: true });
+  await win.loadURL('about:blank');
+  const bounds = { x: 20, y: 20, width: 560, height: 360 };
+  const boot = { attemptId: 'attempt-1', mountId: 'mount-1', artifactId: 'doc', stage: 'H0' };
+  const stages = [];
+  // 本地固定壳不需要联网。打包验收可改用 bundle:doc:seed 下载的真实签名种子，API 仍指向测试服务。
+  let reader;
+  if (process.env.ORBIT_E2E_DOC_SEED === '1') {
+    const { loadCapsuleSeed, lecDocChannelConfig } = require(path.join(out, 'capsules/capsuleSeed.js'));
+    const { capsuleKeys } = require(path.join(out, 'capsules/capsuleKeys.js'));
+    const scope = { environment: 'production', channel: 'lec-doc' };
+    const seed = await loadCapsuleSeed(path.resolve('resources'), true, {
+      config: lecDocChannelConfig, scope, keys: capsuleKeys(scope.environment, scope.channel),
+    });
+    boot.artifactId = seed.verified.policy.target.artifactId;
+    reader = seed.reader;
+  } else {
+    const html = readFileSync(path.join(__dirname, 'index.html'));
+    reader = { read: async () => html };
+  }
+  const manager = {
+    getState: () => ({ channel: {} }), onProgress() {}, retainRequest: () => () => {},
+    prepareMount: async () => ({ kind: 'local', mount: {
+      mountId: boot.mountId, artifactId: boot.artifactId, boot, activeRequests: 0, draining: false, reader,
+    } }),
+    advance: async (attempt, stage) => { assert.equal(attempt, boot); stages.push(stage); },
+    recordFailure: async (_, reason) => { throw Error(`文档启动失败：${reason}`); },
+  };
+  const health = new CapsuleHealth(manager);
+  const wm = new WindowManager({ get: () => ({}) }, { recordDocVisit() {} }, () => 'fixture', () => false,
+    '', path.join(out, 'doc/docPreload.js'), host, { htmlPath: '' }, undefined,
+    { getSharedSession: () => isolated, canAutoBridgeDocSignIn: () => false }, undefined, manager, health);
+  wm.mainWindow = win;
+  wm.onDocStateChanged(state => { if (state.capsuleRecovery) console.error(state); });
+  const ready = once(ipcMain, 'orbit:doc-bridge:ready', { signal: AbortSignal.timeout(23000) });
+  wm.activateDoc(bounds, origin);
+  const [event, report, identity] = await ready;
+  const view = wm.docView;
+  assert.ok(view instanceof WebContentsView);
+  assert.equal(wm.acceptsDocBridge(event, identity, report), true);
+  assert.equal(await event.sender.executeJavaScript('document.visibilityState'), 'hidden');
+  assert.deepEqual(stages, ['H1']);
+  assert.equal(wm.getDocState().capsulePreparing, true);
+  assert.equal(win.contentView.children.includes(view), false);
+  assert.equal(view.getVisible(), false);
+
+  wm.reportDocBoot(report.attemptId, true);
+  assert.deepEqual(stages, ['H1', 'H2']);
+  assert.equal(wm.getDocState().capsulePreparing, false);
+  assert.equal(win.contentView.children.includes(view), true);
+  assert.equal(view.getVisible(), true);
+  assert.deepEqual(view.getBounds(), bounds);
+  const visibility = await view.webContents.executeJavaScript(`new Promise((resolve, reject) => {
+    setTimeout(() => reject(Error('挂载后未收到动画帧')), 5000);
+    requestAnimationFrame(() => resolve(document.visibilityState));
+  })`);
+  assert.equal(visibility, 'visible');
+  console.log('文档胶囊：H1 → 隐藏态 ready → H2 → 视图挂入窗口并收到可见帧', boot.artifactId);
+  health.dispose();
+  host.stop();
+  app.exit(0);
+}).catch(error => { console.error(error); app.exit(1); });

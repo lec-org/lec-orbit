@@ -130,6 +130,57 @@ test('打包态拒绝开发种子、调试地址、目录覆写和邻仓回退',
   }
 });
 
+test('种子策略、清单和 ZIP 各自重试临时网关故障，重试前释放失败响应', async () => {
+  const { publish, resources } = await setup();
+  const { fromDir } = await publish();
+  const names = ['policy.json', `artifacts/${first}.files.json`, `artifacts/${first}.zip`];
+  const statuses = [502, 200, 503, 200, 504, 200];
+  const calls: string[] = [];
+  const cancel = mock(() => {});
+  const original = globalThis.fetch;
+  globalThis.fetch = (async (url: string) => {
+    const name = new URL(url).pathname.slice('/api/capsules/v1/lec-doc/'.length);
+    calls.push(name);
+    const status = statuses.shift();
+    if (!status) throw new Error('意外的额外请求');
+    if (status !== 200) return new Response(new ReadableStream({ cancel }), { status });
+    expect(cancel).toHaveBeenCalledTimes(calls.length / 2);
+    return new Response(await fs.readFile(path.join(fromDir, name)));
+  }) as typeof fetch;
+  try {
+    await prepareLecDocSeed({}, resources, trust);
+    expect(calls).toEqual(names.flatMap((name) => [name, name]));
+    expect((await verifyLecDocSeed(resources, trust)).verified.policy.target.artifactId).toBe(first);
+  } finally {
+    globalThis.fetch = original;
+  }
+}, 15_000);
+
+test('网关重试耗尽时保留最后的 HTTP 错误，其他状态和网络异常不重试', async () => {
+  const { resources } = await setup();
+  const statuses = [502, 503, 504];
+  const fetchMock = spyOn(globalThis, 'fetch').mockImplementation(async () => {
+    const status = statuses.shift();
+    if (!status) throw new Error('网络中断');
+    return new Response(null, { status });
+  });
+  try {
+    await expect(prepareLecDocSeed({}, resources, trust)).rejects.toThrow(/HTTP 504/);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    for (const status of [401, 429, 500]) {
+      fetchMock.mockClear();
+      statuses.push(status);
+      await expect(prepareLecDocSeed({}, resources, trust)).rejects.toThrow(`HTTP ${status}`);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    }
+    fetchMock.mockClear();
+    await expect(prepareLecDocSeed({}, resources, trust)).rejects.toThrow('网络中断');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  } finally {
+    fetchMock.mockRestore();
+  }
+}, 15_000);
+
 test('远端模式只访问固定发布端点，策略仅获取一次，后续按验签摘要寻址', async () => {
   const { publish, resources } = await setup();
   const { fromDir } = await publish();

@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><!--window-config--><title>文档胶囊启动回归</title></head>
+<body>
+  <main>云文档</main>
+  <script>
+    // 应用壳已提交时，即使还没有可见帧也必须能发出 ready。
+    const { attemptId } = window.__ORBIT_CAPSULE_BOOT__;
+    window.addEventListener('load', () => setTimeout(() => {
+      window.orbitCapsuleBridge.reportReady({ attemptId });
+    }, 0));
+  </script>
+</body>
+</html>
