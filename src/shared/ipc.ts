@@ -566,9 +566,10 @@ export interface OrbitBridge {
     updateAvatarUrl: (input: UpdateAvatarUrlInput) => Promise<AccountActionResult>;
     changePassword: (input: ChangePasswordInput) => Promise<AccountActionResult>;
     getSocialConnections: () => Promise<SocialConnectionsResult>;
-    listStudioInvites: () => Promise<StudioInvite[]>;
-    createStudioInvite: (input: CreateStudioInvite) => Promise<StudioInvite>;
-    revokeStudioInvite: (id: string) => Promise<StudioInvite>;
+    /** 邀请码读写统一以 null 表示明确拒绝；空列表为 []，其他故障仍 reject。 */
+    listStudioInvites: () => Promise<StudioInvite[] | null>;
+    createStudioInvite: (input: CreateStudioInvite) => Promise<StudioInvite | null>;
+    revokeStudioInvite: (id: string) => Promise<StudioInvite | null>;
     listStudioMembers: () => Promise<StudioMembersResult>;
     signOut: () => Promise<AuthState>;
     onStateChanged: (listener: (state: AuthState) => void) => () => void;

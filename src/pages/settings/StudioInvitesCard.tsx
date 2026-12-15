@@ -13,7 +13,7 @@ import { getOrbitClient } from '@/services/orbitClient';
 import styles from './Settings.module.css';
 
 const statusLabel = { active: '生效中', expired: '已过期', revoked: '已作废', exhausted: '已用完' };
-const messageOf = (error: unknown) => error instanceof Error
+const messageOf = (error: unknown) => error instanceof Error && error.message
   ? error.message.replace(/^Error invoking remote method '[^']+': (?:Error: )?/, '')
   : '邀请码操作失败，请重试。';
 
@@ -61,6 +61,10 @@ export function StudioInvitesCard() {
     setPending(null);
   }
 
+  function refresh() {
+    if (begin('list')) setRevision(n => n + 1);
+  }
+
   function failedMutation(cause: unknown) {
     if (!mounted.current) return;
     setError(messageOf(cause));
@@ -97,6 +101,7 @@ export function StudioInvitesCard() {
       const invite = await api.createStudioInvite({ label: label.trim(), maxUses: uses ? Number(uses) : null,
         expiresInDays: days ? Number(days) : null, allowedStudentNumbers: whitelist.trim() || null });
       if (!mounted.current) return;
+      if (invite === null) return setItems(null);
       setItems(list => [invite, ...(list ?? [])]);
       setLabel('');
       setWhitelist('');
@@ -110,10 +115,21 @@ export function StudioInvitesCard() {
     try {
       const updated = await api.revokeStudioInvite(id);
       if (!mounted.current) return;
+      if (updated === null) return setItems(null);
       setItems(list => list?.map(item => item.id === id ? updated : item) ?? null);
       setNotice(`已作废 ${updated.code}。`);
     } catch (error) { failedMutation(error); }
     finally { finish(); }
+  }
+
+  if (items === null) {
+    if (!error) return null;
+    return <Card title="工作室邀请码">
+      <div className={styles.settingList}>
+        <Callout tone="danger">{error}</Callout>
+        <Button disabled={busy} onClick={refresh}>重试</Button>
+      </div>
+    </Card>;
   }
 
   return <Card title="工作室邀请码" description="为录取批次生成注册链接，复制后发送给受邀人。">
@@ -126,14 +142,14 @@ export function StudioInvitesCard() {
       </div>
       <label className={styles.field}>预录取学号白名单（选填）<Textarea rows={2} placeholder="12 位学号，以逗号或换行分隔" value={whitelist} disabled={busy} onValueChange={setWhitelist} /></label>
       <div className={styles.accountActions}>
-        <Button type="submit" variant="primary" aria-busy={pending === 'create'} disabled={!items || busy}>生成邀请码并复制注册链接</Button>
-        <Button aria-busy={pending === 'list'} disabled={busy} onClick={() => { if (begin('list')) setRevision(n => n + 1); }}>刷新列表</Button>
+        <Button type="submit" variant="primary" aria-busy={pending === 'create'} disabled={busy}>生成邀请码并复制注册链接</Button>
+        <Button aria-busy={pending === 'list'} disabled={busy} onClick={refresh}>刷新列表</Button>
       </div>
     </form>
     {error && <Callout tone="danger">{error}</Callout>}
     {notice && <Callout className={styles.inviteNotice}>{notice}</Callout>}
-    {items?.length === 0 && <span className={styles.settingDesc}>暂无已创建的邀请码</span>}
-    <div className={styles.socialList}>{items?.map(item => <div className={styles.socialRow} key={item.id}>
+    {items.length === 0 && <span className={styles.settingDesc}>暂无已创建的邀请码</span>}
+    <div className={styles.socialList}>{items.map(item => <div className={styles.socialRow} key={item.id}>
       <div className={styles.socialInfo}>
         <div className={styles.socialTitleRow}><strong className={styles.inviteLabel}>{item.label}</strong><Tag tone={item.status === InviteCodeState.Active ? 'success' : 'neutral'}>{statusLabel[item.status]}</Tag></div>
         <code>{item.code}</code>

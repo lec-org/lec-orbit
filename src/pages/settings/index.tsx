@@ -1,5 +1,5 @@
 import { DesktopUpdateStage } from '../../shared/business-enums';
-import { canAccessAdminWorkspace, hasOrbitPermission, OrbitPermission, orbitRoleLabel } from '@shared/permissions';
+import { canAccessAdminWorkspace, canManageStudioInvites, orbitRoleLabel } from '@shared/permissions';
 import { OrbitNavKey } from '../../shared/business-enums';
 import { GlassButton } from '@lec-space/ui/button';
 import { GlassSlider } from '@lec-space/ui/slider';
@@ -483,7 +483,7 @@ export function SettingsPage({ theme }: { theme: BackdropTheme }): JSX.Element {
         {auth.authenticated && (
           <SocialBindingsCard key={auth.profile?.subject ?? 'guest'} />
         )}
-        {auth.authenticated && auth.isStudioMember && hasOrbitPermission(auth, OrbitPermission.PunchMemberManage) && auth.profile && (
+        {auth.profile && canManageStudioInvites(auth) && (
           <StudioInvitesCard key={auth.profile.subject} />
         )}
 

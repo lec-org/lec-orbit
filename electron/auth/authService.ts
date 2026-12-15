@@ -15,7 +15,7 @@ import { hostname } from 'node:os';
 import path from 'node:path';
 import { z } from 'zod';
 import { getOrbitEndpoints } from '../../src/shared/env';
-import { hasOrbitPermission, OrbitPermission } from '../../src/shared/permissions';
+import { canManageStudioInvites, OrbitPermission } from '../../src/shared/permissions';
 import { hasStudioRole } from '../../src/shared/studioRole';
 import type {
   AccountActionResult,
@@ -1865,15 +1865,15 @@ export class AuthService {
     }
   }
 
-  private async requestStudioInvites<T>(method: 'GET' | 'POST', schema: z.ZodType<T>, suffix = '', input?: CreateStudioInvite): Promise<T> {
+  private async requestStudioInvites<T>(method: 'GET' | 'POST', schema: z.ZodType<T>, suffix = '', input?: CreateStudioInvite): Promise<T | null> {
     const epoch = this.authEpoch;
     const state = this.getState();
     const subject = state.profile?.subject;
-    if (!state.authenticated || !state.isStudioMember) throw new Error('当前账号没有成员管理权限。');
+    if (!state.authenticated || !state.isStudioMember) return null;
     const permissions = await this.fetchVerifiedSessionPermissions(epoch, subject);
     if (!this.isSameSession(epoch, subject)) throw new Error('登录状态已失效，请重新登录 LecSSO。');
     const effectiveState: AuthState = permissions !== undefined ? { ...state, permissions } : state;
-    if (!hasOrbitPermission(effectiveState, OrbitPermission.PunchMemberManage)) throw new Error('当前账号没有成员管理权限。');
+    if (!canManageStudioInvites(effectiveState)) return null;
     const token = await this.getApiToken('sso');
     if (!token || !this.isSameSession(epoch, subject)) throw new Error('登录状态已失效，请重新登录 LecSSO。');
     const res = await fetch(`${getOrbitEndpoints().ssoEndpoint}/api/lec/studio-invites${suffix}`, {
@@ -1883,7 +1883,7 @@ export class AuthService {
       body: input && JSON.stringify(input),
     });
     if (res.status === 401) throw new Error('登录状态已失效，请重新登录 LecSSO。');
-    if (res.status === 403) throw new Error('仅工作室队长可管理邀请码。');
+    if (res.status === 403) return null;
     if (!res.ok) throw new Error(await this.extractLogtoErrorMessage(res, '邀请码操作失败'));
     const parsed = schema.safeParse(await res.json());
     if (!parsed.success) throw new Error('LecSSO 返回的邀请码数据格式异常。');
@@ -1891,7 +1891,7 @@ export class AuthService {
   }
 
   async listStudioInvites() {
-    return (await this.requestStudioInvites('GET', studioInviteListSchema)).items;
+    return (await this.requestStudioInvites('GET', studioInviteListSchema))?.items ?? null;
   }
 
   createStudioInvite(input: CreateStudioInvite) {
