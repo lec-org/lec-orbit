@@ -74,6 +74,8 @@ export type CaptainAdminSection = `${CaptainPanelKey}`;
 
 export type GrowthSegment = `${GrowthPanelKey}`;
 
+export type SettingsCategory = 'account' | 'appearance' | 'reminders' | 'pet' | 'storage';
+
 const NAV_SESSION_KEY = 'orbit:session-nav:v1';
 
 const VALID_NAV_TABS: ReadonlySet<OrbitNavTab> = new Set(Object.values(OrbitNavKey));
@@ -142,6 +144,8 @@ interface OrbitStoreState {
   authEpoch: number;
   permissionsRetryNeeded: boolean;
   activeTab: OrbitNavTab;
+  /** 只在本次设置页内切换；常规入口始终打开账号，桌宠可直达自己的设置。 */
+  settingsCategory: SettingsCategory;
   /** 队长管理二级子页：为 null 时展示一级平铺入口卡片，选中后切换为顶部二级导航工作区。 */
   captainAdminSection: CaptainAdminSection | null;
   growthSegment: GrowthSegment;
@@ -210,7 +214,7 @@ interface OrbitStoreState {
   hubError: string | null;
 
   bootstrap: () => Promise<void>;
-  setActiveTab: (tab: OrbitNavTab) => void;
+  setActiveTab: (tab: OrbitNavTab, settingsCategory?: SettingsCategory) => void;
   setCaptainAdminSection: (section: CaptainAdminSection | null) => void;
   setGrowthSegment: (segment: GrowthSegment) => void;
   openTitleCabinet: () => void;
@@ -467,6 +471,7 @@ export const useOrbitStore = create<OrbitStoreState>((set, get) => ({
   authEpoch: 0,
   permissionsRetryNeeded: false,
   activeTab: initialSessionNav.activeTab,
+  settingsCategory: 'account',
   captainAdminSection: initialSessionNav.captainAdminSection,
   growthSegment: initialSessionNav.growthSegment,
   config: OrbitConfigSchema.parse({}),
@@ -601,7 +606,7 @@ export const useOrbitStore = create<OrbitStoreState>((set, get) => ({
     if (auth.authenticated && accountScope(auth, 0) !== accountScope(authSnapshot, 0)) void get().refreshDocRecents();
   }),
 
-  setActiveTab: (tab) => {
+  setActiveTab: (tab, settingsCategory = 'account') => {
     const prev = get().activeTab;
     if (tab !== OrbitNavKey.Doc && (prev === OrbitNavKey.Doc || get().docState.active)) {
       void getOrbitClient().doc.deactivate();
@@ -614,7 +619,7 @@ export const useOrbitStore = create<OrbitStoreState>((set, get) => ({
       set({ hubLoading: false });
       void getOrbitClient().hub.setWorkspaceBounds({ x: 0, y: 0, width: 0, height: 0 });
     }
-    set({ activeTab: tab });
+    set({ activeTab: tab, settingsCategory });
     writeSessionNavState({
       activeTab: tab,
       captainAdminSection: get().captainAdminSection,

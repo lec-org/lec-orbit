@@ -27,6 +27,9 @@ test('Windows 设置页打开和重新聚焦时同步自启，不覆盖尚未保
   const page = await mount(<SettingsPage theme="light" />);
   try {
     expect(useOrbitStore.getState().config.autoLaunch).toBe(true);
+    await act(async () => {
+      page.el.querySelector<HTMLButtonElement>('[role="tab"][aria-label="外观与桌面"]')!.click();
+    });
     autoLaunchUnavailable = true;
     await act(async () => {
       window.dispatchEvent(new Event('focus'));

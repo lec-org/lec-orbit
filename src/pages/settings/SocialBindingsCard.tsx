@@ -90,7 +90,7 @@ function buildIdentityPresentation(item: SocialConnectionItem): {
   return { primary, secondary, profileUrl: id.profileUrl };
 }
 
-export function SocialBindingsCard(): JSX.Element {
+export function SocialBindingsCard({ active }: { active: boolean }): JSX.Element {
   const [unlinkTarget, setUnlinkTarget] = useState<SocialConnectionItem | null>(null);
   const [items, setItems] = useState<SocialConnectionItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -287,7 +287,7 @@ export function SocialBindingsCard(): JSX.Element {
       <div className={styles.socialList}>
         {resolveSocialBindingsCard()}
       </div>
-      <OrbitAlertDialog open={Boolean(unlinkTarget)} onOpenChange={open => { if (!open) setUnlinkTarget(null); }}
+      <OrbitAlertDialog open={active && Boolean(unlinkTarget)} onOpenChange={open => { if (!open) setUnlinkTarget(null); }}
         requireSlideToConfirm title={`解绑 ${unlinkTarget?.name ?? ''} 账号`}
         description="将打开 LecSSO 解绑页。完成解绑后，此账号将无法用于快捷登录。"
         confirmLabel="前往解绑" successLabel="已打开解绑页"

@@ -59,7 +59,7 @@ curl -X POST '${endpoint}' -H "Authorization: Bearer $ORBIT_BOT_TOKEN" -H 'Conte
   </OrbitModalDialog>;
 }
 
-export function PushBotPetCard() {
+export function PushBotPetCard({ active }: { active: boolean }) {
   const { pet } = getOrbitClient();
   const config = useOrbitStore(s => s.config);
   const update = useOrbitStore(s => s.updateConfig);
@@ -123,30 +123,33 @@ export function PushBotPetCard() {
 
   return <Card className={styles.stack}>
     <section className={styles.stack}>
-      <h3>推送桌宠与外观</h3>
-      <div className={styles.preferences}>
+      <h2>推送桌宠与外观</h2>
+      <div className={styles.preferenceGrid}>
         <GlassSwitch label="启用桌面推送桌宠" labelSide="left" disabled={busy} checked={config.desktopPetEnabled}
           onCheckedChange={checked => void run(() => update({ desktopPetEnabled: checked }), '无法更新桌宠设置')} />
         <GlassSwitch label="允许沿底边自由走动" labelSide="left" disabled={busy} checked={config.desktopPetRoamEnabled}
           onCheckedChange={checked => void run(() => update({ desktopPetRoamEnabled: checked }), '无法更新走动设置')} />
       </div>
-      <div className={styles.row}>
+      <div className={styles.scale}>
         <GlassSlider size="sm" label="桌宠大小缩放" showValue={false} min={0.7} max={1.5} step={0.05}
           value={config.desktopPetScale}
           onValueChange={value => void update({ desktopPetScale: Number(value.toFixed(2)) })} />
         <output>{Math.round(config.desktopPetScale * 100)}%</output>
         {config.desktopPetScale !== 1 && <Button size="sm" onClick={() => void update({ desktopPetScale: 1 })}>重置</Button>}
       </div>
-      <div className={styles.preferences}>
-        <span>气泡主题</span>
-        <SegmentedControl aria-label="气泡主题" value={config.desktopPetTheme}
-          onValueChange={value => void run(() => update({ desktopPetTheme: value }), '无法更新气泡主题')}
-          options={[{ value: 'system', label: '跟随系统' }, { value: 'light', label: '浅色' }, { value: 'dark', label: '深色' }]} />
-      </div>
-      <div className={styles.preferences}>
-        <SegmentedControl aria-label="桌宠显示模式" value={config.desktopPetDisplayMode}
-          onValueChange={value => void run(() => update({ desktopPetDisplayMode: value }), '无法更新显示模式')}
-          options={[{ disabled: busy, value: 'always', label: '常驻桌面底边' }, { disabled: busy, value: 'on_push', label: '仅推送时探头' }]} />
+      <div className={styles.preferenceGrid}>
+        <div className={styles.preferences}>
+          <span>气泡主题</span>
+          <SegmentedControl aria-label="气泡主题" value={config.desktopPetTheme}
+            onValueChange={value => void run(() => update({ desktopPetTheme: value }), '无法更新气泡主题')}
+            options={[{ value: 'system', label: '跟随系统' }, { value: 'light', label: '浅色' }, { value: 'dark', label: '深色' }]} />
+        </div>
+        <div className={styles.preferences}>
+          <span>显示模式</span>
+          <SegmentedControl aria-label="桌宠显示模式" value={config.desktopPetDisplayMode}
+            onValueChange={value => void run(() => update({ desktopPetDisplayMode: value }), '无法更新显示模式')}
+            options={[{ disabled: busy, value: 'always', label: '常驻桌面底边' }, { disabled: busy, value: 'on_push', label: '仅推送时探头' }]} />
+        </div>
       </div>
       {unavailable && <Callout action={<Button onClick={() => { profile.reload(); tokens.reload(); }}>重试</Button>}>
         当前连接的 Orbit 服务端暂未启用推送 Bot 与乐币投喂接口，待服务端升级后即可使用（本地桌宠与形象包不受影响）
@@ -188,7 +191,7 @@ export function PushBotPetCard() {
       </details>
     </section>
     <section className={styles.stack}>
-      <h3>个人推送 Bot 令牌 &amp; Skill 接入</h3>
+      <h2>个人推送 Bot 令牌 &amp; Skill 接入</h2>
       {!signedIn ? <Callout>登录 LecSSO 后可使用乐币投喂和管理 Bot 令牌。</Callout> : <>
         <div className={styles.row}>
           <Input aria-label="Bot 名称" placeholder="小鲸鱼 / AI 助手" maxLength={32} value={name} onValueChange={setName} />
@@ -214,8 +217,9 @@ export function PushBotPetCard() {
         </div>)}
       </>}
     </section>
-    {secret && signedIn && <TokenDialog token={secret} close={() => setSecret('')} />}
-    <OrbitAlertDialog open={!!revoke} onOpenChange={open => { if (!open) setRevoke(undefined); }}
+    {/* 令牌弹窗挂在页面外。若创建过程中切到其他分类，回到本组再展示一次性令牌。 */}
+    {active && secret && signedIn && <TokenDialog token={secret} close={() => setSecret('')} />}
+    <OrbitAlertDialog open={active && !!revoke} onOpenChange={open => { if (!open) setRevoke(undefined); }}
       title={`吊销「${revoke?.name ?? ''}」令牌？`} description="使用此令牌的助手将立即停止推送。此操作无法撤销。"
       confirmLabel="吊销" busy={busy} onConfirm={() => run(async () => {
         if (!revoke) return;
@@ -223,7 +227,7 @@ export function PushBotPetCard() {
         setRevoke(undefined);
         tokens.reload();
       }, '吊销失败')} />
-    <OrbitAlertDialog open={!!remove} onOpenChange={open => { if (!open) setRemove(undefined); }}
+    <OrbitAlertDialog open={active && !!remove} onOpenChange={open => { if (!open) setRemove(undefined); }}
       title={`移除「${remove?.name ?? ''}」？`} description="本地形象包将被删除。正在使用的形象将恢复为 Orbit 默认精灵。"
       confirmLabel="移除" busy={busy} onConfirm={() => run(async () => {
         if (!remove) return;

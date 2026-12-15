@@ -31,6 +31,7 @@ export function StudioInvitesCard() {
   const [uses, setUses] = useState('25');
   const [days, setDays] = useState('14');
   const [whitelist, setWhitelist] = useState('');
+  const [expanded, setExpanded] = useState(false);
 
   useEffect(() => {
     let current = true;
@@ -132,8 +133,11 @@ export function StudioInvitesCard() {
     </Card>;
   }
 
-  return <Card title="工作室邀请码" description="为录取批次生成注册链接，复制后发送给受邀人。">
-    <div className={styles.settingList}>
+  // 仅在列表获准后展示展开入口，刷新时保留原来的展开状态和表单内容。
+  return <details className={styles.invitePanel} open={expanded} onToggle={event => setExpanded(event.currentTarget.open)}>
+    <summary>工作室邀请码</summary>
+    {expanded && <div className={styles.settingList}>
+    <span className={styles.settingDesc}>为录取批次生成注册链接，复制后发送给受邀人。</span>
     <form className={styles.dialogForm} onSubmit={create}>
       <label className={styles.field}>批次名称<Input required maxLength={128} value={label} disabled={busy} placeholder="例如：2026 级秋季招新" onValueChange={setLabel} /></label>
       <div className={styles.inviteLimits}>
@@ -163,6 +167,6 @@ export function StudioInvitesCard() {
         <Button size="sm" variant="destructive" aria-busy={pending === `revoke:${item.id}`} disabled={busy} onClick={() => void revoke(item.id)}>作废</Button>
       </div>}
     </div>)}</div>
-    </div>
-  </Card>;
+    </div>}
+  </details>;
 }
