@@ -243,82 +243,98 @@
 .subSidebar {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 16px;
   height: 100%;
   min-height: 0;
   overflow-y: auto;
-  padding: 20px 8px 16px;
+  overscroll-behavior: contain;
+  padding: 16px 10px;
   border-right: 1px solid var(--lg-border);
   background: var(--lg-muted);
   user-select: none;
 }
 
-.subBackBtn {
-  display: flex;
-  align-items: center;
+/* 保留 Button 的交互，去掉默认实体按钮的边框与内外阴影。 */
+.subBackBtn,
+.subNavItem {
+  justify-content: flex-start;
   gap: 8px;
-  width: 100%;
-  padding: 8px 8px;
-  border-radius: 10px;
-  border: 1px solid var(--lg-border);
-  background: var(--lg-surface);
-  color: var(--lg-fg);
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background 140ms ease, border-color 140ms ease;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--lg-radius-sm);
+  background: transparent;
+  box-shadow: none;
+  line-height: 18px;
+  text-align: start;
 }
 
-.subBackBtn:hover {
-  background: var(--lg-surface-elevated);
-  border-color: color-mix(in srgb, var(--lg-brand) 35%, transparent);
+.subBackBtn {
+  align-self: flex-start;
+  height: 30px;
+  font-size: var(--lg-text-caption);
+  color: var(--lg-fg-muted);
+}
+
+.subBackBtn:hover,
+.subNavItem:not(.subNavItemActive):hover {
+  background: color-mix(in srgb, var(--lg-fg) 7%, transparent);
+  color: var(--lg-fg);
+}
+
+.subBackBtn:focus-visible,
+.subNavItem:focus-visible {
+  outline: var(--lg-ring-width) solid var(--lg-brand);
+  outline-offset: -2px;
 }
 
 .subGroup {
   display: flex;
+  flex: none;
   flex-direction: column;
-  gap: 3px;
+  gap: 2px;
 }
 
 .subGroupTitle {
-  padding: 4px 8px 3px;
-  font-size: 11px;
+  padding: 0 10px 4px;
+  font-size: var(--lg-text-micro);
   font-weight: 600;
-  letter-spacing: 0.02em;
+  line-height: 16px;
+  letter-spacing: var(--lg-tracking-micro);
   color: var(--lg-fg-muted);
 }
 
 .subNavItem {
-  display: flex;
-  align-items: center;
-  gap: 8px;
   width: 100%;
-  padding: 8px 8px;
-  border: none;
-  border-radius: 10px;
-  background: transparent;
-  color: var(--lg-fg);
-  font-size: 13.5px;
-  font-weight: 500;
-  cursor: pointer;
-  text-align: left;
-  transition: background 140ms ease, color 140ms ease;
-}
-
-.subNavItem:hover {
-  background: color-mix(in srgb, var(--lg-fg-muted) 14%, transparent);
+  height: 34px;
+  font-size: var(--lg-text-ui);
+  color: color-mix(in srgb, var(--lg-fg) 80%, var(--lg-fg-muted));
 }
 
 .subNavItemActive {
-  background: color-mix(in srgb, var(--lg-brand) 14%, transparent);
-  color: var(--lg-brand);
-  font-weight: 650;
+  background: color-mix(in srgb, var(--lg-brand) 12%, transparent);
+  color: var(--orbit-action-ink);
+  font-weight: 600;
+}
+
+.subNavItemActive:hover {
+  background: color-mix(in srgb, var(--lg-brand) 16%, transparent);
 }
 
 .subNavItemIcon {
   display: inline-flex;
   align-items: center;
   flex: none;
+}
+
+.subBackBtn > svg,
+.subNavItemIcon > svg {
+  width: 14px;
+  height: 14px;
+}
+
+.subNavItem .hubArrow {
+  width: 12px;
+  height: 12px;
 }
 
 .subNavItemLabel {
@@ -330,9 +346,15 @@
 }
 
 .subNavDividerLine {
+  flex: none;
   height: 1px;
-  margin: 2px 6px;
+  margin-inline: 10px;
   background: var(--lg-border);
+}
+
+.subNavDividerLine + .subGroup .subNavItem {
+  height: 32px;
+  font-size: var(--lg-text-caption);
 }
 
 .subContent {
