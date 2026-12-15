@@ -195,6 +195,18 @@ describe('会议场次与文档', () => {
     expect(notices).toHaveLength(2);
   });
 
+  it('花名册普通成员凭单独授予的日历管理权限手动建页，不消耗重试次数', async () => {
+    const { service, first, members, bridge, rows } = setup();
+    Object.assign(members.find(m => m.userId === member.userId)!, { roles: ['member'] });
+    const { occurrenceId } = await first();
+    await expect(service.synchronize(occurrenceId, member)).rejects.toThrow(ForbiddenException);
+    const manager = { ...member, permissions: [OrbitPermission.CalendarManage] };
+    const result = await service.synchronize(occurrenceId, manager, undefined, before);
+    expect(result.linkedDoc?.pageId).toBe('p');
+    expect(bridge.ensureMeetingDoc.mock.calls[0][0].actorSsoSub).toBe(member.userId);
+    expect(rows.get(occurrenceId)?.docRetryCount).toBe(0);
+  });
+
   it('取消单次后重复取消、定时扫描和手动生成都不会建页，其余场次保留', async () => {
     const { service, event, first, bridge } = setup();
     const { occurrenceId } = await first();
@@ -272,7 +284,7 @@ describe('会议场次与文档', () => {
   });
 
   it('校验配置人、手动触发人、改期人及队长权限回收，允许普通成员配置重复周期', async () => {
-    const { event, service, first, bridge, members } = setup();
+    const { event, service, first, bridge, members, rows } = setup();
     const { occurrenceId } = await first();
     expect(() => applySettings(member, event, { autoDocRootFolder: '其它' })).toThrow(ForbiddenException);
     expect(() => applySettings(member, event, { recurrenceType: Frequency.WEEKLY })).not.toThrow();
@@ -285,6 +297,10 @@ describe('会议场次与文档', () => {
       await expect(service.synchronize(occurrenceId, admin)).rejects.toThrow(ForbiddenException);
     }
     members[0].roles = ['studio:admin'];
+    await service.scanDue(due);
+    expect(rows.get(occurrenceId)?.docError).toContain('失去权限');
+    expect(bridge.ensureMeetingDoc).not.toHaveBeenCalled();
+    members.shift();
     await expect(service.synchronize(occurrenceId, captain)).rejects.toThrow('失去权限');
     expect(bridge.ensureMeetingDoc).not.toHaveBeenCalled();
   });
