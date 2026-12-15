@@ -3,7 +3,7 @@ import { Empty } from '@lec-space/ui/empty';
 import { Skeleton } from '@lec-space/ui/progress';
 import { Statistic } from '@lec-space/ui/statistic';
 import type { ReactNode } from 'react';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Button } from '@lec-space/ui/plain-button';
 import { OrbitModalDialog } from '@/components/ui';
 import { Callout } from '@lec-space/ui/callout';
@@ -57,6 +57,16 @@ function WalletView({ onClose }: { onClose: () => void }) {
     asset: asset === 'all' ? undefined : asset as EconomyAsset, limit: 100,
   }), [asset]);
   const ledger = useAdminQuery(loadLedger, '加载钱包账单失败', section === 'ledger');
+  const reloadWallet = wallet.reload;
+  const reloadLedger = ledger.reload;
+  useEffect(() => {
+    function refresh() {
+      reloadWallet();
+      if (section === 'ledger') reloadLedger();
+    }
+    window.addEventListener('orbit:wallet-changed', refresh);
+    return () => window.removeEventListener('orbit:wallet-changed', refresh);
+  }, [reloadWallet, reloadLedger, section]);
   const orders = useAdminQuery(loadWalletOrders, '加载交易订单失败', section === 'orders');
   const refreshCardGame = useOrbitStore((state) => state.refreshCardGame);
   const info = wallet.data;

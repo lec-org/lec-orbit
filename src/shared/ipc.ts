@@ -1,6 +1,7 @@
 import { DesktopUpdateStage, InviteCodeState } from './business-enums';
 import { ChallengeState, DocHostMode } from './business-enums';
 import { OrbitPermission } from './permissions';
+import { PetDisplayModeSchema, type DesktopPetCursorEvent, type DesktopPetWindowState, type DesktopPetMessageEvent, type InstalledPetPackSummary, type ImportPetPackResult } from './pet';
 import { z } from 'zod';
 import { GlobalShortcutsSchema, type GlobalShortcutAction } from './shortcuts';
 import type {
@@ -72,6 +73,7 @@ export const FloatingPositionSchema = z.object({
   x: z.number().int(),
   y: z.number().int(),
 });
+export type FloatingPoint = FloatingPosition;
 export type FloatingPosition = z.infer<typeof FloatingPositionSchema>;
 
 export const FloatingBallDockEdgeSchema = z.enum(['left', 'right', 'top']);
@@ -114,6 +116,14 @@ export const OrbitConfigSchema = z.object({
   remindersEnabled: z.boolean().default(true),
   frenzyFlamesEnabled: z.boolean().default(true),
   floatingBallEnabled: z.boolean().default(true),
+  desktopPetScale: z.number().min(0.7).max(1.5).default(1),
+  desktopPetTheme: ThemePreferenceSchema.default('system'),
+  desktopPetRoamEnabled: z.boolean().default(true),
+  desktopPetAnchorX: z.number().min(0.05).max(0.95).default(0.86),
+  desktopPetEnabled: z.boolean().default(false),
+  desktopPetDisplayMode: PetDisplayModeSchema.default('always'),
+  desktopPetPackId: z.string().min(1).max(64).default('orbit-default'),
+  desktopPetPosition: FloatingPositionSchema.optional(),
   floatingBallPosition: FloatingPositionSchema.optional(),
   floatingBallAutoHide: z.boolean().default(true),
   floatingBallDockEdge: FloatingBallDockEdgeSchema.nullable().default(null),
@@ -607,7 +617,7 @@ export interface OrbitBridge {
     updateConfig: (patch: OrbitConfigPatch) => Promise<OrbitConfigSnapshot>;
     openExternal: (url: string) => Promise<void>;
     copyText: (text: string) => Promise<void>;
-    notify: (title: string, body: string) => Promise<void>;
+    notify: (title: string, body: string, bot?: Pick<DesktopPetMessageEvent, 'level' | 'url'>) => Promise<void>;
     updateTrayPunch: (summary: TrayPunchSummary, subject: string | null) => Promise<void>;
     scanWifi: (options?: WifiScanOptions) => Promise<WifiScanResult>;
     openLocationSettings: () => Promise<boolean>;
@@ -631,6 +641,30 @@ export interface OrbitBridge {
     closeWindow: () => Promise<void>;
     onChallengeReceived: (listener: (event: ApproveChallengeEvent) => void) => () => void;
     promptBiometric: (reason: string) => Promise<boolean>;
+  };
+  pet: {
+    getState(): Promise<DesktopPetWindowState>;
+    listPacks(): Promise<InstalledPetPackSummary[]>;
+    importPack(): Promise<ImportPetPackResult>;
+    importPackFromPath(filePath: string): Promise<ImportPetPackResult>;
+    removePack(packId: string): Promise<{ ok: boolean; message?: string }>;
+    selectPack(packId: string): Promise<DesktopPetWindowState>;
+    pushMessage(message: DesktopPetMessageEvent): Promise<void>;
+    notifyBubbleIdle(): Promise<void>;
+    notifyWalletChanged(): Promise<void>;
+    setIgnoreMouseEvents(ignore: boolean): Promise<void>;
+    saveAnchorX(anchorX: number): Promise<void>;
+    onCursor(listener: (cursor: DesktopPetCursorEvent) => void): () => void;
+    startDrag(cursor: FloatingPoint): Promise<void>;
+    dragMove(cursor: FloatingPoint): Promise<void>;
+    endDrag(): Promise<void>;
+    openInbox(): Promise<void>;
+    openSettings(): Promise<void>;
+    openExternalUrl(url: string): Promise<void>;
+    onStateChanged(listener: (state: DesktopPetWindowState) => void): () => void;
+    onMessage(listener: (message: DesktopPetMessageEvent) => void): () => void;
+    onWalletChanged(listener: () => void): () => void;
+    onNavigateMain(listener: (tab: 'inbox' | 'settings') => void): () => void;
   };
   floating: {
     getState: () => Promise<FloatingBallState>;

@@ -15,6 +15,7 @@ import { EconomyModule } from './modules/economy/economy.module.js';
 import { PunchModule } from './modules/punch/punch.module.js';
 import { NakamaModule } from './modules/nakama/nakama.module.js';
 import { FunctionsModule } from './modules/functions/functions.module.js';
+import { BotPetModule } from './modules/bot-pet/bot-pet.module.js';
 import { MailModule } from './modules/mail/mail.module.js';
 import { HealthController } from './modules/health/health.controller.js';
 
@@ -49,6 +50,7 @@ class AppConfigModule {}
     NakamaModule,
     FunctionsModule,
     MailModule,
+    BotPetModule,
   ],
   controllers: [HealthController],
 })

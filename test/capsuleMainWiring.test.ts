@@ -26,7 +26,7 @@ test('主进程注册文档渠道，只转发主窗口合法提示，退出先�
       defaultSession: { webRequest: { onHeadersReceived() {} } },
     },
     BrowserWindow: class {}, WebContentsView: class {}, clipboard: {}, dialog: {}, nativeImage: {}, net: {},
-    Notification: class {}, shell: {}, systemPreferences: {}, Menu: { buildFromTemplate() {}, setApplicationMenu() {} },
+    Notification: class {}, protocol: { handle() {}, registerSchemesAsPrivileged() {} }, shell: {}, systemPreferences: {}, Menu: { buildFromTemplate() {}, setApplicationMenu() {} },
   }));
   mock.module('../electron/capsules/capsuleRegistry', () => ({
     CapsuleRegistry: class {
@@ -55,6 +55,7 @@ test('主进程注册文档渠道，只转发主窗口合法提示，退出先�
       syncTheme() {}
       createMainWindow() {}
       syncFloatingBallEnabled() {}
+      syncDesktopPetVisibility() {}
       startHealthReminderTimer() {}
       markQuitting() {}
       blog = { destroy() {} };

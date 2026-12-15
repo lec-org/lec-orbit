@@ -10,6 +10,7 @@ import type {
 } from '@shared/economy';
 import type { CapsuleUpdateHint } from '@shared/capsule';
 import type { OrbitPermission } from '@shared/permissions';
+import type { PetFeedResponseDTO, PetFoodId, PetProfileResponseDTO, UserBotTokenItemDTO } from '@shared/pet';
 import { getOrbitEndpoints } from '@shared/env';
 import type { MiniAppCatalogItem, MiniAppDetail, OrbitAppManifest } from '@shared/miniapp';
 import type {
@@ -423,6 +424,24 @@ export const orbitServerApi = {
   async fetchCurrentUser() {
     const { data } = await client.get<{ userId: string; permissions?: OrbitPermission[] }>('/api/v1/me');
     return data;
+  },
+  async listBotTokens() {
+    return (await client.get<{ items: UserBotTokenItemDTO[] }>('/api/v1/bot/tokens')).data;
+  },
+  async createBotToken(name: string) {
+    return (await client.post<{ item: UserBotTokenItemDTO; rawToken: string }>('/api/v1/bot/tokens', { name })).data;
+  },
+  async revokeBotToken(id: string) {
+    return (await client.delete<{ ok: boolean }>(`/api/v1/bot/tokens/${encodeURIComponent(id)}`)).data;
+  },
+  async sendBotTestPush(id: string) {
+    return (await client.post<{ ok: boolean; id: string; createdAt: string }>(`/api/v1/bot/tokens/${encodeURIComponent(id)}/test`)).data;
+  },
+  async getPetProfile() {
+    return (await client.get<PetProfileResponseDTO>('/api/v1/bot/pet/profile')).data;
+  },
+  async feedPet(foodId: PetFoodId, requestKey: string) {
+    return (await client.post<PetFeedResponseDTO>('/api/v1/bot/pet/feed', { foodId, requestKey })).data;
   },
   async listEconomyCredentials() {
     const { data } = await client.get<{ items: EconomyCredential[] }>('/api/v1/admin/economy/credentials');

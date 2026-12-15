@@ -53,8 +53,10 @@ import {
   ShieldCheck,
   Underline,
   Users,
+  Bot,
   X,
 } from 'lucide-react';
+import { parseBotPayload } from '@/services/botPayload';
 import { parseBlogUrl } from '@shared/blogUrl';
 import { MemberMention, MemberMentionList, type MemberMentionHint } from '@/components/MemberMention';
 import { MemberProfileDialog, type MemberProfileSeed } from '@/components/MemberProfileDialog';
@@ -87,6 +89,7 @@ type ChannelKey =
   | 'lec-drive'
   | 'lec-oj'
   | 'lec-sso'
+  | 'orbit-bot'
   | 'orbit';
 
 interface AppChannelMeta {
@@ -114,6 +117,10 @@ const APP_CHANNELS: readonly AppChannelMeta[] = [
     icon: <Megaphone size={15} />,
     accentClass: 'iconAnn',
     group: 'overview',
+  },
+  {
+    id: 'orbit-bot', name: '推送 Bot', subtitle: '个人 Bot · 桌宠推送',
+    icon: <Bot size={15} />, accentClass: 'iconBot', group: 'apps',
   },
   {
     id: 'lec-doc',
@@ -174,6 +181,7 @@ const APP_CHANNELS: readonly AppChannelMeta[] = [
 ];
 
 const SOURCE_LABELS: Record<string, string> = {
+  'orbit-bot': '推送 Bot',
   'lec-doc': '乐程云文档',
   'lec-blog': '成员博客',
   'lec-punch': '考勤打卡',
@@ -203,6 +211,7 @@ function resolveSourceVisual(sourceApp: string): { icon: ReactNode; accentClass:
 
 function normalizeSourceChannel(sourceApp: string): ChannelKey {
   const s = sourceApp.trim().toLowerCase();
+  if (s === 'orbit-bot') return s;
   if (s === 'lec-doc' || s.startsWith('lec-doc-') || s.startsWith('lecdoc')) return 'lec-doc';
   if (s === 'lec-blog') return 'lec-blog';
   if (s === 'lec-punch' || s.startsWith('lec-punch-') || s.startsWith('lecpunch')) return 'lec-punch';
@@ -211,6 +220,18 @@ function normalizeSourceChannel(sourceApp: string): ChannelKey {
   if (s === 'lec-sso' || s.startsWith('lec-sso-') || s.startsWith('lecsso')) return 'lec-sso';
   if (s === 'orbit' || s.startsWith('lec-orbit')) return 'orbit';
   return 'orbit';
+}
+
+function BotMetadata({ item }: { item: OrbitNotificationItem }) {
+  if (item.sourceApp !== 'orbit-bot') return null;
+  const { botName, level, url } = parseBotPayload(item.payload);
+  return (
+    <div className={styles.botMeta}>
+      {botName && <Tag className={styles.botName} size="sm">{botName}</Tag>}
+      <Tag size="sm" tone={level === 'error' ? 'danger' : level === 'info' ? 'brand' : level}>{level}</Tag>
+      {url && <Button size="sm" onClick={() => void getOrbitClient().system.openExternal(url)}>打开链接</Button>}
+    </div>
+  );
 }
 
 function sourceTagLabel(sourceApp: string): string {
@@ -560,6 +581,7 @@ function InboxContent(): JSX.Element {
       'lec-drive': 0,
       'lec-oj': 0,
       'lec-sso': 0,
+      'orbit-bot': 0,
       orbit: 0,
     };
     counts.announcements = orbitAnnouncements.filter((a) => !a.isReadByMe).length;
@@ -899,6 +921,7 @@ function InboxContent(): JSX.Element {
                       </div>
                       <p className={styles.itemBody}>{displayBody}</p>
                     </div>
+                    <BotMetadata item={item} />
                     <div className={styles.itemMetaRow}>
                       <span className={styles.itemTime}>
                         {new Date(item.createdAt).toLocaleString('zh-CN')}
@@ -1403,6 +1426,7 @@ function InboxContent(): JSX.Element {
           }
           return <div className={styles.changelogBox}>
             <div className={styles.changelogTitle}>{viewingNotif.title}</div>
+            <BotMetadata item={viewingNotif} />
             <p className={styles.itemBody} style={{ marginTop: 6 }}>
               {viewingNotif.body}
             </p>

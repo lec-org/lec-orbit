@@ -38,6 +38,7 @@ import { getOrbitClient } from '@/services/orbitClient';
 import { notifyToast } from '@/services/orbitToast';
 import { useOrbitStore } from '@/stores/useOrbitStore';
 import { backdropPresets, resolveBackdropPreset, type BackdropTheme } from '@/components/ui/backdropPresets';
+import { PushBotPetCard } from './PushBotPetCard';
 import { SocialBindingsCard } from './SocialBindingsCard';
 import { StudioInvitesCard } from './StudioInvitesCard';
 import styles from './Settings.module.css';
@@ -482,6 +483,7 @@ export function SettingsPage({ theme }: { theme: BackdropTheme }): JSX.Element {
           <StudioInvitesCard key={auth.profile.subject} />
         )}
 
+        <PushBotPetCard key={authEpoch} />
         <section aria-labelledby="appearance-title">
           <h2 className={styles.groupTitle} id="appearance-title">外观与桌面行为</h2>
           <div className={styles.settingGrid} onKeyDownCapture={activateSwitchOnEnter}>
