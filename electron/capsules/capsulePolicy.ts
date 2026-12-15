@@ -59,18 +59,41 @@ function comparePolicies(current: VerifiedCapsulePolicy, incoming: VerifiedCapsu
   return 'accept';
 }
 
+function transitionDecision(
+  older: VerifiedCapsulePolicy,
+  latest: VerifiedCapsulePolicy,
+  rollbackProof?: VerifiedCapsulePolicy,
+): Decision {
+  const direct = comparePolicies(older, latest);
+  if (direct !== 'downgrade' || !rollbackProof || rollbackProof.policy.action !== 'rollback') return direct;
+  // 合法回滚后再次以 publish 调整参数时，须存在位于两者之间的已验签 rollback 策略作为降版授权链。
+  if (comparePolicies(older, rollbackProof) === 'accept') {
+    const afterRollback = comparePolicies(rollbackProof, latest);
+    if (afterRollback === 'accept' || afterRollback === 'idempotent') return 'accept';
+  }
+  return 'downgrade';
+}
+
 /** 种子与持久化信封都须已验签，两者矛盾时不能自行舍弃更高的可信下限。 */
-function trustedFloor({ seed, persisted }: CapsuleTrustState) {
+export function trustedFloor({ seed, persisted, rollbackProof }: CapsuleTrustState) {
   if (!seed || !persisted) return seed ?? persisted;
   const [older, latest] = seed.policy.policySeq > persisted.policy.policySeq ? [persisted, seed] : [seed, persisted];
-  const decision = comparePolicies(older, latest);
+  const decision = transitionDecision(older, latest, rollbackProof);
   if (decision === 'accept' || decision === 'idempotent') return latest;
   return null;
 }
 
 export function evaluateIncomingPolicy(incoming: VerifiedCapsulePolicy, state: CapsuleTrustState): Decision {
   const current = trustedFloor(state);
-  if (current === null) return 'conflict';
+  if (current === null) {
+    // 种子与持久化策略冲突时，仅放行严格高于两者序号且对两者都合法的已签名修复策略。
+    const decisions = [comparePolicies(state.seed!, incoming), comparePolicies(state.persisted!, incoming)];
+    if (decisions.every((item) => item === 'accept')) return 'accept';
+    for (const kind of ['scope', 'replay', 'downgrade', 'conflict'] as const) {
+      if (decisions.includes(kind)) return kind;
+    }
+    return 'conflict';
+  }
   if (!current) return 'accept';
   return comparePolicies(current, incoming);
 }

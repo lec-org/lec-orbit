@@ -1,12 +1,17 @@
 import { afterEach, expect, test } from 'bun:test';
+import { createPublicKey, generateKeyPairSync, sign } from 'node:crypto';
 import { a, b, fakeSource, first, manifest, rollback, second, trust, zips } from './helpers/capsule';
+import { buildTestZip } from './helpers/miniappZip';
 import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { sha256Hex } from '../electron/archive/secureZipExtractor';
 import { CapsuleManager, type CapsuleClock } from '../electron/capsules/capsuleManager';
 import { CapsuleStore } from '../electron/capsules/capsuleStore';
+import { verifyCapsulePolicy } from '../electron/capsules/capsuleVerifier';
 import { OrbitCapsuleSource, type CapsuleSource } from '../electron/capsules/sources/orbitCapsuleSource';
 import { LocalDB } from '../electron/storage/localDb';
+import { prepareLecDocSeed } from '../scripts/prepare-lec-doc-seed';
 import vector from '../server/scripts/capsule/policy-vector.json';
 
 const { scope, keys, config } = trust;
@@ -449,4 +454,226 @@ test('休眠期间健康目录损坏，另一版本运行时回滚复用立即�
   await manager.checkForUpdate();
   expect(source.downloads).toBe(2);
   expect(manager.getState().progress.phase).toBe('Idle');
+});
+
+test('种子 B 回滚至 A 后再 publish A 调整模式，重启不死锁且后续 publish C 正常升级', async () => {
+  const pair = generateKeyPairSync('ed25519');
+  const ring = new Map([[vector.keyId, createPublicKey(vector.publicKeyPem)], ['test-v2', pair.publicKey]]);
+  const htmlC = Buffer.from('<!--window-config--><main>C</main>');
+  const manifestC = encode({
+    schemaVersion: 1, channel: scope.channel,
+    files: [{ path: 'index.html', size: htmlC.length, sha256: sha256Hex(htmlC) }],
+  });
+  const zipC = buildTestZip([{ name: 'index.html', content: htmlC }]);
+  const third = sha256Hex(zipC);
+  const signPolicy = (policy: typeof a.policy) => {
+    const bytes = Buffer.concat([Buffer.from('Orbit Capsule/v1\0'), encode(policy)]);
+    const envelope = {
+      keyId: 'test-v2', algorithm: 'Ed25519' as const,
+      payload: bytes.toString('base64url'),
+      signature: sign(null, bytes, pair.privateKey).toString('base64url'),
+    };
+    return verifyCapsulePolicy(envelope, ring, scope);
+  };
+  const republishA = signPolicy({
+    ...a.policy, policySeq: 4, action: 'publish', mode: 'background',
+    revokedArtifactIds: [second],
+  });
+  const publishC = signPolicy({
+    ...b.policy, policySeq: 5, action: 'publish', mode: 'background',
+    revokedArtifactIds: [second],
+    target: {
+      ...b.policy.target, revision: 5, artifactId: third, gitSha: '3333333',
+      zipBytes: zipC.length, filesSha256: sha256Hex(manifestC), fileCount: 1, uncompressedBytes: htmlC.length,
+    },
+  });
+
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'orbit-rollback-repub-'));
+  const resources = path.join(dir, 'resources');
+  const seedFromDir = path.join(dir, 'seed-release');
+  await fs.mkdir(path.join(seedFromDir, 'artifacts'), { recursive: true });
+  await fs.writeFile(path.join(seedFromDir, 'policy.json'), encode(b.envelope));
+  await fs.writeFile(path.join(seedFromDir, 'artifacts', second + '.files.json'), manifest(second));
+  await fs.writeFile(path.join(seedFromDir, 'artifacts', second + '.zip'), zips.get(second)!);
+  await prepareLecDocSeed({ fromDir: seedFromDir }, resources, { keys: ring, scope, config });
+
+  let currentEnvelope = a.envelope;
+  let currentEtag = '"1"';
+  let checks = 0;
+  const source: CapsuleSource = {
+    ...scope,
+    async fetchPolicy() {
+      checks++;
+      return { notModified: false as const, bytes: encode(currentEnvelope), etag: currentEtag };
+    },
+    async fetchFilesManifest(id) {
+      return id === third ? manifestC : manifest(id);
+    },
+    async downloadZip(id, dest, opts) {
+      const zip = id === third ? zipC : zips.get(id)!;
+      await fs.writeFile(dest, zip);
+      opts.onProgress?.(zip.length);
+      return { bytes: zip.length, sha256: sha256Hex(zip) };
+    },
+  };
+
+  let db = new LocalDB(dir);
+  let store = new CapsuleStore(db, dir, scope);
+  let manager = new CapsuleManager({ signedSeed: resources, source, store, keys: ring, host });
+  cleanup.push(async () => {
+    manager.dispose();
+    if (db.isPersistent()) await store.collect().catch(() => {});
+    db.close();
+    await fs.rm(dir, { recursive: true, force: true });
+  });
+
+  // 1) A(seq=1, rev=1) 先行入库，随后升级携带种子 B(seq=2, rev=2)。
+  store.accept(verifyCapsulePolicy(a.envelope, ring, scope), ring, '"1"', 1);
+  const mountedB = await manager.prepareMount();
+  if (mountedB.kind !== 'local') throw new Error('种子 B 挂载失败');
+  expect(mountedB.mount.artifactId).toBe(second);
+  await manager.confirmHealthy(mountedB.mount.boot);
+  await manager.releaseMount(mountedB.mount.mountId);
+  expect(store.state().highestPolicySeq).toBe(2);
+
+  // 2) 显式回滚至 A(seq=3, action='rollback', rev=1)。
+  currentEnvelope = rollback.envelope;
+  currentEtag = '"3"';
+  await manager.checkForUpdate();
+  const mountedA = await manager.prepareMount();
+  if (mountedA.kind !== 'local') throw new Error('回滚 A 挂载失败');
+  expect(mountedA.mount.artifactId).toBe(first);
+  await manager.confirmHealthy(mountedA.mount.boot);
+  await manager.releaseMount(mountedA.mount.mountId);
+
+  // 3) 以 publish 重新发布 A(seq=4, action='publish', rev=1) 调整发布模式。
+  currentEnvelope = republishA.envelope;
+  currentEtag = '"4"';
+  await manager.checkForUpdate();
+  expect(store.state().highestPolicySeq).toBe(4);
+  expect(store.trustedState(ring)?.rollbackProof?.policy.policySeq).toBe(3);
+
+  // 4) 重启并执行 restore()：不应误判为非法降级死锁，仍可正常挂载 A。
+  manager.dispose();
+  db.close();
+  db = new LocalDB(dir);
+  store = new CapsuleStore(db, dir, scope);
+  manager = new CapsuleManager({ signedSeed: resources, source, store, keys: ring, host });
+  const restoredA = await manager.prepareMount();
+  if (restoredA.kind !== 'local') throw new Error('重启后 A 挂载失败');
+  expect(restoredA.mount.artifactId).toBe(first);
+  expect((await restoredA.mount.reader.read('index.html')).toString()).toContain('<main>A</main>');
+  expect(manager.admission()).toMatchObject({ targetId: first, force: false });
+  await manager.releaseMount(restoredA.mount.mountId);
+
+  // 5) 发布 C(seq=5, action='publish', rev=5)：正常拉取、安装并挂载 C。
+  currentEnvelope = publishC.envelope;
+  currentEtag = '"5"';
+  await manager.checkForUpdate();
+  expect(checks).toBe(3);
+  const mountedC = await manager.prepareMount();
+  if (mountedC.kind !== 'local') throw new Error('升级 C 挂载失败');
+  expect(mountedC.mount.artifactId).toBe(third);
+  expect((await mountedC.mount.reader.read('index.html')).toString()).toContain('<main>C</main>');
+  expect(store.state().highestPolicySeq).toBe(5);
+  expect(store.trustedState(ring)?.rollbackProof).toBeUndefined();
+});
+
+test('历史无回滚证明的种子/缓存冲突进入 untrusted 恢复态后，仍可拉取更高序号签名修复策略自愈', async () => {
+  const pair = generateKeyPairSync('ed25519');
+  const ring = new Map([[vector.keyId, createPublicKey(vector.publicKeyPem)], ['test-v2', pair.publicKey]]);
+  const htmlC = Buffer.from('<!--window-config--><main>C-REPAIR</main>');
+  const manifestC = encode({
+    schemaVersion: 1, channel: scope.channel,
+    files: [{ path: 'index.html', size: htmlC.length, sha256: sha256Hex(htmlC) }],
+  });
+  const zipC = buildTestZip([{ name: 'index.html', content: htmlC }]);
+  const third = sha256Hex(zipC);
+  const signPolicy = (policy: typeof a.policy) => {
+    const bytes = Buffer.concat([Buffer.from('Orbit Capsule/v1\0'), encode(policy)]);
+    const envelope = {
+      keyId: 'test-v2', algorithm: 'Ed25519' as const,
+      payload: bytes.toString('base64url'),
+      signature: sign(null, bytes, pair.privateKey).toString('base64url'),
+    };
+    return verifyCapsulePolicy(envelope, ring, scope);
+  };
+  const legacyRepublishA = signPolicy({
+    ...a.policy, policySeq: 4, action: 'publish', mode: 'background',
+    revokedArtifactIds: [second],
+  });
+  const badDowngrade = signPolicy({
+    ...a.policy, policySeq: 5, action: 'publish', mode: 'background',
+    revokedArtifactIds: [second],
+  });
+  const repairC = signPolicy({
+    ...b.policy, policySeq: 5, action: 'publish', mode: 'background',
+    revokedArtifactIds: [second],
+    target: {
+      ...b.policy.target, revision: 5, artifactId: third, gitSha: '4444444',
+      zipBytes: zipC.length, filesSha256: sha256Hex(manifestC), fileCount: 1, uncompressedBytes: htmlC.length,
+    },
+  });
+
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'orbit-conflict-repair-'));
+  const resources = path.join(dir, 'resources');
+  const seedFromDir = path.join(dir, 'seed-release');
+  await fs.mkdir(path.join(seedFromDir, 'artifacts'), { recursive: true });
+  await fs.writeFile(path.join(seedFromDir, 'policy.json'), encode(b.envelope));
+  await fs.writeFile(path.join(seedFromDir, 'artifacts', second + '.files.json'), manifest(second));
+  await fs.writeFile(path.join(seedFromDir, 'artifacts', second + '.zip'), zips.get(second)!);
+  await prepareLecDocSeed({ fromDir: seedFromDir }, resources, { keys: ring, scope, config });
+
+  let currentEnvelope = badDowngrade.envelope;
+  let checks = 0;
+  const source: CapsuleSource = {
+    ...scope,
+    async fetchPolicy(etag) {
+      checks++;
+      expect(etag).toBeUndefined();
+      return { notModified: false as const, bytes: encode(currentEnvelope), etag: '"5"' };
+    },
+    async fetchFilesManifest(id) {
+      return id === third ? manifestC : manifest(id);
+    },
+    async downloadZip(id, dest, opts) {
+      const zip = id === third ? zipC : zips.get(id)!;
+      await fs.writeFile(dest, zip);
+      opts.onProgress?.(zip.length);
+      return { bytes: zip.length, sha256: sha256Hex(zip) };
+    },
+  };
+
+  const db = new LocalDB(dir);
+  const store = new CapsuleStore(db, dir, scope);
+  // 模拟修复前旧版本落盘的状态：仅有 seq=4 publish A，无 rollbackProof，而桌面端携带 seed B(seq=2, rev=2)。
+  db.saveCapsuleChannel({
+    ...store.state(),
+    highestPolicySeq: 4,
+    acceptedPolicy: legacyRepublishA.envelope,
+    payloadSha256: legacyRepublishA.payloadSha256,
+    etag: '"4"',
+  });
+  const manager = new CapsuleManager({ signedSeed: resources, source, store, keys: ring, host });
+  cleanup.push(async () => {
+    manager.dispose();
+    if (db.isPersistent()) await store.collect().catch(() => {});
+    db.close();
+    await fs.rm(dir, { recursive: true, force: true });
+  });
+
+  // 冲突态下禁止盲选，且不暴露受信任准入。
+  expect(await manager.prepareMount()).toMatchObject({ kind: 'recovery', reason: 'untrusted', shouldDownload: false });
+  expect(manager.admission()).toBeUndefined();
+  // 仍能发出策略请求；但未授权降级 seq=5(publish rev=1) 仍被拒绝。
+  await expect(manager.checkForUpdate()).rejects.toThrow(/降级/);
+  expect(checks).toBe(1);
+  // 拉取合法更高序号修复策略 C(seq=5, rev=5) 后解除死锁并正常挂载。
+  currentEnvelope = repairC.envelope;
+  await manager.checkForUpdate();
+  expect(checks).toBe(2);
+  const mounted = await manager.prepareMount();
+  if (mounted.kind !== 'local') throw new Error('修复策略 C 挂载失败');
+  expect(mounted.mount.artifactId).toBe(third);
+  expect((await mounted.mount.reader.read('index.html')).toString()).toContain('C-REPAIR');
 });
