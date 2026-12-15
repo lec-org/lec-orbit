@@ -502,12 +502,19 @@
 
 .updateCardActions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 4px;
 }
 
-.updatePrimaryBtn {
-  flex: 1;
+/* 按文案宽度换行，窄侧栏中独占一行的按钮铺满卡片。 */
+.updateCardActions > button {
+  --lg-btn-px: 6px;
+  flex-grow: 1;
+}
+
+.updateCardActions > .updatePrimaryBtn {
+  flex-grow: 2;
 }
 
 .updatePctText {
