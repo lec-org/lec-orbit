@@ -5,9 +5,11 @@ import { OrbitAlertDialog } from '@/components/ui';
 /** 卡牌工坊：抽卡、卡池图鉴、背包操作与互动收件箱。 */
 import { OrbitModalDialog } from '@/components/ui';
 import { EconomyWalletDialog } from '@/components/EconomyWalletDialog';
-import { useCallback, useEffect, useMemo, useRef, useState, type JSX } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type JSX, type KeyboardEvent } from 'react';
 import { Button } from '@lec-space/ui/plain-button';
 import { Card } from '@lec-space/ui/plain-card';
+import { Drawer, DrawerBackdrop, DrawerClose, DrawerContent, DrawerHeader, DrawerTitle } from '@lec-space/ui/drawer';
+import { Select } from '@lec-space/ui/plain-select';
 import { Empty } from '@lec-space/ui/empty';
 import { Callout } from '@lec-space/ui/callout';
 import { SegmentedControl } from '@lec-space/ui/segmented-control';
@@ -46,6 +48,21 @@ const RARITY_ORDER: Record<CardRarity, number> = {
   R: 2,
   N: 3,
 };
+
+function handleMemberKeys(event: KeyboardEvent<HTMLDivElement>) {
+  const input = event.target;
+  if (!(input instanceof HTMLInputElement) || input.ariaExpanded !== 'true' || event.nativeEvent.isComposing) return;
+  if (event.key === 'Escape') {
+    // 先由 MemberCombobox 收起候选，下次 Esc 再返回背包。
+    event.preventDefault();
+    event.stopPropagation();
+  } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+    requestAnimationFrame(() => {
+      const id = input.getAttribute('aria-activedescendant');
+      if (id) document.getElementById(id)?.scrollIntoView({ block: 'nearest' });
+    });
+  }
+}
 
 function CardArtwork({
   cardId,
@@ -138,7 +155,8 @@ export function PunchCardsPage(): JSX.Element {
   const [batchFuseOpen, setBatchFuseOpen] = useState(false);
   const [actionMode, setActionMode] = useState<'use' | 'gift' | 'fuse' | 'split'>('use');
   const [confirmGift, setConfirmGift] = useState(false);
-  const [targetId, setTargetId] = useState('');
+  const [giftTargetId, setGiftTargetId] = useState('');
+  const [useTargetId, setUseTargetId] = useState('');
   const [secondTargetId, setSecondTargetId] = useState('');
   const [copyCardId, setCopyCardId] = useState('');
 
@@ -150,10 +168,15 @@ export function PunchCardsPage(): JSX.Element {
     const switchedAccount = previous.subject !== subject;
     if (switchedAccount || (previous.scope && conversionScope && previous.scope !== conversionScope)) {
       setSelectedCardId(null);
+      setConfirmGift(false);
+      setBusyAction((busy) => busy === 'use' || busy === 'gift' ? null : busy);
       setBatchFuseOpen(false);
       setActionResult(null);
+      lastViewer.current = { subject, scope: conversionScope };
+    } else {
+      // 同一账号刷新时 scope 可能短暂缺失，不中断当前操作。
+      previous.scope ??= conversionScope;
     }
-    lastViewer.current = { subject, scope: conversionScope ?? (switchedAccount ? undefined : previous.scope) };
   }, [subject, conversionScope]);
 
   const showConversionResult = useCallback((response: CardGameActionResponse) => {
@@ -259,18 +282,19 @@ export function PunchCardsPage(): JSX.Element {
     }
   };
 
-  const openCardModal = (card: CardCollectionItem) => {
+  const openCardDetails = (card: CardCollectionItem) => {
     conversion.clearError();
     setSelectedCardId(card.id);
     setConfirmGift(false);
     setActionMode(card.usable !== false ? 'use' : 'gift');
-    setTargetId('');
+    setGiftTargetId('');
+    setUseTargetId('');
     setSecondTargetId('');
     setCopyCardId('');
     conversion.check();
   };
 
-  const closeCardModal = () => {
+  const closeCardDetails = () => {
     if (busyAction) return;
     conversion.clearError();
     setSelectedCardId(null);
@@ -290,31 +314,29 @@ export function PunchCardsPage(): JSX.Element {
   const effectiveTargetMode = isCopyCardUse
     ? (selectedCopyCard?.targetMode ?? 'none')
     : selectedCard?.targetMode;
+  const needsTarget = actionMode === 'gift' ||
+    (actionMode === 'use' && effectiveTargetMode !== undefined && effectiveTargetMode !== 'none');
+  const needsSecondTarget = actionMode === 'use' && effectiveTargetMode === 'two';
+  // 旧版工坊未返回考勤玩家 ID，不能根据 SSO subject 或姓名推断本人和年级。
+  const viewerPlayer = memberOptions.find((member) => member.id === game?.viewerPlayerId);
+  const eligibleMembers = !needsTarget || !viewerPlayer ? memberOptions : memberOptions.filter((member) => {
+    if (actionMode === 'gift') return member.id !== viewerPlayer.id;
+    return member.enrollYear === viewerPlayer.enrollYear &&
+      (member.id !== viewerPlayer.id || needsSecondTarget || effectiveTargetMode === 'self-or-other');
+  });
+  const needsDonor = Boolean(viewerPlayer) && actionMode === 'use' && effectiveTargetMode === 'recipient';
+  const insufficientTargets = needsTarget && eligibleMembers.length < (needsSecondTarget || needsDonor ? 2 : 1);
+  const targetId = actionMode === 'gift' ? giftTargetId : useTargetId;
+  const target = needsTarget ? eligibleMembers.find((member) => member.id === targetId) : undefined;
+  const secondTarget = needsSecondTarget
+    ? eligibleMembers.find((member) => member.id === secondTargetId && member.id !== targetId)
+    : undefined;
+  const canExecute = !insufficientTargets && (!isCopyCardUse || selectedCopyCard !== null) &&
+    (!needsTarget || Boolean(target)) && (!needsSecondTarget || Boolean(secondTarget));
 
   const handleExecuteCardAction = async () => {
-    if (!selectedCard || busyAction || conversionMode) return;
-    if (actionMode === 'gift' && !targetId) {
-      notifyToast({ tone: 'error', title: '请选择受赠队友' });
-      return;
-    }
-    if (isCopyCardUse && !copyCardId) {
-      notifyToast({ tone: 'error', title: '请选择一张本周已结算的主动卡进行复制' });
-      return;
-    }
-    if (
-      actionMode === 'use' &&
-      (effectiveTargetMode === 'other' ||
-        effectiveTargetMode === 'self-or-other' ||
-        effectiveTargetMode === 'recipient') &&
-      !targetId
-    ) {
-      notifyToast({ tone: 'error', title: '请选择目标成员' });
-      return;
-    }
-    if (actionMode === 'use' && effectiveTargetMode === 'two' && (!targetId || !secondTargetId)) {
-      notifyToast({ tone: 'error', title: '请选择两名目标成员' });
-      return;
-    }
+    if (!selectedCard || busyAction || conversionMode || !canExecute) return;
+    const viewer = lastViewer.current;
 
     setBusyAction(actionMode);
     try {
@@ -322,10 +344,11 @@ export function PunchCardsPage(): JSX.Element {
         requestKey: crypto.randomUUID(),
         action: actionMode,
         cardId: selectedCard.id,
-        targetId: targetId || undefined,
-        secondTargetId: secondTargetId || undefined,
+        targetId: target?.id,
+        secondTargetId: secondTarget?.id,
         copyCardId: isCopyCardUse ? copyCardId : undefined,
       });
+      if (lastViewer.current !== viewer) return;
       setGame(res.state);
       setSelectedCardId(null);
       setActionResult(res.result);
@@ -335,13 +358,17 @@ export function PunchCardsPage(): JSX.Element {
         description: res.result.message,
       });
     } catch (err) {
+      if (lastViewer.current !== viewer) return;
       notifyToast({
         tone: 'error',
         title: actionMode === 'gift' ? '赠送失败' : '使用卡牌失败',
         description: err instanceof Error ? err.message : '请稍后重试。',
       });
     } finally {
-      setBusyAction(null);
+      if (lastViewer.current === viewer) {
+        setConfirmGift(false);
+        setBusyAction(null);
+      }
     }
   };
 
@@ -417,10 +444,6 @@ export function PunchCardsPage(): JSX.Element {
     (game?.incomingDefenses?.length ?? 0) +
     (game?.incomingInteractions?.length ?? 0);
 
-  const needsTarget =
-    actionMode === 'gift' ||
-    (actionMode === 'use' && effectiveTargetMode !== undefined && effectiveTargetMode !== 'none');
-
   const costPerDraw = game?.coinCostPerDraw ?? 60;
   const currency = '乐币';
   const freePool = (game?.freeRemaining ?? 0) + (game?.giftDraws ?? 0);
@@ -495,29 +518,23 @@ export function PunchCardsPage(): JSX.Element {
     if ((game?.copyableCards ?? []).length === 0) {
       return <Callout tone="info">本周暂未有已结算的可复制主动卡，待团队发动其他主动卡后即可复刻。</Callout>;
     }
-    return <div style={{ display: 'flex', flexDirection: 'column', gap: 6, width: '100%' }}>
-      <span style={{ fontSize: 12, fontWeight: 600, opacity: 0.8 }}>
-        选择要复刻的本周已结算主动卡（效果减半，最多 +1h）
-      </span>
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-        {(game?.copyableCards ?? []).map((c) => (
-          <Button
-            key={c.id}
-            variant={copyCardId === c.id ? 'primary' : 'default'}
-            size="sm"
-            onClick={() => {
-              setCopyCardId(c.id);
-              setTargetId('');
-              setSecondTargetId('');
-            }}
-          >
-            [{c.rarity}] {c.name}
-          </Button>
-        ))}
-      </div>
-      {selectedCopyCard && (
-        <span style={{ fontSize: 12, opacity: 0.72 }}>{selectedCopyCard.effect}</span>
-      )}
+    return <div className={styles.selectField}>
+      <span>复刻本周已结算的主动卡（效果减半，最多 +1h）</span>
+      <Select
+        fullWidth
+        aria-label="选择复刻卡牌"
+        placeholder="选择要复刻的主动卡"
+        value={selectedCopyCard?.id ?? null}
+        options={(game?.copyableCards ?? []).map((c) => ({ value: c.id, label: `[${c.rarity}] ${c.name}` }))}
+        disabled={Boolean(busyAction)}
+        onValueChange={(value) => {
+          if (value === null || value === copyCardId) return;
+          setCopyCardId(value);
+          setUseTargetId('');
+          setSecondTargetId('');
+        }}
+      />
+      {selectedCopyCard && <span>{selectedCopyCard.effect}</span>}
     </div>;
   };
   const resolvePunchCardsPage = () => {
@@ -542,7 +559,7 @@ export function PunchCardsPage(): JSX.Element {
                     !card.unlocked ? styles.cardTileLocked : ''
             }`}
           disabled={!card.unlocked}
-          onClick={() => openCardModal(card)}
+          onClick={() => openCardDetails(card)}
         >
           <CardArtwork
             cardId={card.id}
@@ -791,121 +808,147 @@ export function PunchCardsPage(): JSX.Element {
         </>
       )}
 
-      {/* 卡牌详情与背包操作 */}
-      <OrbitModalDialog
+      <Drawer
+        side="right"
         open={Boolean(selectedCard)}
-        transitionKey={actionMode}
-        onOpenChange={(open) => { if (!open) closeCardModal(); }}
+        onOpenChange={(open) => { if (!open) closeCardDetails(); }}
         dismissible={!busyAction}
-        size="md"
-        title={selectedCard ? `${selectedCard.name ?? selectedCard.id} · ${RARITY_LABEL[selectedCard.rarity]}` : '卡牌详情'}
-        description={selectedCard?.type ? `类型：${selectedCard.type} · 当前持有 ×${selectedCard.quantity}` : undefined}
       >
-        {selectedCard && (
-          <div className={styles.detailModal}>
-            <div className={styles.detailHero}>
-              <div className={styles.detailArtWrap}>
-                <CardArtwork
-                  cardId={selectedCard.id}
-                  unlocked={selectedCard.unlocked}
-                  rarity={selectedCard.rarity}
-                  alt={selectedCard.name ?? selectedCard.id}
-                />
-              </div>
-              <div className={styles.detailBody}>
-                {selectedCard.stat && <Tag tone="brand">{selectedCard.stat}</Tag>}
-                <p className={styles.detailEffect}>{selectedCard.effect || selectedCard.summary}</p>
-                {selectedCard.detail && <p className={styles.detailDesc}>{selectedCard.detail}</p>}
-              </div>
-            </div>
-
-            {pendingRecovery}
-
-            {selectedCard.quantity > 0 && (
-              <div className={styles.detailActionsBox}>
-                <SegmentedControl
-                  value={actionMode}
-                  onValueChange={(v) => {
-                    if (busyAction || v === actionMode) return;
-                    conversion.clearError();
-                    setActionMode(v as typeof actionMode);
-                    setTargetId('');
-                    setSecondTargetId('');
-                    setCopyCardId('');
-                  }}
-                  options={[
-                    ...(selectedCard.usable !== false
-                      ? [{ value: 'use', label: '使用卡牌' }]
-                      : []),
-                    { value: 'gift', label: '赠送给队友' },
-                    ...(conversionRules?.fuse[selectedCard.rarity] ? [{ value: 'fuse', label: '融卡' }] : []),
-                    ...(conversionRules?.split[selectedCard.rarity] ? [{ value: 'split', label: '拆卡' }] : []),
-                  ]}
-                />
-
-                {conversionMode && conversionRule && game && !conversion.pending && (
-                  <CardConversionForm
-                    key={`${selectedCard.id}:${conversionMode}`}
-                    mode={conversionMode}
-                    card={selectedCard}
-                    rule={conversionRule}
-                    collection={sortedCollection}
-                    balance={game.points.balance}
-                    starved={starved}
-                    busy={Boolean(busyAction)}
-                    error={conversion.error}
-                    onSubmit={conversion.submit}
+        <DrawerBackdrop className={styles.detailBackdrop} />
+        <DrawerContent className={styles.detailDrawer}>
+          <DrawerHeader className={styles.detailHeader}>
+            <DrawerTitle className={styles.detailTitle}>
+              {selectedCard?.name ?? selectedCard?.id ?? '卡牌详情'}
+              {selectedCard && (
+                <span className={`${styles.rarityChip} ${styles[`rarityChip${selectedCard.rarity}`]}`}>
+                  {RARITY_LABEL[selectedCard.rarity]}
+                </span>
+              )}
+            </DrawerTitle>
+            <DrawerClose variant="icon" aria-label="关闭" disabled={Boolean(busyAction)} />
+          </DrawerHeader>
+          {selectedCard && (
+            <div className={styles.detailLayout}>
+              <div className={`${styles.detailHero} ${styles[`rarityBorder${selectedCard.rarity}`]}`}>
+                <div className={styles.detailArtWrap}>
+                  <CardArtwork
+                    cardId={selectedCard.id}
+                    unlocked={selectedCard.unlocked}
+                    rarity={selectedCard.rarity}
+                    alt={selectedCard.name ?? selectedCard.id}
                   />
-                )}
-
-                {isCopyCardUse && (
-                  <div className={styles.selectRow}>
-                    {renderCopyableCards()}
+                </div>
+                <div className={styles.detailBody}>
+                  <div className={styles.detailMeta}>
+                    {selectedCard.type && <span>{selectedCard.type}</span>}
+                    <span>当前持有 ×{selectedCard.quantity}</span>
+                    {selectedCard.stat && <Tag tone="brand">{selectedCard.stat}</Tag>}
                   </div>
-                )}
+                  <p className={styles.detailEffect}>{selectedCard.effect || selectedCard.summary}</p>
+                  {selectedCard.detail && <p className={styles.detailDesc}>{selectedCard.detail}</p>}
+                </div>
+              </div>
 
-                {needsTarget && (
-                  <div className={styles.selectRow}>
-                    <MemberCombobox
-                      label={actionMode === 'gift' ? '选择受赠队友' : '选择目标成员'}
-                      placeholder="输入姓名、Handle 或届别搜索…"
-                      value={targetId}
-                      options={memberOptions}
-                      onChange={setTargetId}
-                    />
-                    {actionMode === 'use' && effectiveTargetMode === 'two' && (
-                      <MemberCombobox
-                        label="第二目标成员"
-                        placeholder="搜索第二目标成员…"
-                        value={secondTargetId}
-                        options={memberOptions.filter((p) => p.id !== targetId)}
-                        onChange={setSecondTargetId}
-                      />
+              <div className={styles.detailActionsBox}>
+                {pendingRecovery}
+                {selectedCard.quantity > 0 ? <>
+                  <SegmentedControl
+                    aria-label="卡牌操作"
+                    className={styles.actionModes}
+                    size="lg"
+                    value={actionMode}
+                    onValueChange={(v) => {
+                      if (busyAction || v === actionMode) return;
+                      conversion.clearError();
+                      setActionMode(v as typeof actionMode);
+                    }}
+                    options={[
+                      ...(selectedCard.usable !== false ? [{ value: 'use', label: '使用卡牌' }] : []),
+                      { value: 'gift', label: '赠送给队友' },
+                      ...(conversionRules?.fuse[selectedCard.rarity] ? [{ value: 'fuse', label: '融卡' }] : []),
+                      ...(conversionRules?.split[selectedCard.rarity] ? [{ value: 'split', label: '拆卡' }] : []),
+                    ].map((option) => ({ ...option, disabled: Boolean(busyAction) }))}
+                  />
+                  <div key={actionMode} className={styles.actionView}>
+                    {conversionMode && conversionRule && game && (
+                      <div hidden={Boolean(conversion.pending)}>
+                        <CardConversionForm
+                          mode={conversionMode}
+                          card={selectedCard}
+                          rule={conversionRule}
+                          collection={sortedCollection}
+                          balance={game.points.balance}
+                          starved={starved}
+                          busy={Boolean(busyAction || conversion.pending)}
+                          error={conversion.error}
+                          onSubmit={conversion.submit}
+                        />
+                      </div>
+                    )}
+                    {isCopyCardUse && renderCopyableCards()}
+                    {insufficientTargets && (
+                      <Callout tone="info">
+                        {actionMode === 'gift' ? '当前没有可受赠的队友。'
+                          : needsDonor ? '除接收者外，还需要另一名同年级队友提供时长。'
+                          : needsSecondTarget ? '这张卡牌需要两名不同的同年级成员，可以包括自己。'
+                          : '当前没有可选择的同年级队友。'}
+                      </Callout>
+                    )}
+                    {needsTarget && !insufficientTargets && (
+                      <div className={styles.memberFields} onKeyDown={handleMemberKeys}>
+                        <MemberCombobox
+                          label={actionMode === 'gift' ? '选择受赠队友' : '选择目标成员'}
+                          placeholder="输入姓名、Handle 或届别搜索…"
+                          value={target?.id ?? ''}
+                          disabled={Boolean(busyAction)}
+                          options={needsSecondTarget ? eligibleMembers.filter((p) => p.id !== secondTarget?.id) : eligibleMembers}
+                          onChange={actionMode === 'gift' ? setGiftTargetId : setUseTargetId}
+                        />
+                        {needsSecondTarget && (
+                          <MemberCombobox
+                            label="第二目标成员"
+                            placeholder="搜索第二目标成员…"
+                            value={secondTarget?.id ?? ''}
+                            disabled={Boolean(busyAction)}
+                            options={eligibleMembers.filter((p) => p.id !== target?.id)}
+                            onChange={setSecondTargetId}
+                          />
+                        )}
+                      </div>
+                    )}
+                    {!conversionMode && (
+                      <div className={styles.detailFooter}>
+                        <Button
+                          variant="primary"
+                          icon={actionMode === 'gift' ? <Gift size={14} /> : <Wand2 size={14} />}
+                          aria-busy={Boolean(busyAction)}
+                          disabled={Boolean(busyAction) || !canExecute}
+                          onClick={() => actionMode === 'gift' ? setConfirmGift(true) : void handleExecuteCardAction()}
+                        >
+                          {actionMode === 'gift' ? '确认赠送' : '发动卡牌'}
+                        </Button>
+                      </div>
                     )}
                   </div>
-                )}
-
-                <OrbitAlertDialog open={confirmGift} onOpenChange={setConfirmGift} title="赠送卡牌"
-                  description={`将「${selectedCard.name}」赠送给 ${memberOptions.find(member => member.id === targetId)?.name ?? targetId}，送出后无法收回。`}
-                  confirmLabel="确认赠送" confirmVariant="primary" onConfirm={async () => { await handleExecuteCardAction(); setConfirmGift(false); }} />
-                {!conversionMode && (
-                  <div className={styles.detailFooter}>
-                    <Button
-                      variant="primary"
-                      size="sm"
-                      icon={actionMode === 'gift' ? <Gift size={14} /> : <Wand2 size={14} />}
-                      aria-busy={Boolean(busyAction)} disabled={Boolean(busyAction)}
-                      onClick={() => actionMode === 'gift' && targetId ? setConfirmGift(true) : void handleExecuteCardAction()}
-                    >
-                      {actionMode === 'gift' ? '确认赠送' : '发动卡牌'}
-                    </Button>
-                  </div>
+                  <OrbitAlertDialog
+                    open={confirmGift}
+                    onOpenChange={setConfirmGift}
+                    title="赠送卡牌"
+                    description={target ? `将「${selectedCard.name}」赠送给 ${target.name}，送出后无法收回。` : '队友名单已变更，请重新选择。'}
+                    confirmLabel="确认赠送"
+                    confirmVariant="primary"
+                    confirmDisabled={!canExecute}
+                    busy={Boolean(busyAction)}
+                    onConfirm={handleExecuteCardAction}
+                  />
+                </> : (
+                  <Callout tone="info">背包里没有这张卡牌，获得后即可操作。</Callout>
                 )}
               </div>
-            )}
-          </div>
-        )}
-      </OrbitModalDialog>
+            </div>
+          )}
+        </DrawerContent>
+      </Drawer>
 
       <OrbitModalDialog
         open={batchFuseOpen && showBatchFuse}

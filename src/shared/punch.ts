@@ -766,6 +766,8 @@ export interface CardGameView {
     currentSsrRateBps?: number;
   };
   collection: CardCollectionItem[];
+  /** 当前用户在 players 中的考勤 ID，旧服务端可能不返回。 */
+  viewerPlayerId?: string;
   players: CardGamePlayer[];
   requiredEnrollYears?: number[];
   statuses: {

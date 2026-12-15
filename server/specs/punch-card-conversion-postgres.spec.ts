@@ -87,7 +87,9 @@ test.skipIf(!dsn)('单次和批量融卡隔离回执，并在同一事务内结�
       ledger, titles as unknown as PunchTitlesService, {} as S3StorageService, cfg,
     );
     const controller = new PunchCardsController(cards, usersService);
-    const { conversionViewer } = await cards.getMe(actor);
+    const { conversionViewer, viewerPlayerId, players } = await cards.getMe(actor);
+    expect(viewerPlayerId).toBe(actor.userId);
+    expect(players.find((player) => player.id === viewerPlayerId)?.username).toBe(actor.username);
     const cardId = toPublicCardId('n-shield');
     const input = {
       action: 'fuse', cardId, secondCardId: cardId, boost: true, conversionScope: conversionViewer.scope,
