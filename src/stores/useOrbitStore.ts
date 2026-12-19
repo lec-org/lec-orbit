@@ -1553,7 +1553,7 @@ export const useOrbitStore = create<OrbitStoreState>((set, get) => ({
     const message = typeof payload.message === 'string' ? payload.message.trim() : undefined;
     const modeRaw = payload.mode;
     const mode: MiniAppDisplayMode | undefined =
-      modeRaw === 'sidepanel' || modeRaw === 'workspace' || modeRaw === 'standalone'
+      modeRaw === 'sidepanel' || modeRaw === 'workspace' || modeRaw === 'standalone' || modeRaw === 'overlay'
         ? modeRaw
         : undefined;
     const meta =

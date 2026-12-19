@@ -1132,6 +1132,10 @@ export class MiniAppsService implements OnModuleDestroy {
       functionBundle?: ExtractedFunctionBundle;
     },
   ): Promise<MiniAppCatalogDTO> {
+    if (['orbit-desktop-pet', 'orbit-floating-ball'].includes(input.manifest.id) &&
+        (user.isTestAccount || !hasPermission(user, OrbitPermission.MiniappManage))) {
+      throw new ForbiddenException('官方悬浮应用仅限工坊管理员发布');
+    }
     const verId = randomUUID();
     const status = input.directPublish ? 'approved' : 'pending';
 

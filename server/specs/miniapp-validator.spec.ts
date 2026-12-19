@@ -85,3 +85,16 @@ describe('工坊 Manifest 与 ZIP 构建包安全校验', () => {
     expect(isAllowedGitHubReleaseUrl('http://github.com/lec-org/demo/app.zip')).toBe(false);
   });
 });
+
+it('仅允许官方独占悬浮窗口并保留小尺寸', () => {
+  const input = {
+    id: 'orbit-desktop-pet', name: 'Pet', version: '1.0.0',
+    window: { defaultMode: 'overlay', supportedModes: ['overlay'], width: 128, height: 150,
+      sidepanelWidth: 400, resizable: false, allowFullscreen: false },
+    permissions: { scopes: ['window.overlay'], networkDomains: [] },
+  };
+  expect(normalizeAndValidateManifest(input).window.width).toBe(128);
+  expect(() => normalizeAndValidateManifest({ ...input, id: 'other' })).toThrow();
+  expect(() => normalizeAndValidateManifest({ ...input, permissions: undefined })).toThrow();
+  expect(() => normalizeAndValidateManifest({ ...input, window: { ...input.window, height: 641 } })).toThrow();
+});

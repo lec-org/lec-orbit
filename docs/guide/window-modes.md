@@ -72,3 +72,11 @@ sdk.lifecycle.onResume(() => {
   audioEngine.unmuteAll();
 });
 ```
+
+## 官方桌面悬浮窗
+
+独占模式 `overlay` 仅供工坊管理员提交的 `orbit-desktop-pet` 和 `orbit-floating-ball` 使用。清单同时声明 `window.defaultMode: "overlay"`、`window.supportedModes: ["overlay"]` 和 `permissions.scopes` 中的 `window.overlay`。宽高均为 48 至 640 的整数。
+
+启动时需要联网核对当前已上架的 release 包 SHA-256。开发 URL、本地目录、旧版本及普通窗口切换不能进入此模式。先升级服务端与宿主，再上架应用。旧客户端不支持此模式。
+
+通过 `orbitSDK.overlay` 调用 `startDrag()`、`endDrag()`、`snapToEdge()`、`setClickThrough(boolean)` 和 `resize(width, height)`。指针取消时也要结束拖动。应用应提供键盘可用的关闭入口。

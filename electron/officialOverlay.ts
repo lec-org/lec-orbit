@@ -1,0 +1,15 @@
+import { getOrbitEndpoints } from '../src/shared/env';
+
+export async function verifyOfficialOverlay(appId: string, sha256: string, token: string | null): Promise<void> {
+  if (!token || !['orbit-desktop-pet', 'orbit-floating-ball'].includes(appId) || !/^[a-f0-9]{64}$/i.test(sha256)) {
+    throw new Error('仅允许登录后启动官方悬浮应用');
+  }
+  const response = await fetch(`${getOrbitEndpoints().orbitApiBase}/api/v1/apps/${appId}/overlay-release`, {
+    headers: { Authorization: `Bearer ${token}` },
+    redirect: 'error',
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (!response.ok || (await response.json()).sha256 !== sha256.toLowerCase()) {
+    throw new Error('无法验证官方悬浮应用，请联网更新至已审核的上架版本');
+  }
+}

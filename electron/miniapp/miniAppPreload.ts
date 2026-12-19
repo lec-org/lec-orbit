@@ -183,6 +183,13 @@ const orbitSDK = {
   sdkVersion: '1.3.0' as const,
   isOrbit: true as const,
 
+  overlay: {
+    startDrag: () => ipcRenderer.invoke('orbit:sdk:overlay', { action: 'startDrag' }),
+    endDrag: () => ipcRenderer.invoke('orbit:sdk:overlay', { action: 'endDrag' }),
+    snapToEdge: () => ipcRenderer.invoke('orbit:sdk:overlay', { action: 'snapToEdge' }),
+    setClickThrough: (ignore: boolean) => ipcRenderer.invoke('orbit:sdk:overlay', { action: 'setClickThrough', ignore }),
+    resize: (width: number, height: number) => ipcRenderer.invoke('orbit:sdk:overlay', { action: 'resize', width, height }),
+  },
   env: {
     getInfo: (): Promise<OrbitSdkEnvInfo> => ipcRenderer.invoke('orbit:sdk:env:getInfo'),
     getTheme: (): Promise<OrbitSdkTheme> => ipcRenderer.invoke('orbit:sdk:env:getTheme'),

@@ -27,7 +27,7 @@ const FN_CODE_EXTS = new Set(['.ts', '.js', '.mjs']);
 
 const VALID_TYPES = new Set(['miniapp', 'minigame']);
 const VALID_ENGINES = new Set(['web', 'cocos', 'unity', 'godot', 'other']);
-const VALID_MODES = new Set(['sidepanel', 'workspace', 'standalone']);
+const VALID_MODES = new Set(['sidepanel', 'workspace', 'standalone', 'overlay']);
 const VALID_SCOPES = new Set([
   'user.profile',
   'storage.cloud',
@@ -39,6 +39,7 @@ const VALID_SCOPES = new Set([
   'economy.spend',
   'cloud.functions',
   'realtime.room',
+  'window.overlay',
 ]);
 
 export interface MiniAppFunctionsManifest {
@@ -175,9 +176,17 @@ export function normalizeAndValidateManifest(raw: Partial<MiniAppManifest>): Min
     rawWin.sidepanelWidth && rawWin.sidepanelWidth >= 320 && rawWin.sidepanelWidth <= 640
       ? rawWin.sidepanelWidth
       : 400;
-  const width =
+  const overlay = defaultMode === 'overlay';
+  if (overlay || supportedModes.includes('overlay')) {
+    if (!overlay || supportedModes.length !== 1 || supportedModes[0] !== 'overlay' ||
+        !['orbit-desktop-pet', 'orbit-floating-ball'].includes(id) ||
+        ![rawWin.width, rawWin.height].every(n => typeof n === 'number' && Number.isInteger(n) && n >= 48 && n <= 640)) {
+      throw new Error('仅官方应用可独占悬浮模式，宽高限制为 48–640');
+    }
+  }
+  const width = overlay ? rawWin.width! :
     rawWin.width && rawWin.width >= 360 && rawWin.width <= 2560 ? rawWin.width : 1120;
-  const height =
+  const height = overlay ? rawWin.height! :
     rawWin.height && rawWin.height >= 480 && rawWin.height <= 1600 ? rawWin.height : 720;
 
   const rawRt = raw.runtime ?? ({} as Partial<MiniAppManifest['runtime']>);
@@ -190,6 +199,7 @@ export function normalizeAndValidateManifest(raw: Partial<MiniAppManifest>): Min
   const scopes = Array.isArray(rawPerms.scopes)
     ? rawPerms.scopes
     : ['user.profile', 'storage.cloud'];
+  if (overlay !== scopes.includes('window.overlay')) throw new Error('悬浮模式与 window.overlay 权限必须同时声明');
   for (const sc of scopes) {
     if (!VALID_SCOPES.has(sc)) {
       throw new Error(`不支持的权限范围：${sc}`);

@@ -1,4 +1,6 @@
 import { MiniAppInstallStage, MiniAppKind } from '../../src/shared/business-enums';
+import { verifyOfficialOverlay } from '../officialOverlay';
+import { createOverlay } from './overlay';
 import { WorkspaceDisplayMode } from '../../src/shared/business-enums';
 /**
  * Orbit 工坊三态无损容器管理器（MiniAppContainerManager）：
@@ -82,6 +84,7 @@ interface ActiveProtocolTarget {
 }
 
 interface RunningMiniAppInstance {
+  overlayDispatch?: ReturnType<typeof createOverlay>['dispatch'];
   appId: string;
   manifest: OrbitAppManifest;
   source: MiniAppLaunchSource;
@@ -211,7 +214,7 @@ export class MiniAppContainerManager {
         inst.view.webContents.send('orbit:sdk:event:themeChanged', resolved);
       }
       if (inst.standaloneWindow && !inst.standaloneWindow.isDestroyed()) {
-        if (process.platform !== 'darwin' && typeof inst.standaloneWindow.setTitleBarOverlay === 'function') {
+        if (!inst.overlayDispatch && process.platform !== 'darwin' && typeof inst.standaloneWindow.setTitleBarOverlay === 'function') {
           inst.standaloneWindow.setTitleBarOverlay({
             color: '#00000000',
             symbolColor: resolved === 'dark' ? '#e2e8f0' : '#334155',
@@ -288,6 +291,14 @@ export class MiniAppContainerManager {
       }
       return inst;
     };
+
+    ipcMain.handle('orbit:sdk:overlay', (event, command) => {
+      const inst = resolveCaller(event.sender.id);
+      if (!inst.overlayDispatch || event.senderFrame !== event.sender.mainFrame || event.sender !== inst.view.webContents) {
+        throw new Error('未授权的悬浮窗口调用');
+      }
+      return inst.overlayDispatch(command);
+    });
 
     ipcMain.handle('orbit:sdk:env:getInfo', (event) => {
       const inst = resolveCaller(event.sender.id);
@@ -1401,7 +1412,17 @@ export class MiniAppContainerManager {
     if (!installed) {
       throw new Error(`未找到已安装的应用：${input.appId}`);
     }
+    const verifiedOverlay = installed.manifest.window.supportedModes.includes(WorkspaceDisplayMode.Overlay);
+    if (verifiedOverlay) {
+      if (input.appId !== installed.manifest.id) throw new Error('悬浮应用 ID 不匹配');
+      const scope = this.deps.getScopeKey();
+      await verifyOfficialOverlay(input.appId, installed.sha256.toLowerCase(), await this.deps.getOrbitApiToken());
+      if (scope !== this.deps.getScopeKey() || this.deps.packageManager.getInstalled(input.appId)?.installDir !== installed.installDir) {
+        throw new Error('账号或应用已变更，请重新打开');
+      }
+    }
     return this.mountBundle({
+      verifiedOverlay,
       manifest: installed.manifest,
       rootDir: installed.installDir,
       source: 'installed',
@@ -1457,6 +1478,7 @@ export class MiniAppContainerManager {
   }
 
   private mountBundle(params: {
+    verifiedOverlay?: boolean;
     manifest: OrbitAppManifest;
     rootDir?: string;
     devUrl?: string;
@@ -1470,6 +1492,12 @@ export class MiniAppContainerManager {
     const { manifest } = params;
     const appId = manifest.id;
 
+    const overlay = manifest.window.supportedModes.includes(WorkspaceDisplayMode.Overlay);
+    if (overlay && (!params.verifiedOverlay || params.source !== 'installed' ||
+      manifest.window.supportedModes.length !== 1 || !manifest.permissions.scopes.includes('window.overlay'))) {
+      throw new Error('悬浮模式仅限经过验证的官方独占悬浮应用');
+    }
+
     // 若已在运行且源路径/版本变动，先平滑关闭旧实例再重建
     if (this.instances.has(appId)) {
       this.close(appId);
@@ -1478,7 +1506,7 @@ export class MiniAppContainerManager {
     const targetMode = this.pickInitialMode(manifest, params.requestedMode);
     this.evictConflictingHostSlot(targetMode, appId);
 
-    const partition = `persist:orbit-app-${appId}`;
+    const partition = overlay ? `orbit-overlay-${appId}` : `persist:orbit-app-${appId}`;
     this.ensurePartitionProtocol(appId, partition);
     if (params.rootDir) {
       this.protocolTargets.set(appId, { rootDir: params.rootDir, manifest });
@@ -1552,7 +1580,7 @@ export class MiniAppContainerManager {
     });
 
     wc.on('will-navigate', (event, navUrl) => {
-      if (navUrl.startsWith(allowedOrigin)) return;
+      if (navUrl.startsWith(allowedOrigin + '/')) return;
       event.preventDefault();
       if (navUrl.startsWith('https://') || navUrl.startsWith('http://')) {
         void shell.openExternal(navUrl);
@@ -1588,7 +1616,22 @@ export class MiniAppContainerManager {
       params.devUrl ??
       `${MINIAPP_PROTOCOL_SCHEME}://${appId}/${manifest.entry.replace(/^\/+/, '')}`;
 
-    if (targetMode === WorkspaceDisplayMode.Standalone) {
+    if (overlay) {
+      try {
+        const { win, dispatch } = createOverlay(view, manifest.window.width, manifest.window.height);
+        instance.standaloneWindow = win;
+        instance.overlayDispatch = dispatch;
+        win.once('closed', () => {
+          if (instance.standaloneWindow === win) {
+            instance.standaloneWindow = null;
+            this.close(appId);
+          }
+        });
+      } catch (error) {
+        this.close(appId);
+        throw error;
+      }
+    } else if (targetMode === WorkspaceDisplayMode.Standalone) {
       this.attachToStandaloneWindow(instance);
     } else {
       this.syncMainWindowHostedViews();
@@ -1600,7 +1643,7 @@ export class MiniAppContainerManager {
   }
 
   private evictConflictingHostSlot(targetMode: MiniAppDisplayMode, incomingAppId: string): void {
-    if (targetMode === WorkspaceDisplayMode.Standalone) return;
+    if (targetMode === WorkspaceDisplayMode.Standalone || targetMode === WorkspaceDisplayMode.Overlay) return;
     const conflict = this.findByMode(targetMode);
     if (conflict && conflict.appId !== incomingAppId) {
       this.close(conflict.appId);
@@ -1618,6 +1661,9 @@ export class MiniAppContainerManager {
       return this.toState(inst);
     }
 
+    if (inst.overlayDispatch || nextMode === WorkspaceDisplayMode.Overlay) {
+      throw new Error('悬浮窗口不能与普通窗口互相切换');
+    }
     this.evictConflictingHostSlot(nextMode, appId);
 
     const prevMode = inst.mode;
@@ -1768,7 +1814,7 @@ export class MiniAppContainerManager {
     if (!mainWin || mainWin.isDestroyed()) return;
 
     for (const inst of this.instances.values()) {
-      if (inst.mode === WorkspaceDisplayMode.Standalone) continue;
+      if (inst.standaloneWindow) continue;
       if (inst.view.webContents.isDestroyed()) continue;
 
       const targetBounds =
@@ -1813,7 +1859,7 @@ export class MiniAppContainerManager {
   }
 
   private focusInstance(inst: RunningMiniAppInstance): void {
-    if (inst.mode === WorkspaceDisplayMode.Standalone && inst.standaloneWindow && !inst.standaloneWindow.isDestroyed()) {
+    if (inst.standaloneWindow && !inst.standaloneWindow.isDestroyed()) {
       if (inst.standaloneWindow.isMinimized()) inst.standaloneWindow.restore();
       inst.standaloneWindow.show();
       inst.standaloneWindow.focus();
@@ -1846,7 +1892,7 @@ export class MiniAppContainerManager {
 
   toggleFullscreen(appId: string): void {
     const inst = this.instances.get(appId);
-    if (!inst || !inst.standaloneWindow || inst.standaloneWindow.isDestroyed()) return;
+    if (!inst || inst.overlayDispatch || !inst.standaloneWindow || inst.standaloneWindow.isDestroyed()) return;
     inst.standaloneWindow.setFullScreen(!inst.standaloneWindow.isFullScreen());
   }
 
@@ -1963,7 +2009,7 @@ export class MiniAppContainerManager {
   /** 主窗口关闭时回收依附在主窗口上的小程序视图，保留或一并销毁全部容器。 */
   destroyMainWindowHostedApps(): void {
     for (const inst of [...this.instances.values()]) {
-      if (inst.mode !== WorkspaceDisplayMode.Standalone) {
+      if (!inst.standaloneWindow) {
         this.close(inst.appId);
       }
     }

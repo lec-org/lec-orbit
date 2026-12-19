@@ -49,7 +49,7 @@ const SendInviteSchema = z.object({
   roomId: z.string().trim().min(1, '请提供房间号').max(128, '房间号最长 128 字符'),
   roomName: z.string().trim().max(64).optional(),
   message: z.string().trim().max(140).optional(),
-  mode: z.enum(['sidepanel', 'workspace', 'standalone']).optional(),
+  mode: z.enum(['sidepanel', 'workspace', 'standalone', 'overlay']).optional(),
   expiresInSeconds: z.number().int().min(60).max(3600).optional(),
   meta: z.record(z.string(), z.unknown()).optional(),
   appNameHint: z.string().trim().max(80).optional(),
@@ -160,6 +160,18 @@ export class MiniAppsController {
       sort: sort?.trim(),
       type: type?.trim(),
     });
+  }
+
+  @Get('apps/:id/overlay-release')
+  async overlayRelease(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    const app = await this.service.getDetail(user, id);
+    const version = app.activeVersion;
+    if (!['orbit-desktop-pet', 'orbit-floating-ball'].includes(id) ||
+        app.status !== 'published' || version?.status !== 'approved' || version.channel !== 'release' ||
+        (version.manifest as { window?: { defaultMode?: string } }).window?.defaultMode !== 'overlay') {
+      return { sha256: null };
+    }
+    return { sha256: version.bundleSha256 };
   }
 
   @Get('apps/:id')

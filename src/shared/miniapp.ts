@@ -9,7 +9,7 @@ export type MiniAppType = z.infer<typeof MiniAppTypeSchema>;
 export const MiniAppEngineSchema = z.enum(['web', 'cocos', 'unity', 'godot', 'other']);
 export type MiniAppEngine = z.infer<typeof MiniAppEngineSchema>;
 
-export const MiniAppDisplayModeSchema = z.enum(['sidepanel', 'workspace', 'standalone']);
+export const MiniAppDisplayModeSchema = z.enum(['sidepanel', 'workspace', 'standalone', 'overlay']);
 export type MiniAppDisplayMode = z.infer<typeof MiniAppDisplayModeSchema>;
 
 export const MiniAppIsolationPolicySchema = z.enum(['credentialless', 'require-corp']);
@@ -26,6 +26,7 @@ export const MiniAppPermissionScopeSchema = z.enum([
   'economy.spend',
   'cloud.functions',
   'realtime.room',
+  'window.overlay',
 ]);
 export type MiniAppPermissionScope = z.infer<typeof MiniAppPermissionScopeSchema>;
 
@@ -79,8 +80,8 @@ export const MiniAppWindowConfigSchema = z
       .min(1)
       .default([WorkspaceDisplayMode.Sidepanel, WorkspaceDisplayMode.Workspace, WorkspaceDisplayMode.Standalone]),
     sidepanelWidth: z.number().int().min(320).max(640).default(400),
-    width: z.number().int().min(360).max(2560).default(1120),
-    height: z.number().int().min(480).max(1600).default(720),
+    width: z.number().int().min(48).max(2560).default(1120),
+    height: z.number().int().min(48).max(1600).default(720),
     resizable: z.boolean().default(true),
     aspectRatio: z.string().max(16).optional(),
     allowFullscreen: z.boolean().default(true),
@@ -93,7 +94,11 @@ export const MiniAppWindowConfigSchema = z
     height: 720,
     resizable: true,
     allowFullscreen: true,
-  });
+  })
+  .refine(w => w.supportedModes.includes('overlay') || w.defaultMode === 'overlay'
+    ? w.defaultMode === 'overlay' && w.supportedModes.length === 1 && w.supportedModes[0] === 'overlay'
+      && w.width <= 640 && w.height <= 640
+    : w.width >= 360 && w.height >= 480, '悬浮窗须独占窗口模式且宽高在 48–640 之间，普通窗口至少 360×480');
 
 export const MiniAppRuntimeConfigSchema = z
   .object({
@@ -182,7 +187,9 @@ export const OrbitAppManifestSchema = z.object({
   runtime: MiniAppRuntimeConfigSchema,
   permissions: MiniAppPermissionsSchema,
   functions: MiniAppFunctionsConfigSchema.optional(),
-});
+}).refine(m => m.window.defaultMode === 'overlay'
+  ? ['orbit-desktop-pet', 'orbit-floating-ball'].includes(m.id) && m.permissions.scopes.includes('window.overlay')
+  : !m.permissions.scopes.includes('window.overlay'), '仅官方悬浮应用可声明 window.overlay');
 export type OrbitAppManifest = z.infer<typeof OrbitAppManifestSchema>;
 
 export type MiniAppLaunchSource = 'builtin' | 'installed' | 'local-dir' | 'dev-url';
@@ -439,5 +446,6 @@ export function modeDisplayLabel(mode: MiniAppDisplayMode): string {
     [WorkspaceDisplayMode.Sidepanel]: '右侧伴随栏',
     [WorkspaceDisplayMode.Workspace]: '主区全幅',
     [WorkspaceDisplayMode.Standalone]: '独立窗口',
+    [WorkspaceDisplayMode.Overlay]: '桌面悬浮窗',
   }[mode];
 }

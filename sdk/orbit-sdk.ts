@@ -5,7 +5,7 @@
  */
 
 export type OrbitTheme = 'light' | 'dark';
-export type OrbitDisplayMode = 'sidepanel' | 'workspace' | 'standalone';
+export type OrbitDisplayMode = 'sidepanel' | 'workspace' | 'standalone' | 'overlay';
 export type OrbitEconomyAsset = 'coin' | 'punch_minutes';
 
 export interface OrbitWalletSummary {
@@ -226,6 +226,13 @@ export interface OrbitEnvInfo {
 export interface OrbitSDK {
   sdkVersion: '1.3.0' | '1.2.0' | '1.1.0' | '1.0.0';
   isOrbit: boolean;
+  overlay: {
+    startDrag(): Promise<void>;
+    endDrag(): Promise<void>;
+    snapToEdge(): Promise<'left' | 'right' | 'top' | 'bottom'>;
+    setClickThrough(ignore: boolean): Promise<void>;
+    resize(width: number, height: number): Promise<void>;
+  };
   env: {
     getInfo: () => Promise<OrbitEnvInfo>;
     getTheme: () => Promise<OrbitTheme>;
@@ -298,6 +305,13 @@ function createBrowserFallbackSDK(): OrbitSDK {
   return {
     sdkVersion: '1.3.0',
     isOrbit: false,
+    overlay: {
+      startDrag: async () => {},
+      endDrag: async () => {},
+      snapToEdge: async () => 'right',
+      setClickThrough: async () => {},
+      resize: async () => {},
+    },
     env: {
       getInfo: async () => ({
         appId: 'browser-dev',
