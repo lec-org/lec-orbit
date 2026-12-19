@@ -51,7 +51,8 @@ class FakeWebContentsView {
 }
 
 mock.module('electron', () => ({
-  app: { getVersion: () => '0.2.4-test' },
+  Notification: class {},
+  app: { getPath: () => '.', getVersion: () => '0.2.4-test' },
   screen: {},
   BrowserWindow: class {},
   clipboard: { writeText: () => {} },

@@ -89,6 +89,7 @@ test('主进程注册文档渠道，只转发主窗口合法提示，退出先�
   mock.module('../electron/miniapp/containerManager', () => ({
     registerMiniAppProtocolScheme() {},
     MiniAppContainerManager: class {
+      reminders = { start() {}, stop() {} };
       registerSdkIpcHandlers() {}
       onRuntimeChanged() {}
       syncTheme() {}
