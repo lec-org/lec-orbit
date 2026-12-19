@@ -29,12 +29,19 @@ app.whenReady().then(async () => {
   const record = { appId, installDir, manifest, sha256 };
   let checkedIn = false;
   let networkAllowed = true;
+  let studioNetwork = true;
+  let refreshes = 0;
   let walletUpdates = 0;
   const manager = new MiniAppContainerManager({
     notifyPetWalletChanged: () => { walletUpdates++; },
     getFloatingState: () => ({ checkedIn, elapsedSeconds: 120, weekSeconds: 120, weekTargetSeconds: 3600,
       authenticated: true, networkAllowed, statusLabel: checkedIn ? '专注中' : '未打卡' }),
     submitPunch: (action: string) => {
+      if (action === 'refresh') {
+        refreshes++;
+        networkAllowed = studioNetwork;
+        return { ok: true };
+      }
       assert.equal(action, checkedIn ? 'checkOut' : 'checkIn');
       checkedIn = !checkedIn;
       return { ok: true, message: checkedIn ? 'OK' : '已按最后有效时间结算' };
@@ -116,7 +123,8 @@ app.whenReady().then(async () => {
     await until('document.getElementById("elapsed").textContent === "00:05"');
     assert.equal(await run('document.getElementById("summary").textContent'), '本周 00:05 · 专注中');
     await run('Date.now = window.realNow; void 0');
-    networkAllowed = false;
+    assert.equal(refreshes, 0);
+    studioNetwork = false;
     await run('document.getElementById("refresh").click()');
     await until('!document.getElementById("refresh").disabled && !document.getElementById("primary").disabled');
     assert.equal(await run('document.getElementById("elapsed").textContent'), '00:02');
@@ -129,6 +137,12 @@ app.whenReady().then(async () => {
     }
     await until('document.getElementById("due").innerText === "该喝水啦 · 该活动啦"');
     assert.equal(await run('document.getElementById("status").textContent'), '已按最后有效时间结算');
+    assert.equal(refreshes, 1);
+    studioNetwork = true;
+    await run('document.getElementById("refresh").click()');
+    await until('!document.getElementById("refresh").disabled && !document.getElementById("primary").disabled');
+    assert.equal(refreshes, 2);
+    assert(!checkedIn);
     for (const theme of ['dark', 'light'] as const) {
       nativeTheme.themeSource = theme;
       await until(`matchMedia('(prefers-color-scheme: ${theme})').matches`);

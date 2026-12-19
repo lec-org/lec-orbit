@@ -203,6 +203,7 @@ const orbitSDK = {
   },
   floating: {
     getState: () => ipcRenderer.invoke('orbit:sdk:floating:state'),
+    refreshState: () => ipcRenderer.invoke('orbit:sdk:floating:refresh'),
     submitPunch: (action: string) => ipcRenderer.invoke('orbit:sdk:floating:punch', action),
     openMain: () => ipcRenderer.invoke('orbit:sdk:floating:openMain'),
     onStateChanged: (listener: (input: unknown) => void) => {

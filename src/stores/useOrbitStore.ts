@@ -244,7 +244,7 @@ interface OrbitStoreState {
   popOverlay: () => void;
   refreshDocRecents: (query?: string) => Promise<void>;
   refreshNetworkStatus: (forceWifiScan?: boolean) => Promise<NetworkPolicyStatus | null>;
-  refreshPunchData: (options?: { notifyOnError?: boolean; afterWrite?: boolean }) => Promise<void>;
+  refreshPunchData: (options?: { notifyOnError?: boolean; afterWrite?: boolean; forceWifiScan?: boolean }) => Promise<boolean>;
   refreshStudioMembers: (force?: boolean) => Promise<void>;
   refreshCardGame: (options?: { afterWrite?: boolean; silent?: boolean }) => Promise<void>;
   setCardGame: (game: CardGameView) => void;
@@ -1035,7 +1035,7 @@ export const useOrbitStore = create<OrbitStoreState>((set, get) => ({
   },
 
   refreshPunchData: (options) => {
-    if (!get().auth.authenticated) return Promise.resolve();
+    if (!get().auth.authenticated) return Promise.resolve(false);
     const task = readStore(get(), 'punch/dashboard', async (isCurrent) => {
       punchErrorRequested = Boolean(options?.notifyOnError);
       lastPunchSyncAt = Date.now();
@@ -1043,9 +1043,9 @@ export const useOrbitStore = create<OrbitStoreState>((set, get) => ({
       try {
         const [dashboard, [networkStatus]] = await Promise.all([
           punchApi.fetchDashboardToday(undefined, undefined, undefined, isCurrent),
-          Promise.allSettled([punchApi.fetchNetworkStatus()]),
+          Promise.allSettled([punchApi.fetchNetworkStatus(options?.forceWifiScan)]),
         ]);
-        if (!isCurrent()) return;
+        if (!isCurrent()) return false;
         const [attendance, teamActive, weeklyStats, records, points, teamRanking, teamEvents, notifications, myTitles] = dashboard;
         const results = [...dashboard, networkStatus];
 
@@ -1113,7 +1113,7 @@ export const useOrbitStore = create<OrbitStoreState>((set, get) => ({
         if (nextAttendance) {
           void getOrbitClient().storage.setCache('punch:attendance', nextAttendance);
         }
-        void getOrbitClient().system.updateTrayPunch({
+        const traySync = getOrbitClient().system.updateTrayPunch({
           ...punchClockSummary(nextAttendance, nextWeekly, Date.now()),
           networkAllowed: nextNetwork ? nextNetwork.allowed : true,
           authenticated: get().auth.authenticated,
@@ -1134,8 +1134,10 @@ export const useOrbitStore = create<OrbitStoreState>((set, get) => ({
           notifications: notifications.status === 'fulfilled' ? notifications.value : get().notifications,
           myTitles: myTitles.status === 'fulfilled' ? myTitles.value : get().myTitles,
         });
+        await traySync;
+        return isCurrent() && attendance.status === 'fulfilled' && networkStatus.status === 'fulfilled';
       } catch (err) {
-        if (!isCurrent()) return;
+        if (!isCurrent()) return false;
         const msg = err instanceof Error ? err.message : '拉取 LecPunch 数据失败。';
         set({ punchLoading: false, punchError: msg });
         notifyToast({
@@ -1143,8 +1145,9 @@ export const useOrbitStore = create<OrbitStoreState>((set, get) => ({
           title: '拉取 LecPunch 数据失败',
           description: msg,
         });
+        return false;
       }
-    }, { week: getCurrentPunchIsoWeek(), records: 30, notifications: 30 }, options?.afterWrite);
+    }, { week: getCurrentPunchIsoWeek(), records: 30, notifications: 30 }, options?.afterWrite || options?.forceWifiScan);
     punchErrorRequested ||= Boolean(options?.notifyOnError);
     return task;
   },
@@ -1166,6 +1169,11 @@ export const useOrbitStore = create<OrbitStoreState>((set, get) => ({
     let snapshot: AttendanceSnapshot | undefined;
     let result: FloatingPunchResult;
     try {
+      if (action === 'refresh') {
+        const ok = await get().refreshPunchData({ forceWifiScan: true });
+        if (!isCurrent()) return identityChanged;
+        return ok ? { ok: true } : { ok: false, message: '考勤或网络检测失败，请重试。' };
+      }
       snapshot = await punchApi.fetchAttendance();
       if (!isCurrent()) return identityChanged;
       if (snapshot.isCheckedIn === checkedIn) {

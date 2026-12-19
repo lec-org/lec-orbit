@@ -8,7 +8,8 @@
 
 官方桌宠通过 `sdk.pet?.onWalletChanged` 订阅余额变更。投喂结果未知时，用原键调用 `feedPet(foodId, requestKey, true)`：若上次已成功，`alreadyProcessed` 为真；否则确认后会执行原交易。
 
-官方悬浮球通过 `sdk.floating?.getState` 读取专注摘要，`submitPunch` 在宿主确认后执行签到或签退。
+官方悬浮球用 `sdk.floating?.getState()` 读取宿主已有的专注摘要。用户点击刷新时，调用 `sdk.floating.refreshState()` 重新检测工作室网络并同步考勤；检测或同步失败时应提示重试。`submitPunch` 在宿主确认后执行签到或签退。
+
 如果你使用 TypeScript 或需要在普通浏览器中也能无报错预览，推荐直接引入 `apps/lec-orbit/sdk/orbit-sdk.ts` 的 `getOrbitSDK()`，它会在非 Orbit 环境下自动降级到 `localStorage` 与模拟用户。
 
 ## 基础属性

@@ -374,6 +374,44 @@ test('SQLite 恢复失败保留原错误，下一次同身份事件可以重新�
 
 
 
+test('浮窗主动刷新强制复检网络，等待托盘同步，并丢弃较早的后台检测', async () => {
+  useOrbitStore.setState({ auth: member(), networkStatus: { allowed: false } });
+  const older = Promise.withResolvers<{ allowed: boolean }>();
+  const network = spyOn(punchApi, 'fetchNetworkStatus').mockReturnValueOnce(older.promise).mockResolvedValue({ allowed: true });
+  spyOn(punchApi, 'fetchAttendance').mockResolvedValue({ isCheckedIn: false, todayDurationSeconds: 0 });
+  const write = spyOn(punchApi, 'commitAttendance').mockResolvedValue({});
+  const tray = Promise.withResolvers<void>();
+  f.bridge.system.updateTrayPunch.mockReturnValueOnce(tray.promise);
+  const background = state().refreshPunchData();
+  const request = { requestId: 'refresh', action: 'refresh', subject: '甲' } as const;
+  const result = state().submitFloatingPunch(request);
+  await flush();
+  expect(network).toHaveBeenLastCalledWith(true);
+  expect(f.bridge.system.updateTrayPunch).toHaveBeenCalledWith(expect.objectContaining({ checkedIn: false, networkAllowed: true }), '甲');
+  expect(await state().submitFloatingPunch(request)).toMatchObject({ ok: false });
+  tray.resolve();
+  expect(await result).toEqual({ ok: true });
+  older.resolve({ allowed: false });
+  await background;
+  expect(state().networkStatus?.allowed).toBe(true);
+  expect(f.bridge.system.updateTrayPunch).toHaveBeenCalledTimes(1);
+  expect(write).not.toHaveBeenCalled();
+});
+
+test('浮窗刷新失败不会把缓存当作新检测，切号后旧请求不回填', async () => {
+  useOrbitStore.setState({ ready: true, auth: member(), networkStatus: { allowed: false } });
+  const gate = Promise.withResolvers<{ allowed: boolean }>();
+  spyOn(punchApi, 'fetchNetworkStatus').mockRejectedValueOnce(new Error('离线')).mockReturnValueOnce(gate.promise);
+  const request = { requestId: 'refresh', action: 'refresh', subject: '甲' } as const;
+  expect(await state().submitFloatingPunch(request)).toMatchObject({ ok: false });
+  const retry = state().submitFloatingPunch(request);
+  state().setAuthState(guest);
+  gate.resolve({ allowed: true });
+  expect(await retry).toMatchObject({ ok: false, message: '登录状态已变更，请确认当前账号。' });
+  expect(state().networkStatus).toBeNull();
+  expect(f.bridge.system.updateTrayPunch).toHaveBeenCalledTimes(1);
+});
+
 test('兼容会话重复读数不重置时钟，心跳新读数校时', async () => {
   useOrbitStore.setState({ auth: member() });
   spyOn(punchApi, 'fetchAttendance').mockResolvedValue({ isCheckedIn: true, checkedInAt: 'invalid', currentSessionSeconds: 120, todayDurationSeconds: 15 });

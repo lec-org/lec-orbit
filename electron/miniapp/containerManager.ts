@@ -1,6 +1,6 @@
 import { MiniAppInstallStage, MiniAppKind } from '../../src/shared/business-enums';
 import { OfficialFloating } from '../officialFloating';
-import type { FloatingBallState, FloatingPunchAction, FloatingPunchResult } from '../../src/shared/ipc';
+import type { FloatingBallState, QuickPunchRequest, FloatingPunchResult } from '../../src/shared/ipc';
 import { OfficialPet } from '../officialPet';
 import { verifyOfficialOverlay } from '../officialOverlay';
 import { MiniAppReminderScheduler } from '../reminders/miniAppReminderScheduler';
@@ -120,7 +120,7 @@ export interface ContainerManagerDeps {
   localDb: LocalDB;
   getScopeKey: () => string;
   getFloatingState: () => FloatingBallState;
-  submitPunch: (action: FloatingPunchAction) => Promise<FloatingPunchResult> | FloatingPunchResult;
+  submitPunch: (action: QuickPunchRequest['action']) => Promise<FloatingPunchResult> | FloatingPunchResult;
   getAuthState: () => AuthState;
   getOrbitApiToken: () => Promise<string | null>;
   getMainWindow: () => BrowserWindow | null;
@@ -375,6 +375,7 @@ export class MiniAppContainerManager {
       });
     };
     ipcMain.handle('orbit:sdk:floating:state', event => floating(event).getState());
+    ipcMain.handle('orbit:sdk:floating:refresh', event => floating(event).refreshState());
     ipcMain.handle('orbit:sdk:floating:punch', (event, action) => floating(event).submitPunch(action));
     ipcMain.handle('orbit:sdk:floating:openMain', event => floating(event).openMain());
 

@@ -561,8 +561,7 @@ function registerScheduleIpcHandlers(): void {
 }
 
 const FloatingPunchActionSchema = z.enum(['checkIn', 'checkOut']);
-function submitQuickPunch(raw: unknown): FloatingPunchResult | Promise<FloatingPunchResult> {
-  const action = FloatingPunchActionSchema.parse(raw);
+function submitQuickPunch(action: QuickPunchRequest['action']): FloatingPunchResult | Promise<FloatingPunchResult> {
   const auth = authService.getState();
   if (!auth.authenticated) return { ok: false, message: '请先在主窗口登录。' };
   if (pendingQuickPunchRequests.size) return { ok: false, message: '考勤正在处理中。' };
@@ -576,7 +575,7 @@ function submitQuickPunch(raw: unknown): FloatingPunchResult | Promise<FloatingP
     const timer = setTimeout(() => {
       settlePendingQuickPunch(requestId, {
         ok: false,
-        message: '暂未确认考勤结果，再操作时会先核对状态。',
+        message: action === 'refresh' ? '刷新超时，请重试。' : '暂未确认考勤结果，再操作时会先核对状态。',
       });
     }, QUICK_PUNCH_REPLY_TIMEOUT_MS);
     pendingQuickPunchRequests.set(requestId, { resolve, timer });
@@ -1026,7 +1025,7 @@ function registerIpcHandlers(): void {
     });
   });
 
-  ipcMain.handle('orbit:floating:submitPunch', (_event, raw) => submitQuickPunch(raw));
+  ipcMain.handle('orbit:floating:submitPunch', (_event, raw) => submitQuickPunch(FloatingPunchActionSchema.parse(raw)));
   ipcMain.handle('orbit:floating:openMain', () => {
     windowManager.setFloatingBallExpanded(false, { immediate: true });
     windowManager.showMainWindow();

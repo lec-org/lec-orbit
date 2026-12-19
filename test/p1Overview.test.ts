@@ -290,7 +290,7 @@ test('真实 Store 在聚合和散接口模式得到相同的工坊、通知中�
       description: '请重新登录',
     });
     fixtures['/dashboard/today'] = raw;
-    const retry = spyOn(store.getState(), 'refreshPunchData').mockResolvedValue(undefined);
+    const retry = spyOn(store.getState(), 'refreshPunchData').mockResolvedValue(true);
     store.setState({ cardGame: {} as never });
     store.getState().syncStaleData(1_000_000_000);
     expect(retry).toHaveBeenCalledTimes(1);

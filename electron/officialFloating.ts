@@ -1,11 +1,11 @@
 import { z } from 'zod';
-import type { FloatingBallState, FloatingPunchAction, FloatingPunchResult } from '../src/shared/ipc';
+import type { FloatingBallState, QuickPunchRequest, FloatingPunchResult } from '../src/shared/ipc';
 
 interface OfficialFloatingDeps {
   getUserId: () => string | null;
   confirm: (message: string) => Promise<boolean>;
   getFloatingState: () => FloatingBallState;
-  submitPunch: (action: FloatingPunchAction) => Promise<FloatingPunchResult> | FloatingPunchResult;
+  submitPunch: (action: QuickPunchRequest['action']) => Promise<FloatingPunchResult> | FloatingPunchResult;
   showMainWindow: () => void;
 }
 
@@ -22,6 +22,21 @@ export class OfficialFloating {
   getState() {
     if (!this.deps.getUserId()) throw new Error('请先登录 Orbit');
     return OfficialFloating.summary(this.deps.getFloatingState());
+  }
+
+  async refreshState() {
+    const user = this.deps.getUserId();
+    if (!user) throw new Error('请先登录 Orbit');
+    if (this.pending) throw new Error('考勤正在处理中');
+    this.pending = true;
+    try {
+      const result = await this.deps.submitPunch('refresh');
+      if (this.deps.getUserId() !== user) throw new Error('登录状态已变更');
+      if (!result.ok) throw new Error(result.message || '考勤刷新失败');
+      return this.getState();
+    } finally {
+      this.pending = false;
+    }
   }
 
   openMain(): void {

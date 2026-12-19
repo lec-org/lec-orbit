@@ -37,19 +37,25 @@ function render(next) {
   week.max = next.weekTargetSeconds || 1;
   syncClock();
   punch.textContent = next.checkedIn ? '签退' : '签到';
-  punch.disabled = pending || next.authenticated === false || (!next.checkedIn && next.networkAllowed === false);
+  updatePunchButton();
 }
 
-async function reload() {
+function updatePunchButton() {
+  punch.disabled = pending || !state || state.authenticated === false || (!state.checkedIn && state.networkAllowed === false);
+}
+
+async function reload(force = false) {
   const current = ++revision;
-  refresh.disabled = punch.disabled = true;
+  pending = refresh.disabled = punch.disabled = true;
   try {
-    const next = await sdk.floating.getState();
+    const next = await (force ? sdk.floating.refreshState() : sdk.floating.getState());
     if (current === revision) render(next);
+    if (force) report(!state.checkedIn && state.networkAllowed === false ? '当前网络不允许签到' : '考勤已刷新');
   } catch {
-    if (current === revision) report('读取失败，请刷新');
+    if (force || current === revision) report('刷新失败，请重试');
   } finally {
-    refresh.disabled = false;
+    pending = refresh.disabled = false;
+    updatePunchButton();
   }
 }
 
@@ -63,11 +69,10 @@ punch.onclick = async () => {
   } catch {
     report('结果未确认，请先核对考勤记录');
   } finally {
-    pending = false;
     await reload();
   }
 };
-refresh.onclick = () => { report(''); void reload(); };
+refresh.onclick = () => { report('正在检测网络…'); void reload(true); };
 const unsubscribe = sdk.floating.onStateChanged(render);
 const due = byId('due');
 const reminders = new Map();
