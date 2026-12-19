@@ -281,7 +281,7 @@ test('签到中的心跳更新会话时长、网络状态、SQLite 与托盘', a
   const heartbeat = spyOn(punchApi, 'sendAttendanceKeepAlive').mockResolvedValue({elapsedSeconds:6, environment:network} as never);
   await state().sendAttendanceHeartbeat();
   expect(heartbeat).toHaveBeenCalledWith(false);
-  expect(state().attendance).toEqual({...attendance,currentSessionSeconds:6});
+  expect(state().attendance).toEqual({...attendance,currentSessionSeconds:6,sessionSampledAt:Date.now()});
   expect(state().networkStatus).toEqual(network);
   expect(f.bridge.storage.setCache).toHaveBeenCalledWith('punch:attendance',state().attendance);
   expect(f.bridge.system.updateTrayPunch.mock.calls[0][0]).toMatchObject({checkedIn:true,elapsedSeconds:6,authenticated:true});
@@ -373,6 +373,18 @@ test('SQLite 恢复失败保留原错误，下一次同身份事件可以重新�
 });
 
 
+
+test('兼容会话重复读数不重置时钟，心跳新读数校时', async () => {
+  useOrbitStore.setState({ auth: member() });
+  spyOn(punchApi, 'fetchAttendance').mockResolvedValue({ isCheckedIn: true, checkedInAt: 'invalid', currentSessionSeconds: 120, todayDurationSeconds: 15 });
+  await state().refreshPunchData();
+  jest.advanceTimersByTime(65_000);
+  await state().refreshPunchData();
+  expect(f.bridge.system.updateTrayPunch.mock.calls.at(-1)?.[0]).toMatchObject({ elapsedSeconds: 185, todaySeconds: 200, weekSeconds: 202 });
+  spyOn(punchApi, 'sendAttendanceKeepAlive').mockResolvedValue({ elapsedSeconds: 190 });
+  await state().sendAttendanceHeartbeat();
+  expect(f.bridge.system.updateTrayPunch.mock.calls.at(-1)?.[0]).toMatchObject({ elapsedSeconds: 190 });
+});
 
 test('浮窗收到已签退状态时确认签退，无论本地快照如何都不再次写入', async () => {
   const snapshot = { isCheckedIn: false, todayDurationSeconds: 100 };

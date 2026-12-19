@@ -27,6 +27,8 @@ export interface AttendanceSnapshot {
   activeSessionId?: string | null;
   todayDurationSeconds: number;
   currentSessionSeconds?: number;
+  /** 旧服务只有累计秒数时，该读数对应的本地时间。 */
+  sessionSampledAt?: number;
   weekDurationSeconds?: number;
   weekTargetSeconds?: number;
 }
@@ -953,6 +955,14 @@ export function weeklyFocusSeconds(stats: MyWeeklyStats | null, liveSeconds: num
   return Math.max(0, stats.recordedDurationSeconds + stats.manualAdjustmentSeconds + liveSeconds);
 }
 
+/** 只在收到新的兼容读数时校时，重复快照保留原计时基准。 */
+export function anchorSessionClock(next: AttendanceSnapshot, previous: AttendanceSnapshot | null, now = Date.now()) {
+  if (!next.isCheckedIn || (next.checkedInAt && Number.isFinite(Date.parse(next.checkedInAt)))) return next;
+  const repeated = previous?.isCheckedIn && previous.activeSessionId === next.activeSessionId &&
+    previous.currentSessionSeconds === next.currentSessionSeconds;
+  return { ...next, sessionSampledAt: repeated ? previous.sessionSampledAt ?? now : now };
+}
+
 /** 今日专注、托盘和悬浮球共用同一时刻的会话和累计时长。 */
 export function punchClockSummary(attendance: AttendanceSnapshot | null, weekly: MyWeeklyStats | null, nowMs: number) {
   const checkedIn = Boolean(attendance?.isCheckedIn);
@@ -961,7 +971,7 @@ export function punchClockSummary(attendance: AttendanceSnapshot | null, weekly:
   if (checkedIn) {
     elapsedSeconds = Number.isFinite(start)
       ? Math.max(0, Math.floor((nowMs - start) / 1000))
-      : attendance?.currentSessionSeconds ?? 0;
+      : (attendance?.currentSessionSeconds ?? 0) + Math.max(0, Math.floor((nowMs - (attendance?.sessionSampledAt ?? nowMs)) / 1000));
   }
   return {
     checkedIn,

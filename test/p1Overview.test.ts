@@ -221,6 +221,8 @@ test('真实 Store 在聚合和散接口模式得到相同的工坊、通知中�
     system: { ...fallback.system, updateTrayPunch: tray },
   };
   const network = spyOn(punch, 'fetchNetworkStatus').mockResolvedValue({ allowed: true } as never);
+  // 在同一采样时刻比较兼容考勤快照及其 SQLite 缓存。
+  spyOn(Date, 'now').mockReturnValue(Date.now());
   const snapshots: unknown[] = [];
   try {
     for (const support of [true, false]) {

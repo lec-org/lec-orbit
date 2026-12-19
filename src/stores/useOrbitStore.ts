@@ -4,7 +4,7 @@ import { ApprovalState, CaptainPanelKey, GrowthPanelKey, NotificationKind, Orbit
 /** Orbit 全局状态管理（Zustand）：协调身份、配置、弹窗避让与本地缓存。 */
 import { accountScope, orbitQueries, permissionDenied, queryKey } from '@/services/queryCache';
 import { resolveEffectivePermissions } from '@shared/permissions';
-import { getCurrentPunchIsoWeek, punchClockSummary } from '@shared/punch';
+import { anchorSessionClock, getCurrentPunchIsoWeek, punchClockSummary } from '@shared/punch';
 import { create } from 'zustand';
 import { useScheduleStore } from './useScheduleStore';
 import {
@@ -592,7 +592,8 @@ export const useOrbitStore = create<OrbitStoreState>((set, get) => ({
     const cachedCardGame = started.has('punch/cards') && get().cardGame ? null : cardEntry;
     if (cachedAttendance || cachedCardGame) {
       set({
-        ...(cachedAttendance ? { attendance: cachedAttendance.value } : {}),
+        ...(cachedAttendance ? { attendance: anchorSessionClock(cachedAttendance.value, null,
+          cachedAttendance.value.sessionSampledAt ?? cachedAttendance.updatedAt) } : {}),
         ...(cachedCardGame ? { cardGame: cachedCardGame.value } : {}),
       });
       if (!started.has('punch/cards') && cachedCardGame?.value?.collection) {
@@ -1097,7 +1098,8 @@ export const useOrbitStore = create<OrbitStoreState>((set, get) => ({
           })
           .reduce((sum, r) => sum + (r.durationSeconds || 0), 0);
 
-        const rawAttendance = attendance.status === 'fulfilled' ? attendance.value : get().attendance;
+        const rawAttendance = attendance.status === 'fulfilled'
+          ? anchorSessionClock(attendance.value, get().attendance) : get().attendance;
         const nextAttendance = rawAttendance
           ? {
               ...rawAttendance,
@@ -1203,6 +1205,7 @@ export const useOrbitStore = create<OrbitStoreState>((set, get) => ({
     if (!isCurrent()) return identityChanged;
     if (snapshot) {
       const { weeklyStats, networkStatus } = get();
+      snapshot = anchorSessionClock(snapshot, get().attendance);
       set({ attendance: snapshot });
       const orbit = getOrbitClient();
       void orbit.storage.setCache('punch:attendance', snapshot);
@@ -1272,7 +1275,7 @@ export const useOrbitStore = create<OrbitStoreState>((set, get) => ({
       };
     }
     try {
-      const updated = await punchApi.checkIn();
+      const updated = anchorSessionClock(await punchApi.checkIn(), null);
       if (get().authEpoch === authEpoch) {
         consecutiveEnvMisses = 0;
         lastEnvLeaveNotifiedAt = 0;
@@ -1406,10 +1409,10 @@ export const useOrbitStore = create<OrbitStoreState>((set, get) => ({
       const latest = get();
       if (state.authEpoch !== latest.authEpoch || !latest.attendance?.isCheckedIn) return;
 
-      const nextAttendance: AttendanceSnapshot = {
+      const nextAttendance = anchorSessionClock({
         ...latest.attendance,
         currentSessionSeconds: res.elapsedSeconds || latest.attendance.currentSessionSeconds,
-      };
+      }, latest.attendance);
       const nextNetwork = res.environment ?? latest.networkStatus;
 
       set({
