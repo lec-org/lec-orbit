@@ -53,8 +53,9 @@ test('主进程注册文档渠道，只转发主窗口合法提示，退出先�
   mock.module('../electron/windows/windowManager', () => ({
     WindowManager: class {
       constructor(...args: unknown[]) {
-        expect(args.at(-2)).toBe(manager);
-        expect(args.at(-1)).toBe(health);
+        expect(args.at(-3)).toBe(manager);
+        expect(args.at(-2)).toBe(health);
+        expect(args.at(-1)).toBeFunction();
         calls.push('接入窗口');
       }
       acceptsMainFrame(event: unknown) { return event === mainFrame; }

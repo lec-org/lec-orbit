@@ -9,6 +9,11 @@
 官方桌宠通过 `sdk.pet?.onWalletChanged` 订阅余额变更。投喂返回 `status` 和成功时的 `receipt`；结果未知时保留请求键供核对。用原键调用 `feedPet(foodId, requestKey, true)`：若上次已成功，`receipt.alreadyProcessed` 为真；否则须按最新价格确认，且服务端只会按已确认的价格扣款。若返回 `priceChanged`，本次不会扣款，刷新价格后重新确认。
 
 从仓库根目录运行 `bun test/e2e/run-official-pet-wallet.mjs`，可用隔离的 Electron 配置和模拟服务验证桌宠投喂，不会触碰实际钱包。
+
+官方悬浮球用 `sdk.floating?.getState()` 读取宿主已有的专注摘要。用户点击刷新时，调用 `sdk.floating.refreshState()` 重新检测工作室网络并同步考勤；检测或同步失败时应提示重试。`submitPunch` 在宿主确认后执行签到或签退。
+
+在仓库根目录运行 `bun run test:e2e:official-apps`，可自动打包并在独立 Electron 配置目录中测试桌宠和悬浮球。需要 Python 3 和图形桌面；默认使用项目安装的 Electron，也可以用 `ORBIT_ELECTRON_PATH` 指定可执行文件。
+
 如果你使用 TypeScript 或需要在普通浏览器中也能无报错预览，推荐直接引入 `apps/lec-orbit/sdk/orbit-sdk.ts` 的 `getOrbitSDK()`，它会在非 Orbit 环境下自动降级到 `localStorage` 与模拟用户。
 
 ## 基础属性
