@@ -32,6 +32,34 @@ test('进入并挂载工坊，记录目录、在线态和排行榜请求，释�
 });
 
 
+test('工坊只开放当前上架的悬浮版本，不向作者提供待审核包的启动或游戏评分入口', async () => {
+  setupDom();
+  const f = setupOrbit();
+  const auth = member();
+  useOrbitStore.setState({ ready: true, activeTab: 'hub', auth });
+  f.bridge.hub.listBuiltins.mockResolvedValue([]);
+  f.bridge.hub.listInstalled.mockResolvedValue([]);
+  const item = { id: 'orbit-desktop-pet', type: 'miniapp', engine: 'web', name: '桌宠', ownerId: auth.profile?.subject, tags: [] };
+  const version = { id: 'v1', version: '1.0.0', channel: 'release', manifest: {
+    window: { defaultMode: 'overlay', supportedModes: ['overlay'] }, runtime: {},
+  } };
+  const pending = { ...version, status: 'pending' };
+  spyOn(overviewTransport, 'read').mockResolvedValue({
+    catalog: [{ ...item, latestVersion: pending, pendingVersion: pending }], presence: [], leaderboard: { items: [] },
+  } as never);
+  const page = await mount(<HubPage />);
+  const open = () => Array.from(page.el.querySelectorAll('button')).some(b => b.textContent === '打开');
+  try {
+    expect(page.el.textContent).toContain('仅可打开当前上架的正式版');
+    expect(open()).toBe(false);
+    await act(async () => useOrbitStore.setState({ hubCatalog: [
+      { ...item, status: 'published', activeVersion: { ...version, status: 'approved' } },
+    ] as never }));
+    expect(open()).toBe(true);
+    expect(page.el.textContent).not.toContain('数据趋势');
+  } finally { await page.unmount(); mock.restore(); }
+});
+
 test('隐藏窗口轮询零请求，回到可见后恢复十五秒轮询', async () => {
   setupDom(); const f = setupOrbit(); useOrbitStore.setState({ auth: member() });
   f.bridge.hub.listBuiltins.mockResolvedValue([]);
