@@ -19,7 +19,7 @@ function render(next) {
   byId('week').value = next.weekSeconds || 0;
   byId('summary').textContent = `本周 ${duration(next.weekSeconds || 0)} · ${next.statusLabel}`;
   punch.textContent = next.checkedIn ? '签退' : '签到';
-  punch.disabled = pending || next.authenticated === false || next.networkAllowed === false;
+  punch.disabled = pending || next.authenticated === false || (!next.checkedIn && next.networkAllowed === false);
 }
 
 async function reload() {

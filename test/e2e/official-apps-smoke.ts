@@ -28,13 +28,14 @@ app.whenReady().then(async () => {
   const sha256 = createHash('sha256').update(readFileSync(join(dist, appId + '.lecapp'))).digest('hex');
   const record = { appId, installDir, manifest, sha256 };
   let checkedIn = false;
+  let networkAllowed = true;
   const manager = new MiniAppContainerManager({
     getFloatingState: () => ({ checkedIn, elapsedSeconds: 120, weekSeconds: 120, weekTargetSeconds: 3600,
-      authenticated: true, networkAllowed: true, statusLabel: 'test' }),
+      authenticated: true, networkAllowed, statusLabel: checkedIn ? '专注中' : '未打卡' }),
     submitPunch: (action: string) => {
-      assert.equal(action, 'checkIn');
-      checkedIn = true;
-      return { ok: true, message: 'OK' };
+      assert.equal(action, checkedIn ? 'checkOut' : 'checkIn');
+      checkedIn = !checkedIn;
+      return { ok: true, message: checkedIn ? 'OK' : '已按最后有效时间结算' };
     },
     getMainWindow: () => null,
     getAuthState: () => ({ authenticated: true, profile: { subject: 'test' } }),
@@ -50,7 +51,11 @@ app.whenReady().then(async () => {
   manager.registerSdkIpcHandlers();
   session.fromPartition('orbit-overlay-' + appId).webRequest.onBeforeRequest(
     { urls: ['http://*/*', 'https://*/*'] }, (_, cb) => cb({ cancel: true }));
-  dialog.showMessageBox = async () => ({ response: 1, checkboxChecked: false });
+  let confirmation = '';
+  dialog.showMessageBox = async (...args) => {
+    confirmation = (args.at(-1) as Electron.MessageBoxOptions).message;
+    return { response: 1, checkboxChecked: false };
+  };
   let feeds = 0;
   globalThis.fetch = async (url, init) => {
     const path = new URL(String(url)).pathname;
@@ -83,6 +88,14 @@ app.whenReady().then(async () => {
     await run('document.getElementById("primary").click()');
     await until('document.getElementById("primary").textContent === "签退"');
     assert(checkedIn);
+    networkAllowed = false;
+    await run('document.getElementById("refresh").click()');
+    await until('!document.getElementById("refresh").disabled && !document.getElementById("primary").disabled');
+    await run('document.getElementById("primary").click()');
+    await until('document.getElementById("primary").textContent === "签到" && document.getElementById("primary").disabled');
+    assert(!checkedIn);
+    assert.match(confirmation, /远程签退.*最后一次确认有效/);
+    assert.equal(await run('document.getElementById("status").textContent'), '已按最后有效时间结算');
     await run('document.getElementById("water").click()');
     await until('document.getElementById("status").textContent.includes("45")');
     await run('document.getElementById("action").value="cancel";document.getElementById("water").click()');

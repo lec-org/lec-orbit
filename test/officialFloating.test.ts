@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 import { OfficialFloating } from '../electron/officialFloating';
+import type { FloatingBallState } from '../src/shared/ipc';
 
 test('用户取消、确认期间切号、重复点击不提交额外打卡', async () => {
   let user = 'a';
@@ -8,7 +9,7 @@ test('用户取消、确认期间切号、重复点击不提交额外打卡', as
   const bridge = new OfficialFloating({
     getUserId: () => user,
     confirm: async () => accepted,
-    getFloatingState: () => { throw new Error('unexpected'); },
+    getFloatingState: () => ({ networkAllowed: true } as FloatingBallState),
     showMainWindow: () => {},
     submitPunch: action => { calls.push(action); return { ok: true }; },
   });
