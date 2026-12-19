@@ -37,7 +37,32 @@ test('LocalDB 支持按 scope 隔离 SWR 缓存、周报草稿与 LecDoc 最近�
   }
 });
 
-test('从第五版迁移至第六版，旧缓存、策略信封与制品跨重启保留', () => {
+test('升级旧版文档访问记录后保留链接与时间，不按错配标题搜索，重访后恢复标题', () => {
+  const { Database } = require('bun:sqlite');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'orbit-doc-v6-'));
+  const url = 'https://doc.lecspace.top/wiki/D0cPage002';
+  const legacy = new Database(path.join(dir, 'orbit.db'));
+  legacy.exec(`CREATE TABLE doc_recents (scope TEXT, url TEXT, title TEXT, visited_at INTEGER, PRIMARY KEY (scope, url));
+               PRAGMA user_version=6;`);
+  legacy.query('INSERT INTO doc_recents VALUES (?, ?, ?, ?)').run('甲', url, '上一篇', 123);
+  legacy.close();
+  let db = new LocalDB(dir);
+  try {
+    assert.deepEqual(db.listDocRecents('甲'), [{ url, title: '', visitedAt: 123 }]);
+    assert.deepEqual(db.listDocRecents('甲', '上一篇'), []);
+    assert.equal(db.listDocRecents('甲', 'D0cPage002').length, 1);
+    db.recordDocVisit('甲', url, '会议纪要');
+    db.close();
+    db = new LocalDB(dir);
+    assert.equal(db.listDocRecents('甲', '会议')[0]?.title, '会议纪要');
+    assert.deepEqual(db.listDocRecents('乙'), []);
+  } finally {
+    db.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('从第五版升级，旧缓存、策略信封与制品跨重启保留', () => {
   const { Database } = require('bun:sqlite');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'orbit-v5-'));
   const file = path.join(dir, 'orbit.db');
@@ -46,7 +71,7 @@ test('从第五版迁移至第六版，旧缓存、策略信封与制品跨重�
     db.setCache('旧账号', '旧记录', 5);
     db.close();
     const legacy = new Database(file);
-    legacy.exec('DROP TABLE capsule_channels; DROP TABLE capsule_artifacts; PRAGMA user_version=5;');
+    legacy.exec('DROP TABLE capsule_channels; DROP TABLE capsule_artifacts; ALTER TABLE doc_recents DROP COLUMN title_confirmed; PRAGMA user_version=5;');
     legacy.close();
     db = new LocalDB(dir);
     assert.equal(db.isPersistent(), true);
@@ -81,7 +106,7 @@ test('从第五版迁移至第六版，旧缓存、策略信封与制品跨重�
     assert.deepEqual(db.listCapsuleArtifacts(scope), [record]);
     assert.equal(db.getCapsuleChannel({ ...scope, environment: 'production' }), null);
     const upgraded = new Database(file);
-    assert.equal(upgraded.query('PRAGMA user_version').get().user_version, 6);
+    assert.equal(upgraded.query('PRAGMA user_version').get().user_version, 7);
     upgraded.close();
   } finally {
     db.close();

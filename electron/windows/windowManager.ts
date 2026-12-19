@@ -34,7 +34,7 @@ import type {
 } from '../../src/shared/ipc';
 import { DEFAULT_WEEK_TARGET_SECONDS } from '../../src/shared/punch';
 import { ORBIT_SHARED_PARTITION } from '../auth/authService';
-import { buildDocThemeSyncScript, isDocPageRoute } from '../doc/docRoute';
+import { buildDocThemeSyncScript, docPageSlug } from '../doc/docRoute';
 import type { LocalDocHost } from '../doc/localDocHost';
 import { HealthReminderTimer } from '../reminders/healthReminderTimer';
 import type { ConfigStore } from '../storage/configStore';
@@ -219,10 +219,22 @@ export class WindowManager {
   }
 
   updateDocPageContext(ctx: DocPageContext | null): void {
-    this.docPageContext = ctx;
-    if (ctx?.pageTitle) {
-      this.docTitle = ctx.pageTitle;
+    if (ctx) {
+      const wc = this.docView?.webContents;
+      if (!wc || wc.isDestroyed() || this.docSessionResetPending) return;
+      // SPA 切页时 did-stop-loading 可能已经拿到新地址，但窗口标题仍属于上一篇。
+      // 只在 LecDoc 返回的页面标识与当前主框架一致时，将标题和链接一起写入。
+      const url = wc.getURL();
+      if (!ctx.pageSlug || !this.isDocAppOrigin(url) || docPageSlug(url) !== ctx.pageSlug) return;
+      if (ctx.pageTitle?.trim()) {
+        try {
+          this.localDb.recordDocVisit(this.getScopeKey(), this.localDocHost.toCanonicalUrl(url), ctx.pageTitle);
+        } catch (error) {
+          console.warn('[Orbit] 无法保存最近文档', error);
+        }
+      }
     }
+    this.docPageContext = ctx;
     this.emitDocState();
   }
 
@@ -447,7 +459,7 @@ export class WindowManager {
       hibernated: this.docHibernated,
       overlayHidden: this.docOverlayHidden,
       url: this.localDocHost.toCanonicalUrl(rawUrl),
-      title: this.docTitle,
+      title: this.docPageContext?.pageTitle || this.docTitle,
       canGoBack: Boolean(wc && !wc.isDestroyed() && wc.navigationHistory.canGoBack()),
       canGoForward: Boolean(wc && !wc.isDestroyed() && wc.navigationHistory.canGoForward()),
       loading: this.docLoading || this.docPreparing,
@@ -884,6 +896,9 @@ export class WindowManager {
   }
 
   private syncDocNavigation(url: string) {
+    if (this.docPageContext && (!this.isDocAppOrigin(url) || docPageSlug(url) !== this.docPageContext.pageSlug)) {
+      this.docPageContext = null;
+    }
     this.capsuleHealth?.setPaused('login', this.isDocLogin(url));
     this.capsuleHealth?.setPaused('authorization', this.isDocAuthorization(url) || !this.isDocAppOrigin(url));
     this.attachAndSyncDocBounds();
@@ -1020,9 +1035,6 @@ export class WindowManager {
       if (maybeAutoTriggerDocSso(currentUrl)) return;
       if (currentUrl && !this.isDocSignIn(currentUrl)) {
         this.docLastUrl = this.localDocHost.toCanonicalUrl(currentUrl);
-        if (!isDocPageRoute(currentUrl)) {
-          this.docPageContext = null;
-        }
       }
       this.emitDocState();
     });
@@ -1040,18 +1052,10 @@ export class WindowManager {
       }
       if (currentUrl && !this.isDocSignIn(currentUrl)) {
         this.docLastUrl = this.localDocHost.toCanonicalUrl(currentUrl);
-        if (!isDocPageRoute(currentUrl)) {
-          this.docPageContext = null;
-        }
       }
       if (title) this.docTitle = title;
       if (currentUrl && this.isDocAppOrigin(currentUrl)) {
         this.applyThemeToDocView();
-        this.localDb.recordDocVisit(
-          this.getScopeKey(),
-          this.localDocHost.toCanonicalUrl(currentUrl),
-          this.docTitle,
-        );
       }
       this.emitDocState();
     });

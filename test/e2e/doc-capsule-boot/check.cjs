@@ -41,7 +41,10 @@ app.whenReady().then(async () => {
     reader = seed.reader;
   } else {
     const html = readFileSync(path.join(__dirname, 'index.html'));
-    reader = { read: async () => html };
+    reader = { read: async name => {
+      if (name !== 'index.html') throw Error('资源未列入清单');
+      return html;
+    } };
   }
   const manager = {
     getState: () => ({ channel: {} }), onProgress() {}, retainRequest: () => () => {},
@@ -52,7 +55,9 @@ app.whenReady().then(async () => {
     recordFailure: async (_, reason) => { throw Error(`文档启动失败：${reason}`); },
   };
   const health = new CapsuleHealth(manager);
-  const wm = new WindowManager({ get: () => ({}) }, { recordDocVisit() {} }, () => 'fixture', () => false,
+  const recents = new Map();
+  const wm = new WindowManager({ get: () => ({ docHibernateMinutes: 15 }) },
+    { recordDocVisit(_scope, url, title) { recents.set(url, title); } }, () => 'fixture', () => false,
     '', path.join(out, 'doc/docPreload.js'), host, { htmlPath: '' }, undefined,
     { getSharedSession: () => isolated, canAutoBridgeDocSignIn: () => false }, undefined, manager, health);
   wm.mainWindow = win;
@@ -81,6 +86,30 @@ app.whenReady().then(async () => {
   })`);
   assert.equal(visibility, 'visible');
   console.log('文档胶囊：H1 → 隐藏态 ready → H2 → 视图挂入窗口并收到可见帧', boot.artifactId);
+  if (process.env.ORBIT_E2E_DOC_SEED !== '1') {
+    // 模拟 LecDoc 的同页路由：地址先变，页面数据和标题稍后才到。
+    const wc = view.webContents;
+    const upstream = new URL(process.argv.at(-1)).origin;
+    const first = '/wiki/AbC123xYz9?tab=1#heading', second = '/wiki/D0cPage002';
+    for (const [route, title] of [[first, '开发手册'], [second, '会议记录']]) {
+      const context = once(ipcMain, 'orbit:doc-bridge:pageContext', { signal: AbortSignal.timeout(5000) });
+      await wc.executeJavaScript(`history.pushState(null, '', ${JSON.stringify(route)})`);
+      await wc.executeJavaScript(`document.title = ${JSON.stringify(title)};
+        window.orbitDocBridge.notifyPageContext({ pageSlug: location.pathname.split('/').at(-1), pageTitle: document.title })`);
+      const [sender, payload, bootId] = await context;
+      assert.ok(wm.acceptsDocBridge(sender, bootId, payload));
+      wm.updateDocPageContext(payload);
+    }
+    assert.deepEqual([...recents], [[upstream + first, '开发手册'], [upstream + second, '会议记录']]);
+    const target = [...recents].find(([, title]) => title === '开发手册')[0];
+    wm.deactivateDoc();
+    const loaded = once(wc, 'did-finish-load', { signal: AbortSignal.timeout(5000) });
+    wm.navigateDoc(host.toLocalUrl(target));
+    wm.activateDoc(bounds);
+    await loaded;
+    assert.equal(wc.getURL(), origin + first);
+    console.log('最近文档：连续切页后，按标题重新打开第一篇文档，保留查询参数和锚点');
+  }
   health.dispose();
   host.stop();
   app.exit(0);

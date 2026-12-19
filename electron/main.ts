@@ -61,6 +61,7 @@ import { resolveAutoLaunch } from './autoLaunch';
 import { CapsuleRegistry } from './capsules/capsuleRegistry';
 import { lecDocChannelConfig } from './capsules/capsuleSeed';
 import { LocalDocHost } from './doc/localDocHost';
+import { recentDocPages } from './doc/docRoute';
 import {
   MiniAppContainerManager,
   registerMiniAppProtocolScheme,
@@ -215,9 +216,10 @@ function registerDocIpcHandlers(): void {
   handle('reload', () => windowManager.docReload());
   handle('openExternal', () => windowManager.openDocExternal());
   handle('getState', () => windowManager.getDocState());
-  handle('listRecents', (rawQuery) =>
+  handle('listRecents', (rawQuery) => recentDocPages(
     localDb.listDocRecents(currentScopeKey(), z.string().optional().parse(rawQuery)),
-  );
+    getOrbitEndpoints().docWebUrl,
+  ));
 
   // 所有新旧桥接事件共用同一入口，过期视图和非本地主框架均静默丢弃。
   const onBridge = (channel: string, listener: (raw: unknown) => void) => {

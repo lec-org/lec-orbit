@@ -3,6 +3,8 @@
  * 独立为纯函数模块，便于在无 Electron 运行时环境中做单元测试覆盖。
  */
 
+import type { DocRecentItem } from '../../src/shared/ipc';
+
 export type OrbitDocTheme = 'light' | 'dark' | 'system';
 
 export interface BundledDocPublicConfig {
@@ -27,19 +29,35 @@ const LEGACY_SLUG_ID_REGEX = /^(?:.+-)?([A-Za-z0-9]{10})$/;
 const WINDOW_CONFIG_PLACEHOLDER = '<!--window-config-->';
 
 /**
- * 判断给定 URL（支持绝对 URL 或路径字符串）是否为新版 LecDoc 文档详情页路由：
+ * 从给定 URL（支持绝对 URL 或路径字符串）提取新版 LecDoc 文档标识：
  * 严格匹配 `WikiPage` 的 10 位字母数字 ID 规则（`/wiki/:pageSlug`），
  * 避免 `/wiki/my-doc`、`/wiki/abc1234567/extra` 等无效路径误阻断上下文清理。
  */
-export function isDocPageRoute(rawUrl: string): boolean {
-  if (!rawUrl) return false;
+export function docPageSlug(rawUrl: string): string | undefined {
+  if (!rawUrl) return;
   let pathname = rawUrl;
   try {
     pathname = new URL(rawUrl).pathname;
   } catch {
     pathname = rawUrl.split(/[?#]/)[0] || '';
   }
-  return WIKI_PAGE_PATH_REGEX.test(pathname);
+  return WIKI_PAGE_PATH_REGEX.exec(pathname)?.[1];
+}
+
+export function isDocPageRoute(rawUrl: string): boolean {
+  return docPageSlug(rawUrl) !== undefined;
+}
+
+/** 旧记录还可能包含首页、登录页及同一文档的旧路径。仅把可定位的文档交给命令面板。 */
+export function recentDocPages(items: DocRecentItem[], origin: string): DocRecentItem[] {
+  const pages = new Map<string, DocRecentItem>();
+  for (const item of items) {
+    const url = migrateLegacyDocUrl(item.url);
+    const slug = docPageSlug(url);
+    if (!slug || URL.parse(url)?.origin !== origin || pages.has(url)) continue;
+    pages.set(url, { ...item, url, title: item.title || `文档 ${slug}` });
+  }
+  return [...pages.values()];
 }
 
 /**
