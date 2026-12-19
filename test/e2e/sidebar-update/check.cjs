@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const { setTimeout: delay } = require('node:timers/promises');
-const { app, BrowserWindow } = require('electron');
+const { app, BrowserWindow, WebContentsView } = require('electron');
 
 app.whenReady().then(async () => {
   const win = new BrowserWindow({ width: 960, height: 720, show: false,
@@ -51,6 +51,62 @@ app.whenReady().then(async () => {
   await wait(`document.querySelector('aside[data-nav-mode="dock"] button[title*="已就绪"]')`);
   assert.equal(await js('fixture.actions()'), null);
   assert.deepEqual(overflow, [], '侧栏更新卡片、操作区和按钮文案均不应溢出');
+  // 真实侧栏按钮：普通页保持可悬停的 HTML 提示；文档页使用可跨原生子视图的系统提示。
+  await js('fixture.backgroundTask()');
+  const command = 'button[aria-label="打开命令面板"]';
+  const mode = 'button[aria-label="展开侧栏"]';
+  const tray = 'button[aria-label^="测试任务"]';
+  const button = selector => `document.querySelector(${JSON.stringify(selector)})`;
+  const tip = `document.querySelector('[role="tooltip"]:popover-open')`;
+  wc.debugger.attach('1.3');
+  async function hover(selector) {
+    const point = await js(`(() => {
+      const r = ${button(selector)}.getBoundingClientRect();
+      return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) };
+    })()`);
+    await wc.debugger.sendCommand('Input.dispatchMouseEvent', { type: 'mouseMoved', ...point });
+    await wait(`${button(selector)}.matches(':hover')`);
+  }
+  await wait(button(tray));
+  await js(`${button('[data-tab="doc"]')}.click()`);
+  await wait(`${button('[data-tab="doc"]')}?.getAttribute('aria-current') === 'page'`);
+  // 让真实 Electron 子视图覆盖右侧卡片位置，不需要登录或访问远程文档。
+  const child = new WebContentsView();
+  const bounds = await js(`(() => {
+    const { x, y, width, height } = document.querySelector('main').getBoundingClientRect();
+    return { x: Math.ceil(x), y: Math.ceil(y), width: Math.floor(width), height: Math.floor(height) };
+  })()`);
+  win.contentView.addChildView(child);
+  child.setBounds(bounds);
+  await child.webContents.loadURL('about:blank');
+  await hover(mode);
+  assert.equal(await js(`${button(mode)}.title`), '展开侧栏');
+  assert.match(await js(`${button(command)}.title`), /^快捷命令 · (⌘K|Ctrl K)$/);
+  assert.match(await js(`${button(tray)}.title`), /^测试任务 · 下载中/);
+  assert.ok(child.getVisible(), '显示提示时不应隐藏原生内容');
+  await wait(`!${tip}`);
+  win.contentView.removeChildView(child);
+  child.webContents.close();
+  await wc.debugger.sendCommand('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 });
+  await js(`${button('[data-tab="products"]')}.click()`);
+  await wait(`${button('[data-tab="products"]')}?.getAttribute('aria-current') === 'page'`);
+  assert.equal(await js(`${button(mode)}.title`), '');
+  await hover(mode);
+  await wait(`${tip}?.textContent === '展开侧栏'`);
+  assert.ok(await js(`(() => {
+    const r = ${tip}.getBoundingClientRect(), x = r.right - 4, y = r.top + r.height / 2;
+    return x > document.querySelector('main').getBoundingClientRect().left && ${tip}.contains(document.elementFromPoint(x, y));
+  })()`), '提示跨过主内容左缘的部分应在最上层');
+  await wc.debugger.sendCommand('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 });
+  // 隐藏的测试窗口模拟获取焦点，再从展开按钮按 Shift+Tab，走真实的键盘导航路径。
+  await wc.debugger.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true });
+  await js(`${button(mode)}.focus()`);
+  for (const type of ['keyDown', 'keyUp']) {
+    await wc.debugger.sendCommand('Input.dispatchKeyEvent', { type, key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9, modifiers: 8 });
+  }
+  await wait(`document.activeElement === ${button(command)}`);
+  await wait(`${tip}?.textContent.includes('快捷命令')`);
+  console.log('通过：折叠侧栏的提示随原生视图切换，普通页保留悬停和键盘焦点提示。');
   console.log('通过：侧栏更新按钮与进度提示在三种宽度下均未溢出，收起后显示更新入口。');
   app.exit(0);
 }).catch(error => { console.error(error); app.exit(1); });

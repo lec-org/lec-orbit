@@ -22,7 +22,7 @@ import { OrbitGlassDropdownMenu } from '@/components/ui/OrbitOverlayLayer';
 import { GlassDropdownMenuTrigger, GlassDropdownMenuContent, GlassDropdownMenuItem } from '@lec-space/ui/dropdown-menu';
 import { GlassDock, GlassDockItem, GlassDockSeparator } from '@lec-space/ui/dock';
 import { GlassSidebar, GlassSidebarContent, GlassSidebarFooter, GlassSidebarItem } from '@lec-space/ui/sidebar';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@lec-space/ui/tooltip';
+import { SidebarTooltip } from '@/components/SidebarTooltip';
 import { Avatar } from '@lec-space/ui/avatar';
 import { Badge } from '@lec-space/ui/plain-badge';
 import { Button } from '@lec-space/ui/plain-button';
@@ -980,12 +980,14 @@ export function App(): JSX.Element {
       disabled={!ready} onClick={() => setLoginModalOpen(true)}>{profileIdentity}</button>;
   };
   const profileTrigger = resolveProfileTrigger();
+  const nativeSidebarTooltips = activeTab === OrbitNavKey.Doc || activeTab === OrbitNavKey.Blogs || activeTab === OrbitNavKey.Hub;
   const shortcut = isMac ? '⌘K' : 'Ctrl K';
   const commandButton = (
     <button
       type="button"
       className={`${styles.commandButton} orbit-no-drag`}
       aria-label="打开命令面板"
+      aria-keyshortcuts={isMac ? 'Meta+K' : 'Control+K'}
       aria-disabled={!ready || undefined}
       onClick={() => { if (ready) useOrbitStore.getState().setCommandPaletteOpen(true); }}
     >
@@ -1147,7 +1149,7 @@ export function App(): JSX.Element {
   };
   const footer = (
     <>
-      <MiniAppBackgroundTray sidebarCollapsed={sidebarCollapsed} />
+      <MiniAppBackgroundTray sidebarCollapsed={sidebarCollapsed} nativeTooltip={nativeSidebarTooltips} />
 
       {updateInfo &&
         (updateInfo.stage === DesktopUpdateStage.Downloading ||
@@ -1157,8 +1159,8 @@ export function App(): JSX.Element {
 
       {sidebarCollapsed ? (
         <>
-          <Tooltip><TooltipTrigger render={commandButton} /><TooltipContent side="right">快捷命令 · {shortcut}</TooltipContent></Tooltip>
-          <Tooltip><TooltipTrigger render={modeButton} /><TooltipContent side="right">{modeLabel}</TooltipContent></Tooltip>
+          <SidebarTooltip native={nativeSidebarTooltips} label={`快捷命令 · ${shortcut}`}>{commandButton}</SidebarTooltip>
+          <SidebarTooltip native={nativeSidebarTooltips} label={modeLabel}>{modeButton}</SidebarTooltip>
         </>
       ) : <>{commandButton}{modeButton}</>}
     </>
@@ -1257,7 +1259,7 @@ export function App(): JSX.Element {
 
             {sidebarCollapsed ? (
               <>
-                <OrbitDock live={isBackdropFlowing} count={navItems.length} preferredSize={dockBaseSize} magnification={dockMagnification} nativeTooltip={activeTab === OrbitNavKey.Doc || activeTab === 'blogs' || activeTab === 'hub'}>
+                <OrbitDock live={isBackdropFlowing} count={navItems.length} preferredSize={dockBaseSize} magnification={dockMagnification} nativeTooltip={nativeSidebarTooltips}>
                   {navigation}
                 </OrbitDock>
                 <div className={styles.dockFooter}>{footer}</div>
