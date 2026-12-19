@@ -88,9 +88,15 @@ app.whenReady().then(async () => {
     await run('document.getElementById("primary").click()');
     await until('document.getElementById("primary").textContent === "签退"');
     assert(checkedIn);
+    // 模拟休眠后无宿主推送，下一次计时应补齐经过的时间。
+    await run('window.realNow = Date.now; Date.now = () => window.realNow() + 185000; void 0');
+    await until('document.getElementById("elapsed").textContent === "00:05"');
+    assert.equal(await run('document.getElementById("summary").textContent'), '本周 00:05 · 专注中');
+    await run('Date.now = window.realNow; void 0');
     networkAllowed = false;
     await run('document.getElementById("refresh").click()');
     await until('!document.getElementById("refresh").disabled && !document.getElementById("primary").disabled');
+    assert.equal(await run('document.getElementById("elapsed").textContent'), '00:02');
     await run('document.getElementById("primary").click()');
     await until('document.getElementById("primary").textContent === "签到" && document.getElementById("primary").disabled');
     assert(!checkedIn);

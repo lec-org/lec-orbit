@@ -3,23 +3,39 @@ import { byId, report, sdk, compact } from '../overlay.js';
 const refresh = byId('refresh');
 const punch = byId('primary');
 const clock = byId('elapsed');
+const week = byId('week');
 compact(clock);
 
 let state;
+let receivedAt;
+let timer;
 let revision = 0;
 let pending = false;
 const duration = seconds => [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60]
   .map(n => String(n).padStart(2, '0')).join(':');
 
+function updateClock() {
+  const delta = state.checkedIn ? Math.max(0, Math.floor((Date.now() - receivedAt) / 1000)) : 0;
+  clock.textContent = state.checkedIn ? duration(state.elapsedSeconds + delta) : '待签到';
+  if (!week.hidden) week.value = state.weekSeconds + delta;
+  const total = week.hidden ? '待同步' : duration(state.weekSeconds + delta);
+  byId('summary').textContent = `本周 ${total} · ${state.statusLabel}`;
+}
+
+function syncClock() {
+  clearInterval(timer);
+  if (!state || document.hidden) return;
+  updateClock();
+  if (state.checkedIn) timer = setInterval(updateClock, 1000);
+}
+
 function render(next) {
   revision++;
   state = next;
-  clock.textContent = next.checkedIn ? duration(next.elapsedSeconds) : '待签到';
-  const week = byId('week');
+  receivedAt = Date.now();
   week.hidden = next.weekSeconds == null;
   week.max = next.weekTargetSeconds || 1;
-  week.value = next.weekSeconds ?? 0;
-  byId('summary').textContent = `本周 ${week.hidden ? '待同步' : duration(next.weekSeconds)} · ${next.statusLabel}`;
+  syncClock();
   punch.textContent = next.checkedIn ? '签退' : '签到';
   punch.disabled = pending || next.authenticated === false || (!next.checkedIn && next.networkAllowed === false);
 }
@@ -54,7 +70,14 @@ punch.onclick = async () => {
 refresh.onclick = () => { report(''); void reload(); };
 const unsubscribe = sdk.floating.onStateChanged(render);
 const offDue = sdk.reminders.onDue(event => report(event.title));
-window.onpagehide = () => { unsubscribe(); offDue(); };
+document.addEventListener('visibilitychange', syncClock);
+window.onpagehide = () => {
+  revision++;
+  clearInterval(timer);
+  document.removeEventListener('visibilitychange', syncClock);
+  unsubscribe();
+  offDue();
+};
 void reload();
 
 for (const [id, title, intervalMinutes] of [['water','喝水',45], ['sit','活动',60]]) {
