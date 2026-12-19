@@ -78,7 +78,6 @@ const EMPTY_FLOATING_PUNCH_SUMMARY: Readonly<TrayPunchSummary> = {
   checkedIn: false,
   elapsedSeconds: 0,
   todaySeconds: 0,
-  weekSeconds: 0,
   weekTargetSeconds: DEFAULT_WEEK_TARGET_SECONDS,
   networkAllowed: true,
   authenticated: false,
@@ -165,6 +164,7 @@ export class WindowManager {
     healthStorageDir?: string,
     private readonly capsules?: CapsuleManager,
     private readonly capsuleHealth?: CapsuleHealth,
+    private readonly onFloatingState?: (state: FloatingBallState) => void,
   ) {
     this.docLastUrl = getOrbitEndpoints().docWebUrl;
     if (capsules) {
@@ -1710,7 +1710,9 @@ export class WindowManager {
   }
 
   private emitFloatingState(): void {
-    safeSendToWindow(this.floatingWindow, 'orbit:floating:stateChanged', this.getFloatingState());
+    const state = this.getFloatingState();
+    safeSendToWindow(this.floatingWindow, 'orbit:floating:stateChanged', state);
+    this.onFloatingState?.(state);
   }
 
   /** 当浮窗隐藏且主窗可见时，将到期的喝水/久坐提醒转发给主窗轻 Toast。 */
@@ -1860,8 +1862,16 @@ export class WindowManager {
     }, 33);
   }
 
+  private officialBallActive = false;
+
+  setOfficialBallActive(active: boolean): void {
+    if (this.officialBallActive === active) return;
+    this.officialBallActive = active;
+    if (!this.isQuitting) this.syncFloatingBallVisibility();
+  }
+
   private shouldShowFloatingBall(): boolean {
-    if (this.isQuitting || !this.configStore.get().floatingBallEnabled) return false;
+    if (this.officialBallActive || this.isQuitting || !this.configStore.get().floatingBallEnabled) return false;
     const main = this.mainWindow;
     if (main && !main.isDestroyed()) {
       // 主窗尚未首次就绪前暂不闪现悬浮球

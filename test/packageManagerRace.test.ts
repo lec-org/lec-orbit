@@ -137,9 +137,13 @@ test('uninstall waits for cleanup when an install has published its directory', 
       await published.promise;
       expect(fs.readdirSync(appDir).some((dir) => fs.existsSync(path.join(appDir, dir, 'index.html')))).toBe(true);
 
-      const uninstall = manager.uninstall(request.appId);
+      const removalStates: string[][] = [];
+      const uninstall = manager.uninstall(request.appId, () =>
+        removalStates.push(fs.readdirSync(appDir)));
+      expect(removalStates).toEqual([]);
       finishRemoving.resolve();
       await uninstall;
+      expect(removalStates).toEqual([[]]);
       expect(await settled).toEqual([
         { status: 'rejected', reason: expect.objectContaining({ message: expect.stringContaining('安装已取消') }) },
       ]);

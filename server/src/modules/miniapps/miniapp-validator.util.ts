@@ -40,6 +40,9 @@ const VALID_SCOPES = new Set([
   'cloud.functions',
   'realtime.room',
   'window.overlay',
+  'attendance.punch',
+  'pet.feed',
+  'reminders.schedule',
 ]);
 
 export interface MiniAppFunctionsManifest {
@@ -200,6 +203,9 @@ export function normalizeAndValidateManifest(raw: Partial<MiniAppManifest>): Min
     ? rawPerms.scopes
     : ['user.profile', 'storage.cloud'];
   if (overlay !== scopes.includes('window.overlay')) throw new Error('悬浮模式与 window.overlay 权限必须同时声明');
+  if (scopes.includes('reminders.schedule') && (!overlay || id !== 'orbit-floating-ball')) throw new Error('无权申请 reminders.schedule');
+  if (scopes.includes('pet.feed') && (!overlay || id !== 'orbit-desktop-pet')) throw new Error('无权申请 pet.feed');
+  if (scopes.includes('attendance.punch') && (!overlay || id !== 'orbit-floating-ball')) throw new Error('无权申请 attendance.punch');
   for (const sc of scopes) {
     if (!VALID_SCOPES.has(sc)) {
       throw new Error(`不支持的权限范围：${sc}`);

@@ -4,7 +4,7 @@ import { ApprovalState, CaptainPanelKey, GrowthPanelKey, NotificationKind, Orbit
 /** Orbit 全局状态管理（Zustand）：协调身份、配置、弹窗避让与本地缓存。 */
 import { accountScope, orbitQueries, permissionDenied, queryKey } from '@/services/queryCache';
 import { resolveEffectivePermissions } from '@shared/permissions';
-import { DEFAULT_WEEK_TARGET_SECONDS, getCurrentPunchIsoWeek } from '@shared/punch';
+import { anchorSessionClock, getCurrentPunchIsoWeek, punchClockSummary } from '@shared/punch';
 import { create } from 'zustand';
 import { useScheduleStore } from './useScheduleStore';
 import {
@@ -244,7 +244,7 @@ interface OrbitStoreState {
   popOverlay: () => void;
   refreshDocRecents: (query?: string) => Promise<void>;
   refreshNetworkStatus: (forceWifiScan?: boolean) => Promise<NetworkPolicyStatus | null>;
-  refreshPunchData: (options?: { notifyOnError?: boolean; afterWrite?: boolean }) => Promise<void>;
+  refreshPunchData: (options?: { notifyOnError?: boolean; afterWrite?: boolean; forceWifiScan?: boolean }) => Promise<boolean>;
   refreshStudioMembers: (force?: boolean) => Promise<void>;
   refreshCardGame: (options?: { afterWrite?: boolean; silent?: boolean }) => Promise<void>;
   setCardGame: (game: CardGameView) => void;
@@ -592,7 +592,8 @@ export const useOrbitStore = create<OrbitStoreState>((set, get) => ({
     const cachedCardGame = started.has('punch/cards') && get().cardGame ? null : cardEntry;
     if (cachedAttendance || cachedCardGame) {
       set({
-        ...(cachedAttendance ? { attendance: cachedAttendance.value } : {}),
+        ...(cachedAttendance ? { attendance: anchorSessionClock(cachedAttendance.value, null,
+          cachedAttendance.value.sessionSampledAt ?? cachedAttendance.updatedAt) } : {}),
         ...(cachedCardGame ? { cardGame: cachedCardGame.value } : {}),
       });
       if (!started.has('punch/cards') && cachedCardGame?.value?.collection) {
@@ -1034,7 +1035,7 @@ export const useOrbitStore = create<OrbitStoreState>((set, get) => ({
   },
 
   refreshPunchData: (options) => {
-    if (!get().auth.authenticated) return Promise.resolve();
+    if (!get().auth.authenticated) return Promise.resolve(false);
     const task = readStore(get(), 'punch/dashboard', async (isCurrent) => {
       punchErrorRequested = Boolean(options?.notifyOnError);
       lastPunchSyncAt = Date.now();
@@ -1042,9 +1043,9 @@ export const useOrbitStore = create<OrbitStoreState>((set, get) => ({
       try {
         const [dashboard, [networkStatus]] = await Promise.all([
           punchApi.fetchDashboardToday(undefined, undefined, undefined, isCurrent),
-          Promise.allSettled([punchApi.fetchNetworkStatus()]),
+          Promise.allSettled([punchApi.fetchNetworkStatus(options?.forceWifiScan)]),
         ]);
-        if (!isCurrent()) return;
+        if (!isCurrent()) return false;
         const [attendance, teamActive, weeklyStats, records, points, teamRanking, teamEvents, notifications, myTitles] = dashboard;
         const results = [...dashboard, networkStatus];
 
@@ -1097,7 +1098,8 @@ export const useOrbitStore = create<OrbitStoreState>((set, get) => ({
           })
           .reduce((sum, r) => sum + (r.durationSeconds || 0), 0);
 
-        const rawAttendance = attendance.status === 'fulfilled' ? attendance.value : get().attendance;
+        const rawAttendance = attendance.status === 'fulfilled'
+          ? anchorSessionClock(attendance.value, get().attendance) : get().attendance;
         const nextAttendance = rawAttendance
           ? {
               ...rawAttendance,
@@ -1111,16 +1113,10 @@ export const useOrbitStore = create<OrbitStoreState>((set, get) => ({
         if (nextAttendance) {
           void getOrbitClient().storage.setCache('punch:attendance', nextAttendance);
         }
-        void getOrbitClient().system.updateTrayPunch({
-          checkedIn: Boolean(nextAttendance?.isCheckedIn),
-          elapsedSeconds: nextAttendance?.currentSessionSeconds ?? 0,
-          todaySeconds: nextAttendance?.todayDurationSeconds ?? 0,
-          weekSeconds: nextWeekly?.totalDurationSeconds ?? nextAttendance?.weekDurationSeconds ?? 0,
-          weekTargetSeconds:
-            nextWeekly?.targetDurationSeconds ?? nextAttendance?.weekTargetSeconds ?? DEFAULT_WEEK_TARGET_SECONDS,
+        const traySync = getOrbitClient().system.updateTrayPunch({
+          ...punchClockSummary(nextAttendance, nextWeekly, Date.now()),
           networkAllowed: nextNetwork ? nextNetwork.allowed : true,
           authenticated: get().auth.authenticated,
-          statusLabel: nextAttendance?.isCheckedIn ? '专注中' : '未打卡',
         }, get().auth.profile?.subject ?? null);
         set({
           punchLoading: false,
@@ -1138,8 +1134,10 @@ export const useOrbitStore = create<OrbitStoreState>((set, get) => ({
           notifications: notifications.status === 'fulfilled' ? notifications.value : get().notifications,
           myTitles: myTitles.status === 'fulfilled' ? myTitles.value : get().myTitles,
         });
+        await traySync;
+        return isCurrent() && attendance.status === 'fulfilled' && networkStatus.status === 'fulfilled';
       } catch (err) {
-        if (!isCurrent()) return;
+        if (!isCurrent()) return false;
         const msg = err instanceof Error ? err.message : '拉取 LecPunch 数据失败。';
         set({ punchLoading: false, punchError: msg });
         notifyToast({
@@ -1147,8 +1145,9 @@ export const useOrbitStore = create<OrbitStoreState>((set, get) => ({
           title: '拉取 LecPunch 数据失败',
           description: msg,
         });
+        return false;
       }
-    }, { week: getCurrentPunchIsoWeek(), records: 30, notifications: 30 }, options?.afterWrite);
+    }, { week: getCurrentPunchIsoWeek(), records: 30, notifications: 30 }, options?.afterWrite || options?.forceWifiScan);
     punchErrorRequested ||= Boolean(options?.notifyOnError);
     return task;
   },
@@ -1170,6 +1169,11 @@ export const useOrbitStore = create<OrbitStoreState>((set, get) => ({
     let snapshot: AttendanceSnapshot | undefined;
     let result: FloatingPunchResult;
     try {
+      if (action === 'refresh') {
+        const ok = await get().refreshPunchData({ forceWifiScan: true });
+        if (!isCurrent()) return identityChanged;
+        return ok ? { ok: true } : { ok: false, message: '考勤或网络检测失败，请重试。' };
+      }
       snapshot = await punchApi.fetchAttendance();
       if (!isCurrent()) return identityChanged;
       if (snapshot.isCheckedIn === checkedIn) {
@@ -1209,18 +1213,14 @@ export const useOrbitStore = create<OrbitStoreState>((set, get) => ({
     if (!isCurrent()) return identityChanged;
     if (snapshot) {
       const { weeklyStats, networkStatus } = get();
+      snapshot = anchorSessionClock(snapshot, get().attendance);
       set({ attendance: snapshot });
       const orbit = getOrbitClient();
       void orbit.storage.setCache('punch:attendance', snapshot);
       void orbit.system.updateTrayPunch({
-        checkedIn: snapshot.isCheckedIn,
-        elapsedSeconds: snapshot.currentSessionSeconds ?? 0,
-        todaySeconds: snapshot.todayDurationSeconds,
-        weekSeconds: weeklyStats?.totalDurationSeconds ?? snapshot.weekDurationSeconds ?? 0,
-        weekTargetSeconds: weeklyStats?.targetDurationSeconds ?? snapshot.weekTargetSeconds ?? DEFAULT_WEEK_TARGET_SECONDS,
+        ...punchClockSummary(snapshot, weeklyStats, Date.now()),
         networkAllowed: networkStatus?.allowed ?? true,
         authenticated: true,
-        statusLabel: snapshot.isCheckedIn ? '专注中' : '未打卡',
       }, subject);
       void get().refreshPunchData({ afterWrite: true });
     }
@@ -1283,7 +1283,7 @@ export const useOrbitStore = create<OrbitStoreState>((set, get) => ({
       };
     }
     try {
-      const updated = await punchApi.checkIn();
+      const updated = anchorSessionClock(await punchApi.checkIn(), null);
       if (get().authEpoch === authEpoch) {
         consecutiveEnvMisses = 0;
         lastEnvLeaveNotifiedAt = 0;
@@ -1415,12 +1415,14 @@ export const useOrbitStore = create<OrbitStoreState>((set, get) => ({
         }
       }
       const latest = get();
-      if (state.authEpoch !== latest.authEpoch || !latest.attendance?.isCheckedIn) return;
+      if (state.authEpoch !== latest.authEpoch || !latest.attendance?.isCheckedIn ||
+          latest.attendance.activeSessionId !== state.attendance.activeSessionId ||
+          latest.attendance.checkedInAt !== state.attendance.checkedInAt) return;
 
-      const nextAttendance: AttendanceSnapshot = {
+      const nextAttendance = anchorSessionClock({
         ...latest.attendance,
-        currentSessionSeconds: res.elapsedSeconds || latest.attendance.currentSessionSeconds,
-      };
+        currentSessionSeconds: res.elapsedSeconds ?? latest.attendance.currentSessionSeconds,
+      }, latest.attendance);
       const nextNetwork = res.environment ?? latest.networkStatus;
 
       set({
@@ -1429,15 +1431,9 @@ export const useOrbitStore = create<OrbitStoreState>((set, get) => ({
       });
       void getOrbitClient().storage.setCache('punch:attendance', nextAttendance);
       void getOrbitClient().system.updateTrayPunch({
-        checkedIn: true,
-        elapsedSeconds: nextAttendance.currentSessionSeconds ?? 0,
-        todaySeconds: nextAttendance.todayDurationSeconds ?? 0,
-        weekSeconds: latest.weeklyStats?.totalDurationSeconds ?? nextAttendance.weekDurationSeconds ?? 0,
-        weekTargetSeconds:
-          latest.weeklyStats?.targetDurationSeconds ?? nextAttendance.weekTargetSeconds ?? DEFAULT_WEEK_TARGET_SECONDS,
+        ...punchClockSummary(nextAttendance, latest.weeklyStats, Date.now()),
         networkAllowed: nextNetwork ? nextNetwork.allowed : true,
         authenticated: true,
-        statusLabel: '专注中',
       }, latest.auth.profile?.subject ?? null);
 
       if (res.environment?.wifiFingerprintEnabled) {

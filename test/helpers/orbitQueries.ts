@@ -52,7 +52,7 @@ export function setupOrbit() {
   const values = {
     fetchAttendance: { isCheckedIn: true, currentSessionSeconds: 7, todayDurationSeconds: 0 },
     fetchNetworkStatus: { allowed: false }, fetchTeamActiveSnapshot: { items: [{ userId: '乙' }], isFever: true, feverThreshold: 4 },
-    fetchMyWeeklyStats: { totalDurationSeconds: 28, targetDurationSeconds: 35 },
+    fetchMyWeeklyStats: { recordedDurationSeconds: 20, manualAdjustmentSeconds: -3, totalDurationSeconds: 28, targetDurationSeconds: 35 },
     fetchMyRecords: ['completed', 'active', 'invalidated'].map(status => ({ status, checkInTime: new Date().toISOString(), durationSeconds: 11 })),
     fetchPoints: { balance: 3 }, fetchTeamWeeklyRanking: [{ userId: '乙' }, { userId: '甲' }], fetchTeamEvents: [{ id: '活动' }],
     fetchNotifications: [{ id: '通知' }], fetchMyTitles: { equipped: '称号' },

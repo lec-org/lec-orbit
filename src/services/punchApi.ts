@@ -356,6 +356,13 @@ function normalizeWeeklyReportItem(
   };
 }
 
+/** 区分真实的零秒读数和旧接口未返回会话时长。 */
+function parseSessionDuration(value: unknown): number | undefined {
+  if (typeof value !== 'number' && (typeof value !== 'string' || !value.trim())) return undefined;
+  const seconds = Number(value);
+  return Number.isFinite(seconds) && seconds >= 0 ? seconds : undefined;
+}
+
 function adaptAttendance(data: {
   hasActiveSession?: boolean;
   session?: {
@@ -380,9 +387,8 @@ function adaptAttendance(data: {
     checkedInAt: session?.checkInAt ?? data.checkedInAt ?? null,
     activeSessionId: session?.id ?? data.activeSessionId ?? null,
     todayDurationSeconds: Number(data.todayDurationSeconds ?? 0),
-    currentSessionSeconds: Number(
-      session?.elapsedSeconds ?? session?.creditedSeconds ?? data.currentSessionSeconds ?? 0,
-    ),
+    currentSessionSeconds: parseSessionDuration(session?.elapsedSeconds) ??
+      parseSessionDuration(session?.creditedSeconds) ?? parseSessionDuration(data.currentSessionSeconds),
     weekDurationSeconds: Number(data.weekDurationSeconds ?? 0),
     weekTargetSeconds: Number(data.weekTargetSeconds ?? DEFAULT_WEEK_TARGET_SECONDS),
   };
@@ -863,7 +869,7 @@ export const punchApi = {
   },
 
   async sendAttendanceKeepAlive(forceWifiScan = true): Promise<{
-    elapsedSeconds: number;
+    elapsedSeconds?: number;
     environment?: NetworkPolicyStatus;
   }> {
     const scan = await collectWifiScanForApi(forceWifiScan);
@@ -876,7 +882,7 @@ export const punchApi = {
     );
 
     return {
-      elapsedSeconds: Number(data.elapsedSeconds ?? 0),
+      elapsedSeconds: parseSessionDuration(data.elapsedSeconds),
       environment: data.environment ? mapNetworkStatus(data.environment, scan) : undefined,
     };
   },

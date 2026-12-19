@@ -4,8 +4,11 @@
  * - 真实运行 MiniAppContainerManager（冷启动进房、热进房零刷新、IPC 成员查询与防伪造邀请、房主回执派发）
  * - 验证 miniAppPreload 在 did-stop-loading 早于页面注册 onRoomJoin 时的冷启动缓冲重放
  */
-import { afterAll, describe, expect, mock, test } from 'bun:test';
+import { afterAll, describe, expect, mock, setSystemTime, test } from 'bun:test';
 import { EventEmitter } from 'node:events';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { BrowserWindow, WebContentsViewConstructorOptions } from 'electron';
 import { OrbitAppManifestSchema, type MiniAppLaunchRoomContext } from '../src/shared/miniapp';
 
@@ -51,8 +54,11 @@ class FakeWebContentsView {
   }
 }
 
+const userData = mkdtempSync(join(tmpdir(), 'orbit-overlay-'));
+const systemNotifications = mock(() => {});
 mock.module('electron', () => ({
-  app: { getVersion: () => '0.2.4-test' },
+  Notification: class { static isSupported() { return true; } show = systemNotifications; },
+  app: { getPath: () => userData, getVersion: () => '0.2.4-test' },
   screen: {},
   BrowserWindow: class {},
   clipboard: { writeText: () => {} },
@@ -142,15 +148,18 @@ const mockServer = Bun.serve({
 ORBIT_ENDPOINTS.orbitApiBase = `http://127.0.0.1:${mockServer.port}`;
 
 afterAll(() => {
+  rmSync(userData, { recursive: true, force: true });
   mockServer.stop(true);
   ORBIT_ENDPOINTS.orbitApiBase = prevOrbitApiBase;
 });
 
 let overlayContents: FakeWebContents;
+const windowState = { visible: true, width: 240, minimized: false };
 mock.module('../electron/miniapp/overlay', () => ({
   createOverlay(view: FakeWebContentsView) {
     overlayContents = view.webContents;
     const win = Object.assign(new EventEmitter(), {
+      isVisible: () => windowState.visible, getBounds: () => windowState, isMinimized: () => windowState.minimized,
       isDestroyed: () => false, contentView: { removeChildView() {} }, destroy() { this.emit('closed'); },
     });
     return { win, dispatch() {} };
@@ -190,20 +199,21 @@ const roomTwo: MiniAppLaunchRoomContext = {
 };
 
 test('悬浮窗校验可中止，旧响应不影响重试；崩溃重开和切号关闭不产生游戏请求', async () => {
-  const appId = 'orbit-desktop-pet';
+  const appId = 'orbit-floating-ball';
   const sha256 = 'a'.repeat(64);
   const manifest = OrbitAppManifestSchema.parse({
-    id: appId, name: '桌宠', version: '1.0.0', entry: 'index.html', permissions: { scopes: ['window.overlay'] },
+    id: appId, name: '悬浮球', version: '1.0.0', entry: 'index.html', permissions: { scopes: ['window.overlay', 'reminders.schedule'] },
     window: { defaultMode: 'overlay', supportedModes: ['overlay'], width: 240, height: 240 },
   });
   let user = 'A';
+  let hasCachedPackage = true;
   const installation = Promise.withResolvers<unknown>();
   const cancelledInstalls: string[] = [];
   const record = { manifest, sha256, installDir: '/pet' };
   const manager = new MiniAppContainerManager({
     packageManager: {
       findBuiltin() {}, cancelInstall: (id: string) => { cancelledInstalls.push(id); return true; },
-      getInstalled: () => record, ensureRemoteInstalled: () => installation.promise,
+      getInstalled: () => hasCachedPackage ? record : null, ensureRemoteInstalled: () => installation.promise,
       mountInstalledDir() {}, releaseInstalledDir: async () => {},
     },
     localDb: { getAppPref: () => ({}), setAppPref() {} },
@@ -238,19 +248,51 @@ test('悬浮窗校验可中止，旧响应不影响重试；崩溃重开和切�
     await manager.launch({ appId });
     expect(overlayContents).not.toBe(live);
     const last = overlayContents;
-    user = 'B';
-    manager.closeOverlays();
-    expect(last.destroyed).toBe(true);
-    expect(manager.getRuntimeSnapshot().apps).toEqual([]);
+    manager.reminders.schedule(appId, { id: 'tea', intervalMinutes: 1, title: '休息' });
+    const now = Date.now();
+    try {
+      for (const [index, state] of [{}, { width: 80 }, { width: 240, visible: false },
+        { visible: true, minimized: true }, { minimized: false }].entries()) {
+        Object.assign(windowState, state);
+        if (index === 4) overlayContents.isCrashed = () => true;
+        setSystemTime(now + (index + 1) * 61_000);
+        manager.reminders.tick();
+        expect(systemNotifications).toHaveBeenCalledTimes(index);
+      }
+      expect(sentMessages.filter(m => m.channel === 'orbit:sdk:event:reminder')).toHaveLength(1);
+
+      user = 'B';
+      manager.closeOverlays();
+      expect(last.destroyed).toBe(true);
+      expect(manager.getRuntimeSnapshot().apps).toEqual([]);
+      await Promise.resolve();
+      expect(urls.map(url => new URL(url).pathname)).toEqual(Array(3).fill(`/api/v1/apps/${appId}/overlay-release`));
+
+      // 清缓存会销毁窗口和包，但不应消费或删除已到期提醒。
+      manager.destroyAll();
+      user = 'A';
+      hasCachedPackage = false;
+      setSystemTime(now + 6 * 61_000);
+      manager.reminders.tick();
+      expect(systemNotifications).toHaveBeenCalledTimes(4);
+      hasCachedPackage = true;
+      manager.reminders.tick();
+      expect(systemNotifications).toHaveBeenCalledTimes(5);
+      manager.reminders.tick();
+      expect(systemNotifications).toHaveBeenCalledTimes(5);
+    } finally {
+      user = 'B';
+      setSystemTime();
+    }
     const stale = manager.launch({ appId, remoteBundle: {
       version: manifest.version, bundleUrl: 'https://example.test/pet.lecapp', bundleSha256: sha256, manifest,
     } });
-    const staleResult = expect(stale).rejects.toThrow('已中止加载');
+    const staleResult = stale.then(() => null, (error) => error);
     user = 'C';
     manager.closeOverlays();
     expect(cancelledInstalls).toEqual([appId, appId]); // 主动中止 + 换号中止
     installation.resolve(record);
-    await staleResult;
+    expect(await staleResult).toMatchObject({ message: '已中止加载' });
     expect(manager.getRuntimeSnapshot().apps).toEqual([]);
     await manager.launch({ appId });
     expect(overlayContents).not.toBe(last);

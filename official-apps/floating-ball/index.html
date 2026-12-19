@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'">
+<title>Orbit 悬浮球</title>
+<link rel="stylesheet" href="overlay.css">
+<main>
+  <header>
+    <button id="drag" title="按住拖动">⠿ 考勤</button>
+    <button id="dock">贴边</button>
+    <button id="refresh">刷新</button>
+  </header>
+  <strong id="elapsed">读取中…</strong>
+  <progress id="week" aria-label="本周进度"></progress>
+  <span id="summary"></span>
+  <button id="primary" disabled>打卡</button>
+  <section>
+    <select id="action" aria-label="提醒操作"><option value="schedule">设置</option><option value="cancel">取消</option></select><button id="water">喝水 45分</button>
+    <button id="sit">活动 60分</button>
+  </section>
+  <output id="due" aria-live="polite" aria-atomic="true" hidden></output>
+  <output id="status" aria-live="polite"></output>
+</main>
+<script type="module" src="app.js"></script>
+</html>

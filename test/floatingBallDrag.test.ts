@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, mock } from 'bun:test';
 import { EventEmitter } from 'node:events';
 import type { FloatingBallDockEdge } from '../src/shared/ipc';
+import { punchClockSummary } from '../src/shared/punch';
 import {
   FLOATING_BALL_CANVAS_SIZE,
   FLOATING_BALL_COLLAPSED_SIZE,
@@ -90,8 +91,9 @@ class FakeBrowserWindow extends EventEmitter {
 
   isDestroyed() { return this.destroyed; }
   destroy() { this.destroyed = true; }
-  hide() {}
-  showInactive() {}
+  visible = false;
+  hide() { this.visible = false; }
+  showInactive() { this.visible = true; }
   setAlwaysOnTop() {}
   setVisibleOnAllWorkspaces() {}
   setFocusable(flag: boolean) {
@@ -1291,6 +1293,20 @@ describe('createFloatingDragController 渲染层行为回归', () => {
     expect(win.getBounds().y).toBe(draggedBounds.y);
   });
 
+  it('官方悬浮球退出后仅按原设置恢复内置球', () => {
+    const { wm, win, config } = createFloatingWindowManager();
+    wm.syncFloatingBallVisibility();
+    expect(win.visible).toBe(true);
+    wm.setOfficialBallActive(true);
+    expect(win.visible).toBe(false);
+    wm.setOfficialBallActive(false);
+    expect(win.visible).toBe(true);
+    wm.setOfficialBallActive(true);
+    config.floatingBallEnabled = false;
+    wm.setOfficialBallActive(false);
+    expect(win.destroyed).toBe(true);
+  });
+
   it('换号清除旧考勤和健康计时，保留当日统计并等待新快照', () => {
     const { wm } = createFloatingWindowManager({ x: 300, y: 200 });
     wm.updateFloatingPunchSummary({
@@ -1301,11 +1317,33 @@ describe('createFloatingDragController 渲染层行为回归', () => {
     expect(wm.getFloatingState().health.checkoutAlertActive).toBe(true);
     wm.resetFloatingPunchSummary(false, true);
     expect(wm.getFloatingState()).toMatchObject({
-      authenticated: false, checkedIn: false, elapsedSeconds: 0, weekSeconds: 0,
+      authenticated: false, checkedIn: false, elapsedSeconds: 0,
       health: { checkoutAlertActive: false, waterElapsedSec: 0, sitElapsedSec: 0, waterMl: 250 },
     });
+    expect(wm.getFloatingState().weekSeconds).toBeUndefined();
     wm.resetFloatingPunchSummary(true, false);
     expect(wm.getFloatingState()).toMatchObject({ authenticated: true, checkedIn: false });
+    expect(wm.getFloatingState().weekSeconds).toBeUndefined();
+  });
+
+  it('页面重新同步时周专注时长不回退、不重复累加，缺少明细时清除旧进度', () => {
+    const { wm } = createFloatingWindowManager();
+    const realNow = Date.now;
+    let now = 1_700_000_000_000;
+    Date.now = () => now;
+    try {
+      const attendance = { isCheckedIn: true, checkedInAt: new Date(now - 5400_000).toISOString(), todayDurationSeconds: 0 };
+      const weekly = { recordedDurationSeconds: 36_600, manualAdjustmentSeconds: -600, totalDurationSeconds: 45_000 };
+      wm.updateFloatingPunchSummary(punchClockSummary(attendance, weekly, now));
+      now += 65_000;
+      expect(wm.getFloatingState().weekSeconds).toBe(41_465);
+      wm.updateFloatingPunchSummary(punchClockSummary(attendance, weekly, now));
+      expect(wm.getFloatingState()).toMatchObject({ weekSeconds: 41_465, elapsedSeconds: 5465, statusLabel: '专注中' });
+      wm.updateFloatingPunchSummary(punchClockSummary(attendance, { totalDurationSeconds: 45_000 }, now));
+      expect(wm.getFloatingState().weekSeconds).toBeUndefined();
+    } finally {
+      Date.now = realNow;
+    }
   });
 
   it('打卡中 getFloatingState 按经过时间动态推进本次/今日/本周时长，避免健康同步回退旧值', () => {

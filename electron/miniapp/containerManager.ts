@@ -1,5 +1,9 @@
 import { MiniAppInstallStage, MiniAppKind } from '../../src/shared/business-enums';
+import { OfficialFloating } from '../officialFloating';
+import type { FloatingBallState, QuickPunchRequest, FloatingPunchResult } from '../../src/shared/ipc';
+import { OfficialPet } from '../officialPet';
 import { verifyOfficialOverlay } from '../officialOverlay';
+import { MiniAppReminderScheduler } from '../reminders/miniAppReminderScheduler';
 import { createOverlay } from './overlay';
 import { WorkspaceDisplayMode } from '../../src/shared/business-enums';
 /**
@@ -16,6 +20,7 @@ import {
   clipboard,
   dialog,
   ipcMain,
+  Notification,
   nativeTheme,
   protocol,
   session,
@@ -85,6 +90,8 @@ interface ActiveProtocolTarget {
 }
 
 interface RunningMiniAppInstance {
+  floating?: OfficialFloating;
+  pet?: OfficialPet;
   overlayDispatch?: ReturnType<typeof createOverlay>['dispatch'];
   appId: string;
   manifest: OrbitAppManifest;
@@ -112,12 +119,15 @@ export interface ContainerManagerDeps {
   packageManager: MiniAppPackageManager;
   localDb: LocalDB;
   getScopeKey: () => string;
+  getFloatingState: () => FloatingBallState;
+  submitPunch: (action: QuickPunchRequest['action']) => Promise<FloatingPunchResult> | FloatingPunchResult;
   getAuthState: () => AuthState;
   getOrbitApiToken: () => Promise<string | null>;
   getMainWindow: () => BrowserWindow | null;
   showMainWindow: () => void;
   mainPreloadPath: string;
   miniAppPreloadPath: string;
+  notifyPetWalletChanged: () => void;
   rendererEntry: { devUrl?: string; htmlPath: string; iconPath?: string };
   onToastRequested: (payload: {
     appId: string;
@@ -155,6 +165,50 @@ export class MiniAppContainerManager {
   private overlayHidden = false;
   private currentTheme: ThemePreference = 'system';
   private sdkIpcRegistered = false;
+
+  private currentUser = () => {
+    const auth = this.deps.getAuthState();
+    return auth.authenticated ? auth.profile?.subject ?? null : null;
+  };
+
+  readonly reminders = new MiniAppReminderScheduler(app.getPath('userData'), this.currentUser, (appId, reminder) => {
+    const inst = this.instances.get(appId);
+    const win = inst?.standaloneWindow;
+    if (inst?.overlayDispatch && inst.manifest.permissions.scopes.includes('reminders.schedule') &&
+        win && !win.isDestroyed() && win.isVisible() && !win.isMinimized() && win.getBounds().width > 80 &&
+        !inst.loading && !inst.error && !inst.view.webContents.isDestroyed() && !inst.view.webContents.isCrashed()) {
+      inst.view.webContents.send('orbit:sdk:event:reminder', reminder);
+    } else if (Notification.isSupported()) {
+      new Notification({ title: 'Orbit · ' + reminder.title, body: reminder.body ?? '' }).show();
+    }
+  }, Date.now, () => this.deps.onToastRequested({
+    appId: 'orbit-floating-ball', appName: '悬浮球', tone: 'warning',
+    message: '本地提醒存档损坏，原文件已备份。请重新设置提醒。',
+  }), (appId) => appId === 'orbit-floating-ball' &&
+    this.deps.packageManager.getInstalled(appId)?.manifest.permissions.scopes.includes('reminders.schedule') === true);
+
+  private async confirmOverlay(inst: RunningMiniAppInstance, message: string): Promise<boolean> {
+    const win = inst.standaloneWindow;
+    if (!win || win.isDestroyed() || this.instances.get(inst.appId) !== inst) return false;
+    const result = await dialog.showMessageBox(win, {
+      type: 'question', title: 'Orbit', message, buttons: ['取消', '确认'], defaultId: 0, cancelId: 0,
+    });
+    return result.response === 1 && !win.isDestroyed() && this.instances.get(inst.appId) === inst;
+  }
+
+  broadcastFloatingState(state: FloatingBallState): void {
+    const inst = this.instances.get('orbit-floating-ball');
+    if (inst?.floating && this.currentUser() && !inst.view.webContents.isDestroyed()) {
+      inst.view.webContents.send('orbit:sdk:event:floating', OfficialFloating.summary(state));
+    }
+  }
+
+  notifyOfficialPetWalletChanged(): void {
+    const inst = this.instances.get('orbit-desktop-pet');
+    if (!inst?.overlayDispatch || !inst.manifest.permissions.scopes.includes('pet.feed')) return;
+    const wc = inst.view.webContents;
+    if (!wc.isDestroyed() && !wc.isCrashed()) wc.send('orbit:sdk:event:petWalletChanged');
+  }
 
   constructor(private readonly deps: ContainerManagerDeps) {}
 
@@ -295,6 +349,59 @@ export class MiniAppContainerManager {
       }
       return inst;
     };
+
+    const officialCaller = (event: Electron.IpcMainInvokeEvent, appId: string, scope: import('../../src/shared/miniapp').MiniAppPermissionScope) => {
+      const inst = resolveCaller(event.sender.id);
+      if (!this.currentUser() || !inst.overlayDispatch || inst.appId !== appId ||
+          event.senderFrame !== event.sender.mainFrame || event.sender !== inst.view.webContents ||
+          !inst.manifest.permissions.scopes.includes(scope)) throw new Error('未授权的官方应用调用');
+      return inst;
+    };
+
+    const floating = (event: Electron.IpcMainInvokeEvent) => {
+      const inst = officialCaller(event, 'orbit-floating-ball', 'attendance.punch');
+      return inst.floating ??= new OfficialFloating({
+        getUserId: () => this.instances.get(inst.appId) === inst ? this.currentUser() : null,
+        getFloatingState: this.deps.getFloatingState,
+        submitPunch: this.deps.submitPunch,
+        showMainWindow: this.deps.showMainWindow,
+        confirm: message => this.confirmOverlay(inst, message),
+      });
+    };
+    ipcMain.handle('orbit:sdk:floating:state', event => floating(event).getState());
+    ipcMain.handle('orbit:sdk:floating:refresh', event => floating(event).refreshState());
+    ipcMain.handle('orbit:sdk:floating:punch', (event, action) => floating(event).submitPunch(action));
+    ipcMain.handle('orbit:sdk:floating:openMain', event => floating(event).openMain());
+
+    const pet = (event: Electron.IpcMainInvokeEvent) => {
+      const inst = officialCaller(event, 'orbit-desktop-pet', 'pet.feed');
+      return inst.pet ??= new OfficialPet({
+        getUserId: () => this.instances.get(inst.appId) === inst ? this.currentUser() : null,
+        getOrbitApiToken: this.deps.getOrbitApiToken,
+        confirm: message => this.confirmOverlay(inst, message),
+        onWalletChanged: (userId) => {
+          if (this.currentUser() !== userId) return;
+          this.deps.notifyPetWalletChanged();
+          // A replacement window may have loaded its profile while the request was still in flight.
+          if (this.instances.get(inst.appId) !== inst) this.notifyOfficialPetWalletChanged();
+        },
+      });
+    };
+    ipcMain.handle('orbit:sdk:pet:profile', event => pet(event).getPetProfile());
+    ipcMain.handle('orbit:sdk:pet:feed', (event, food, key, retry) =>
+      pet(event).feedPet(food, key, retry === true));
+    ipcMain.handle('orbit:sdk:overlay:close', event => {
+      const inst = resolveCaller(event.sender.id);
+      if (!inst.overlayDispatch || event.senderFrame !== event.sender.mainFrame || event.sender !== inst.view.webContents) {
+        throw new Error('无权关闭悬浮窗口');
+      }
+      this.close(inst.appId);
+    });
+
+    ipcMain.handle('orbit:sdk:reminders:schedule', (event, raw) =>
+      this.reminders.schedule(officialCaller(event, 'orbit-floating-ball', 'reminders.schedule').appId, raw));
+    ipcMain.handle('orbit:sdk:reminders:cancel', (event, id) =>
+      this.reminders.cancel(officialCaller(event, 'orbit-floating-ball', 'reminders.schedule').appId, id));
 
     ipcMain.handle('orbit:sdk:overlay', (event, command) => {
       const inst = resolveCaller(event.sender.id);
