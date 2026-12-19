@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
@@ -29,6 +29,7 @@ export class MiniAppReminderScheduler {
     private readonly getUserId: () => string | null,
     private readonly onDue: (appId: string, reminder: MiniAppReminder) => void,
     private readonly now: () => number = Date.now,
+    private readonly onCorrupt?: () => void,
   ) {}
 
   start(): void {
@@ -52,8 +53,18 @@ export class MiniAppReminderScheduler {
     if (this.active?.userId === userId) return this.active;
     const key = createHash('sha256').update(userId).digest('hex');
     const file = path.join(this.userDataDir, 'miniapp-reminders', key + '.json');
-    // 读取失败时保留原文件，避免下一次写入覆盖用户已有提醒。
-    const entries = fs.existsSync(file) ? Schedule.parse(JSON.parse(fs.readFileSync(file, 'utf8'))) : [];
+    let entries: Entries = [];
+    try {
+      entries = Schedule.parse(JSON.parse(fs.readFileSync(file, 'utf8')));
+    } catch (error) {
+      if (error instanceof SyntaxError || error instanceof z.ZodError) {
+        // 只隔离确定无法解析的内容；备份失败或暂时无法读取时禁止写回。
+        fs.renameSync(file, `${file}.${randomUUID()}.bak`);
+        this.onCorrupt?.();
+      } else if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+        throw error;
+      }
+    }
     this.active = { userId, file, entries };
     return this.active;
   }

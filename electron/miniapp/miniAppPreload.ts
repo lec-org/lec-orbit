@@ -180,7 +180,7 @@ ipcRenderer.on('orbit:sdk:event:roomJoin', (_event: Electron.IpcRendererEvent, p
 });
 
 const orbitSDK = {
-  sdkVersion: '1.3.0' as const,
+  sdkVersion: '1.4.0' as const,
   isOrbit: true as const,
 
   reminders: {
@@ -194,7 +194,12 @@ const orbitSDK = {
   },
   pet: {
     getPetProfile: () => ipcRenderer.invoke('orbit:sdk:pet:profile'),
-    feedPet: (food: string, key: string) => ipcRenderer.invoke('orbit:sdk:pet:feed', food, key),
+    feedPet: (food: string, key: string, retry = false) => ipcRenderer.invoke('orbit:sdk:pet:feed', food, key, retry),
+    onWalletChanged: (listener: () => void) => {
+      const wrapped = () => listener();
+      ipcRenderer.on('orbit:sdk:event:petWalletChanged', wrapped);
+      return () => ipcRenderer.removeListener('orbit:sdk:event:petWalletChanged', wrapped);
+    },
   },
   floating: {
     getState: () => ipcRenderer.invoke('orbit:sdk:floating:state'),

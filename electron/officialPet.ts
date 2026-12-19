@@ -30,6 +30,12 @@ export class OfficialPet {
       signal: AbortSignal.timeout(10_000),
       redirect: 'error',
     });
+    if (this.requireUser() !== user) throw new Error('登录状态已变更');
+    if (feed && response.status === 400) {
+      const reason = await response.text();
+      throw new Error(reason.includes('乐币不足') ? '乐币不足' : '投喂请求被拒绝');
+    }
+    if (feed && response.status === 409) throw new Error('投喂请求冲突');
     if (!response.ok) throw new Error('桌宠服务请求失败（' + response.status + '），请核对余额后重试');
     const result = await response.json();
     if (this.requireUser() !== user) throw new Error('登录状态已变更');
@@ -40,7 +46,7 @@ export class OfficialPet {
     return this.request(this.requireUser());
   }
 
-  async feedPet(rawFood: unknown, rawKey: unknown): Promise<PetFeedResponseDTO> {
+  async feedPet(rawFood: unknown, rawKey: unknown, retry = false): Promise<PetFeedResponseDTO> {
     const foodId = PetFoodIdSchema.parse(rawFood);
     const requestKey = z.string().trim().min(1).max(64).parse(rawKey);
     if (this.pending) throw new Error('投喂正在处理中');
@@ -50,7 +56,10 @@ export class OfficialPet {
       const profile = await this.request<PetProfileResponseDTO>(user);
       const food = profile.foods.find(item => item.id === foodId);
       if (!food) throw new Error('食物暂不可用');
-      if (!await this.deps.confirm('确认花费 ' + food.costCoins + ' 乐币投喂「' + food.name + '」？')) {
+      if (!retry && profile.coinBalance < food.costCoins) throw new Error('乐币不足');
+      const cost = `花费 ${food.costCoins} 乐币投喂「${food.name}」`;
+      const message = retry ? `核对上次投喂：已成功则不重复扣款，否则将${cost}。继续吗？` : `确认${cost}？`;
+      if (!await this.deps.confirm(message)) {
         throw new Error('已取消投喂');
       }
       if (this.requireUser() !== user) throw new Error('登录状态已变更');

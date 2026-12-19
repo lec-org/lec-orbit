@@ -18,57 +18,101 @@ document.onpointermove = e => {
   const bounds = face.getBoundingClientRect();
   engine.setCursorDelta(e.clientX - bounds.x - bounds.width / 2, e.clientY - bounds.y - bounds.height / 2);
 };
-window.onpagehide = () => engine.dispose();
 engine.setActive(true);
 compact(face);
 
 const refresh = byId('refresh');
 const foods = byId('foods');
+let catalog = [];
+let balance = 0;
+let refreshQueued = false;
+
 function show({ profile, coinBalance }) {
+  balance = coinBalance;
   byId('summary').textContent = `Lv. ${profile.level} · 饱腹度 ${profile.satiety}`;
-  byId('balance').textContent = `余额 ${coinBalance} 乐币 · 选择食物投喂`;
+  const hint = catalog.some(food => food.costCoins <= balance) ? '选择食物投喂' : '余额不足';
+  byId('balance').textContent = `余额 ${balance} 乐币 · ${hint}`;
 }
 
-async function feed(userId, food) {
+function finish() {
+  refresh.disabled = false;
+  for (const [index, food] of catalog.entries()) {
+    const button = foods.children[index];
+    const pending = localStorage.getItem(food.slot);
+    button.textContent = pending ? `核对${food.name}` : `${food.name} · ${food.costCoins}`;
+    button.disabled = !pending && balance < food.costCoins;
+  }
+  if (refreshQueued) void load(true);
+}
+
+async function feed(food) {
   if (refresh.disabled) return;
+  const { slot } = food;
+  const pending = localStorage.getItem(slot);
   refresh.disabled = true;
   for (const button of foods.children) button.disabled = true;
-  report('正在投喂…');
+  report(pending ? '正在核对上次投喂…' : '正在投喂…');
   try {
-    const slot = `pending:${userId}:${food.id}`;
-    const key = localStorage.getItem(slot) || crypto.randomUUID();
+    const key = pending || crypto.randomUUID();
     localStorage.setItem(slot, key);
-    const result = await sdk.pet.feedPet(food.id, key);
+    const result = await sdk.pet.feedPet(food.id, key, Boolean(pending));
     localStorage.removeItem(slot);
     show(result);
+    if (result.alreadyProcessed) {
+      report('上次投喂已成功，未重复扣款');
+      return;
+    }
     report(result.reaction.speech);
     if (!motion.matches) face.animate([{ transform:'translateY(-6px)' }, { transform:'none' }], 280);
   } catch (error) {
-    report(String(error).includes('已取消投喂') ? '已取消投喂' : '投喂未确认，请先刷新余额。重试同种食物会复用原请求。');
+    const reason = String(error);
+    if (reason.includes('已取消投喂')) {
+      if (!pending) localStorage.removeItem(slot);
+      report(pending ? '已取消核对，可稍后重试' : '已取消投喂');
+    } else if (reason.includes('乐币不足') || reason.includes('投喂请求被拒绝') || reason.includes('投喂请求冲突')) {
+      localStorage.removeItem(slot);
+      report(reason.includes('乐币不足') ? '乐币不足，未投喂' : '投喂被拒绝，请核对后重试');
+      refreshQueued = true;
+    } else {
+      report('投喂结果未确认，请核对上次投喂');
+    }
   } finally {
-    refresh.disabled = false;
-    for (const button of foods.children) button.disabled = false;
+    finish();
   }
 }
 
-refresh.onclick = async () => {
+async function load(silent = false) {
+  if (refresh.disabled) {
+    refreshQueued = true;
+    return;
+  }
+  refreshQueued = false;
   refresh.disabled = true;
-  foods.replaceChildren();
-  report('正在读取…');
+  for (const button of foods.children) button.disabled = true;
+  if (!silent) report('正在读取…');
   try {
     const data = await sdk.pet.getPetProfile();
+    catalog = data.foods.map(food => ({ ...food, slot: `pending:${data.profile.userId}:${food.id}` }));
     show(data);
-    for (const food of data.foods) {
+    foods.replaceChildren();
+    for (const food of catalog) {
       const button = document.createElement('button');
-      button.textContent = `${food.name} · ${food.costCoins}`;
-      button.onclick = () => feed(data.profile.userId, food);
+      button.onclick = () => feed(food);
       foods.append(button);
     }
-    report('');
+    if (!silent) report('');
   } catch {
-    report('无法读取桌宠，请登录后刷新');
+    if (!silent) report('无法读取桌宠，请登录后刷新');
+    else byId('balance').textContent = '余额同步失败，请刷新';
   } finally {
-    refresh.disabled = false;
+    finish();
   }
+}
+
+refresh.onclick = () => load();
+const unsubscribe = sdk.pet.onWalletChanged?.(() => load(true));
+window.onpagehide = () => {
+  unsubscribe?.();
+  engine.dispose();
 };
 refresh.click();
