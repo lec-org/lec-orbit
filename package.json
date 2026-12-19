@@ -12,6 +12,7 @@
     "typecheck": "tsc -p tsconfig.electron.json --noEmit && tsc -p tsconfig.json --noEmit",
     "test": "bun test --isolate test/",
     "test:e2e": "node test/e2e/run-renderer-test.mjs",
+    "test:e2e:official-apps": "bun test/e2e/run-official-apps.mjs",
     "test:e2e:invites": "node test/e2e/run-renderer-test.mjs invite-ui",
     "test:e2e:panels": "node test/e2e/run-renderer-test.mjs responsive-panels",
     "test:e2e:card-conversion": "node test/e2e/run-renderer-test.mjs card-conversion",

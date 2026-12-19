@@ -10,6 +10,8 @@
 
 官方悬浮球用 `sdk.floating?.getState()` 读取宿主已有的专注摘要。用户点击刷新时，调用 `sdk.floating.refreshState()` 重新检测工作室网络并同步考勤；检测或同步失败时应提示重试。`submitPunch` 在宿主确认后执行签到或签退。
 
+在仓库根目录运行 `bun run test:e2e:official-apps`，可自动打包并在独立 Electron 配置目录中测试桌宠和悬浮球。需要 Python 3 和图形桌面；默认使用项目安装的 Electron，也可以用 `ORBIT_ELECTRON_PATH` 指定可执行文件。
+
 如果你使用 TypeScript 或需要在普通浏览器中也能无报错预览，推荐直接引入 `apps/lec-orbit/sdk/orbit-sdk.ts` 的 `getOrbitSDK()`，它会在非 Orbit 环境下自动降级到 `localStorage` 与模拟用户。
 
 ## 基础属性

@@ -1,5 +1,4 @@
-// Run bun run build. Bundle test as CommonJS with electron external.
-// Run Electron with ORBIT_OVERLAY_TEST_DIR pointing to the temporary output, ORBIT_TEST_ROOT to repo.
+// bun run test:e2e:official-apps
 import { app, BrowserWindow, dialog, nativeTheme, session } from 'electron';
 import { strict as assert } from 'node:assert';
 import { join } from 'node:path';
@@ -9,7 +8,7 @@ import { MiniAppContainerManager, registerMiniAppProtocolScheme } from '../../el
 import { OrbitAppManifestSchema } from '../../src/shared/miniapp';
 
 const dir = process.env.ORBIT_OVERLAY_TEST_DIR;
-if (!dir || !process.env.ORBIT_TEST_ROOT) throw new Error('Missing isolated test paths');
+if (!dir || !process.env.ORBIT_TEST_ROOT || !process.env.ORBIT_TEST_PRELOAD) throw new Error('Missing isolated test paths');
 const dist = join(process.env.ORBIT_TEST_ROOT, 'official-apps', 'dist');
 app.setPath('userData', dir);
 registerMiniAppProtocolScheme();
@@ -55,7 +54,7 @@ app.whenReady().then(async () => {
       mountInstalledDir() {}, releaseInstalledDir: async () => {},
     },
     localDb: { getAppPref: () => ({}), setAppPref() {} },
-    miniAppPreloadPath: join(process.env.ORBIT_TEST_ROOT!, 'out/preload/miniAppPreload.js'),
+    miniAppPreloadPath: process.env.ORBIT_TEST_PRELOAD,
   } as any);
   manager.registerSdkIpcHandlers();
   session.fromPartition('orbit-overlay-' + appId).webRequest.onBeforeRequest(
