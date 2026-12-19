@@ -223,6 +223,16 @@ export interface OrbitEnvInfo {
   orbitVersion: string;
 }
 
+export interface OrbitAttendanceSummary {
+  checkedIn: boolean;
+  elapsedSeconds: number;
+  weekSeconds?: number;
+  weekTargetSeconds?: number;
+  networkAllowed?: boolean;
+  authenticated?: boolean;
+  statusLabel: string;
+}
+
 export interface OrbitReminder {
   id: string;
   intervalMinutes: number;
@@ -238,7 +248,26 @@ export interface OrbitSDK {
     cancel(id: string): Promise<void>;
     onDue(listener: (input: OrbitReminder) => void): () => void;
   };
+  pet?: {
+    getPetProfile(): Promise<{ profile: { userId: string; level: number; satiety: number }; coinBalance: number;
+      foods: Array<{ id: string; name: string; costCoins: number }> }>;
+    onWalletChanged(listener: () => void): () => void;
+    feedPet(foodId: string, requestKey: string, retry?: boolean): Promise<
+      | { status: 'ok'; receipt: { profile: { level: number; satiety: number }; coinBalance: number;
+          alreadyProcessed: boolean; reaction: { speech: string } } }
+      | { status: 'notSubmitted' | 'cancelled' | 'insufficientBalance' | 'priceChanged' | 'rejected' | 'unknown' }
+    >;
+  };
+  floating?: {
+    getState(): Promise<OrbitAttendanceSummary>;
+    /** 用户主动刷新：重新检测工作室网络并同步考勤。 */
+    refreshState(): Promise<OrbitAttendanceSummary>;
+    submitPunch(action: 'checkIn' | 'checkOut'): Promise<{ ok: boolean; checkedIn?: boolean; message?: string }>;
+    openMain(): Promise<void>;
+    onStateChanged(listener: (input: OrbitAttendanceSummary) => void): () => void;
+  };
   overlay?: {
+    close(): Promise<void>;
     startDrag(): Promise<void>;
     endDrag(): Promise<void>;
     snapToEdge(): Promise<'left' | 'right' | 'top' | 'bottom'>;
@@ -322,7 +351,20 @@ function createBrowserFallbackSDK(): OrbitSDK {
       cancel: async () => {},
       onDue: () => () => {},
     },
+    pet: {
+      onWalletChanged: () => () => {},
+      getPetProfile: async () => { throw new Error('需要 Orbit 桌面端'); },
+      feedPet: async () => { throw new Error('需要 Orbit 桌面端'); },
+    },
+    floating: {
+      getState: async () => { throw new Error('需要 Orbit 桌面端'); },
+      refreshState: async () => { throw new Error('需要 Orbit 桌面端'); },
+      submitPunch: async () => { throw new Error('需要 Orbit 桌面端'); },
+      openMain: async () => {},
+      onStateChanged: () => () => {},
+    },
     overlay: {
+      close: async () => {},
       startDrag: async () => {},
       endDrag: async () => {},
       snapToEdge: async () => 'right',

@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "id": "orbit-desktop-pet",
+  "name": "Orbit 桌宠",
+  "version": "0.1.0",
+  "type": "miniapp",
+  "entry": "index.html",
+  "window": {
+    "defaultMode": "overlay",
+    "supportedModes": [
+      "overlay"
+    ],
+    "width": 296,
+    "height": 300,
+    "resizable": false,
+    "allowFullscreen": false
+  },
+  "permissions": {
+    "scopes": [
+      "window.overlay",
+      "pet.feed"
+    ]
+  }
+}

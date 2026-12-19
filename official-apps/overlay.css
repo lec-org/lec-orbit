@@ -1,0 +1,35 @@
+:root {
+  color-scheme:light dark;
+  --ink:#172643; --paper:#f7faff; --tint:#e0eafa; --primary:#194caa;
+  --on-primary:#fff; --focus:#ac4600; --eye:#fff;
+  font:14px/1.4 system-ui,sans-serif;
+  color:var(--ink);
+}
+@media(prefers-color-scheme:dark) {
+  :root { --ink:#f0f5ff; --paper:#162338; --tint:#2a3c57; --primary:#accbff; --on-primary:#102644; --focus:#ffd578; --eye:#142540 }
+}
+body { margin:0; background:var(--paper); height:100vh; overflow:auto; user-select:none }
+header,section,main { display:flex; gap:6px; align-items:center; justify-content:center }
+main { flex-direction:column; padding:8px; text-align:center }
+header,section { width:100% }
+button { font:inherit; border:0; border-radius:16px; background:var(--tint); color:inherit; padding:5px 10px; min-height:36px; cursor:pointer }
+button:hover { filter:brightness(.93) }
+button:focus-visible { outline:2px solid var(--focus); outline-offset:1px }
+button:disabled { opacity:.65; cursor:default }
+button:active { transform:scale(.97) }
+#drag { flex:1; cursor:grab; touch-action:none }
+#primary,button[aria-pressed=true] { background:var(--primary); color:var(--on-primary) }
+output { min-height:20px; overflow-wrap:anywhere; font-size:13px }
+svg { width:84px; fill:var(--eye) }
+circle { fill:var(--primary) }
+progress { width:85%; accent-color:var(--primary) }
+strong { font-variant-numeric:tabular-nums; font-size:18px }
+@media(pointer:coarse) { button { min-height:44px } }
+body { border-radius:22px }
+.compact { background:transparent; overflow:hidden }
+.compact main { padding:0 }
+.compact main > :not(header),.compact header > :not(#toggle) { display:none }
+.compact #toggle { border-radius:50%; width:80px; height:80px; padding:0; background:var(--primary); color:var(--on-primary); outline-offset:-4px }
+.compact svg { width:100%; display:block }
+select { font:inherit; border-radius:8px; min-height:36px; color:inherit; background:var(--paper) }
+#foods button { padding-inline:4px; flex:1 }

@@ -40,7 +40,7 @@ import {
 } from 'lucide-react';
 import {
   formatReadableDuration,
-  weeklyFocusSeconds,
+  punchClockSummary,
   getCurrentIsoWeek,
   type TeamActiveMember,
 } from '@shared/punch';
@@ -453,21 +453,10 @@ export function PunchTodayPage(): JSX.Element {
     return () => window.clearInterval(timer);
   }, [attendance?.isCheckedIn]);
 
-  const liveSessionSeconds = useMemo(() => {
-    if (!attendance?.isCheckedIn) return 0;
-    if (attendance.checkedInAt) {
-      const start = Date.parse(attendance.checkedInAt);
-      if (!Number.isNaN(start)) {
-        return Math.max(0, Math.floor((nowMs - start) / 1000));
-      }
-    }
-    return attendance.currentSessionSeconds ?? 0;
-  }, [attendance, nowMs]);
-
-  const todayTotalSeconds = (attendance?.todayDurationSeconds ?? 0) + liveSessionSeconds;
-  const weekTotalSeconds = weeklyFocusSeconds(weeklyStats, liveSessionSeconds);
-  const weekTargetSeconds =
-    weeklyStats?.targetDurationSeconds ?? attendance?.weekTargetSeconds ?? 18 * 3600;
+  const clockMs = attendance?.isCheckedIn ? nowMs : 0;
+  const summary = useMemo(() => punchClockSummary(attendance, weeklyStats, clockMs), [attendance, weeklyStats, clockMs]);
+  const { elapsedSeconds: liveSessionSeconds, todaySeconds: todayTotalSeconds, weekTargetSeconds } = summary;
+  const weekTotalSeconds = summary.weekSeconds ?? null;
   const weekPercent = Math.min(
     100,
     Math.floor(((weekTotalSeconds ?? 0) / Math.max(1, weekTargetSeconds)) * 100),
@@ -477,12 +466,8 @@ export function PunchTodayPage(): JSX.Element {
   const subject = auth.profile?.subject ?? null;
   useEffect(() => {
     if (!auth.authenticated) return;
-    void getOrbitClient().system.updateTrayPunch({
-      checkedIn: Boolean(attendance?.isCheckedIn),
-      elapsedSeconds: liveSessionSeconds,
-      statusLabel: '未在打卡',
-    }, subject);
-  }, [attendance?.isCheckedIn, liveSessionSeconds, auth.authenticated, subject]);
+    void getOrbitClient().system.updateTrayPunch(summary, subject);
+  }, [summary, auth.authenticated, subject]);
 
   const handleRecheckEnvironment = async () => {
     if (!auth.authenticated || recheckingEnv) return;

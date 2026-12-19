@@ -560,6 +560,29 @@ function registerScheduleIpcHandlers(): void {
   });
 }
 
+const FloatingPunchActionSchema = z.enum(['checkIn', 'checkOut']);
+function submitQuickPunch(action: QuickPunchRequest['action']): FloatingPunchResult | Promise<FloatingPunchResult> {
+  const auth = authService.getState();
+  if (!auth.authenticated) return { ok: false, message: '请先在主窗口登录。' };
+  if (pendingQuickPunchRequests.size) return { ok: false, message: '考勤正在处理中。' };
+  const mainWin = windowManager.getMainWindow();
+  if (!mainWin || mainWin.webContents.isDestroyed()) {
+    return { ok: false, message: '主窗口未就绪，请打开主窗口重试。' };
+  }
+  const requestId = `qp-${Date.now()}-${++quickPunchSeq}`;
+  const request: QuickPunchRequest = { requestId, action, subject: auth.profile?.subject ?? null };
+  return new Promise<FloatingPunchResult>((resolve) => {
+    const timer = setTimeout(() => {
+      settlePendingQuickPunch(requestId, {
+        ok: false,
+        message: action === 'refresh' ? '刷新超时，请重试。' : '暂未确认考勤结果，再操作时会先核对状态。',
+      });
+    }, QUICK_PUNCH_REPLY_TIMEOUT_MS);
+    pendingQuickPunchRequests.set(requestId, { resolve, timer });
+    safeSendToWindow(mainWin, 'orbit:system:quickPunch', request);
+  });
+}
+
 function registerIpcHandlers(): void {
   ipcMain.handle('orbit:auth:getState', () => authService.getState());
   ipcMain.handle('orbit:auth:retryRestore', () => authService.restoreSession());
@@ -892,6 +915,7 @@ function registerIpcHandlers(): void {
   });
   ipcMain.handle('orbit:pet:notifyWalletChanged', (event) => {
     assertPetIpcSender(event, 'mainOrPet');
+    miniAppContainerManager.notifyOfficialPetWalletChanged();
     return windowManager.notifyPetWalletChanged();
   });
   ipcMain.handle('orbit:pet:setIgnoreMouseEvents', (event, raw) => {
@@ -1001,29 +1025,7 @@ function registerIpcHandlers(): void {
     });
   });
 
-  const FloatingPunchActionSchema = z.enum(['checkIn', 'checkOut']);
-  ipcMain.handle('orbit:floating:submitPunch', (_event, raw): FloatingPunchResult | Promise<FloatingPunchResult> => {
-    const action = FloatingPunchActionSchema.parse(raw);
-    const auth = authService.getState();
-    if (!auth.authenticated) return { ok: false, message: '请先在主窗口登录。' };
-    if (pendingQuickPunchRequests.size) return { ok: false, message: '考勤正在处理中。' };
-    const mainWin = windowManager.getMainWindow();
-    if (!mainWin || mainWin.webContents.isDestroyed()) {
-      return { ok: false, message: '主窗口未就绪，请打开主窗口重试。' };
-    }
-    const requestId = `qp-${Date.now()}-${++quickPunchSeq}`;
-    const request: QuickPunchRequest = { requestId, action, subject: auth.profile?.subject ?? null };
-    return new Promise<FloatingPunchResult>((resolve) => {
-      const timer = setTimeout(() => {
-        settlePendingQuickPunch(requestId, {
-          ok: false,
-          message: '暂未确认考勤结果，再操作时会先核对状态。',
-        });
-      }, QUICK_PUNCH_REPLY_TIMEOUT_MS);
-      pendingQuickPunchRequests.set(requestId, { resolve, timer });
-      safeSendToWindow(mainWin, 'orbit:system:quickPunch', request);
-    });
-  });
+  ipcMain.handle('orbit:floating:submitPunch', (_event, raw) => submitQuickPunch(FloatingPunchActionSchema.parse(raw)));
   ipcMain.handle('orbit:floating:openMain', () => {
     windowManager.setFloatingBallExpanded(false, { immediate: true });
     windowManager.showMainWindow();
@@ -1521,6 +1523,7 @@ app.whenReady().then(async () => {
     userDataDir,
     docCapsule?.manager,
     docCapsule?.health,
+    (state) => miniAppContainerManager?.broadcastFloatingState(state),
   );
   capsuleRegistry?.start();
 
@@ -1547,9 +1550,12 @@ app.whenReady().then(async () => {
     getAuthState: () => authService.getState(),
     getOrbitApiToken: () => authService.getApiToken('orbit'),
     getMainWindow: () => windowManager.getMainWindow(),
+    getFloatingState: () => windowManager.getFloatingState(),
+    submitPunch: submitQuickPunch,
     showMainWindow: () => windowManager.showMainWindow(),
     mainPreloadPath: preloadPath,
     miniAppPreloadPath,
+    notifyPetWalletChanged: () => windowManager.notifyPetWalletChanged(),
     rendererEntry: {
       devUrl: app.isPackaged ? undefined : process.env.ELECTRON_RENDERER_URL,
       htmlPath,
@@ -1562,6 +1568,8 @@ app.whenReady().then(async () => {
   miniAppContainerManager.registerSdkIpcHandlers();
   miniAppContainerManager.reminders.start();
   miniAppContainerManager.onRuntimeChanged((snapshot) => {
+    windowManager.setOfficialBallActive(snapshot.apps.some(item =>
+      item.appId === 'orbit-floating-ball' && item.mode === 'overlay' && !item.loading && !item.error));
     sendToMainWindow('orbit:hub:runtimeChanged', snapshot);
   });
 

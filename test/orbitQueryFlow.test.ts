@@ -38,7 +38,7 @@ for (const warm of [true, false]) {
       orbitServerOnline: true, orbitAnnouncements: [{ id: '公告' }], orbitNotifications: [{ id: '未读' }],
     });
     expect(f.bridge.system.updateTrayPunch.mock.calls).toEqual([[{ checkedIn: true, elapsedSeconds: 7,
-      todaySeconds: 11, weekSeconds: 28, weekTargetSeconds: 35, networkAllowed: false,
+      todaySeconds: 18, weekSeconds: 24, weekTargetSeconds: 35, networkAllowed: false,
       authenticated: true, statusLabel: '专注中' }, '甲']]);
     expect(f.bridge.storage.setCache).toHaveBeenCalledWith('punch:attendance', state().attendance);
   });
@@ -281,7 +281,7 @@ test('签到中的心跳更新会话时长、网络状态、SQLite 与托盘', a
   const heartbeat = spyOn(punchApi, 'sendAttendanceKeepAlive').mockResolvedValue({elapsedSeconds:6, environment:network} as never);
   await state().sendAttendanceHeartbeat();
   expect(heartbeat).toHaveBeenCalledWith(false);
-  expect(state().attendance).toEqual({...attendance,currentSessionSeconds:6});
+  expect(state().attendance).toEqual({...attendance,currentSessionSeconds:6,sessionSampledAt:Date.now()});
   expect(state().networkStatus).toEqual(network);
   expect(f.bridge.storage.setCache).toHaveBeenCalledWith('punch:attendance',state().attendance);
   expect(f.bridge.system.updateTrayPunch.mock.calls[0][0]).toMatchObject({checkedIn:true,elapsedSeconds:6,authenticated:true});
@@ -373,6 +373,94 @@ test('SQLite 恢复失败保留原错误，下一次同身份事件可以重新�
 });
 
 
+
+test('浮窗主动刷新强制复检网络，等待托盘同步，并丢弃较早的后台检测', async () => {
+  useOrbitStore.setState({ auth: member(), networkStatus: { allowed: false } });
+  const older = Promise.withResolvers<{ allowed: boolean }>();
+  const network = spyOn(punchApi, 'fetchNetworkStatus').mockReturnValueOnce(older.promise).mockResolvedValue({ allowed: true });
+  spyOn(punchApi, 'fetchAttendance').mockResolvedValue({ isCheckedIn: false, todayDurationSeconds: 0 });
+  const write = spyOn(punchApi, 'commitAttendance').mockResolvedValue({});
+  const tray = Promise.withResolvers<void>();
+  f.bridge.system.updateTrayPunch.mockReturnValueOnce(tray.promise);
+  const background = state().refreshPunchData();
+  const request = { requestId: 'refresh', action: 'refresh', subject: '甲' } as const;
+  const result = state().submitFloatingPunch(request);
+  await flush();
+  expect(network).toHaveBeenLastCalledWith(true);
+  expect(f.bridge.system.updateTrayPunch).toHaveBeenCalledWith(expect.objectContaining({ checkedIn: false, networkAllowed: true }), '甲');
+  expect(await state().submitFloatingPunch(request)).toMatchObject({ ok: false });
+  tray.resolve();
+  expect(await result).toEqual({ ok: true });
+  older.resolve({ allowed: false });
+  await background;
+  expect(state().networkStatus?.allowed).toBe(true);
+  expect(f.bridge.system.updateTrayPunch).toHaveBeenCalledTimes(1);
+  expect(write).not.toHaveBeenCalled();
+});
+
+test('浮窗刷新失败不会把缓存当作新检测，切号后旧请求不回填', async () => {
+  useOrbitStore.setState({ ready: true, auth: member(), networkStatus: { allowed: false } });
+  const gate = Promise.withResolvers<{ allowed: boolean }>();
+  spyOn(punchApi, 'fetchNetworkStatus').mockRejectedValueOnce(new Error('离线')).mockReturnValueOnce(gate.promise);
+  const request = { requestId: 'refresh', action: 'refresh', subject: '甲' } as const;
+  expect(await state().submitFloatingPunch(request)).toMatchObject({ ok: false });
+  const retry = state().submitFloatingPunch(request);
+  state().setAuthState(guest);
+  gate.resolve({ allowed: true });
+  expect(await retry).toMatchObject({ ok: false, message: '登录状态已变更，请确认当前账号。' });
+  expect(state().networkStatus).toBeNull();
+  expect(f.bridge.system.updateTrayPunch).toHaveBeenCalledTimes(1);
+});
+
+test('兼容会话重复读数不重置时钟，心跳新读数校时', async () => {
+  useOrbitStore.setState({ auth: member() });
+  spyOn(punchApi, 'fetchAttendance').mockResolvedValue({ isCheckedIn: true, checkedInAt: 'invalid', currentSessionSeconds: 120, todayDurationSeconds: 15 });
+  await state().refreshPunchData();
+  jest.advanceTimersByTime(65_000);
+  await state().refreshPunchData();
+  expect(f.bridge.system.updateTrayPunch.mock.calls.at(-1)?.[0]).toMatchObject({ elapsedSeconds: 185, todaySeconds: 200, weekSeconds: 202 });
+  spyOn(punchApi, 'sendAttendanceKeepAlive').mockResolvedValue({ elapsedSeconds: 190 });
+  await state().sendAttendanceHeartbeat();
+  expect(f.bridge.system.updateTrayPunch.mock.calls.at(-1)?.[0]).toMatchObject({ elapsedSeconds: 190 });
+});
+
+test('可解析的签到时间也优先按服务端秒数计时，心跳接受零秒并重新校准', async () => {
+  useOrbitStore.setState({ auth: member() });
+  const attendance = { isCheckedIn: true, activeSessionId: 'session', currentSessionSeconds: 600,
+    checkedInAt: new Date(Date.now() - 300_000).toISOString(), todayDurationSeconds: 15 };
+  spyOn(punchApi, 'fetchAttendance').mockResolvedValue(attendance);
+  await state().refreshPunchData();
+  expect(f.bridge.system.updateTrayPunch.mock.calls.at(-1)?.[0]).toMatchObject({ elapsedSeconds: 600, todaySeconds: 615 });
+  jest.advanceTimersByTime(65_000);
+  await state().refreshPunchData();
+  expect(f.bridge.system.updateTrayPunch.mock.calls.at(-1)?.[0]).toMatchObject({ elapsedSeconds: 665, weekSeconds: 682 });
+
+  const heartbeat = spyOn(punchApi, 'sendAttendanceKeepAlive').mockResolvedValue({ elapsedSeconds: 650 });
+  await state().sendAttendanceHeartbeat();
+  expect(f.bridge.system.updateTrayPunch.mock.calls.at(-1)?.[0]).toMatchObject({ elapsedSeconds: 650, weekSeconds: 667 });
+  heartbeat.mockResolvedValue({ elapsedSeconds: 0 });
+  await state().sendAttendanceHeartbeat();
+  expect(f.bridge.system.updateTrayPunch.mock.calls.at(-1)?.[0]).toMatchObject({ elapsedSeconds: 0, weekSeconds: 17 });
+});
+
+test('没有服务端秒数时才按签到日期计时，迟到心跳不覆盖下一次签到', async () => {
+  useOrbitStore.setState({ auth: member() });
+  const checkedInAt = new Date(Date.now() - 300_000).toISOString();
+  spyOn(punchApi, 'fetchAttendance').mockResolvedValue({ isCheckedIn: true, activeSessionId: 'old', checkedInAt, todayDurationSeconds: 0 });
+  await state().refreshPunchData();
+  expect(f.bridge.system.updateTrayPunch.mock.calls.at(-1)?.[0]).toMatchObject({ elapsedSeconds: 300 });
+
+  const pending = Promise.withResolvers<{ elapsedSeconds: number }>();
+  spyOn(punchApi, 'sendAttendanceKeepAlive').mockReturnValue(pending.promise);
+  const heartbeat = state().sendAttendanceHeartbeat();
+  const next = { isCheckedIn: true, activeSessionId: 'new', checkedInAt, currentSessionSeconds: 3, todayDurationSeconds: 0 };
+  useOrbitStore.setState({ attendance: next });
+  f.bridge.system.updateTrayPunch.mockClear();
+  pending.resolve({ elapsedSeconds: 350 });
+  await heartbeat;
+  expect(state().attendance).toEqual(next);
+  expect(f.bridge.system.updateTrayPunch).not.toHaveBeenCalled();
+});
 
 test('浮窗收到已签退状态时确认签退，无论本地快照如何都不再次写入', async () => {
   const snapshot = { isCheckedIn: false, todayDurationSeconds: 100 };
