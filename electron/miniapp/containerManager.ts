@@ -1481,7 +1481,7 @@ export class MiniAppContainerManager {
           (existing.source !== 'installed' ||
             (Boolean(existing.bundleSha256) &&
               existing.bundleSha256!.toLowerCase() === input.remoteBundle.bundleSha256.toLowerCase()))));
-    if (sameRunningVersion) {
+    if (existing && sameRunningVersion) {
       if (input.mode && input.mode !== existing.mode) {
         this.switchMode(existing.appId, input.mode);
       } else {
