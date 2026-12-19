@@ -1,8 +1,58 @@
 import { z } from 'zod';
 
-export const GlobalShortcutsSchema = z.object({ toggleMainWindow: z.string().default('') });
-export const GlobalShortcutActionSchema = GlobalShortcutsSchema.keyof();
+const primaryShortcuts = z.object({
+  toggleMainWindow: z.string().default(''),
+  openCommandPalette: z.string().optional(),
+  openToday: z.string().optional(),
+  openSchedule: z.string().optional(),
+  openDoc: z.string().optional(),
+  openInbox: z.string().optional(),
+  openSettings: z.string().optional(),
+});
+export const GlobalShortcutActionSchema = primaryShortcuts.keyof();
 export type GlobalShortcutAction = z.infer<typeof GlobalShortcutActionSchema>;
+export const GlobalShortcutSlotSchema = z.enum(['primary', 'alternate']);
+export type GlobalShortcutSlot = z.infer<typeof GlobalShortcutSlotSchema>;
+// 保留原有动作键，第二组组合按需写入；升级时不会替用户注册任何新键。
+export const GlobalShortcutsSchema = primaryShortcuts.extend({ alternate: primaryShortcuts.partial().optional() });
+export type GlobalShortcuts = z.infer<typeof GlobalShortcutsSchema>;
+
+export const globalShortcutLabels: Record<GlobalShortcutAction, string> = {
+  toggleMainWindow: '呼出/隐藏主界面',
+  openCommandPalette: '打开快捷命令',
+  openToday: '打开今日专注',
+  openSchedule: '打开日程课表',
+  openDoc: '打开团队文档',
+  openInbox: '打开通知中心',
+  openSettings: '打开设置',
+};
+
+export function withGlobalShortcut(configured: GlobalShortcuts, action: GlobalShortcutAction,
+  slot: GlobalShortcutSlot, accelerator: string): GlobalShortcuts {
+  return slot === 'primary'
+    ? { ...configured, [action]: accelerator }
+    : { ...configured, alternate: { ...configured.alternate, [action]: accelerator } };
+}
+
+export function findShortcutConflict(configured: GlobalShortcuts, action: GlobalShortcutAction,
+  slot: GlobalShortcutSlot, accelerator: string, platform: NodeJS.Platform): string | undefined {
+  if (!accelerator) return;
+  const target = normalizeShortcut(accelerator, platform);
+  for (const other of GlobalShortcutActionSchema.options) {
+    for (const position of GlobalShortcutSlotSchema.options) {
+      if (other === action && position === slot) continue;
+      const saved = position === 'primary' ? configured[other] : configured.alternate?.[other];
+      if (!saved) continue;
+      try {
+        if (normalizeShortcut(saved, platform) === target) {
+          return `该组合已用于「${globalShortcutLabels[other]}」，请换一个组合`;
+        }
+      } catch {
+        // 旧配置可能是录制器不再接受的组合，仍由系统判断是否占用。
+      }
+    }
+  }
+}
 
 const modifiers = ['Ctrl', 'Alt', 'Shift', 'Super'];
 const functionKey = /^F(?:[1-9]|1\d|2[0-4])$/;

@@ -11,8 +11,10 @@ import { z } from 'zod';
 import { CapsuleUpdateHintSchema } from '../src/shared/capsule';
 import { parseBlogUrl } from '../src/shared/blogUrl';
 import { getOrbitEndpoints } from '../src/shared/env';
-import { GlobalShortcutActionSchema, normalizeShortcut, type GlobalShortcutAction } from '../src/shared/shortcuts';
-import { GlobalShortcutBinding } from './globalShortcutBinding';
+import {
+  findShortcutConflict, GlobalShortcutActionSchema, GlobalShortcutSlotSchema, normalizeShortcut, withGlobalShortcut,
+} from '../src/shared/shortcuts';
+import { GlobalShortcutBinding, ShortcutRegistrationError } from './globalShortcutBinding';
 import {
   ChangePasswordInputSchema,
   DocBoundsSchema,
@@ -130,9 +132,13 @@ function capsuleUpdated(event: Electron.IpcMainEvent, payload: unknown) {
 let authService: AuthService;
 let windowManager: WindowManager;
 let trayManager: TrayManager;
-const shortcutBindings: Record<GlobalShortcutAction, GlobalShortcutBinding> = {
-  toggleMainWindow: new GlobalShortcutBinding(globalShortcut, () => windowManager.toggleMainWindow()),
-};
+const shortcutBindings = new Map(GlobalShortcutActionSchema.options.map(action => {
+  const trigger = () => windowManager.triggerGlobalShortcut(action);
+  return [action, {
+    primary: new GlobalShortcutBinding(globalShortcut, trigger),
+    alternate: new GlobalShortcutBinding(globalShortcut, trigger),
+  }] as const;
+}));
 let updater: OrbitUpdater;
 let miniAppPackageManager: MiniAppPackageManager;
 let miniAppContainerManager: MiniAppContainerManager;
@@ -738,8 +744,13 @@ function registerIpcHandlers(): void {
     }
     return shell.openExternal(url);
   });
-  ipcMain.handle('orbit:system:isGlobalShortcutActive', (_e, rawAction) => {
-    return shortcutBindings[GlobalShortcutActionSchema.parse(rawAction)].active;
+  ipcMain.on('orbit:system:globalShortcutReady', (event, ready) => {
+    if (typeof ready === 'boolean' && windowManager.acceptsMainFrame(event)) windowManager.setGlobalShortcutReady(ready);
+  });
+  ipcMain.handle('orbit:system:isGlobalShortcutActive', (event, rawAction, rawSlot = 'primary') => {
+    if (!windowManager.acceptsMainFrame(event)) return false;
+    const action = GlobalShortcutActionSchema.parse(rawAction);
+    return shortcutBindings.get(action)![GlobalShortcutSlotSchema.parse(rawSlot)].active;
   });
   ipcMain.on('orbit:system:setShortcutRecording', (event, recording) => {
     const win = windowManager.getMainWindow();
@@ -747,12 +758,23 @@ function registerIpcHandlers(): void {
         typeof recording !== 'boolean') return;
     windowManager.setShortcutRecording(recording);
   });
-  ipcMain.handle('orbit:system:setGlobalShortcut', (_e, rawAction, rawAccelerator) => {
+  ipcMain.handle('orbit:system:setGlobalShortcut', (event, rawAction, rawAccelerator, rawSlot = 'primary') => {
+    if (!windowManager.acceptsMainFrame(event)) return '请在主窗口设置快捷键';
     const action = GlobalShortcutActionSchema.parse(rawAction);
+    const slot = GlobalShortcutSlotSchema.parse(rawSlot);
     const accelerator = normalizeShortcut(rawAccelerator, process.platform);
-    shortcutBindings[action].replace(accelerator, () => {
-      configStore.update({ globalShortcuts: { ...configStore.get().globalShortcuts, [action]: accelerator } });
-    });
+    const configured = configStore.get().globalShortcuts;
+    const conflict = findShortcutConflict(configured, action, slot, accelerator, process.platform);
+    if (conflict) return conflict;
+    try {
+      shortcutBindings.get(action)![slot].replace(accelerator, () => {
+        configStore.update({ globalShortcuts: withGlobalShortcut(configured, action, slot, accelerator) });
+      });
+    } catch (error) {
+      if (error instanceof ShortcutRegistrationError) return error.message;
+      console.warn('[Orbit] 无法保存快捷键', error);
+      return '保存快捷键失败，请重试';
+    }
   });
   ipcMain.handle('orbit:system:copyText', (_e, rawText) => {
     clipboard.writeText(z.string().max(50_000).parse(rawText));
@@ -1278,7 +1300,9 @@ function cleanupBeforeQuit(): void {
   safe(() => capsuleRegistry?.dispose());
   safe(() => localDocHost?.stop());
   safe(() => authService?.dispose());
-  for (const binding of Object.values(shortcutBindings)) safe(() => binding.replace(''));
+  for (const bindings of shortcutBindings.values()) {
+    for (const binding of Object.values(bindings)) safe(() => binding.replace(''));
+  }
   safe(() => trayManager?.dispose());
   safe(() => localDb?.close());
 }
@@ -1623,8 +1647,9 @@ app.whenReady().then(async () => {
     void updater?.checkIfStale(15 * 60 * 1000);
   });
   trayManager.init(appIconPath);
-  for (const action of GlobalShortcutActionSchema.options) {
-    shortcutBindings[action].restore(initialCfg.globalShortcuts[action]);
+  for (const [action, bindings] of shortcutBindings) {
+    bindings.primary.restore(initialCfg.globalShortcuts[action] ?? '');
+    bindings.alternate.restore(initialCfg.globalShortcuts.alternate?.[action] ?? '');
   }
   trayManager.setFloatingBallEnabled(initialCfg.floatingBallEnabled);
   windowManager.syncDesktopPetVisibility();

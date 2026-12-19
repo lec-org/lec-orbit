@@ -161,6 +161,7 @@ const browserFallback: OrbitBridge = {
     getVersionChangelog: async () => null,
     onUpdateStateChanged: () => () => undefined,
     onCommandPaletteRequested: () => () => undefined,
+    onGlobalShortcut: () => () => undefined,
     onQuickPunchRequested: () => () => undefined,
     reportQuickPunchResult: () => undefined,
     onHealthReminderDue: () => () => undefined,

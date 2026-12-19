@@ -271,20 +271,40 @@
 .shortcutTile {
   grid-column: 1 / -1;
   flex-wrap: wrap;
+  row-gap: var(--lg-space-2);
 }
 
-.shortcutTile + .shortcutTile { border-block-start: 1px solid var(--lg-border); }
-.shortcutTile .settingTileInfo { flex-basis: 220px; }
+.shortcutSlots {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--lg-space-2) var(--lg-space-6);
+}
 
-.shortcutActions {
+.shortcutSlot { min-width: 0; }
+
+.shortcutActions,
+.shortcutButtons {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   flex-wrap: wrap;
   gap: var(--lg-space-2);
   color: var(--lg-fg-muted);
   font-size: 12px;
 }
 
+.shortcutActions [role='status'] {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.shortcutActions [role='status']:empty { display: none; }
 .shortcutActions [data-recording='true'] { color: var(--lg-brand); }
 
 .shortcutActions kbd {
@@ -302,7 +322,18 @@
   margin-top: 4px;
   color: var(--lg-danger);
   font-size: 12px;
+  text-align: end;
   overflow-wrap: anywhere;
+}
+
+@container (max-width: 680px) {
+  .shortcutSlots:has(.shortcutSlot + .shortcutSlot) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    flex-basis: 100%;
+  }
+  .shortcutActions [role='status'] { margin-inline-end: auto; }
+  .shortcutError { text-align: start; }
 }
 
 .footerRow {

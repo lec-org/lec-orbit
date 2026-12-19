@@ -11,7 +11,7 @@ import { useOrbitStore } from '../../../src/stores/useOrbitStore';
 
 // 挂载真实主窗，桌面桥和业务数据只使用本地样例。
 const fixture = window.fixture = {
-  invites: [], botReads: 0, recording: [], changes: [], external: [],
+  invites: [], botReads: 0, recording: [], shortcuts: [], changes: [], external: [], navigations: [],
   settings: () => useOrbitStore.getState().setActiveTab('settings'),
   theme: theme => useOrbitStore.setState(({ config }) => ({ config: { ...config, theme } })),
   signIn: (subject, role) => useOrbitStore.setState(state => ({
@@ -45,11 +45,22 @@ window.orbit = {
       items: [{ id: 'settings', category: 'feat', title: '设置分类' }],
       contributors: [{ githubLogin: 'zhixia', commits: 1 }] }),
     setShortcutRecording: state => fixture.recording.push(state),
+    setGlobalShortcut: async (...args) => { fixture.shortcuts.push(args); },
+    isGlobalShortcutActive: async () => true,
+    onGlobalShortcut: callback => { fixture.trigger = callback; return () => { delete fixture.trigger; }; },
     openExternal: async url => { fixture.external.push(url); },
     updateConfig: async patch => {
       fixture.changes.push(patch);
       return { ...useOrbitStore.getState().config, ...patch };
     },
+  },
+  doc: {
+    ...client.doc,
+    listRecents: async () => [
+      { title: '会议记录', url: 'https://doc.lecspace.top/wiki/D0cPage002', visitedAt: 2 },
+      { title: '开发手册', url: 'https://doc.lecspace.top/wiki/AbC123xYz9', visitedAt: 1 },
+    ],
+    navigate: async url => { fixture.navigations.push(url); },
   },
   pet: {
     ...client.pet,

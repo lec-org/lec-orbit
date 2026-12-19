@@ -1,6 +1,7 @@
 import { afterEach, expect, mock, test } from 'bun:test';
 import { act } from 'react';
 import { getOrbitClient } from '../src/services/orbitClient';
+import { globalShortcutLabels, type GlobalShortcuts, type GlobalShortcutSlot } from '../src/shared/shortcuts';
 import { useOrbitStore } from '../src/stores/useOrbitStore';
 import { mount, setupDom } from './helpers/queryDom';
 
@@ -10,14 +11,22 @@ afterEach(async () => {
   useOrbitStore.setState(useOrbitStore.getInitialState(), true);
 });
 
-async function setup({ shortcut = '', active = true, desktop = true } = {}) {
+async function setup({ shortcut = '', shortcuts, active = true, desktop = true }: {
+  shortcut?: string;
+  shortcuts?: GlobalShortcuts;
+  active?: boolean | ((action: string, slot?: GlobalShortcutSlot) => Promise<boolean>);
+  desktop?: boolean;
+} = {}) {
   setupDom();
   const initial = useOrbitStore.getState().config;
-  if (shortcut) useOrbitStore.setState({ config: { ...initial, globalShortcuts: { toggleMainWindow: shortcut } } });
+  if (shortcuts || shortcut) {
+    useOrbitStore.setState({ config: { ...initial, globalShortcuts: shortcuts ?? { toggleMainWindow: shortcut } } });
+  }
   const client = getOrbitClient();
-  const setGlobalShortcut = mock(async (_action: string, _key: string) => {});
+  const setGlobalShortcut = mock(async (_action: string, _key: string, _slot?: GlobalShortcutSlot) => {});
   const setShortcutRecording = mock((_recording: boolean) => {});
-  const isGlobalShortcutActive = mock(async (_action: string) => active);
+  const isGlobalShortcutActive = mock(async (action: string, slot?: GlobalShortcutSlot) =>
+    typeof active === 'boolean' ? active : active(action, slot));
   const updateConfig = mock(async () => initial);
   if (desktop) {
     window.orbit = {
@@ -29,15 +38,16 @@ async function setup({ shortcut = '', active = true, desktop = true } = {}) {
   page = await mount(<GlobalShortcutSettings />);
   const { el } = page;
   const button = el.querySelector<HTMLButtonElement>('button')!;
+  const byLabel = (label: string) => el.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!;
   const click = (target = button) => act(async () => { target.click(); });
   const press = async (key: string, init: KeyboardEventInit = {}) => {
     const event = new KeyboardEvent('keydown', { key, ...init, bubbles: true, cancelable: true });
-    await act(async () => { button.dispatchEvent(event); });
+    await act(async () => { (document.activeElement ?? button).dispatchEvent(event); });
     return event;
   };
-  const clear = () => click(el.querySelector<HTMLButtonElement>('[aria-label="清除呼出/隐藏主界面快捷键"]')!);
+  const clear = () => click(byLabel('清除呼出/隐藏主界面快捷键'));
   const saved = () => useOrbitStore.getState().config.globalShortcuts.toggleMainWindow;
-  return { el, button, click, press, clear, saved, setGlobalShortcut, setShortcutRecording, isGlobalShortcutActive, updateConfig };
+  return { el, button, byLabel, click, press, clear, saved, setGlobalShortcut, setShortcutRecording, isGlobalShortcutActive, updateConfig };
 }
 
 test('默认未设置，按键后等待桌面端成功才更新对应字段，可重设和清除', async () => {
@@ -151,9 +161,89 @@ test('启动冲突可见，重设或清除失败不覆盖旧键，重试成功�
 test('浏览器预览提示仅桌面端可设置，不能录制或伪装保存成功', async () => {
   const { el, button, click, press, saved } = await setup({ desktop: false });
   expect(el.textContent).toContain('桌面客户端');
+  expect(el.querySelector('button:enabled')).toBeNull();
   expect(button.disabled).toBe(true);
   await click();
   await press('F8');
   expect(saved()).toBe('');
   expect(el.textContent).toContain('未设置');
+});
+
+test('每个未绑定的动作只有一个设置入口，首次录制后才显示备用入口', async () => {
+  const { el, byLabel, click, press, setGlobalShortcut } = await setup();
+  expect(el.querySelectorAll('button')).toHaveLength(7);
+  expect(el.textContent?.match(/在其他应用中也能使用/g)).toHaveLength(1);
+  const entries = Object.entries(globalShortcutLabels);
+  for (const [index, [action, label]] of entries.entries()) {
+    const button = byLabel(`设置${label}快捷键`);
+    expect(button.closest('[role="group"]')?.getAttribute('aria-labelledby')).toBe(`shortcut-${action}`);
+    await click(button);
+    await press(`F${index + 1}`);
+    expect(byLabel(`设置${label}备用快捷键`).disabled).toBe(false);
+  }
+  expect(setGlobalShortcut.mock.calls).toEqual(entries.map(([action], i) => [action, `F${i + 1}`]));
+});
+
+test('主、备用快捷键可分别重设或清除，只剩备用时仍可录入主快捷键或清除备用', async () => {
+  const { byLabel, click, press, setGlobalShortcut, isGlobalShortcutActive } = await setup({
+    shortcuts: { toggleMainWindow: 'F1', openToday: 'F2', alternate: { toggleMainWindow: 'F3' } },
+  });
+  const shortcuts = () => useOrbitStore.getState().config.globalShortcuts;
+  await click(byLabel('设置打开今日专注备用快捷键'));
+  await press('F4');
+  expect(isGlobalShortcutActive).toHaveBeenCalledWith('openToday', 'alternate');
+  await click(byLabel('重设打开今日专注备用快捷键'));
+  await press('F5');
+  await click(byLabel('清除打开今日专注快捷键'));
+  expect(shortcuts()).toEqual({ toggleMainWindow: 'F1', openToday: '', alternate: { toggleMainWindow: 'F3', openToday: 'F5' } });
+  expect(byLabel('重设打开今日专注备用快捷键').disabled).toBe(false);
+  await click(byLabel('设置打开今日专注快捷键'));
+  await press('F6');
+  expect(shortcuts().alternate?.openToday).toBe('F5');
+  await click(byLabel('清除打开今日专注快捷键'));
+  await click(byLabel('清除打开今日专注备用快捷键'));
+  expect(byLabel('设置打开今日专注快捷键').closest('[role="group"]')?.querySelectorAll('button')).toHaveLength(1);
+  expect(shortcuts().alternate).toEqual({ toggleMainWindow: 'F3', openToday: '' });
+  expect(setGlobalShortcut.mock.calls).toEqual([
+    ['openToday', 'F4', 'alternate'], ['openToday', 'F5', 'alternate'], ['openToday', ''],
+    ['openToday', 'F6'], ['openToday', ''], ['openToday', '', 'alternate'],
+  ]);
+});
+
+test('同一动作或其他动作的两组组合都参与冲突检查，换键可直接继续录制', async () => {
+  const { el, byLabel, click, press, setGlobalShortcut, setShortcutRecording } = await setup({
+    shortcuts: { toggleMainWindow: 'Control+G', alternate: { openSchedule: 'F9' } },
+  });
+  await click(byLabel('设置呼出/隐藏主界面备用快捷键'));
+  await press('g', { ctrlKey: true });
+  expect(el.querySelector('[role="alert"]')?.textContent).toContain('呼出/隐藏主界面');
+  await press('F9');
+  expect(el.querySelector('[role="alert"]')?.textContent).toContain(globalShortcutLabels.openSchedule);
+  expect(setGlobalShortcut).not.toHaveBeenCalled();
+  expect(setShortcutRecording.mock.calls).toEqual([[true]]);
+  await press('F8');
+  expect(setGlobalShortcut.mock.calls).toEqual([['toggleMainWindow', 'F8', 'alternate']]);
+  expect(setShortcutRecording.mock.calls).toEqual([[true], [false]]);
+  expect(el.querySelector('[role="alert"]')).toBeNull();
+});
+
+test('启动时分别检查两组快捷键，警告只关联失败的组合，检查异常不泄漏 IPC 信息', async () => {
+  const { el, byLabel, click, isGlobalShortcutActive } = await setup({
+    shortcuts: { toggleMainWindow: 'F1', alternate: { toggleMainWindow: 'F2', openInbox: 'F3' } },
+    active: async (action, slot) => {
+      if (action === 'openInbox') throw new Error('Error invoking remote method');
+      return slot !== 'alternate';
+    },
+  });
+  expect(isGlobalShortcutActive.mock.calls).toEqual([
+    ['toggleMainWindow'], ['toggleMainWindow', 'alternate'], ['openInbox', 'alternate'],
+  ]);
+  const [conflict, failure] = el.querySelectorAll('[role="alert"]');
+  expect(conflict.textContent).toContain('未生效');
+  expect(byLabel('重设呼出/隐藏主界面备用快捷键').getAttribute('aria-describedby')).toContain(conflict.id);
+  expect(byLabel('重设呼出/隐藏主界面快捷键').getAttribute('aria-describedby')).not.toContain(conflict.id);
+  expect(failure.textContent).toBe('无法检查快捷键是否生效');
+  await click(byLabel('清除打开通知中心备用快捷键'));
+  expect(el.querySelectorAll('[role="alert"]')).toHaveLength(1);
+  expect(el.textContent).not.toContain('remote method');
 });

@@ -1,5 +1,6 @@
 /** Preload 安全隔离层：仅通过 contextBridge 暴露严格白名单的 window.orbit 能力。 */
 import { contextBridge, ipcRenderer } from 'electron';
+import type { GlobalShortcutAction } from '../src/shared/shortcuts';
 import type {
   MiniAppBounds,
   MiniAppDisplayMode,
@@ -155,9 +156,13 @@ const bridge: OrbitBridge = {
   system: {
     getConfig: () => ipcRenderer.invoke('orbit:system:getConfig'),
     updateConfig: (patch: OrbitConfigPatch) => ipcRenderer.invoke('orbit:system:updateConfig', patch),
-    isGlobalShortcutActive: (action) => ipcRenderer.invoke('orbit:system:isGlobalShortcutActive', action),
+    isGlobalShortcutActive: (action, slot) => ipcRenderer.invoke('orbit:system:isGlobalShortcutActive', action, slot),
     setShortcutRecording: (recording) => ipcRenderer.send('orbit:system:setShortcutRecording', recording),
-    setGlobalShortcut: (action, accelerator) => ipcRenderer.invoke('orbit:system:setGlobalShortcut', action, accelerator),
+    setGlobalShortcut: async (action, accelerator, slot) => {
+      const message = await ipcRenderer.invoke('orbit:system:setGlobalShortcut', action, accelerator, slot)
+        .catch(() => '保存快捷键失败，请重试');
+      if (message) throw new Error(message);
+    },
     openExternal: (url: string) => ipcRenderer.invoke('orbit:system:openExternal', url),
     copyText: (text: string) => ipcRenderer.invoke('orbit:system:copyText', text),
     notify: (title, body, bot) =>
@@ -183,6 +188,15 @@ const bridge: OrbitBridge = {
       const wrapped = () => listener();
       ipcRenderer.on('orbit:system:commandPalette', wrapped);
       return () => ipcRenderer.removeListener('orbit:system:commandPalette', wrapped);
+    },
+    onGlobalShortcut: (listener) => {
+      const wrapped = (_event: Electron.IpcRendererEvent, action: GlobalShortcutAction) => listener(action);
+      ipcRenderer.on('orbit:system:globalShortcut', wrapped);
+      ipcRenderer.send('orbit:system:globalShortcutReady', true);
+      return () => {
+        ipcRenderer.send('orbit:system:globalShortcutReady', false);
+        ipcRenderer.removeListener('orbit:system:globalShortcut', wrapped);
+      };
     },
     onQuickPunchRequested: (listener) => {
       const wrapped = (_event: Electron.IpcRendererEvent, request?: QuickPunchRequest) =>

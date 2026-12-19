@@ -14,9 +14,15 @@ app.whenReady().then(async () => {
   const errors = [];
   wc.on('console-message', details => { if (details.level === 'error') errors.push(details.message); });
   wc.debugger.attach('1.3');
-  async function key(name, number) {
+  async function key(name, number, modifiers = 0) {
     for (const type of ['keyDown', 'keyUp']) await wc.debugger.sendCommand('Input.dispatchKeyEvent',
-      { type, key: name, code: name, windowsVirtualKeyCode: number });
+      { type, key: name, code: name, windowsVirtualKeyCode: number, modifiers });
+  }
+  const clickShortcut = label => clickElement(`panel().querySelector('button[aria-label="${label}"]')`);
+  async function clickElement(target) {
+    const rect = await js(`(${target}).getBoundingClientRect().toJSON()`);
+    for (const type of ['mousePressed', 'mouseReleased']) await wc.debugger.sendCommand('Input.dispatchMouseEvent',
+      { type, button: 'left', clickCount: 1, x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 });
   }
   async function wait(code) {
     for (let i = 0; i < 150; i++) {
@@ -38,6 +44,8 @@ app.whenReady().then(async () => {
     window.shown = id => panel()?.id === 'settings-panel-' + id;
     window.choose = id => document.getElementById('settings-tab-' + id).click();
     window.btn = label => [...document.querySelectorAll('button')].find(b => b.offsetWidth && b.textContent === label);
+    window.shortcut = (verb, alternate = false) => panel().querySelector(
+      '[aria-label="' + verb + '呼出/隐藏主界面' + (alternate ? '备用' : '') + '快捷键"]');
     window.bot = () => document.querySelector('input[aria-label="Bot 名称"]');
     window.fill = (input, value) => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, value);
@@ -71,6 +79,25 @@ app.whenReady().then(async () => {
         t.getAttribute('aria-controls') === panel().id && panel().getAttribute('aria-labelledby') === t.id).length`), 1);
       assert.equal(await js(`document.querySelectorAll('main [role="tabpanel"]:not([hidden])').length`), 1);
       assert.equal(await js(`document.body.textContent.includes('工作室邀请码')`), false);
+      if (id === 'storage' && width === 480) {
+        await capture('480-dark-shortcuts-empty');
+        await clickShortcut('设置呼出/隐藏主界面快捷键');
+        await wait(`fixture.recording.at(-1) === true`);
+        await clickShortcut('设置打开快捷命令快捷键');
+        assert.equal(await js(`document.activeElement?.ariaLabel`), '取消录制打开快捷命令快捷键');
+        await clickShortcut('设置呼出/隐藏主界面快捷键');
+        await wait(`document.activeElement === shortcut('取消录制')`);
+        await key('PageDown', 34, 15); // Ctrl + Alt + Shift + Meta，覆盖窄窗中的长组合。
+        await wait(`!!shortcut('设置', true)`);
+        await clickShortcut('设置呼出/隐藏主界面备用快捷键');
+        await wait(`fixture.recording.at(-1) === true`);
+        await capture('480-dark-shortcuts-recording');
+        await key('F8', 119);
+        await wait(`!!shortcut('重设', true) && fixture.recording.at(-1) === false`);
+        assert.deepEqual(await js('fixture.shortcuts'), [
+          ['toggleMainWindow', 'Ctrl+Alt+Shift+Super+PageDown'], ['toggleMainWindow', 'F8', 'alternate'],
+        ]);
+      }
       await capture(`${width}-${theme}-${id}`);
       assert.equal(await js(`tabs().every(t => t.offsetWidth && t.getBoundingClientRect().right <= innerWidth &&
         t.scrollWidth <= t.clientWidth + 1) && panel().scrollWidth <= panel().clientWidth + 1`), true, `${width} ${label} overflow`);
@@ -107,8 +134,15 @@ app.whenReady().then(async () => {
     assert.equal(await js(`!!document.querySelector('[role="dialog"]')`), false, `changelog reopened after ${target}`);
   }
   console.log('PASS nested contributor profile → pet / account → storage without lingering or reopened dialogs');
-  await js(`panel().querySelector('[aria-label="设置呼出/隐藏主界面快捷键"]').click()`);
-  await wait(`fixture.recording[0] === true`);
+  await clickShortcut('清除呼出/隐藏主界面快捷键');
+  await wait(`!!shortcut('设置') && !!shortcut('重设', true)`);
+  await capture('1200-light-shortcuts-alternate');
+  await clickShortcut('清除呼出/隐藏主界面备用快捷键');
+  await wait(`!!shortcut('设置') && !shortcut('清除', true) && !shortcut('设置', true)`);
+  assert.deepEqual(await js('fixture.shortcuts.slice(-2)'), [['toggleMainWindow', ''], ['toggleMainWindow', '', 'alternate']]);
+  console.log('PASS primary and alternate shortcuts: keyboard recording, independent clearing, narrow and wide layouts');
+  await js(`shortcut('设置').click()`);
+  await wait(`fixture.recording.at(-1) === true`);
   await js(`fixture.navigate('settings')`);
   await wait(`shown('pet') && fixture.recording.at(-1) === false`);
   await js(`fill(bot(), '待完成的助手'); choose('appearance')`);
@@ -162,5 +196,21 @@ app.whenReady().then(async () => {
   await wait(`shown('pet')`);
   assert.deepEqual(errors, []);
   console.log('PASS settings → members: role guard, actual refusal, authorized disclosure, subject isolation and loss of permission');
+  const search = `document.querySelector('[aria-label="搜索命令或文档"]')`;
+  for (const [index, title] of ['会议记录', '开发手册'].entries()) {
+    await js(`fixture.trigger('openCommandPalette')`);
+    await wait(`!!${search}`);
+    await js(`fill(${search}, '${title}')`);
+    const target = `[...document.querySelectorAll('[role=option]')].find(o => o.textContent === '${title}' && o.offsetWidth)`;
+    await wait(`!!(${target}) && document.activeElement === ${search}`);
+    if (index === 0) await key('Enter', 13);
+    else await clickElement(target);
+    await wait(`!${search} && fixture.navigations.length === ${index + 1}`);
+  }
+  assert.deepEqual(await js('fixture.navigations'), ['https://doc.lecspace.top/wiki/D0cPage002', 'https://doc.lecspace.top/wiki/AbC123xYz9']);
+  await js(`fixture.trigger('openSettings')`);
+  await wait(`shown('account')`);
+  assert.deepEqual(errors, []);
+  console.log('PASS global shortcuts open commands and settings; Enter and mouse navigate to different recent documents');
   app.exit(0);
 }).catch(error => { console.error(error); app.exit(1); });

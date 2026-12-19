@@ -1,8 +1,40 @@
 import { expect, mock, test } from 'bun:test';
-import { getOrbitCommands } from '../src/components/orbitCommands';
+import { getOrbitCommands, runGlobalShortcut } from '../src/components/orbitCommands';
 import { useOrbitStore } from '../src/stores/useOrbitStore';
 
 const recent = { title: '周报', url: 'https://doc.lecspace.top/p/weekly', visitedAt: 123 };
+
+test('全局快捷键按当前登录状态导航，不打断弹窗或重复打开命令面板', () => {
+  const initial = useOrbitStore.getState();
+  const setActiveTab = mock(() => {});
+  const setLoginModalOpen = mock(() => {});
+  const setCommandPaletteOpen = mock(() => {});
+  try {
+    useOrbitStore.setState({ setActiveTab, setLoginModalOpen, setCommandPaletteOpen });
+    runGlobalShortcut('openToday');
+    expect(setActiveTab).not.toHaveBeenCalled();
+    useOrbitStore.setState({ ready: true });
+    runGlobalShortcut('openDoc');
+    expect(setLoginModalOpen).toHaveBeenCalledWith(true);
+    expect(setActiveTab).not.toHaveBeenCalled();
+    useOrbitStore.setState({ auth: { ...initial.auth, authenticated: true } });
+    for (const blocked of [{ loginModalOpen: true }, { activeOverlayCount: 1 }, { uiProviderOverlayCount: 1 }, { commandPaletteOpen: true }]) {
+      useOrbitStore.setState({ ...blocked });
+      runGlobalShortcut('openSettings');
+      runGlobalShortcut('openCommandPalette');
+      useOrbitStore.setState({ loginModalOpen: false, activeOverlayCount: 0, uiProviderOverlayCount: 0, commandPaletteOpen: false });
+    }
+    expect(setActiveTab).not.toHaveBeenCalled();
+    expect(setCommandPaletteOpen).not.toHaveBeenCalled();
+    for (const action of ['openToday', 'openSchedule', 'openDoc', 'openInbox', 'openSettings', 'openCommandPalette'] as const) {
+      runGlobalShortcut(action);
+    }
+    expect(setActiveTab.mock.calls).toEqual([['punch-today'], ['schedule'], ['doc'], ['inbox'], ['settings']]);
+    expect(setCommandPaletteOpen.mock.calls).toEqual([[true]]);
+  } finally {
+    useOrbitStore.setState(initial, true);
+  }
+});
 
 test('访客、成员和队长分别只能搜索当前身份适用的命令', () => {
   const auth = useOrbitStore.getState().auth;

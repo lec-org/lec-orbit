@@ -174,6 +174,14 @@ app.whenReady().then(async () => {
   await wait('fixture.mfa.length === 2');
   assert.deepEqual(await js('fixture.mfa[1]'), { method: 'backup_code', code: 'RECOVERY-CODE' });
   console.log('设备登录、六位 TOTP 与备用码渲染层验证通过');
+  await win.reload();
+  await wait('window.fixture?.finishConfig && fixture.mfa.length === 0');
+  await js(`fixture.pendingShortcut = 'openCommandPalette'; fixture.finishConfig()`);
+  await wait(`${content}?.includes('正在恢复登录…')`);
+  assert.equal(await js('!!fixture.shortcutReady'), false);
+  await js('fixture.authenticated()');
+  await wait(`!(${login}) && document.querySelector('[aria-label="搜索命令或文档"]')`);
+  console.log('慢速恢复登录后打开启动时请求的快捷命令');
   app.exit(0);
 }).catch(error => {
   console.error(error);
