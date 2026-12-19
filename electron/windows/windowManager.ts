@@ -78,7 +78,6 @@ const EMPTY_FLOATING_PUNCH_SUMMARY: Readonly<TrayPunchSummary> = {
   checkedIn: false,
   elapsedSeconds: 0,
   todaySeconds: 0,
-  weekSeconds: 0,
   weekTargetSeconds: DEFAULT_WEEK_TARGET_SECONDS,
   networkAllowed: true,
   authenticated: false,

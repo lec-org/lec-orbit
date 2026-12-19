@@ -1317,11 +1317,13 @@ describe('createFloatingDragController 渲染层行为回归', () => {
     expect(wm.getFloatingState().health.checkoutAlertActive).toBe(true);
     wm.resetFloatingPunchSummary(false, true);
     expect(wm.getFloatingState()).toMatchObject({
-      authenticated: false, checkedIn: false, elapsedSeconds: 0, weekSeconds: 0,
+      authenticated: false, checkedIn: false, elapsedSeconds: 0,
       health: { checkoutAlertActive: false, waterElapsedSec: 0, sitElapsedSec: 0, waterMl: 250 },
     });
+    expect(wm.getFloatingState().weekSeconds).toBeUndefined();
     wm.resetFloatingPunchSummary(true, false);
     expect(wm.getFloatingState()).toMatchObject({ authenticated: true, checkedIn: false });
+    expect(wm.getFloatingState().weekSeconds).toBeUndefined();
   });
 
   it('页面重新同步时周专注时长不回退、不重复累加，缺少明细时清除旧进度', () => {

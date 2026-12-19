@@ -1415,11 +1415,13 @@ export const useOrbitStore = create<OrbitStoreState>((set, get) => ({
         }
       }
       const latest = get();
-      if (state.authEpoch !== latest.authEpoch || !latest.attendance?.isCheckedIn) return;
+      if (state.authEpoch !== latest.authEpoch || !latest.attendance?.isCheckedIn ||
+          latest.attendance.activeSessionId !== state.attendance.activeSessionId ||
+          latest.attendance.checkedInAt !== state.attendance.checkedInAt) return;
 
       const nextAttendance = anchorSessionClock({
         ...latest.attendance,
-        currentSessionSeconds: res.elapsedSeconds || latest.attendance.currentSessionSeconds,
+        currentSessionSeconds: res.elapsedSeconds ?? latest.attendance.currentSessionSeconds,
       }, latest.attendance);
       const nextNetwork = res.environment ?? latest.networkStatus;
 

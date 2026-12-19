@@ -424,6 +424,44 @@ test('兼容会话重复读数不重置时钟，心跳新读数校时', async ()
   expect(f.bridge.system.updateTrayPunch.mock.calls.at(-1)?.[0]).toMatchObject({ elapsedSeconds: 190 });
 });
 
+test('可解析的签到时间也优先按服务端秒数计时，心跳接受零秒并重新校准', async () => {
+  useOrbitStore.setState({ auth: member() });
+  const attendance = { isCheckedIn: true, activeSessionId: 'session', currentSessionSeconds: 600,
+    checkedInAt: new Date(Date.now() - 300_000).toISOString(), todayDurationSeconds: 15 };
+  spyOn(punchApi, 'fetchAttendance').mockResolvedValue(attendance);
+  await state().refreshPunchData();
+  expect(f.bridge.system.updateTrayPunch.mock.calls.at(-1)?.[0]).toMatchObject({ elapsedSeconds: 600, todaySeconds: 615 });
+  jest.advanceTimersByTime(65_000);
+  await state().refreshPunchData();
+  expect(f.bridge.system.updateTrayPunch.mock.calls.at(-1)?.[0]).toMatchObject({ elapsedSeconds: 665, weekSeconds: 682 });
+
+  const heartbeat = spyOn(punchApi, 'sendAttendanceKeepAlive').mockResolvedValue({ elapsedSeconds: 650 });
+  await state().sendAttendanceHeartbeat();
+  expect(f.bridge.system.updateTrayPunch.mock.calls.at(-1)?.[0]).toMatchObject({ elapsedSeconds: 650, weekSeconds: 667 });
+  heartbeat.mockResolvedValue({ elapsedSeconds: 0 });
+  await state().sendAttendanceHeartbeat();
+  expect(f.bridge.system.updateTrayPunch.mock.calls.at(-1)?.[0]).toMatchObject({ elapsedSeconds: 0, weekSeconds: 17 });
+});
+
+test('没有服务端秒数时才按签到日期计时，迟到心跳不覆盖下一次签到', async () => {
+  useOrbitStore.setState({ auth: member() });
+  const checkedInAt = new Date(Date.now() - 300_000).toISOString();
+  spyOn(punchApi, 'fetchAttendance').mockResolvedValue({ isCheckedIn: true, activeSessionId: 'old', checkedInAt, todayDurationSeconds: 0 });
+  await state().refreshPunchData();
+  expect(f.bridge.system.updateTrayPunch.mock.calls.at(-1)?.[0]).toMatchObject({ elapsedSeconds: 300 });
+
+  const pending = Promise.withResolvers<{ elapsedSeconds: number }>();
+  spyOn(punchApi, 'sendAttendanceKeepAlive').mockReturnValue(pending.promise);
+  const heartbeat = state().sendAttendanceHeartbeat();
+  const next = { isCheckedIn: true, activeSessionId: 'new', checkedInAt, currentSessionSeconds: 3, todayDurationSeconds: 0 };
+  useOrbitStore.setState({ attendance: next });
+  f.bridge.system.updateTrayPunch.mockClear();
+  pending.resolve({ elapsedSeconds: 350 });
+  await heartbeat;
+  expect(state().attendance).toEqual(next);
+  expect(f.bridge.system.updateTrayPunch).not.toHaveBeenCalled();
+});
+
 test('浮窗收到已签退状态时确认签退，无论本地快照如何都不再次写入', async () => {
   const snapshot = { isCheckedIn: false, todayDurationSeconds: 100 };
   useOrbitStore.setState({ auth: member(), attendance: { ...snapshot, isCheckedIn: true } });

@@ -133,7 +133,6 @@ function createInitialFloatingState(): FloatingBallState {
     checkedIn: false,
     elapsedSeconds: 0,
     todaySeconds: 0,
-    weekSeconds: 0,
     weekTargetSeconds: DEFAULT_WEEK_TARGET_SECONDS,
     networkAllowed: true,
     authenticated: false,
@@ -473,10 +472,11 @@ export function FloatingBallPage(): JSX.Element {
 
   const liveElapsed = state.checkedIn ? state.elapsedSeconds + tickDelta : state.elapsedSeconds;
   liveStateRef.current = { checkedIn: state.checkedIn, liveElapsed };
-  const liveWeek = (state.weekSeconds ?? 0) + (state.checkedIn ? tickDelta : 0);
+  const liveWeek = state.weekSeconds == null
+    ? undefined : state.weekSeconds + (state.checkedIn ? tickDelta : 0);
   const weekTarget = state.weekTargetSeconds || DEFAULT_WEEK_TARGET_SECONDS;
   const sessionRatio = floatingProgress(liveElapsed, MAX_SESSION_SECONDS);
-  const weekRatio = floatingProgress(liveWeek, weekTarget);
+  const weekRatio = liveWeek === undefined ? 0 : floatingProgress(liveWeek, weekTarget);
   const sessionTone = resolveSessionTone(liveElapsed);
   const weekDone = weekRatio >= 1;
 
@@ -760,14 +760,14 @@ export function FloatingBallPage(): JSX.Element {
     }
 
     const sessionPct = `${Math.round(sessionRatio * 100)}%`;
-    const weekHours = `${(liveWeek / 3600).toFixed(1)}/${formatTargetHours(weekTarget)}`;
+    const weekHours = liveWeek === undefined ? '待同步' : `${(liveWeek / 3600).toFixed(1)}/${formatTargetHours(weekTarget)}`;
     return (
       <div key="normal" className={styles.expMetrics}>
         <span className={styles.metricChip} title="单次打卡 / 5h">
           <span className={`${styles.metricDot} ${styles.dotSession}`} />
           <span>{sessionPct}</span>
         </span>
-        <span className={styles.metricChip} title={`本周总时长 / ${formatTargetHours(weekTarget)}`}>
+        <span className={styles.metricChip} title={liveWeek === undefined ? '本周总时长待同步' : `本周总时长 / ${formatTargetHours(weekTarget)}`}>
           <span className={`${styles.metricDot} ${styles.dotWeek}`} />
           <span>{weekHours}</span>
         </span>
@@ -940,19 +940,21 @@ export function FloatingBallPage(): JSX.Element {
             strokeDashoffset={outerOffset}
             style={{ opacity: outerProgressRatio > 0.0001 ? 1 : 0 }}
           />
-          <g className={styles.ringInnerGroup}>
-            <circle className={`${styles.ringTrack} ${styles.ringTrackInner}`} cx="120" cy="120" r="104" />
-            <circle
-              className={`${styles.ringProg} ${styles.ringProgInner}`}
-              cx="120"
-              cy="120"
-              r="104"
-              pathLength={100}
-              strokeDasharray={100}
-              strokeDashoffset={innerOffset}
-              style={{ opacity: weekRatio > 0.0001 ? 1 : 0 }}
-            />
-          </g>
+          {liveWeek !== undefined && (
+            <g className={styles.ringInnerGroup}>
+              <circle className={`${styles.ringTrack} ${styles.ringTrackInner}`} cx="120" cy="120" r="104" />
+              <circle
+                className={`${styles.ringProg} ${styles.ringProgInner}`}
+                cx="120"
+                cy="120"
+                r="104"
+                pathLength={100}
+                strokeDasharray={100}
+                strokeDashoffset={innerOffset}
+                style={{ opacity: weekRatio > 0.0001 ? 1 : 0 }}
+              />
+            </g>
+          )}
         </svg>
 
         {/* 球体内核 */}
