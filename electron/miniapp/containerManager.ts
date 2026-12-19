@@ -372,7 +372,11 @@ export class MiniAppContainerManager {
       });
     };
     ipcMain.handle('orbit:sdk:pet:profile', event => pet(event).getPetProfile());
-    ipcMain.handle('orbit:sdk:pet:feed', (event, food, key) => pet(event).feedPet(food, key));
+    ipcMain.handle('orbit:sdk:pet:feed', async (event, food, key) => {
+      const result = await pet(event).feedPet(food, key);
+      safeSendToWindow(this.deps.getMainWindow(), 'orbit:pet:walletChanged');
+      return result;
+    });
     ipcMain.handle('orbit:sdk:overlay:close', event => {
       const inst = resolveCaller(event.sender.id);
       if (!inst.overlayDispatch || event.senderFrame !== event.sender.mainFrame || event.sender !== inst.view.webContents) {
