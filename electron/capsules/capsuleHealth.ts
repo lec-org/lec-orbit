@@ -108,8 +108,24 @@ export class CapsuleHealth {
     this.boot = boot;
     this.observer = observer;
     const local = (url: string) => URL.parse(url)?.origin === localOrigin;
+    // 整页导航可以在提交前被取消，此时原页面不会再发 load 或 ready。
+    let previousPageReady = false;
+    const committed = () => { previousPageReady = false; };
+    const stopped = () => {
+      if (!previousPageReady || this.boot !== boot || this.stage !== 'H1' || !local(wc.getURL())) return;
+      previousPageReady = false;
+      this.loaded = this.readyReported = true;
+      if (this.promoted) {
+        this.stopTimer();
+        this.stage = 'healthy';
+      } else {
+        this.enter('H3');
+      }
+      observer.ready();
+    };
     const navigating = (details: { isMainFrame: boolean; isSameDocument: boolean }) => {
       if (this.boot !== boot || !details.isMainFrame || details.isSameDocument || this.stage === 'failed') return;
+      previousPageReady ||= this.stage === 'H3' || this.stage === 'healthy';
       this.readyReported = false;
       this.loaded = false;
       // 观察期进入授权页面后，新的本地文档仍需完成加载和首绘，再继续剩余观察时间。
@@ -122,6 +138,7 @@ export class CapsuleHealth {
       }
     };
     const loaded = () => {
+      committed();
       if (this.boot !== boot || !local(wc.getURL()) || this.stage === 'failed') return;
       this.loaded = true;
       if (this.stage === 'H1') {
@@ -147,11 +164,15 @@ export class CapsuleHealth {
       this.fail('应用渲染进程退出', fault ? 'crash' : undefined, true);
     };
     wc.on('did-start-navigation', navigating);
+    wc.on('did-navigate', committed);
+    wc.on('did-stop-loading', stopped);
     wc.on('did-finish-load', loaded);
     wc.on('did-fail-load', failed);
     wc.on('render-process-gone', gone);
     this.detach = () => {
       wc.off('did-start-navigation', navigating);
+      wc.off('did-navigate', committed);
+      wc.off('did-stop-loading', stopped);
       wc.off('did-finish-load', loaded);
       wc.off('did-fail-load', failed);
       wc.off('render-process-gone', gone);

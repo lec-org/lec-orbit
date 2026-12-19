@@ -61,7 +61,6 @@ import { resolveAutoLaunch } from './autoLaunch';
 import { CapsuleRegistry } from './capsules/capsuleRegistry';
 import { lecDocChannelConfig } from './capsules/capsuleSeed';
 import { LocalDocHost } from './doc/localDocHost';
-import { recentDocPages } from './doc/docRoute';
 import {
   MiniAppContainerManager,
   registerMiniAppProtocolScheme,
@@ -216,10 +215,9 @@ function registerDocIpcHandlers(): void {
   handle('reload', () => windowManager.docReload());
   handle('openExternal', () => windowManager.openDocExternal());
   handle('getState', () => windowManager.getDocState());
-  handle('listRecents', (rawQuery) => recentDocPages(
+  handle('listRecents', (rawQuery) =>
     localDb.listDocRecents(currentScopeKey(), z.string().optional().parse(rawQuery)),
-    getOrbitEndpoints().docWebUrl,
-  ));
+  );
 
   // 所有新旧桥接事件共用同一入口，过期视图和非本地主框架均静默丢弃。
   const onBridge = (channel: string, listener: (raw: unknown) => void) => {
@@ -250,14 +248,17 @@ function registerDocIpcHandlers(): void {
   });
 
   // 来自内嵌 LecDoc 的极简只读桥接事件（同步页面上下文 & 触发原生申请编辑权弹窗）
+  // 仅截短展示字段，不能因标题或空间名较长而丢失整条页面记录。
+  const displayText = (limit: number) => z.string().transform(text => text.length <= limit ? text :
+    text.slice(0, limit - 1).replace(/[\uD800-\uDBFF]$/, '') + '…').optional();
   onBridge('pageContext', (raw) => {
     const parsed = z
       .object({
         pageId: z.string().max(128).optional(),
         pageSlug: z.string().max(256).optional(),
-        pageTitle: z.string().max(256).optional(),
+        pageTitle: displayText(256),
         canEdit: z.boolean().optional(),
-        spaceName: z.string().max(128).optional(),
+        spaceName: displayText(128),
       })
       .safeParse(raw);
     if (parsed.success) {
@@ -270,7 +271,7 @@ function registerDocIpcHandlers(): void {
       .object({
         pageId: z.string().max(128).optional(),
         pageSlug: z.string().max(256).optional(),
-        pageTitle: z.string().max(256).optional(),
+        pageTitle: displayText(256),
         reason: z.string().max(500).optional(),
       })
       .safeParse(raw);

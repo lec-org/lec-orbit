@@ -8,6 +8,8 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { DocRecentItem, WeeklyDraftRecord } from '../../src/shared/ipc';
+import { getOrbitEndpoints } from '../../src/shared/env';
+import { recentDocPages } from '../doc/docRoute';
 import {
   OrbitAppManifestSchema,
   type InstalledMiniAppRecord,
@@ -60,6 +62,7 @@ interface SqliteStatementLike {
   run: (...params: unknown[]) => unknown;
   get: (...params: unknown[]) => Record<string, unknown> | null | undefined;
   all: (...params: unknown[]) => Array<Record<string, unknown>>;
+  iterate: (...params: unknown[]) => Iterable<Record<string, unknown>>;
 }
 
 interface SqliteDatabaseLike {
@@ -642,25 +645,25 @@ export class LocalDB implements CapsulePersistencePort {
   }
 
   listDocRecents(scope: string, query?: string, limit = 12): DocRecentItem[] {
-    const q = (query ?? '').trim().toLowerCase();
+    return recentDocPages(this.docVisits(scope), getOrbitEndpoints().docWebUrl, query, limit);
+  }
+
+  /** 按访问顺序逐条取，凑满有效文档即停止；旧的首页和登录页不占名额。 */
+  private *docVisits(scope: string): Iterable<DocRecentItem> {
     if (!this.db) {
-      return [...this.memoryRecents.entries()]
+      yield* [...this.memoryRecents.entries()]
         .filter(([k]) => k.startsWith(`${scope}::`))
         .map(([, item]) => item)
-        .filter((item) => !q || item.title.toLowerCase().includes(q) || item.url.toLowerCase().includes(q))
-        .sort((a, b) => b.visitedAt - a.visitedAt)
-        .slice(0, limit);
+        .reverse().sort((a, b) => b.visitedAt - a.visitedAt);
+      return;
     }
-    const filter = q ? 'AND ((title_confirmed = 1 AND lower(title) LIKE ?) OR lower(url) LIKE ?)' : '';
     const rows = this.db.prepare(
       `SELECT url, CASE WHEN title_confirmed = 1 THEN title ELSE '' END AS title, visited_at
-       FROM doc_recents WHERE scope = ? ${filter} ORDER BY visited_at DESC LIMIT ?`,
-    ).all(scope, ...(q ? [`%${q}%`, `%${q}%`] : []), limit);
-    return rows.map((row) => ({
-      url: String(row.url),
-      title: String(row.title),
-      visitedAt: Number(row.visited_at),
-    }));
+       FROM doc_recents WHERE scope = ? ORDER BY visited_at DESC, rowid DESC`,
+    ).iterate(scope);
+    for (const row of rows) {
+      yield { url: String(row.url), title: String(row.title), visitedAt: Number(row.visited_at) };
+    }
   }
 
   listInstalledApps(): InstalledMiniAppRecord[] {

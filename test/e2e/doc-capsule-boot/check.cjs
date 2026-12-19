@@ -20,7 +20,12 @@ app.whenReady().then(async () => {
   const host = new LocalDocHost({ capsuleOnly: true, upstreamUrl: new URL(process.argv.at(-1)).origin });
   const { origin } = await host.start();
   const isolated = session.fromPartition('doc-boot-test');
-  isolated.webRequest.onBeforeRequest(({ url }, done) => {
+  let pauseNavigation;
+  isolated.webRequest.onBeforeRequest(({ url, resourceType }, done) => {
+    if (pauseNavigation && resourceType === 'mainFrame' && url === origin + '/wiki/D0cPage002') {
+      pauseNavigation(done);
+      return;
+    }
     done({ cancel: /^(https?|wss?):/.test(url) && new URL(url).origin !== origin });
   });
   const win = new BrowserWindow({ width: 720, height: 520, show: true });
@@ -103,12 +108,42 @@ app.whenReady().then(async () => {
     assert.deepEqual([...recents], [[upstream + first, '开发手册'], [upstream + second, '会议记录']]);
     const target = [...recents].find(([, title]) => title === '开发手册')[0];
     wm.deactivateDoc();
-    const loaded = once(wc, 'did-finish-load', { signal: AbortSignal.timeout(5000) });
+    async function waitForDocReady() {
+      const [sender, payload, bootId] = await once(ipcMain, 'orbit:doc-bridge:ready', { signal: AbortSignal.timeout(5000) });
+      assert.ok(wm.acceptsDocBridge(sender, bootId, payload));
+      wm.reportDocBoot(payload.attemptId, true);
+      assert.ok(view.getVisible());
+      assert.equal(wm.getDocState().capsulePreparing, false);
+    }
+    const loaded = waitForDocReady();
     wm.navigateDoc(host.toLocalUrl(target));
     wm.activateDoc(bounds);
     await loaded;
     assert.equal(wc.getURL(), origin + first);
     console.log('最近文档：连续切页后，按标题重新打开第一篇文档，保留查询参数和锚点');
+    // 第二篇尚未提交时回选第一篇，不能因为已提交地址相同就忽略用户最后一次选择。
+    for (const destination of [first, first.replace('#heading', '#other')]) {
+      const pending = Promise.withResolvers();
+      pauseNavigation = pending.resolve;
+      wm.navigateDoc(origin + second);
+      const release = await Promise.race([pending.promise, new Promise((_, reject) => {
+        AbortSignal.timeout(5000).onabort = () => reject(Error('未收到第二篇文档的加载请求'));
+      })]);
+      pauseNavigation = undefined;
+      assert.equal(wc.getURL(), origin + first);
+      const settled = once(wc, destination === first ? 'did-stop-loading' : 'did-navigate-in-page', { signal: AbortSignal.timeout(5000) });
+      wm.navigateDoc(origin + destination);
+      release({ cancel: false });
+      await settled;
+      assert.equal(wc.getURL(), origin + destination);
+      assert.ok(view.getVisible());
+      assert.equal(wm.getDocState().capsulePreparing, false);
+    }
+    const reopened = waitForDocReady();
+    wm.navigateDoc(origin + second);
+    await reopened;
+    assert.equal(wc.getURL(), origin + second);
+    console.log('最近文档：第二篇尚在加载时回选第一篇，最后一次选择生效');
   }
   health.dispose();
   host.stop();

@@ -20,8 +20,8 @@ test('LocalDB 支持按 scope 隔离 SWR 缓存、周报草稿与 LecDoc 最近�
     db.saveWeeklyDraft(scopeA, '2026-W47', '本周完成 Orbit Stage 1A');
     assert.equal(db.getWeeklyDraft(scopeA, '2026-W47')?.content, '本周完成 Orbit Stage 1A');
 
-    db.recordDocVisit(scopeA, 'https://doc.lecspace.top/s/onboarding', '新人入场手册');
-    db.recordDocVisit(scopeA, 'https://doc.lecspace.top/s/deploy', '校园生产部署指南');
+    db.recordDocVisit(scopeA, 'https://doc.lecspace.top/wiki/AbC123xYz9', '新人入场手册');
+    db.recordDocVisit(scopeA, 'https://doc.lecspace.top/wiki/D0cPage002', '校园生产部署指南');
     const filtered = db.listDocRecents(scopeA, '部署');
     assert.equal(filtered.length, 1);
     assert.equal(filtered[0]?.title, '校园生产部署指南');
@@ -45,16 +45,23 @@ test('升级旧版文档访问记录后保留链接与时间，不按错配标�
   legacy.exec(`CREATE TABLE doc_recents (scope TEXT, url TEXT, title TEXT, visited_at INTEGER, PRIMARY KEY (scope, url));
                PRAGMA user_version=6;`);
   legacy.query('INSERT INTO doc_recents VALUES (?, ?, ?, ?)').run('甲', url, '上一篇', 123);
+  for (let i = 0; i < 12; i++) {
+    legacy.query('INSERT INTO doc_recents VALUES (?, ?, ?, ?)').run('甲', `https://doc.lecspace.top/s/${i}`, '工作区', 124 + i);
+  }
   legacy.close();
   let db = new LocalDB(dir);
   try {
-    assert.deepEqual(db.listDocRecents('甲'), [{ url, title: '', visitedAt: 123 }]);
+    assert.deepEqual(db.listDocRecents('甲'), [{ url, title: '文档 D0cPage002', visitedAt: 123 }]);
     assert.deepEqual(db.listDocRecents('甲', '上一篇'), []);
     assert.equal(db.listDocRecents('甲', 'D0cPage002').length, 1);
     db.recordDocVisit('甲', url, '会议纪要');
     db.close();
     db = new LocalDB(dir);
     assert.equal(db.listDocRecents('甲', '会议')[0]?.title, '会议纪要');
+    db.recordDocVisit('甲', url + '?q=1#next', '新版总结');
+    assert.equal(db.listDocRecents('甲').length, 1);
+    assert.equal(db.listDocRecents('甲')[0]?.url, url + '?q=1#next');
+    assert.deepEqual(db.listDocRecents('甲', '会议'), []);
     assert.deepEqual(db.listDocRecents('乙'), []);
   } finally {
     db.close();

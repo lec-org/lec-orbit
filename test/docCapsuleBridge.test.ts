@@ -20,6 +20,7 @@ class Contents extends EventEmitter {
   reloadIgnoringCache = mock(() => {});
   isDestroyed() { return this.destroyed; }
   getURL() { return this.mainFrame.url; }
+  stop = mock(() => {});
   getTitle() { return '云文档'; }
   setWindowOpenHandler() {}
   executeJavaScript = async () => {};
@@ -197,6 +198,23 @@ test('从其他页面选择最近文档时，挂载完成前最后一次选择�
   wm.navigateDoc(doc + '/wiki/D0cPage002');
   wm.activateDoc(bounds);
   expect(wc.getURL()).toBe(local + '/wiki/D0cPage002');
+  const load = spyOn(wc, 'loadURL');
+  wm.navigateDoc(doc + '/wiki/D0cPage002');
+  expect(load).not.toHaveBeenCalled();
+  const pending = Promise.withResolvers<void>();
+  load.mockImplementationOnce(() => pending.promise);
+  wm.navigateDoc(doc + '/wiki/D0cPage003');
+  wm.navigateDoc(doc + '/wiki/D0cPage003');
+  wm.navigateDoc(doc + '/wiki/D0cPage002');
+  pending.reject(Object.assign(new Error('取消导航'), { code: 'ERR_ABORTED' }));
+  await flush();
+  expect(load.mock.calls).toEqual([[local + '/wiki/D0cPage003']]);
+  expect(wc.stop).toHaveBeenCalledTimes(1);
+  wc.emit('did-stop-loading');
+  wm.navigateDoc(doc + '/wiki/D0cPage003');
+  wm.navigateDoc(doc + '/wiki/D0cPage003');
+  expect(wc.getURL()).toBe(local + '/wiki/D0cPage003');
+  expect(wc.stop).toHaveBeenCalledTimes(1);
 });
 
 test('胶囊就绪前隐藏视图，单点登录可见，宿主浮层与尺寸限制仍生效', async () => {

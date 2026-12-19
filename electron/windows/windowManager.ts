@@ -135,6 +135,7 @@ export class WindowManager {
   private docLastAppliedBounds: DocBounds | null = null;
   private docLastBorderRadius: number | null = null;
   private docLastUrl: string;
+  private pendingDocUrl?: string;
   private docTitle = 'LecDoc';
   private docLoading = false;
   private docHibernated = false;
@@ -907,8 +908,21 @@ export class WindowManager {
   private createOrNavigateDocView(targetUrl?: string): WebContentsView {
     const mappedTarget = targetUrl ? this.localDocHost.toLocalUrl(targetUrl) : undefined;
     if (this.docView && !this.docView.webContents.isDestroyed()) {
-      if (mappedTarget && mappedTarget !== this.docView.webContents.getURL()) {
-        void this.docView.webContents.loadURL(mappedTarget);
+      const wc = this.docView.webContents;
+      // getURL() 只反映已提交的地址。A → B 尚在加载时回选 A，也要取代在途的 B。
+      if (mappedTarget && this.pendingDocUrl && this.pendingDocUrl !== mappedTarget &&
+          mappedTarget.split('#')[0] === wc.getURL().split('#')[0]) {
+        this.pendingDocUrl = undefined;
+        wc.stop();
+      }
+      if (mappedTarget && mappedTarget !== wc.getURL() && mappedTarget !== this.pendingDocUrl) {
+        this.pendingDocUrl = mappedTarget;
+        void wc.loadURL(mappedTarget).catch((error) => {
+          if (this.docView?.webContents !== wc || wc.isDestroyed() || error?.code === 'ERR_ABORTED') return;
+          if (error?.code === 'ERR_FAILED' && this.pendingDocUrl !== mappedTarget) return;
+          if (this.pendingDocUrl === mappedTarget) this.pendingDocUrl = undefined;
+          console.warn('[Orbit] 云文档导航失败', error);
+        });
       }
       return this.docView;
     }
@@ -983,6 +997,7 @@ export class WindowManager {
 
     wc.on('did-start-navigation', (details) => {
       if (this.docView !== view || !details.isMainFrame || details.isSameDocument) return;
+      this.pendingDocUrl = details.url;
       this.cancelDocReload();
       if (!this.docMount) return;
       if (this.isDocAuthorization(details.url)) this.capsuleHealth?.setPaused('authorization', true);
@@ -992,6 +1007,7 @@ export class WindowManager {
     });
     wc.on('did-navigate', (_event, _url, status) => {
       if (this.docView !== view) return;
+      this.pendingDocUrl = undefined;
       const url = wc.getURL();
       if (this.docMount && (status === 401 || status === 403 || status >= 500)) {
         this.capsuleHealth?.serviceFailed(this.docMount.mountId);
@@ -1041,9 +1057,10 @@ export class WindowManager {
 
     wc.on('did-stop-loading', () => {
       if (this.docView !== view) return;
+      this.pendingDocUrl = undefined;
       this.docLoading = false;
-      this.attachAndSyncDocBounds();
       const currentUrl = wc.getURL();
+      this.syncDocNavigation(currentUrl);
       const title = wc.getTitle();
       if (currentUrl && maybeRedirectRemoteToLocal(currentUrl)) return;
       if (currentUrl && maybeAutoTriggerDocSso(currentUrl)) return;
@@ -1215,6 +1232,7 @@ export class WindowManager {
     ++this.docEpoch;
     const view = this.docView;
     this.docView = null;
+    this.pendingDocUrl = undefined;
     this.cancelDocReload();
     this.capsuleHealth?.cancel();
     if (this.docMount) {

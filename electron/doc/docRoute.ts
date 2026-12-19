@@ -49,15 +49,23 @@ export function isDocPageRoute(rawUrl: string): boolean {
 }
 
 /** 旧记录还可能包含首页、登录页及同一文档的旧路径。仅把可定位的文档交给命令面板。 */
-export function recentDocPages(items: DocRecentItem[], origin: string): DocRecentItem[] {
-  const pages = new Map<string, DocRecentItem>();
+export function recentDocPages(items: Iterable<DocRecentItem>, origin: string, query = '', limit = 12): DocRecentItem[] {
+  const pages: DocRecentItem[] = [];
+  const seen = new Set<string>();
+  const q = query.trim().toLowerCase();
+  if (limit <= 0) return pages;
   for (const item of items) {
     const url = migrateLegacyDocUrl(item.url);
     const slug = docPageSlug(url);
-    if (!slug || URL.parse(url)?.origin !== origin || pages.has(url)) continue;
-    pages.set(url, { ...item, url, title: item.title || `文档 ${slug}` });
+    if (!slug || seen.has(slug) || URL.parse(url)?.origin !== origin) continue;
+    // 同一文档的锚点、查询参数可变，搜索只使用最新一次访问的标题和完整地址。
+    seen.add(slug);
+    const title = item.title || `文档 ${slug}`;
+    if (q && !title.toLowerCase().includes(q) && !url.toLowerCase().includes(q)) continue;
+    pages.push({ ...item, url, title });
+    if (pages.length >= limit) break;
   }
-  return [...pages.values()];
+  return pages;
 }
 
 /**

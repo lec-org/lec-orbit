@@ -45,7 +45,7 @@ test('最近文档跳过站外链接和非文档页，旧地址规范化后去�
   const current = { url: origin + '/wiki/AbC123xYz9', title: '本周会议', visitedAt: 2 };
   const old = { url: origin + '/p/title-D0cPage002?q=1#top', title: '', visitedAt: 1 };
   expect(recentDocPages([
-    current, old, { ...old, url: origin + '/p/AbC123xYz9' },
+    current, old, { ...old, url: origin + '/p/AbC123xYz9' }, { ...current, url: current.url + '#top', title: '原名' },
     { ...old, url: origin + '/login' }, { ...old, url: origin + '/' },
     { ...old, url: 'https://example.org/wiki/AbC123xYz9' }, { ...old, url: '无效' },
   ], origin)).toEqual([current, { url: origin + '/wiki/D0cPage002?q=1#top', title: '文档 D0cPage002', visitedAt: 1 }]);

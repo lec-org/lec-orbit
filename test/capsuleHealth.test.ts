@@ -271,6 +271,38 @@ test('H3 授权返回不得沿用上个页面的就绪消息，新首绘后继�
   expect(manager.confirmHealthy).toHaveBeenCalledTimes(1);
 });
 
+test('取消未提交的导航恢复上一页和剩余观察时间，提交新页后禁止复用旧首绘', () => {
+  const { time, manager, wc, health, boot, ready, failed } = unit();
+  const navigate = () => wc.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false });
+  wc.emit('did-stop-loading');
+  expect(ready).not.toHaveBeenCalled();
+  wc.emit('did-finish-load');
+  health.reportReady(boot);
+  time.tick(10_000);
+  navigate();
+  navigate();
+  wc.emit('did-stop-loading');
+  expect(ready).toHaveBeenCalledTimes(2);
+  time.tick(4_999);
+  expect(manager.confirmHealthy).not.toHaveBeenCalled();
+  time.tick(1);
+  expect(manager.confirmHealthy).toHaveBeenCalledTimes(1);
+  navigate();
+  wc.emit('did-stop-loading');
+  time.tick(30_000);
+  expect(ready).toHaveBeenCalledTimes(3);
+  expect(failed).not.toHaveBeenCalled();
+  expect(manager.confirmHealthy).toHaveBeenCalledTimes(1);
+  navigate();
+  wc.emit('did-navigate');
+  wc.emit('did-stop-loading');
+  wc.emit('did-finish-load');
+  expect(ready).toHaveBeenCalledTimes(3);
+  health.reportReady(boot);
+  expect(ready).toHaveBeenCalledTimes(4);
+  health.dispose();
+});
+
 test('健康挂载整页导航重新检查入口与首绘，成功不重复晋升，入口超时不隔离健康包', () => {
   const { health, time, wc, boot, manager, ready, failed } = unit();
   wc.emit('did-finish-load');
