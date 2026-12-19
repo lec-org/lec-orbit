@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import { BotPushPublicController, extractBotPushClientIp } from '../src/modules/bot-pet/bot-push-public.controller.js';
 import { describe, expect, it, mock } from 'bun:test';
-import { BadRequestException, ConflictException, HttpException, NotFoundException, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, ConflictException, HttpException, NotFoundException, PreconditionFailedException, UnauthorizedException } from '@nestjs/common';
 import type { DataSource, EntityManager, Repository } from 'typeorm';
 import { loadAppConfig } from '../src/config/env.config.js';
 import type { AuthUser } from '../src/modules/auth/auth.types.js';
@@ -13,6 +13,7 @@ import {
   BOT_PUSH_RATE_LIMIT_MAX,
   BOT_TEST_PUSH_RATE_LIMIT_MAX,
   MAX_ACTIVE_BOT_TOKENS_PER_USER,
+  PET_FOOD_CATALOG,
   computeDecayedSatiety,
   computePetLevelProgress,
   generateRawBotToken,
@@ -330,6 +331,34 @@ describe('BotPetService tokens & public push', () => {
 });
 
 describe('BotPetService coin feeding', () => {
+  it('rejects a stale confirmation price before charging or feeding, then accepts a fresh confirmation with the same key', async () => {
+    const { service, alice, balances } = createHarness();
+    const input = { foodId: 'snack', requestKey: 'quote' } as const;
+    await expect(service.feedConfirmedPet(alice, { ...input, expectedCostCoins: 1 }))
+      .rejects.toThrow(PreconditionFailedException);
+    expect(balances.get(alice.userId)).toBe(20);
+    expect((await service.getPetProfile(alice.userId)).profile.feedCount).toBe(0);
+    expect(await service.feedConfirmedPet(alice, { ...input, expectedCostCoins: 2 })).toMatchObject({
+      coinBalance: 18, alreadyProcessed: false, profile: { feedCount: 1 },
+    });
+  });
+
+  it('uses the original settled price on replay after the catalog changes', async () => {
+    const { service, alice } = createHarness();
+    const input = { foodId: 'snack', requestKey: 'settled', expectedCostCoins: 2 } as const;
+    await service.feedConfirmedPet(alice, input);
+    const food = PET_FOOD_CATALOG[0] as { costCoins: number };
+    const originalCost = food.costCoins;
+    try {
+      food.costCoins = 3;
+      expect(await service.feedConfirmedPet(alice, input)).toMatchObject({
+        coinBalance: 18, alreadyProcessed: true, profile: { feedCount: 1 }, reaction: { costCoins: 2 },
+      });
+    } finally {
+      food.costCoins = originalCost;
+    }
+  });
+
   it('replays only the original food for a given request key', async () => {
     const { service, alice } = createHarness();
     const input = { foodId: 'snack', requestKey: 'same-key' } as const;

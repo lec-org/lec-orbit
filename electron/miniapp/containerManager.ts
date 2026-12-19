@@ -358,14 +358,17 @@ export class MiniAppContainerManager {
         getUserId: () => this.instances.get(inst.appId) === inst ? this.currentUser() : null,
         getOrbitApiToken: this.deps.getOrbitApiToken,
         confirm: message => this.confirmOverlay(inst, message),
+        onWalletChanged: (userId) => {
+          if (this.currentUser() !== userId) return;
+          this.deps.notifyPetWalletChanged();
+          // A replacement window may have loaded its profile while the request was still in flight.
+          if (this.instances.get(inst.appId) !== inst) this.notifyOfficialPetWalletChanged();
+        },
       });
     };
     ipcMain.handle('orbit:sdk:pet:profile', event => pet(event).getPetProfile());
-    ipcMain.handle('orbit:sdk:pet:feed', async (event, food, key, retry) => {
-      const result = await pet(event).feedPet(food, key, retry === true);
-      this.deps.notifyPetWalletChanged();
-      return result;
-    });
+    ipcMain.handle('orbit:sdk:pet:feed', (event, food, key, retry) =>
+      pet(event).feedPet(food, key, retry === true));
     ipcMain.handle('orbit:sdk:overlay:close', event => {
       const inst = resolveCaller(event.sender.id);
       if (!inst.overlayDispatch || event.senderFrame !== event.sender.mainFrame || event.sender !== inst.view.webContents) {
