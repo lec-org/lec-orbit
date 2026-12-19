@@ -23,6 +23,7 @@ class FakeWebContents extends EventEmitter {
   isDestroyed() {
     return this.destroyed;
   }
+  isCrashed() { return false; }
   close() {
     this.destroyed = true;
   }
@@ -145,6 +146,16 @@ afterAll(() => {
   ORBIT_ENDPOINTS.orbitApiBase = prevOrbitApiBase;
 });
 
+let overlayContents: FakeWebContents;
+mock.module('../electron/miniapp/overlay', () => ({
+  createOverlay(view: FakeWebContentsView) {
+    overlayContents = view.webContents;
+    const win = Object.assign(new EventEmitter(), {
+      isDestroyed: () => false, contentView: { removeChildView() {} }, destroy() { this.emit('closed'); },
+    });
+    return { win, dispatch() {} };
+  },
+}));
 const { MiniAppContainerManager } = await import('../electron/miniapp/containerManager');
 await import('../electron/miniapp/miniAppPreload');
 
@@ -177,6 +188,60 @@ const roomTwo: MiniAppLaunchRoomContext = {
   roomId: 'match-room-202',
   roomName: '复盘 2 号桌',
 };
+
+test('悬浮窗校验可中止，旧响应不影响重试；崩溃重开和切号关闭不产生游戏请求', async () => {
+  const appId = 'orbit-desktop-pet';
+  const sha256 = 'a'.repeat(64);
+  const manifest = OrbitAppManifestSchema.parse({
+    id: appId, name: '桌宠', version: '1.0.0', entry: 'index.html', permissions: { scopes: ['window.overlay'] },
+    window: { defaultMode: 'overlay', supportedModes: ['overlay'], width: 240, height: 240 },
+  });
+  let user = 'A';
+  const manager = new MiniAppContainerManager({
+    packageManager: {
+      findBuiltin() {}, cancelInstall: () => false, getInstalled: () => ({ manifest, sha256, installDir: '/pet' }),
+      mountInstalledDir() {}, releaseInstalledDir: async () => {},
+    },
+    localDb: { getAppPref: () => ({}), setAppPref() {} },
+    getMainWindow: () => null, getScopeKey: () => user, getOrbitApiToken: async () => user,
+    getAuthState: () => ({ authenticated: true, profile: { subject: user } }),
+    miniAppPreloadPath: '/tmp/preload.js',
+  } as never);
+  const original = globalThis.fetch;
+  const first = Promise.withResolvers<Response>();
+  const started = Promise.withResolvers<AbortSignal>();
+  const urls: string[] = [];
+  globalThis.fetch = (async (url, init) => {
+    urls.push(String(url));
+    if (urls.length === 1) {
+      started.resolve(init!.signal!);
+      return first.promise;
+    }
+    return Response.json({ sha256 });
+  }) as typeof fetch;
+  try {
+    const pending = manager.launch({ appId });
+    const signal = await started.promise;
+    expect(await manager.cancelLaunch(appId)).toBe(true);
+    expect(signal.aborted).toBe(true);
+    await manager.launch({ appId });
+    const live = overlayContents;
+    first.resolve(Response.json({ sha256 }));
+    await expect(pending).rejects.toThrow();
+    expect(overlayContents).toBe(live);
+    live.emit('render-process-gone');
+    expect(live.destroyed).toBe(true);
+    await manager.launch({ appId });
+    expect(overlayContents).not.toBe(live);
+    user = 'B';
+    manager.close(appId);
+    await Promise.resolve();
+    expect(urls.map(url => new URL(url).pathname)).toEqual(Array(3).fill(`/api/v1/apps/${appId}/overlay-release`));
+  } finally {
+    manager.destroyAll();
+    globalThis.fetch = original;
+  }
+});
 
 describe('SDK v1.3.0 组队邀请与冷/热直达进房端到端闭环', () => {
   test('容器冷启动进房 -> SDK 查队友与发邀请 -> 同版本热进房零刷新 -> 房主收实时回执', async () => {
@@ -307,7 +372,8 @@ describe('SDK v1.3.0 组队邀请与冷/热直达进房端到端闭环', () => {
   });
 
   test('miniAppPreload 在页面晚于 did-stop-loading 注册 onRoomJoin 时自动重放冷启动房间上下文', async () => {
-    expect(exposedOrbitSdk?.sdkVersion).toBe('1.3.0');
+    expect(exposedOrbitSdk?.sdkVersion).toBe('1.4.0');
+    expect(exposedOrbitSdk?.overlay).toBeDefined();
     const mp = exposedOrbitSdk?.multiplayer as {
       onRoomJoin: (cb: (p: MiniAppLaunchRoomContext) => void) => () => void;
     };

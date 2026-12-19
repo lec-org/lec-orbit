@@ -1,12 +1,14 @@
 # `window.orbitSDK` API 参考
 
-在 Orbit 工坊容器内运行时，沙箱 Preload 会自动向全局注入只读对象 `window.orbitSDK`（当前版本 `1.3.0`）。
+在 Orbit 工坊容器内运行时，沙箱 Preload 会自动向全局注入只读对象 `window.orbitSDK`（当前版本 `1.4.0`）。
+
+从 1.4.0 起，官方桌面组件可通过 `overlay` 控制独立悬浮窗。旧宿主可能没有此模块，调用前检查 `sdk.isOrbit && sdk.overlay?.startDrag`。浏览器回退仅用于预览；实际调用还需对应的应用权限。
 如果你使用 TypeScript 或需要在普通浏览器中也能无报错预览，推荐直接引入 `apps/lec-orbit/sdk/orbit-sdk.ts` 的 `getOrbitSDK()`，它会在非 Orbit 环境下自动降级到 `localStorage` 与模拟用户。
 
 ## 基础属性
 
 ```ts
-window.orbitSDK.sdkVersion // '1.3.0'
+window.orbitSDK.sdkVersion // '1.4.0'
 window.orbitSDK.isOrbit    // true（浏览器降级封装中为 false）
 ```
 

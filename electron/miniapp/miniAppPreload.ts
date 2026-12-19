@@ -180,7 +180,7 @@ ipcRenderer.on('orbit:sdk:event:roomJoin', (_event: Electron.IpcRendererEvent, p
 });
 
 const orbitSDK = {
-  sdkVersion: '1.3.0' as const,
+  sdkVersion: '1.4.0' as const,
   isOrbit: true as const,
 
   overlay: {

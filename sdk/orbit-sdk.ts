@@ -1,5 +1,5 @@
 /**
- * @lec-space/orbit-sdk（v1.3.0）
+ * @lec-space/orbit-sdk（v1.4.0）
  * 面向 Orbit 工坊小程序（React/Vue/Vanilla）与 Cocos Creator 3.x 的标准 TypeScript SDK。
  * 在 Orbit 容器外（例如普通浏览器预览）自动提供本地 localStorage 降级实现。
  */
@@ -224,9 +224,9 @@ export interface OrbitEnvInfo {
 }
 
 export interface OrbitSDK {
-  sdkVersion: '1.3.0' | '1.2.0' | '1.1.0' | '1.0.0';
+  sdkVersion: '1.4.0' | '1.3.0' | '1.2.0' | '1.1.0' | '1.0.0';
   isOrbit: boolean;
-  overlay: {
+  overlay?: {
     startDrag(): Promise<void>;
     endDrag(): Promise<void>;
     snapToEdge(): Promise<'left' | 'right' | 'top' | 'bottom'>;
@@ -303,7 +303,7 @@ function createBrowserFallbackSDK(): OrbitSDK {
       : 'light';
 
   return {
-    sdkVersion: '1.3.0',
+    sdkVersion: '1.4.0',
     isOrbit: false,
     overlay: {
       startDrag: async () => {},
