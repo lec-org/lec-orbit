@@ -150,6 +150,8 @@ function isLocalhostDevUrl(rawUrl: string): boolean {
 export class MiniAppContainerManager {
   private readonly instances = new Map<string, RunningMiniAppInstance>();
   private readonly overlayChecks = new Map<string, AbortController>();
+  private readonly overlayInstalls = new Map<string, symbol>();
+  private overlaySession = 0;
   private readonly activeInstallProgress = new Map<string, MiniAppInstallProgress>();
   private readonly webContentsToAppId = new Map<number, string>();
   private readonly protocolTargets = new Map<string, ActiveProtocolTarget>();
@@ -170,10 +172,6 @@ export class MiniAppContainerManager {
   };
 
   readonly reminders = new MiniAppReminderScheduler(app.getPath('userData'), this.currentUser, (appId, reminder) => {
-    if (appId !== 'orbit-floating-ball' || !this.deps.packageManager.getInstalled(appId)?.manifest.permissions.scopes.includes('reminders.schedule')) {
-      this.reminders.cancelAll(appId);
-      return;
-    }
     const inst = this.instances.get(appId);
     const win = inst?.standaloneWindow;
     if (inst?.overlayDispatch && inst.manifest.permissions.scopes.includes('reminders.schedule') &&
@@ -186,7 +184,8 @@ export class MiniAppContainerManager {
   }, Date.now, () => this.deps.onToastRequested({
     appId: 'orbit-floating-ball', appName: '悬浮球', tone: 'warning',
     message: '本地提醒存档损坏，原文件已备份。请重新设置提醒。',
-  }));
+  }), (appId) => appId === 'orbit-floating-ball' &&
+    this.deps.packageManager.getInstalled(appId)?.manifest.permissions.scopes.includes('reminders.schedule') === true);
 
   private async confirmOverlay(inst: RunningMiniAppInstance, message: string): Promise<boolean> {
     const win = inst.standaloneWindow;
@@ -209,11 +208,6 @@ export class MiniAppContainerManager {
     if (!inst?.overlayDispatch || !inst.manifest.permissions.scopes.includes('pet.feed')) return;
     const wc = inst.view.webContents;
     if (!wc.isDestroyed() && !wc.isCrashed()) wc.send('orbit:sdk:event:petWalletChanged');
-  }
-
-  closeOverlays(): void {
-    for (const check of this.overlayChecks.values()) check.abort(new Error(MINIAPP_INSTALL_CANCELLED_MESSAGE));
-    for (const inst of this.instances.values()) if (inst.overlayDispatch) this.close(inst.appId);
   }
 
   constructor(private readonly deps: ContainerManagerDeps) {}
@@ -385,14 +379,17 @@ export class MiniAppContainerManager {
         getUserId: () => this.instances.get(inst.appId) === inst ? this.currentUser() : null,
         getOrbitApiToken: this.deps.getOrbitApiToken,
         confirm: message => this.confirmOverlay(inst, message),
+        onWalletChanged: (userId) => {
+          if (this.currentUser() !== userId) return;
+          this.deps.notifyPetWalletChanged();
+          // A replacement window may have loaded its profile while the request was still in flight.
+          if (this.instances.get(inst.appId) !== inst) this.notifyOfficialPetWalletChanged();
+        },
       });
     };
     ipcMain.handle('orbit:sdk:pet:profile', event => pet(event).getPetProfile());
-    ipcMain.handle('orbit:sdk:pet:feed', async (event, food, key, retry) => {
-      const result = await pet(event).feedPet(food, key, retry === true);
-      this.deps.notifyPetWalletChanged();
-      return result;
-    });
+    ipcMain.handle('orbit:sdk:pet:feed', (event, food, key, retry) =>
+      pet(event).feedPet(food, key, retry === true));
     ipcMain.handle('orbit:sdk:overlay:close', event => {
       const inst = resolveCaller(event.sender.id);
       if (!inst.overlayDispatch || event.senderFrame !== event.sender.mainFrame || event.sender !== inst.view.webContents) {
@@ -1437,17 +1434,25 @@ export class MiniAppContainerManager {
   async prepareRemoteBundle(input: MiniAppLaunchInput): Promise<InstalledMiniAppRecord | null> {
     const { appId, remoteBundle } = input;
     if (!remoteBundle) return null;
-    return this.deps.packageManager.ensureRemoteInstalled(
-      {
-        appId,
-        version: remoteBundle.version,
-        sourceType: remoteBundle.sourceType,
-        bundleUrl: remoteBundle.bundleUrl,
-        mirrorBundleUrl: remoteBundle.mirrorBundleUrl,
-        bundleSha256: remoteBundle.bundleSha256,
-      },
-      (progress) => this.reportInstallProgress(progress),
-    );
+    const install = Symbol(appId);
+    if (remoteBundle.manifest?.window.defaultMode === WorkspaceDisplayMode.Overlay) {
+      this.overlayInstalls.set(appId, install);
+    }
+    try {
+      return await this.deps.packageManager.ensureRemoteInstalled(
+        {
+          appId,
+          version: remoteBundle.version,
+          sourceType: remoteBundle.sourceType,
+          bundleUrl: remoteBundle.bundleUrl,
+          mirrorBundleUrl: remoteBundle.mirrorBundleUrl,
+          bundleSha256: remoteBundle.bundleSha256,
+        },
+        (progress) => this.reportInstallProgress(progress),
+      );
+    } finally {
+      if (this.overlayInstalls.get(appId) === install) this.overlayInstalls.delete(appId);
+    }
   }
 
   async cancelLaunch(appId: string): Promise<boolean> {
@@ -1485,6 +1490,8 @@ export class MiniAppContainerManager {
   }
 
   async launch(input: MiniAppLaunchInput): Promise<RunningMiniAppState> {
+    const scope = this.deps.getScopeKey();
+    const overlaySession = this.overlaySession;
     let existing = this.instances.get(input.appId);
     if (existing?.overlayDispatch && (existing.view.webContents.isDestroyed() || existing.view.webContents.isCrashed())) {
       this.close(input.appId);
@@ -1535,7 +1542,9 @@ export class MiniAppContainerManager {
     const verifiedOverlay = installed.manifest.window.supportedModes.includes(WorkspaceDisplayMode.Overlay);
     if (verifiedOverlay) {
       if (input.appId !== installed.manifest.id) throw new Error('悬浮应用 ID 不匹配');
-      const scope = this.deps.getScopeKey();
+      if (overlaySession !== this.overlaySession || scope !== this.deps.getScopeKey()) {
+        throw new Error(MINIAPP_INSTALL_CANCELLED_MESSAGE);
+      }
       const check = new AbortController();
       this.overlayChecks.get(input.appId)?.abort(new Error(MINIAPP_INSTALL_CANCELLED_MESSAGE));
       this.overlayChecks.set(input.appId, check);
@@ -2145,8 +2154,16 @@ export class MiniAppContainerManager {
     }
   }
 
-  destroyAll(): void {
+  closeOverlays(): void {
+    this.overlaySession++;
+    for (const appId of this.overlayInstalls.keys()) this.deps.packageManager.cancelInstall(appId);
+    this.overlayInstalls.clear();
     for (const check of this.overlayChecks.values()) check.abort(new Error(MINIAPP_INSTALL_CANCELLED_MESSAGE));
+    for (const inst of this.instances.values()) if (inst.overlayDispatch) this.close(inst.appId);
+  }
+
+  destroyAll(): void {
+    this.closeOverlays();
     for (const appId of [...this.instances.keys()]) {
       this.close(appId);
     }

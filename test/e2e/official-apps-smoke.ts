@@ -72,9 +72,10 @@ app.whenReady().then(async () => {
     const path = new URL(String(url)).pathname;
     if (path.endsWith('/overlay-release')) return Response.json({ sha256 });
     let alreadyProcessed = false;
-    if (path.endsWith('/feed')) {
-      const { foodId, requestKey } = JSON.parse(String(init?.body));
+    if (path.endsWith('/feed/confirmed')) {
+      const { foodId, requestKey, expectedCostCoins } = JSON.parse(String(init?.body));
       assert.equal(foodId, 'snack');
+      assert.equal(expectedCostCoins, 1);
       if (rejectFeed) {
         balance = 0;
         return Response.json({ message: '当前可用乐币不足' }, { status: 400 });
@@ -182,7 +183,7 @@ app.whenReady().then(async () => {
     await run('document.querySelector("#foods button").click()');
     await until('document.querySelector("#status").textContent.includes("乐币不足") && !document.querySelector("#refresh").disabled');
     assert.equal(await run('document.querySelectorAll("#foods button:enabled").length'), 0);
-    assert.equal(walletUpdates, 2);
+    assert.equal(walletUpdates, 3);
   }
   await run('document.getElementById("toggle").click()');
   await until('document.body.classList.contains("compact")');

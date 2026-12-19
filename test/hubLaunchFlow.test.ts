@@ -126,6 +126,37 @@ afterEach(() => {
   }
 });
 
+test('切换登录账号后，旧账号正在准备的悬浮任务不会打开', async () => {
+  const harness = setupMockHub();
+  const appId = 'orbit-desktop-pet';
+  cleanupApps.push(appId);
+  let epoch = 1;
+  const getHubState = () => ({ ...harness.getHubState(), authEpoch: epoch });
+  const bundle = { version: '1.0.0', bundleUrl: 'https://example.test/pet.lecapp', bundleSha256: 'a'.repeat(64) };
+  const details = { appName: '桌宠', version: bundle.version, engine: 'web', type: 'miniapp' } as const;
+  const open = () => launchHubApp({ appId, mode: 'overlay', remoteBundle: bundle }, details, getHubState);
+  const started = Promise.withResolvers<void>();
+  const prepared = Promise.withResolvers<null>();
+  harness.prepare.mockImplementationOnce(async () => {
+    started.resolve();
+    return prepared.promise;
+  });
+  try {
+    const old = open();
+    await started.promise;
+    epoch++;
+    prepared.resolve(null);
+    await old;
+    expect(harness.launch).not.toHaveBeenCalled();
+    expect(useHubLaunchStore.getState().tasksByAppId.has(appId)).toBe(false);
+
+    harness.listInstalled.mockResolvedValue([{ appId, version: bundle.version, sha256: bundle.bundleSha256 }]);
+    harness.launch.mockResolvedValue(makeRunningState({ appId, mode: 'overlay', name: '桌宠' }));
+    await open();
+    expect(harness.launch).toHaveBeenCalledTimes(1);
+  } finally { harness.cleanup(); }
+});
+
 describe('hubLaunchFlow Greptile regression fixes', () => {
   test('cold-starting a cached/builtin game registers a starting task and opens the launch modal', async () => {
     const harness = setupMockHub();

@@ -252,8 +252,11 @@ export interface OrbitSDK {
     getPetProfile(): Promise<{ profile: { userId: string; level: number; satiety: number }; coinBalance: number;
       foods: Array<{ id: string; name: string; costCoins: number }> }>;
     onWalletChanged(listener: () => void): () => void;
-    feedPet(foodId: string, requestKey: string, retry?: boolean): Promise<{ profile: { level: number; satiety: number };
-      coinBalance: number; alreadyProcessed: boolean; reaction: { speech: string } }>;
+    feedPet(foodId: string, requestKey: string, retry?: boolean): Promise<
+      | { status: 'ok'; receipt: { profile: { level: number; satiety: number }; coinBalance: number;
+          alreadyProcessed: boolean; reaction: { speech: string } } }
+      | { status: 'notSubmitted' | 'cancelled' | 'insufficientBalance' | 'priceChanged' | 'rejected' | 'unknown' }
+    >;
   };
   floating?: {
     getState(): Promise<OrbitAttendanceSummary>;

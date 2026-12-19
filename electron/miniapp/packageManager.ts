@@ -483,9 +483,10 @@ export class MiniAppPackageManager {
     }
   }
 
-  uninstall(appId: string): Promise<void> {
+  uninstall(appId: string, beforeRemoval?: () => void): Promise<void> {
     const install = this.pendingAppOperations.get(appId);
     const removal = this.queueAppOperation(appId, () => {
+      beforeRemoval?.();
       this.localDb.removeInstalledApp(appId);
       const appBaseDir = path.join(this.appsRootDir, appId);
       fs.rmSync(appBaseDir, { recursive: true, force: true });

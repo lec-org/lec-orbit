@@ -19,6 +19,7 @@ import {
 
 type LaunchDetails = Pick<MiniAppLaunchTask, 'appName' | 'version' | 'iconUrl' | 'engine' | 'type'>;
 type GetHubState = () => {
+  authEpoch?: number;
   hubRuntime: MiniAppRuntimeSnapshot;
   refreshHubLocal: () => Promise<void>;
   refreshHubPresence: () => Promise<void>;
@@ -33,6 +34,7 @@ interface LaunchTargetIdentity {
 interface LaunchRequest {
   getHubState: GetHubState;
   target: LaunchTargetIdentity;
+  authEpoch?: number;
   cancellation?: Promise<void>;
   pendingRoom?: {
     launchRoom: MiniAppLaunchRoomContext;
@@ -79,13 +81,23 @@ function applyPendingRoom(
   return { ...baseInput, mode: mode ?? baseInput.mode, launchRoom };
 }
 
+function isStaleSession(request: LaunchRequest) {
+  return request.authEpoch !== undefined && request.authEpoch !== request.getHubState().authEpoch;
+}
+
 export async function launchHubApp(input: MiniAppLaunchInput, details: LaunchDetails, getHubState: GetHubState) {
   const { appId, launchRoom, remoteBundle } = input;
   const state = getLaunchState();
   const task = state.tasksByAppId.get(appId);
+  const activeReq = requests.get(appId);
   const isInFlight = state.launchingAppIds.has(appId);
+  if (activeReq && isStaleSession(activeReq)) {
+    if (isInFlight) return;
+    dismissHubLaunchTask(appId);
+    await runLaunch(input, details, getHubState);
+    return;
+  }
   if (isInFlight) {
-    const activeReq = requests.get(appId);
     const activeTarget = activeReq?.target ?? (task ? getLaunchTarget(task.launchInput, task.version) : undefined);
     const incomingTarget = getLaunchTarget(input, details.version);
     const sameTarget = !remoteBundle || (activeTarget ? isSameTargetIdentity(activeTarget, incomingTarget) : false);
@@ -135,6 +147,7 @@ export async function enterHubLaunchTask(appId: string) {
   const task = getLaunchState().tasksByAppId.get(appId);
   const request = requests.get(appId);
   if (!task || !request || (task.status !== AppLaunchState.Ready && task.status !== 'error')) return;
+  if (isStaleSession(request)) { dismissHubLaunchTask(appId); return; }
   await runLaunch(task.launchInput, task, request.getHubState);
 }
 
@@ -208,7 +221,12 @@ async function runLaunch(input: MiniAppLaunchInput, details: LaunchDetails, getH
   if (!store.startLaunch(appId)) return;
 
   const previous = store.tasksByAppId.get(appId);
-  const request: LaunchRequest = { getHubState, target: getLaunchTarget(input, version) };
+  const overlay = input.mode === WorkspaceDisplayMode.Overlay ||
+    remoteBundle?.manifest?.window.defaultMode === WorkspaceDisplayMode.Overlay;
+  const request: LaunchRequest = {
+    getHubState, target: getLaunchTarget(input, version),
+    authEpoch: overlay ? getHubState().authEpoch : undefined,
+  };
   if (previous?.status === AppLaunchState.Cancelled) dismissHubLaunchTask(appId);
   requests.set(appId, request);
   const taskIsCancelled = () => getLaunchState().tasksByAppId.get(appId)?.status === AppLaunchState.Cancelled;
@@ -233,6 +251,8 @@ async function runLaunch(input: MiniAppLaunchInput, details: LaunchDetails, getH
       app.appId === appId && app.version === remoteBundle.version &&
       app.sha256.toLowerCase() === remoteBundle.bundleSha256.toLowerCase());
 
+    if (isStaleSession(request)) return;
+
     // 合并在 await hub.listInstalled() 窗口期间到达的房间邀请，避免 registerTask/prepare 使用旧 input 丢失 launchRoom
     launchInput = applyPendingRoom(launchInput, request);
 
@@ -241,7 +261,7 @@ async function runLaunch(input: MiniAppLaunchInput, details: LaunchDetails, getH
       store.registerTask({ appId, appName, version, iconUrl, engine, type, launchInput, mode: launchInput.mode }, AppLaunchState.Preparing);
       await hub.prepare(launchInput);
       if (request.cancellation) await request.cancellation;
-      if (taskIsCancelled()) return;
+      if (taskIsCancelled() || isStaleSession(request)) return;
 
       const latestTaskInput = getLaunchState().tasksByAppId.get(appId)?.launchInput ?? launchInput;
       launchInput = applyPendingRoom(latestTaskInput, request);
@@ -286,10 +306,12 @@ async function runLaunch(input: MiniAppLaunchInput, details: LaunchDetails, getH
       }
     }
 
+    if (isStaleSession(request)) return;
     const launched = await hub.launch(launchInput);
+    if (isStaleSession(request)) return;
     let app = await waitForStartup(launched);
     if (request.cancellation) await request.cancellation;
-    if (taskIsCancelled()) return;
+    if (taskIsCancelled() || isStaleSession(request)) return;
 
     // 启动中若收到新的（甚至连续的）组队邀请，循环补发热进房，确保客户端最终进入最新受邀房间
     while (request.pendingRoom && request.pendingRoom.launchRoom !== launchInput.launchRoom) {
@@ -299,7 +321,7 @@ async function runLaunch(input: MiniAppLaunchInput, details: LaunchDetails, getH
       const joined = await hub.launch(launchInput);
       app = await waitForStartup(joined);
       if (request.cancellation) await request.cancellation;
-      if (taskIsCancelled()) return;
+      if (taskIsCancelled() || isStaleSession(request)) return;
     }
 
     const backgrounded = Boolean(getLaunchState().tasksByAppId.get(appId)?.backgrounded);
@@ -349,7 +371,7 @@ async function runLaunch(input: MiniAppLaunchInput, details: LaunchDetails, getH
     });
   } catch (error) {
     if (request.cancellation) await request.cancellation;
-    if (taskIsCancelled()) return;
+    if (taskIsCancelled() || isStaleSession(request)) return;
     const message = error instanceof Error ? error.message : '请稍后重试。';
     if (message.endsWith(MINIAPP_INSTALL_CANCELLED_MESSAGE)) {
       markCancelled(appId, appName);
@@ -366,7 +388,7 @@ async function runLaunch(input: MiniAppLaunchInput, details: LaunchDetails, getH
     }
   } finally {
     const status = getLaunchState().tasksByAppId.get(appId)?.status;
-    if (status === AppLaunchState.Cancelled) dismissHubLaunchTask(appId);
+    if (status === AppLaunchState.Cancelled || isStaleSession(request)) dismissHubLaunchTask(appId);
     else if (status !== 'ready' && status !== 'error') requests.delete(appId);
     store.finishLaunch(appId);
   }

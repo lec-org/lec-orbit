@@ -12,9 +12,11 @@ const Reminder = z.object({
 }).strict();
 export type MiniAppReminder = z.infer<typeof Reminder>;
 
+const Generation = z.string().uuid();
 const Schedule = z.array(z.object({
   appId: z.string().min(1),
   reminder: Reminder,
+  generation: Generation.optional(),
   dueAt: z.number().int().nonnegative(),
 }));
 type Entries = z.infer<typeof Schedule>;
@@ -30,6 +32,7 @@ export class MiniAppReminderScheduler {
     private readonly onDue: (appId: string, reminder: MiniAppReminder) => void,
     private readonly now: () => number = Date.now,
     private readonly onCorrupt?: () => void,
+    private readonly isAvailable: (appId: string) => boolean = () => true,
   ) {}
 
   start(): void {
@@ -75,20 +78,47 @@ export class MiniAppReminderScheduler {
     return this.load(userId);
   }
 
+  private writeJson(file: string, value: unknown): void {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    const temp = file + '.tmp';
+    fs.writeFileSync(temp, JSON.stringify(value), { mode: 0o600 });
+    fs.renameSync(temp, file);
+  }
+
   private save(state: { file: string; entries: Entries }, entries: Entries): void {
-    fs.mkdirSync(path.dirname(state.file), { recursive: true });
-    const temp = state.file + '.tmp';
-    fs.writeFileSync(temp, JSON.stringify(entries), { mode: 0o600 });
-    fs.renameSync(temp, state.file);
+    this.writeJson(state.file, entries);
     state.entries = entries;
+  }
+
+  private generationFile(appId: string): string {
+    const key = createHash('sha256').update(appId).digest('hex');
+    return path.join(this.userDataDir, 'miniapp-reminder-generations', key + '.json');
+  }
+
+  private getGeneration(appId: string): string | undefined {
+    try {
+      return Generation.parse(JSON.parse(fs.readFileSync(this.generationFile(appId), 'utf8')));
+    } catch (error) {
+      // 没卸载过的应用沿用初始代次（包括以前未写入代次的提醒）。
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+      throw error;
+    }
+  }
+
+  /** 只在显式卸载时换代；无需读取或改写其他账号的存档。 */
+  invalidateApp(appId: string): void {
+    this.writeJson(this.generationFile(appId), randomUUID());
   }
 
   schedule(appId: string, raw: unknown): void {
     const reminder = Reminder.parse(raw);
     const state = this.current();
-    const entries = state.entries.filter(e => e.appId !== appId || e.reminder.id !== reminder.id);
+    if (!this.isAvailable(appId)) throw new Error('该应用当前不可设置提醒');
+    const generation = this.getGeneration(appId);
+    const entries = state.entries.filter(e =>
+      e.appId !== appId || (e.generation === generation && e.reminder.id !== reminder.id));
     if (entries.filter(e => e.appId === appId).length >= 8) throw new Error('每个应用最多可设置 8 个提醒');
-    entries.push({ appId, reminder, dueAt: this.now() + reminder.intervalMinutes * 60_000 });
+    entries.push({ appId, reminder, generation, dueAt: this.now() + reminder.intervalMinutes * 60_000 });
     this.save(state, entries);
   }
 
@@ -114,12 +144,23 @@ export class MiniAppReminderScheduler {
     }
     const state = this.load(userId);
     const now = this.now();
-    const due = state.entries.filter(e => e.dueAt <= now);
-    if (!due.length) return;
-    // 休眠后每项只提醒一次，先提交下次时间，避免重启重复通知。
-    this.save(state, state.entries.map(e => e.dueAt > now ? e : {
-      ...e, dueAt: now + e.reminder.intervalMinutes * 60_000,
+    const generations = new Map<string, string | undefined>();
+    const availability = new Map<string, boolean>();
+    const entries = state.entries.filter(e => {
+      if (!generations.has(e.appId)) generations.set(e.appId, this.getGeneration(e.appId));
+      return e.generation === generations.get(e.appId);
+    });
+    const due = new Set(entries.filter(e => {
+      if (e.dueAt > now) return false;
+      if (!availability.has(e.appId)) availability.set(e.appId, this.isAvailable(e.appId));
+      return availability.get(e.appId);
     }));
+    if (due.size || entries.length !== state.entries.length) {
+      // 缓存缺失时保留原计时；恢复后每项最多补发一次，先提交下次时间。
+      this.save(state, entries.map(e => due.has(e) ? {
+        ...e, dueAt: now + e.reminder.intervalMinutes * 60_000,
+      } : e));
+    }
     for (const { appId, reminder } of due) {
       if (this.getUserId() !== userId) break;
       try {

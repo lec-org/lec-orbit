@@ -206,9 +206,14 @@ test('悬浮窗校验可中止，旧响应不影响重试；崩溃重开和切�
     window: { defaultMode: 'overlay', supportedModes: ['overlay'], width: 240, height: 240 },
   });
   let user = 'A';
+  let hasCachedPackage = true;
+  const installation = Promise.withResolvers<unknown>();
+  const cancelledInstalls: string[] = [];
+  const record = { manifest, sha256, installDir: '/pet' };
   const manager = new MiniAppContainerManager({
     packageManager: {
-      findBuiltin() {}, cancelInstall: () => false, getInstalled: () => ({ manifest, sha256, installDir: '/pet' }),
+      findBuiltin() {}, cancelInstall: (id: string) => { cancelledInstalls.push(id); return true; },
+      getInstalled: () => hasCachedPackage ? record : null, ensureRemoteInstalled: () => installation.promise,
       mountInstalledDir() {}, releaseInstalledDir: async () => {},
     },
     localDb: { getAppPref: () => ({}), setAppPref() {} },
@@ -242,6 +247,7 @@ test('悬浮窗校验可中止，旧响应不影响重试；崩溃重开和切�
     expect(live.destroyed).toBe(true);
     await manager.launch({ appId });
     expect(overlayContents).not.toBe(live);
+    const last = overlayContents;
     manager.reminders.schedule(appId, { id: 'tea', intervalMinutes: 1, title: '休息' });
     const now = Date.now();
     try {
@@ -254,11 +260,43 @@ test('悬浮窗校验可中止，旧响应不影响重试；崩溃重开和切�
         expect(systemNotifications).toHaveBeenCalledTimes(index);
       }
       expect(sentMessages.filter(m => m.channel === 'orbit:sdk:event:reminder')).toHaveLength(1);
-    } finally { setSystemTime(); }
-    user = 'B';
+
+      user = 'B';
+      manager.closeOverlays();
+      expect(last.destroyed).toBe(true);
+      expect(manager.getRuntimeSnapshot().apps).toEqual([]);
+      await Promise.resolve();
+      expect(urls.map(url => new URL(url).pathname)).toEqual(Array(3).fill(`/api/v1/apps/${appId}/overlay-release`));
+
+      // 清缓存会销毁窗口和包，但不应消费或删除已到期提醒。
+      manager.destroyAll();
+      user = 'A';
+      hasCachedPackage = false;
+      setSystemTime(now + 6 * 61_000);
+      manager.reminders.tick();
+      expect(systemNotifications).toHaveBeenCalledTimes(4);
+      hasCachedPackage = true;
+      manager.reminders.tick();
+      expect(systemNotifications).toHaveBeenCalledTimes(5);
+      manager.reminders.tick();
+      expect(systemNotifications).toHaveBeenCalledTimes(5);
+    } finally {
+      user = 'B';
+      setSystemTime();
+    }
+    const stale = manager.launch({ appId, remoteBundle: {
+      version: manifest.version, bundleUrl: 'https://example.test/pet.lecapp', bundleSha256: sha256, manifest,
+    } });
+    const staleResult = stale.then(() => null, (error) => error);
+    user = 'C';
     manager.closeOverlays();
-    await Promise.resolve();
-    expect(urls.map(url => new URL(url).pathname)).toEqual(Array(3).fill(`/api/v1/apps/${appId}/overlay-release`));
+    expect(cancelledInstalls).toEqual([appId, appId]); // 主动中止 + 换号中止
+    installation.resolve(record);
+    expect(await staleResult).toMatchObject({ message: '已中止加载' });
+    expect(manager.getRuntimeSnapshot().apps).toEqual([]);
+    await manager.launch({ appId });
+    expect(overlayContents).not.toBe(last);
+    expect(urls.map(url => new URL(url).pathname)).toEqual(Array(4).fill(`/api/v1/apps/${appId}/overlay-release`));
   } finally {
     manager.destroyAll();
     globalThis.fetch = original;

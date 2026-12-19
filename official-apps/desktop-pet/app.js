@@ -56,26 +56,41 @@ async function feed(food) {
     const key = pending || crypto.randomUUID();
     localStorage.setItem(slot, key);
     const result = await sdk.pet.feedPet(food.id, key, Boolean(pending));
+    if (result.status !== 'ok') {
+      if (result.status === 'unknown') {
+        report('投喂结果未确认，请核对上次投喂');
+        return;
+      }
+
+      // A failed preflight or cancelled dialogue cannot consume a new key. Keep an
+      // existing key if this attempt did not determine the earlier request's outcome.
+      if (!pending || result.status === 'insufficientBalance' || result.status === 'rejected') {
+        localStorage.removeItem(slot);
+      }
+      const message = {
+        cancelled: pending ? '已取消核对，可稍后重试' : '已取消投喂',
+        notSubmitted: pending ? '这次核对未提交，可稍后重试' : '投喂未提交，未扣款，请重试',
+        insufficientBalance: '乐币不足，未投喂',
+        priceChanged: '食物价格已变，本次未扣款，请按新价格确认',
+        rejected: '投喂被拒绝，请核对后重试',
+      }[result.status];
+      report(message);
+      refreshQueued ||= ['priceChanged', 'insufficientBalance', 'rejected'].includes(result.status);
+      return;
+    }
+
     localStorage.removeItem(slot);
-    show(result);
-    if (result.alreadyProcessed) {
+    const { receipt } = result;
+    show(receipt);
+    if (receipt.alreadyProcessed) {
       report('上次投喂已成功，未重复扣款');
       return;
     }
-    report(result.reaction.speech);
+    report(receipt.reaction.speech);
     if (!motion.matches) face.animate([{ transform:'translateY(-6px)' }, { transform:'none' }], 280);
-  } catch (error) {
-    const reason = String(error);
-    if (reason.includes('已取消投喂')) {
-      if (!pending) localStorage.removeItem(slot);
-      report(pending ? '已取消核对，可稍后重试' : '已取消投喂');
-    } else if (reason.includes('乐币不足') || reason.includes('投喂请求被拒绝') || reason.includes('投喂请求冲突')) {
-      localStorage.removeItem(slot);
-      report(reason.includes('乐币不足') ? '乐币不足，未投喂' : '投喂被拒绝，请核对后重试');
-      refreshQueued = true;
-    } else {
-      report('投喂结果未确认，请核对上次投喂');
-    }
+  } catch {
+    // If IPC itself fails it cannot tell us whether the host submitted the request.
+    report('投喂结果未确认，请核对上次投喂');
   } finally {
     finish();
   }
