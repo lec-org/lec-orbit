@@ -207,10 +207,13 @@ test('悬浮窗校验可中止，旧响应不影响重试；崩溃重开和切�
   });
   let user = 'A';
   let hasCachedPackage = true;
+  const installation = Promise.withResolvers<unknown>();
+  const cancelledInstalls: string[] = [];
+  const record = { manifest, sha256, installDir: '/pet' };
   const manager = new MiniAppContainerManager({
     packageManager: {
-      findBuiltin() {}, cancelInstall: () => false,
-      getInstalled: () => hasCachedPackage ? { manifest, sha256, installDir: '/pet' } : null,
+      findBuiltin() {}, cancelInstall: (id: string) => { cancelledInstalls.push(id); return true; },
+      getInstalled: () => hasCachedPackage ? record : null, ensureRemoteInstalled: () => installation.promise,
       mountInstalledDir() {}, releaseInstalledDir: async () => {},
     },
     localDb: { getAppPref: () => ({}), setAppPref() {} },
@@ -244,6 +247,7 @@ test('悬浮窗校验可中止，旧响应不影响重试；崩溃重开和切�
     expect(live.destroyed).toBe(true);
     await manager.launch({ appId });
     expect(overlayContents).not.toBe(live);
+    const last = overlayContents;
     manager.reminders.schedule(appId, { id: 'tea', intervalMinutes: 1, title: '休息' });
     const now = Date.now();
     try {
@@ -259,6 +263,8 @@ test('悬浮窗校验可中止，旧响应不影响重试；崩溃重开和切�
 
       user = 'B';
       manager.closeOverlays();
+      expect(last.destroyed).toBe(true);
+      expect(manager.getRuntimeSnapshot().apps).toEqual([]);
       await Promise.resolve();
       expect(urls.map(url => new URL(url).pathname)).toEqual(Array(3).fill(`/api/v1/apps/${appId}/overlay-release`));
 
@@ -274,7 +280,23 @@ test('悬浮窗校验可中止，旧响应不影响重试；崩溃重开和切�
       expect(systemNotifications).toHaveBeenCalledTimes(5);
       manager.reminders.tick();
       expect(systemNotifications).toHaveBeenCalledTimes(5);
-    } finally { setSystemTime(); }
+    } finally {
+      user = 'B';
+      setSystemTime();
+    }
+    const stale = manager.launch({ appId, remoteBundle: {
+      version: manifest.version, bundleUrl: 'https://example.test/pet.lecapp', bundleSha256: sha256, manifest,
+    } });
+    const staleResult = stale.then(() => null, (error) => error);
+    user = 'C';
+    manager.closeOverlays();
+    expect(cancelledInstalls).toEqual([appId, appId]); // 主动中止 + 换号中止
+    installation.resolve(record);
+    expect(await staleResult).toMatchObject({ message: '已中止加载' });
+    expect(manager.getRuntimeSnapshot().apps).toEqual([]);
+    await manager.launch({ appId });
+    expect(overlayContents).not.toBe(last);
+    expect(urls.map(url => new URL(url).pathname)).toEqual(Array(4).fill(`/api/v1/apps/${appId}/overlay-release`));
   } finally {
     manager.destroyAll();
     globalThis.fetch = original;
