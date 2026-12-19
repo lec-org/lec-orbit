@@ -61,8 +61,8 @@ const CaptainAdminPage = lazy(() =>
   import('@/pages/captain-admin').then((m) => ({ default: m.CaptainAdminPage })),
 );
 import { DocWorkspacePage } from '@/pages/doc-workspace';
-import { DesktopPetPage } from '@/pages/desktop-pet';
-import { FloatingBallPage } from '@/pages/floating-ball';
+const DesktopPetPage = lazy(() => import('@/pages/desktop-pet').then(m => ({ default: m.DesktopPetPage })));
+const FloatingBallPage = lazy(() => import('@/pages/floating-ball').then(m => ({ default: m.FloatingBallPage })));
 import { HubPage } from '@/pages/hub';
 import { MiniAppSidepanelHost } from '@/pages/hub/MiniAppSidepanelHost';
 import { MiniAppStandaloneShell } from '@/pages/hub/MiniAppStandaloneShell';
@@ -924,12 +924,12 @@ export function App(): JSX.Element {
     return () => { offNav(); offWallet(); };
   }, [isAuxiliaryWindow, setActiveTab]);
 
-  if (isDesktopPet) return <DesktopPetPage />;
+  if (isDesktopPet) return <Suspense fallback={null}><DesktopPetPage /></Suspense>;
 
   if (isFloatingBall) {
     return (
       <OrbitUIProvider colorScheme={config.theme}>
-        <FloatingBallPage />
+        <Suspense fallback={null}><FloatingBallPage /></Suspense>
       </OrbitUIProvider>
     );
   }

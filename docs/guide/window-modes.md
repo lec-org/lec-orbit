@@ -86,3 +86,9 @@ sdk.lifecycle.onResume(() => {
 在仓库根目录运行 `python official-apps/build.py desktop-pet`，产物为 `official-apps/dist/orbit-desktop-pet.lecapp`。通过管理员审核发布后从工坊启动。拖动标题移动，点击贴边或收起，按 Esc 关闭。试用时建议关闭旧桌宠，避免同时显示。
 
 此包复用精灵动画，支持读取档案、刷新余额与投喂。仅已验证的桌宠可申请 `pet.feed`，每次消费都经宿主原生确认并提交给原有金币服务。同一会话内，未确认结果的投喂按账号和食物复用请求键。重启后请先核对余额。旧宠物包、消息气泡仍使用内置桌宠。
+
+## 官方悬浮球试用包
+
+运行 `python official-apps/build.py floating-ball` 生成 `official-apps/dist/orbit-floating-ball.lecapp`。管理员审核上架后从工坊启动。收到考勤摘要后可确认签到或签退，沿用主窗口的考勤校验。按 Esc 关闭，内置悬浮球按原设置恢复。
+
+喝水和活动提醒需要手动设置。收起或关闭悬浮球后由系统通知接替，停止提醒请先选择「取消」再点击对应项目。旧健康提醒独立运行，避免同时设置同类提醒。旧版自动隐藏、健康统计和自定义外观尚未迁入。

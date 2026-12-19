@@ -75,6 +75,9 @@ app.whenReady().then(async () => {
     }
     throw new Error(condition + ' failed: ' + await run('document.body?.innerText'));
   }
+  const forbidden = floating ? 'window.orbitSDK.pet.getPetProfile()' : 'window.orbitSDK.floating.getState()';
+  await until('document.readyState === "complete"');
+  assert.equal(await run(forbidden + '.then(() => false, () => true)'), true);
   if (floating) {
     await until('!document.getElementById("primary").disabled');
     await run('document.getElementById("primary").click()');

@@ -1567,6 +1567,8 @@ app.whenReady().then(async () => {
   miniAppContainerManager.registerSdkIpcHandlers();
   miniAppContainerManager.reminders.start();
   miniAppContainerManager.onRuntimeChanged((snapshot) => {
+    windowManager.setOfficialBallActive(snapshot.apps.some(item =>
+      item.appId === 'orbit-floating-ball' && item.mode === 'overlay' && !item.loading && !item.error));
     sendToMainWindow('orbit:hub:runtimeChanged', snapshot);
   });
 

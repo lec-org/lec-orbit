@@ -1863,8 +1863,16 @@ export class WindowManager {
     }, 33);
   }
 
+  private officialBallActive = false;
+
+  setOfficialBallActive(active: boolean): void {
+    if (this.officialBallActive === active) return;
+    this.officialBallActive = active;
+    if (!this.isQuitting) this.syncFloatingBallVisibility();
+  }
+
   private shouldShowFloatingBall(): boolean {
-    if (this.isQuitting || !this.configStore.get().floatingBallEnabled) return false;
+    if (this.officialBallActive || this.isQuitting || !this.configStore.get().floatingBallEnabled) return false;
     const main = this.mainWindow;
     if (main && !main.isDestroyed()) {
       // 主窗尚未首次就绪前暂不闪现悬浮球
