@@ -42,12 +42,15 @@ test('升级旧版文档访问记录后保留链接与时间，不按错配标�
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'orbit-doc-v6-'));
   const url = 'https://doc.lecspace.top/wiki/D0cPage002';
   const legacy = new Database(path.join(dir, 'orbit.db'));
-  legacy.exec(`CREATE TABLE doc_recents (scope TEXT, url TEXT, title TEXT, visited_at INTEGER, PRIMARY KEY (scope, url));
+  legacy.exec(`BEGIN;
+               CREATE TABLE doc_recents (scope TEXT, url TEXT, title TEXT, visited_at INTEGER, PRIMARY KEY (scope, url));
                PRAGMA user_version=6;`);
-  legacy.query('INSERT INTO doc_recents VALUES (?, ?, ?, ?)').run('甲', url, '上一篇', 123);
+  const insert = legacy.query('INSERT INTO doc_recents VALUES (?, ?, ?, ?)');
+  insert.run('甲', url, '上一篇', 123);
   for (let i = 0; i < 12; i++) {
-    legacy.query('INSERT INTO doc_recents VALUES (?, ?, ?, ?)').run('甲', `https://doc.lecspace.top/s/${i}`, '工作区', 124 + i);
+    insert.run('甲', `https://doc.lecspace.top/s/${i}`, '工作区', 124 + i);
   }
+  legacy.exec('COMMIT');
   legacy.close();
   let db = new LocalDB(dir);
   try {

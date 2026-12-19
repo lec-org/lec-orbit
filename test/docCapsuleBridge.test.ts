@@ -173,6 +173,9 @@ test('最近文档只采信当前路由匹配的页面数据，迟到的标题�
   expect(wm.getDocState().pageContext).toEqual(second);
   expect(wm.getDocState().title).toBe(second.pageTitle);
   wm.updateDocPageContext({ ...second, pageTitle: '会议纪要' });
+  wc.emit('did-navigate-in-page', {}, local + '/wiki/D0cPage002#frame', false);
+  navigate('/wiki/D0cPage002/?tab=1#results');
+  navigate('/wiki/D0cPage002/?tab=2#results');
   navigate('/home');
   wm.updateDocPageContext(second);
   wc.emit('did-stop-loading');
@@ -181,6 +184,8 @@ test('最近文档只采信当前路由匹配的页面数据，迟到的标题�
     ['账户', doc + '/wiki/AbC123xYz9?tab=1#%E6%A0%87%E9%A2%98', '开发手册'],
     ['账户', doc + '/wiki/D0cPage002/?tab=1#section', '会议记录'],
     ['账户', doc + '/wiki/D0cPage002/?tab=1#section', '会议纪要'],
+    ['账户', doc + '/wiki/D0cPage002/?tab=1#results', '会议纪要'],
+    ['账户', doc + '/wiki/D0cPage002/?tab=2#results', '会议纪要'],
   ]);
 });
 

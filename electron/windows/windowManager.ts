@@ -227,16 +227,19 @@ export class WindowManager {
       // 只在 LecDoc 返回的页面标识与当前主框架一致时，将标题和链接一起写入。
       const url = wc.getURL();
       if (!ctx.pageSlug || !this.isDocAppOrigin(url) || docPageSlug(url) !== ctx.pageSlug) return;
-      if (ctx.pageTitle?.trim()) {
-        try {
-          this.localDb.recordDocVisit(this.getScopeKey(), this.localDocHost.toCanonicalUrl(url), ctx.pageTitle);
-        } catch (error) {
-          console.warn('[Orbit] 无法保存最近文档', error);
-        }
-      }
+      this.recordDocVisit(url, ctx);
     }
     this.docPageContext = ctx;
     this.emitDocState();
+  }
+
+  private recordDocVisit(url: string, ctx: DocPageContext): void {
+    if (!ctx.pageTitle?.trim()) return;
+    try {
+      this.localDb.recordDocVisit(this.getScopeKey(), this.localDocHost.toCanonicalUrl(url), ctx.pageTitle);
+    } catch (error) {
+      console.warn('[Orbit] 无法保存最近文档', error);
+    }
   }
 
   onAuthSessionUpdated(authenticated: boolean): void {
@@ -1051,6 +1054,8 @@ export class WindowManager {
       if (maybeAutoTriggerDocSso(currentUrl)) return;
       if (currentUrl && !this.isDocSignIn(currentUrl)) {
         this.docLastUrl = this.localDocHost.toCanonicalUrl(currentUrl);
+        // 同一页的锚点或查询参数变化不一定触发新上报。不同文档的上下文已由 syncDocNavigation 清除。
+        if (this.docPageContext && wc.getURL() === currentUrl) this.recordDocVisit(currentUrl, this.docPageContext);
       }
       this.emitDocState();
     });

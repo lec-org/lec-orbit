@@ -106,6 +106,11 @@ app.whenReady().then(async () => {
       wm.updateDocPageContext(payload);
     }
     assert.deepEqual([...recents], [[upstream + first, '开发手册'], [upstream + second, '会议记录']]);
+    const anchored = once(wc, 'did-navigate-in-page', { signal: AbortSignal.timeout(5000) });
+    await wc.executeJavaScript(`location.hash = 'results'`);
+    await anchored;
+    assert.equal(recents.get(upstream + second + '#results'), '会议记录');
+    console.log('最近文档：只变更锚点、未再次上报标题时也保存新链接');
     const target = [...recents].find(([, title]) => title === '开发手册')[0];
     wm.deactivateDoc();
     async function waitForDocReady() {
