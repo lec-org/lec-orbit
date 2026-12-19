@@ -1129,15 +1129,13 @@ function registerIpcHandlers(): void {
   ipcMain.handle('orbit:hub:uninstall', async (_e, rawAppId) => {
     const appId = MiniAppIdSchema.parse(rawAppId);
     miniAppContainerManager.close(appId);
-    if (appId === 'orbit-floating-ball' && authService.getState().authenticated) {
-      miniAppContainerManager.reminders.cancelAll(appId);
-    }
-    await miniAppPackageManager.uninstall(appId);
+    await miniAppPackageManager.uninstall(appId, appId === 'orbit-floating-ball'
+      ? () => miniAppContainerManager.reminders.invalidateApp(appId)
+      : undefined);
   });
 
   ipcMain.handle('orbit:hub:clearCache', () => {
     miniAppContainerManager.destroyAll();
-    if (authService.getState().authenticated) miniAppContainerManager.reminders.cancelAll('orbit-floating-ball');
     return miniAppPackageManager.clearAllCache();
   });
 

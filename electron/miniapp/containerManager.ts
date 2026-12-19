@@ -162,10 +162,6 @@ export class MiniAppContainerManager {
   };
 
   readonly reminders = new MiniAppReminderScheduler(app.getPath('userData'), this.currentUser, (appId, reminder) => {
-    if (appId !== 'orbit-floating-ball' || !this.deps.packageManager.getInstalled(appId)?.manifest.permissions.scopes.includes('reminders.schedule')) {
-      this.reminders.cancelAll(appId);
-      return;
-    }
     const inst = this.instances.get(appId);
     const win = inst?.standaloneWindow;
     if (inst?.overlayDispatch && inst.manifest.permissions.scopes.includes('reminders.schedule') &&
@@ -178,7 +174,8 @@ export class MiniAppContainerManager {
   }, Date.now, () => this.deps.onToastRequested({
     appId: 'orbit-floating-ball', appName: '悬浮球', tone: 'warning',
     message: '本地提醒存档损坏，原文件已备份。请重新设置提醒。',
-  }));
+  }), (appId) => appId === 'orbit-floating-ball' &&
+    this.deps.packageManager.getInstalled(appId)?.manifest.permissions.scopes.includes('reminders.schedule') === true);
 
   closeOverlays(): void {
     for (const check of this.overlayChecks.values()) check.abort(new Error(MINIAPP_INSTALL_CANCELLED_MESSAGE));

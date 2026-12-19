@@ -14,11 +14,12 @@ function setup() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'orbit-reminder-'));
   dirs.push(dir);
   const session = { user: 'one' as string | null, now: 0 };
+  const unavailable = new Set<string>();
   const sent: string[] = [];
   const corrupt: string[] = [];
   const create = () => new MiniAppReminderScheduler(dir, () => session.user,
-    (app, r) => { sent.push([session.user, app, r.title].join('/')); }, () => session.now, () => corrupt.push(session.user!));
-  return { session, create, sent, scheduler: create(), folder: path.join(dir, 'miniapp-reminders'), corrupt };
+    (app, r) => { sent.push([session.user, app, r.title].join('/')); }, () => session.now, () => corrupt.push(session.user!), (app) => !unavailable.has(app));
+  return { session, unavailable, create, sent, scheduler: create(), folder: path.join(dir, 'miniapp-reminders'), corrupt };
 }
 
 describe('MiniAppReminderScheduler', () => {
@@ -94,6 +95,55 @@ describe('MiniAppReminderScheduler', () => {
     create().tick();
     expect(sent).toEqual(['one/a/新', 'one/a/新']);
   });
+
+  test('清理包缓存和重启只暂停受影响应用，重新下载后最多补发一次', () => {
+    const { session, unavailable, create, sent, scheduler } = setup();
+    scheduler.schedule('a', spec);
+    scheduler.schedule('b', { ...spec, intervalMinutes: 30 });
+    unavailable.add('a');
+    session.now = 120_000;
+    const restarted = create();
+    restarted.tick();
+    expect(sent).toEqual([]);
+    expect(() => restarted.schedule('a', { ...spec, title: '新' })).toThrow();
+    session.now = 1_800_000;
+    restarted.tick();
+    expect(sent).toEqual(['one/b/休息']);
+    unavailable.delete('a');
+    create().tick();
+    create().tick();
+    expect(sent).toEqual(['one/b/休息', 'one/a/休息']);
+    session.now += 60_000;
+    create().tick();
+    expect(sent.at(-1)).toBe('one/a/休息');
+    expect(sent).toHaveLength(3);
+  });
+
+  for (const signInBeforeReinstall of [true, false]) {
+    test(`未登录时卸载也会使所有账号的旧提醒失效：重装前登录=${signInBeforeReinstall}`, () => {
+      const { session, unavailable, create, sent, scheduler } = setup();
+      scheduler.schedule('a', spec);
+      scheduler.schedule('b', spec);
+      session.user = 'two';
+      scheduler.schedule('a', spec);
+      session.user = null;
+      scheduler.invalidateApp('a');
+      unavailable.add('a');
+      session.now = 120_000;
+      const restarted = create();
+      session.user = 'one';
+      if (signInBeforeReinstall) restarted.tick();
+      unavailable.delete('a');
+      restarted.tick();
+      session.user = 'two';
+      restarted.tick();
+      expect(sent).toEqual(['one/b/休息']);
+      restarted.schedule('a', { ...spec, title: '重新设置' });
+      session.now += 60_000;
+      create().tick();
+      expect(sent).toEqual(['one/b/休息', 'two/a/重新设置']);
+    });
+  }
 
   test('拒绝身份注入、无效周期和超额创建，允许更新已有项', () => {
     const { scheduler } = setup();

@@ -206,9 +206,11 @@ test('悬浮窗校验可中止，旧响应不影响重试；崩溃重开和切�
     window: { defaultMode: 'overlay', supportedModes: ['overlay'], width: 240, height: 240 },
   });
   let user = 'A';
+  let hasCachedPackage = true;
   const manager = new MiniAppContainerManager({
     packageManager: {
-      findBuiltin() {}, cancelInstall: () => false, getInstalled: () => ({ manifest, sha256, installDir: '/pet' }),
+      findBuiltin() {}, cancelInstall: () => false,
+      getInstalled: () => hasCachedPackage ? { manifest, sha256, installDir: '/pet' } : null,
       mountInstalledDir() {}, releaseInstalledDir: async () => {},
     },
     localDb: { getAppPref: () => ({}), setAppPref() {} },
@@ -254,11 +256,25 @@ test('悬浮窗校验可中止，旧响应不影响重试；崩溃重开和切�
         expect(systemNotifications).toHaveBeenCalledTimes(index);
       }
       expect(sentMessages.filter(m => m.channel === 'orbit:sdk:event:reminder')).toHaveLength(1);
+
+      user = 'B';
+      manager.closeOverlays();
+      await Promise.resolve();
+      expect(urls.map(url => new URL(url).pathname)).toEqual(Array(3).fill(`/api/v1/apps/${appId}/overlay-release`));
+
+      // 清缓存会销毁窗口和包，但不应消费或删除已到期提醒。
+      manager.destroyAll();
+      user = 'A';
+      hasCachedPackage = false;
+      setSystemTime(now + 6 * 61_000);
+      manager.reminders.tick();
+      expect(systemNotifications).toHaveBeenCalledTimes(4);
+      hasCachedPackage = true;
+      manager.reminders.tick();
+      expect(systemNotifications).toHaveBeenCalledTimes(5);
+      manager.reminders.tick();
+      expect(systemNotifications).toHaveBeenCalledTimes(5);
     } finally { setSystemTime(); }
-    user = 'B';
-    manager.closeOverlays();
-    await Promise.resolve();
-    expect(urls.map(url => new URL(url).pathname)).toEqual(Array(3).fill(`/api/v1/apps/${appId}/overlay-release`));
   } finally {
     manager.destroyAll();
     globalThis.fetch = original;

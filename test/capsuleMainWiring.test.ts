@@ -3,7 +3,13 @@ import { EventEmitter } from 'node:events';
 
 test('主进程注册文档渠道，只转发主窗口合法提示，退出先解绑再销毁注册表、宿主和数据库', async () => {
   const calls: string[] = [];
-  const ipcMain = Object.assign(new EventEmitter(), { handle() {} });
+  const handlers = new Map<string, (event: unknown, ...args: unknown[]) => unknown>();
+  const ipcMain = Object.assign(new EventEmitter(), {
+    handle(channel: string, handler: (event: unknown, ...args: unknown[]) => unknown) {
+      handlers.set(channel, handler);
+    },
+  });
+  const miniAppLifecycle: string[] = [];
   const powerMonitor = new EventEmitter();
   const mainFrame = {};
   const manager = {};
@@ -89,14 +95,29 @@ test('主进程注册文档渠道，只转发主窗口合法提示，退出先�
   mock.module('../electron/miniapp/containerManager', () => ({
     registerMiniAppProtocolScheme() {},
     MiniAppContainerManager: class {
-      reminders = { start() {}, stop() {} };
+      reminders = {
+        start() {}, stop() {},
+        invalidateApp(id: string) { miniAppLifecycle.push('提醒换代 ' + id); },
+      };
       registerSdkIpcHandlers() {}
       onRuntimeChanged() {}
       syncTheme() {}
-      destroyAll() {}
+      close(id: string) { miniAppLifecycle.push('关窗 ' + id); }
+      destroyAll() { miniAppLifecycle.push('关闭全部'); }
     },
   }));
-  mock.module('../electron/miniapp/packageManager', () => ({ MiniAppPackageManager: class {} }));
+  mock.module('../electron/miniapp/packageManager', () => ({
+    MiniAppPackageManager: class {
+      async uninstall(id: string, beforeRemoval?: () => void) {
+        beforeRemoval?.();
+        miniAppLifecycle.push('卸载 ' + id);
+      }
+      async clearAllCache() {
+        miniAppLifecycle.push('清缓存');
+        return { freedBytes: 1 };
+      }
+    },
+  }));
   mock.module('../electron/schedule/swpuImporter', () => ({ SwpuScheduleImporter: class { destroy() {} } }));
   mock.module('../electron/tray/trayManager', () => ({
     TrayManager: class { init() {} setFloatingBallEnabled() {} dispose() {} },
@@ -109,6 +130,17 @@ test('主进程注册文档渠道，只转发主窗口合法提示，退出先�
   await startup;
   expect(calls).toEqual(['注册 lec-doc', '启动宿主', '接入窗口', '启动']);
   expect(listeners()).toEqual([1, 1, 1, 1]);
+  // 当前未登录；显式卸载仍使提醒失效，缓存清理和卸载其他应用不会。
+  const uninstall = handlers.get('orbit:hub:uninstall')!;
+  const clearCache = handlers.get('orbit:hub:clearCache')!;
+  await uninstall({}, 'demo-game');
+  await uninstall({}, 'orbit-floating-ball');
+  expect(await clearCache({})).toEqual({ freedBytes: 1 });
+  expect(miniAppLifecycle).toEqual([
+    '关窗 demo-game', '卸载 demo-game',
+    '关窗 orbit-floating-ball', '提醒换代 orbit-floating-ball', '卸载 orbit-floating-ball',
+    '关闭全部', '清缓存',
+  ]);
   const hint = { channel: 'lec-doc', policySeq: 8 };
   calls.length = 0;
   ipcMain.emit(updated, {}, hint);
