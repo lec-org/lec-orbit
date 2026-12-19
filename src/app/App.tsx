@@ -47,7 +47,7 @@ import { compareOrbitSemver } from '@shared/updateChangelog';
 import { MiniAppBackgroundTray } from '@/components/MiniAppBackgroundTray';
 import { MiniAppLaunchProgressModal } from '@/components/MiniAppLaunchProgressModal';
 import { UpdateChangelogDialog } from '@/components/UpdateChangelogDialog';
-import { getOrbitClient } from '@/services/orbitClient';
+import { getOrbitClient, isDesktopRuntime } from '@/services/orbitClient';
 import { connectOrbitWebSocket } from '@/services/orbitServerApi';
 import { notifyToast } from '@/services/orbitToast';
 import { OrbitUIProvider } from '@/components/ui/OrbitUIProvider';
@@ -197,6 +197,10 @@ export function App(): JSX.Element {
   const updateInfo = useOrbitStore((s) => s.updateInfo);
   const updateBannerDismissed = useOrbitStore((s) => s.updateBannerDismissed);
   const hubRuntime = useOrbitStore((s) => s.hubRuntime);
+  const docCanCoverTooltip = useOrbitStore(({ docState }) =>
+    docState.active && docState.mounted && !docState.overlayHidden && !docState.capsulePreparing);
+  const blogCanCoverTooltip = useOrbitStore(({ blogState }) =>
+    blogState.active && blogState.mounted && !blogState.overlayHidden && !blogState.loadError);
 
   const bootstrap = useOrbitStore((s) => s.bootstrap);
   const setActiveTab = useOrbitStore((s) => s.setActiveTab);
@@ -980,7 +984,13 @@ export function App(): JSX.Element {
       disabled={!ready} onClick={() => setLoginModalOpen(true)}>{profileIdentity}</button>;
   };
   const profileTrigger = resolveProfileTrigger();
-  const nativeSidebarTooltips = activeTab === OrbitNavKey.Doc || activeTab === OrbitNavKey.Blogs || activeTab === OrbitNavKey.Hub;
+  // 只有主区原生视图会盖住伸出左侧栏的提示。工坊目录、博客最新动态等仍使用 HTML 提示。
+  const nativeSidebarTooltips = ready && isDesktopRuntime() && (
+    (activeTab === OrbitNavKey.Doc && docCanCoverTooltip) ||
+    (activeTab === OrbitNavKey.Blogs && blogCanCoverTooltip) ||
+    (activeTab === OrbitNavKey.Hub && hubRuntime.apps.some((app) =>
+      app.mode === WorkspaceDisplayMode.Workspace && !app.overlayHidden))
+  );
   const shortcut = isMac ? '⌘K' : 'Ctrl K';
   const commandButton = (
     <button

@@ -70,23 +70,31 @@ app.whenReady().then(async () => {
   await wait(button(tray));
   await js(`${button('[data-tab="doc"]')}.click()`);
   await wait(`${button('[data-tab="doc"]')}?.getAttribute('aria-current') === 'page'`);
-  // 让真实 Electron 子视图覆盖右侧卡片位置，不需要登录或访问远程文档。
-  const child = new WebContentsView();
-  const bounds = await js(`(() => {
-    const { x, y, width, height } = document.querySelector('main').getBoundingClientRect();
-    return { x: Math.ceil(x), y: Math.ceil(y), width: Math.floor(width), height: Math.floor(height) };
-  })()`);
-  win.contentView.addChildView(child);
-  child.setBounds(bounds);
-  await child.webContents.loadURL('about:blank');
+  // 让真实 Electron 子视图覆盖指定入口的右侧区域，不登录也不访问远程页面。
+  async function mountChild(selector) {
+    const bounds = await js(`(() => {
+      const { x, y, width, height } = ${button(selector)}.getBoundingClientRect();
+      return { x: Math.ceil(x), y: Math.ceil(y), width: Math.floor(width), height: Math.floor(height) };
+    })()`);
+    const child = new WebContentsView();
+    win.contentView.addChildView(child);
+    child.setBounds(bounds);
+    await child.webContents.loadURL('about:blank');
+    return child;
+  }
+  function unmountChild(child) {
+    win.contentView.removeChildView(child);
+    child.webContents.close();
+  }
+
+  const child = await mountChild('main');
   await hover(mode);
   assert.equal(await js(`${button(mode)}.title`), '展开侧栏');
   assert.match(await js(`${button(command)}.title`), /^快捷命令 · (⌘K|Ctrl K)$/);
   assert.match(await js(`${button(tray)}.title`), /^测试任务 · 下载中/);
   assert.ok(child.getVisible(), '显示提示时不应隐藏原生内容');
   await wait(`!${tip}`);
-  win.contentView.removeChildView(child);
-  child.webContents.close();
+  unmountChild(child);
   await wc.debugger.sendCommand('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 });
   await js(`${button('[data-tab="products"]')}.click()`);
   await wait(`${button('[data-tab="products"]')}?.getAttribute('aria-current') === 'page'`);
@@ -100,12 +108,53 @@ app.whenReady().then(async () => {
   await wc.debugger.sendCommand('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 });
   // 隐藏的测试窗口模拟获取焦点，再从展开按钮按 Shift+Tab，走真实的键盘导航路径。
   await wc.debugger.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true });
-  await js(`${button(mode)}.focus()`);
-  for (const type of ['keyDown', 'keyUp']) {
-    await wc.debugger.sendCommand('Input.dispatchKeyEvent', { type, key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9, modifiers: 8 });
+  async function focusCommand() {
+    await js(`${button(mode)}.focus()`);
+    for (const type of ['keyDown', 'keyUp']) {
+      await wc.debugger.sendCommand('Input.dispatchKeyEvent', { type, key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9, modifiers: 8 });
+    }
+    await wait(`document.activeElement === ${button(command)}`);
   }
-  await wait(`document.activeElement === ${button(command)}`);
-  await wait(`${tip}?.textContent.includes('快捷命令')`);
+  const commandTip = `${tip}?.textContent.includes('快捷命令')`;
+  await focusCommand();
+  await wait(commandTip);
+
+  const hub = button('[data-tab="hub"]');
+  await js(`${hub}.click()`);
+  await wait(`${hub}.getAttribute('aria-current') === 'page'`);
+  assert.equal(await js(`${button(command)}.title`), '', '工坊目录没有原生子视图');
+  await focusCommand();
+  await wait(commandTip);
+
+  // 同一标签内挂载与卸载主区应用；切换提示模式不应让先前聚焦的按钮丢失焦点。
+  await js('fixture.openWorkspace()');
+  const workspace = await js('fixture.workspaceViewport');
+  await wait(button(workspace));
+  const workspaceView = await mountChild(workspace);
+  assert.equal(await js(`document.activeElement === ${button(command)}`), true);
+  assert.match(await js(`${button(command)}.title`), /^快捷命令/);
+  await wait(`!${tip}`);
+  assert.ok(workspaceView.getVisible());
+  unmountChild(workspaceView);
+  const returnToHub = `[...document.querySelectorAll('main button')].find(el => el.textContent.trim() === '返回工坊')`;
+  await js(`${returnToHub}.click()`);
+  await wait(`!${button(workspace)}`);
+  await focusCommand();
+  await wait(commandTip);
+
+  await js('fixture.openMemberBlogs()');
+  const blog = '[aria-label="博客阅读视口"]';
+  await wait(button(blog));
+  const blogView = await mountChild(blog);
+  await wait(`${button(command)}.title.startsWith('快捷命令')`);
+  assert.ok(blogView.getVisible());
+  const latest = `[...document.querySelectorAll('[aria-label="博客视图"] button')].find(el => el.textContent.trim() === '最新动态')`;
+  await wait(latest);
+  await js(`${latest}.click()`);
+  await wait(`!${button(blog)}`);
+  unmountChild(blogView);
+  await focusCommand();
+  await wait(commandTip);
   console.log('通过：折叠侧栏的提示随原生视图切换，普通页保留悬停和键盘焦点提示。');
   console.log('通过：侧栏更新按钮与进度提示在三种宽度下均未溢出，收起后显示更新入口。');
   app.exit(0);
