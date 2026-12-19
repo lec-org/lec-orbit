@@ -1,7 +1,7 @@
 import { AppLaunchState } from '../shared/business-enums';
 import { Badge } from '@lec-space/ui/plain-badge';
 import { Tag } from '@lec-space/ui/tag';
-import { Tooltip, TooltipTrigger, TooltipContent } from '@lec-space/ui/tooltip';
+import { SidebarTooltip } from './SidebarTooltip';
 import { useState, type JSX } from 'react';
 import { Button, IconButton } from '@lec-space/ui/plain-button';
 import { ChevronRight, Download, Gamepad2, X } from 'lucide-react';
@@ -29,7 +29,7 @@ export function getOrderedTrayTasks(
     .sort((a, b) => taskPriority(a) - taskPriority(b));
 }
 
-export function MiniAppBackgroundTray({ sidebarCollapsed }: { sidebarCollapsed: boolean }): JSX.Element | null {
+export function MiniAppBackgroundTray({ sidebarCollapsed, nativeTooltip }: { sidebarCollapsed: boolean; nativeTooltip: boolean }): JSX.Element | null {
   const tasksByAppId = useHubLaunchStore((s) => s.tasksByAppId);
   const openTaskModal = useHubLaunchStore((s) => s.openTaskModal);
   const [selectedAppId, setSelectedAppId] = useState<string | null>(null);
@@ -54,12 +54,11 @@ export function MiniAppBackgroundTray({ sidebarCollapsed }: { sidebarCollapsed: 
   };
   if (sidebarCollapsed) {
     return (
-      <Tooltip>
-        <TooltipTrigger render={<IconButton size="sm" className={styles.rail} aria-label={label} onClick={open}>
+      <SidebarTooltip native={nativeTooltip} label={label} side="top">
+        <IconButton size="sm" className={styles.rail} aria-label={label} onClick={open}>
           <Badge count={tasks.length} size="sm">{ready ? <Gamepad2 size={16} /> : <Download size={16} />}</Badge>
-        </IconButton>} />
-        <TooltipContent>{label}</TooltipContent>
-      </Tooltip>
+        </IconButton>
+      </SidebarTooltip>
     );
   }
 
