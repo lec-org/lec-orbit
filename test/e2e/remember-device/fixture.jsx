@@ -33,11 +33,6 @@ window.orbit = {
   ...fallback,
   system: {
     ...fallback.system,
-    onGlobalShortcut: listener => {
-      fixture.shortcutReady = true;
-      if (fixture.pendingShortcut) listener(fixture.pendingShortcut);
-      return () => { fixture.shortcutReady = false; };
-    },
     getConfig: () => new Promise(resolve => { fixture.finishConfig = () => resolve(fallback.system.getConfig()); }),
     copyText: async text => { fixture.copies.push(text); },
   },

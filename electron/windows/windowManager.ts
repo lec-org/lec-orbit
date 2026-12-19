@@ -17,8 +17,6 @@ import { randomUUID } from 'node:crypto';
 import type { CapsuleHealth } from '../capsules/capsuleHealth';
 import type { CapsuleManager, CapsuleMount, CapsuleProgress } from '../capsules/capsuleManager';
 import { DocHostMode } from '../../src/shared/business-enums';
-import type { GlobalShortcutAction } from '../../src/shared/shortcuts';
-import { focusForCommandPalette } from './commandPalette';
 import { getOrbitEndpoints } from '../../src/shared/env';
 import type {
   ApproveChallengeEvent,
@@ -151,8 +149,6 @@ export class WindowManager {
   private boundsSaveTimer: NodeJS.Timeout | null = null;
   private isQuitting = false;
   private recordingShortcut = false;
-  private globalShortcutReady = false;
-  private pendingShortcut?: GlobalShortcutAction;
   private readonly docStateListeners = new Set<(state: DocViewState) => void>();
 
   constructor(
@@ -608,8 +604,6 @@ export class WindowManager {
       this.mainWindow = null;
       this.mainWindowReady = false;
       this.recordingShortcut = false;
-      this.globalShortcutReady = false;
-      this.pendingShortcut = undefined;
       this.destroyDocView(false);
       this.blog.destroy();
       this.syncFloatingBallVisibility();
@@ -619,14 +613,11 @@ export class WindowManager {
     // 防止重载后回到默认「今日专注」页时云文档子视图仍残留在顶层遮挡界面。
     win.webContents.on('did-start-navigation', (details) => {
       if (!details.isMainFrame || details.isSameDocument) return;
-      this.globalShortcutReady = false;
       this.setShortcutRecording(false);
       if (this.docActive) this.deactivateDoc();
       this.blog.destroy();
     });
     win.webContents.on('render-process-gone', () => {
-      this.globalShortcutReady = false;
-      this.pendingShortcut = undefined;
       this.setShortcutRecording(false);
       if (this.docActive) {
         this.deactivateDoc();
@@ -664,38 +655,12 @@ export class WindowManager {
     const win = this.mainWindow;
     if (!win || win.isDestroyed() || (recording && !win.isFocused())) return;
     win.webContents.setIgnoreMenuShortcuts(recording);
-    if (recording) this.pendingShortcut = undefined;
     this.recordingShortcut = recording;
   }
 
-  triggerGlobalShortcut(action: GlobalShortcutAction): void {
+  toggleMainWindow(): void {
     // 录制期间仍保留原键的系统注册，但不执行其动作。
-    if (this.recordingShortcut || this.isQuitting) return;
-    if (action === 'toggleMainWindow') {
-      this.pendingShortcut = undefined;
-      this.toggleMainWindow();
-      return;
-    }
-    this.showMainWindow();
-    // 新建窗口的 ready-to-show 可能早于工作台初始化，等主渲染层订阅后再发送最后一次请求。
-    this.pendingShortcut = action;
-    this.deliverGlobalShortcut();
-  }
-
-  setGlobalShortcutReady(ready: boolean): void {
-    this.globalShortcutReady = ready;
-    if (ready) this.deliverGlobalShortcut();
-  }
-
-  private deliverGlobalShortcut(): void {
-    if (!this.globalShortcutReady || !this.pendingShortcut) return;
-    const action = this.pendingShortcut;
-    this.pendingShortcut = undefined;
-    if (action === 'openCommandPalette' && this.mainWindow) focusForCommandPalette(this.mainWindow);
-    safeSendToWindow(this.mainWindow, 'orbit:system:globalShortcut', action);
-  }
-
-  private toggleMainWindow(): void {
+    if (this.recordingShortcut) return;
     if (!this.mainWindow || this.mainWindow.isDestroyed()) {
       this.createMainWindow();
       return;

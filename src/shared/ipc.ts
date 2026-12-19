@@ -3,7 +3,7 @@ import { ChallengeState, DocHostMode } from './business-enums';
 import { OrbitPermission } from './permissions';
 import { PetDisplayModeSchema, type DesktopPetCursorEvent, type DesktopPetWindowState, type DesktopPetMessageEvent, type InstalledPetPackSummary, type ImportPetPackResult } from './pet';
 import { z } from 'zod';
-import { GlobalShortcutsSchema, type GlobalShortcutAction, type GlobalShortcutSlot } from './shortcuts';
+import { GlobalShortcutsSchema, type GlobalShortcutAction } from './shortcuts';
 import type {
   InstalledMiniAppRecord,
   MiniAppBounds,
@@ -629,10 +629,9 @@ export interface OrbitBridge {
     getVersionChangelog: (version?: string) => Promise<UpdateChangelog | null>;
     onUpdateStateChanged: (listener: (state: UpdateCheckResult) => void) => () => void;
     onCommandPaletteRequested: (listener: () => void) => () => void;
-    onGlobalShortcut: (listener: (action: GlobalShortcutAction) => void) => () => void;
-    isGlobalShortcutActive: (action: GlobalShortcutAction, slot?: GlobalShortcutSlot) => Promise<boolean>;
+    isGlobalShortcutActive: (action: GlobalShortcutAction) => Promise<boolean>;
     setShortcutRecording: (recording: boolean) => void;
-    setGlobalShortcut: (action: GlobalShortcutAction, accelerator: string, slot?: GlobalShortcutSlot) => Promise<void>;
+    setGlobalShortcut: (action: GlobalShortcutAction, accelerator: string) => Promise<void>;
     onQuickPunchRequested: (listener: (request?: QuickPunchRequest) => void) => () => void;
     reportQuickPunchResult: (payload: QuickPunchResultPayload) => void;
     onHealthReminderDue: (listener: (event: HealthReminderDueEvent) => void) => () => void;

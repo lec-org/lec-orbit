@@ -5,7 +5,7 @@ import {
 import { getOrbitClient } from '@/services/orbitClient';
 import { notifyToast } from '@/services/orbitToast';
 import { useOrbitStore } from '@/stores/useOrbitStore';
-import { getOrbitCommands, runGlobalShortcut } from './orbitCommands';
+import { getOrbitCommands } from './orbitCommands';
 
 interface OrbitCommandPaletteProps {
   /** 侧栏由主壳持久化，命令面板复用同一切换入口。 */
@@ -19,20 +19,6 @@ export function OrbitCommandPalette({ sidebarCollapsed, toggleSidebar }: OrbitCo
   const setOpen = useOrbitStore((s) => s.setCommandPaletteOpen);
   const auth = useOrbitStore((s) => s.auth);
   const recents = useOrbitStore((s) => s.docRecents);
-
-  useEffect(() => {
-    // 恢复登录可能慢于工作台初始化。仅启动时等待登录浮层退出，普通弹窗内的按键不延后执行。
-    function subscribeWhenReady() {
-      const state = useOrbitStore.getState();
-      if (!state.ready || state.auth.restoreStatus === 'restoring' ||
-          (state.auth.authenticated && state.uiProviderOverlayCount > 0)) return;
-      unsubscribe();
-      unsubscribe = getOrbitClient().system.onGlobalShortcut(runGlobalShortcut);
-    }
-    let unsubscribe = useOrbitStore.subscribe(subscribeWhenReady);
-    subscribeWhenReady();
-    return () => unsubscribe();
-  }, []);
 
   useEffect(() => {
     const orbit = getOrbitClient();

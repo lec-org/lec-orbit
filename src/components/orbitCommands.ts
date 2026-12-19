@@ -1,7 +1,6 @@
 import { canAccessAdminWorkspace } from '@shared/permissions';
 import { OrbitNavKey } from '../shared/business-enums';
 import type { AuthState, DocRecentItem, ThemePreference } from '@shared/ipc';
-import type { GlobalShortcutAction } from '@shared/shortcuts';
 import { getOrbitClient } from '@/services/orbitClient';
 import { useOrbitStore, type OrbitNavTab } from '@/stores/useOrbitStore';
 
@@ -24,25 +23,6 @@ const pages: readonly [OrbitNavTab, string, 'public' | 'member' | 'admin'][] = [
 const themes: readonly [ThemePreference, string][] = [
   ['light', '切换为浅色'], ['dark', '切换为深色'], ['system', '主题跟随系统'],
 ];
-
-const shortcutPages = {
-  openToday: OrbitNavKey.PunchToday,
-  openSchedule: OrbitNavKey.Schedule,
-  openDoc: OrbitNavKey.Doc,
-  openInbox: OrbitNavKey.Inbox,
-  openSettings: OrbitNavKey.Settings,
-} as const;
-
-/** 全局快捷键只打开页面，不代替用户执行签到等业务操作，也不打断已打开的对话框。 */
-export function runGlobalShortcut(action: GlobalShortcutAction): void {
-  const state = useOrbitStore.getState();
-  if (!state.ready || state.loginModalOpen || state.commandPaletteOpen || state.activeOverlayCount || state.uiProviderOverlayCount) return;
-  if (action === 'toggleMainWindow') return;
-  if (action === 'openCommandPalette') return state.setCommandPaletteOpen(true);
-  const page = shortcutPages[action];
-  if (page === OrbitNavKey.Doc && !state.auth.authenticated) return state.setLoginModalOpen(true);
-  state.setActiveTab(page);
-}
 
 /** 同一次渲染使用当前身份筛选导航和访问记录；执行时沿用工作台已有的 IPC 与配置入口。 */
 export function getOrbitCommands(auth: AuthState, recents: DocRecentItem[], collapsed: boolean, toggleSidebar: () => void):

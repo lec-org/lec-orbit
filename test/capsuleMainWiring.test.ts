@@ -10,9 +10,6 @@ test('主进程注册文档渠道，只转发主窗口合法提示，退出先�
     },
   });
   const miniAppLifecycle: string[] = [];
-  const shortcuts = new Map<string, () => void>();
-  const shortcutsSent: string[] = [];
-  const config = { globalShortcuts: { toggleMainWindow: 'Ctrl+Tab', alternate: { openDoc: 'F9' } } };
   const powerMonitor = new EventEmitter();
   const mainFrame = {};
   const docFrame = {};
@@ -34,15 +31,7 @@ test('主进程注册文档渠道，只转发主窗口合法提示，退出先�
     whenReady: () => ({ then(run: () => Promise<void>) { startup = run(); } }),
   });
   mock.module('electron', () => ({
-    app, ipcMain, powerMonitor, nativeTheme: new EventEmitter(),
-    globalShortcut: {
-      register(key: string, trigger: () => void) {
-        if (shortcuts.has(key) || key === 'F12') return false;
-        shortcuts.set(key, trigger);
-        return true;
-      },
-      unregister(key: string) { shortcuts.delete(key); },
-    }, session: {
+    app, ipcMain, powerMonitor, nativeTheme: new EventEmitter(), globalShortcut: {}, session: {
       defaultSession: { webRequest: { onHeadersReceived() {} } },
     },
     BrowserWindow: class {}, WebContentsView: class {}, clipboard: {}, dialog: {}, nativeImage: {}, net: {},
@@ -74,7 +63,6 @@ test('主进程注册文档渠道，只转发主窗口合法提示，退出先�
       acceptsMainFrame(event: unknown) { return event === mainFrame; }
       acceptsDocBridge(event: unknown) { return event === docFrame; }
       updateDocPageContext(payload: unknown) { contexts.push(payload); }
-      triggerGlobalShortcut(action: string) { shortcutsSent.push(action); }
       onDocStateChanged() {}
       syncTheme() {}
       createMainWindow() {}
@@ -100,10 +88,7 @@ test('主进程注册文档渠道，只转发主窗口合法提示，退出先�
     LocalDB: class { close() { calls.push('关闭数据库'); } },
   }));
   mock.module('../electron/storage/configStore', () => ({
-    ConfigStore: class {
-      get() { return config; }
-      update(patch: object) { return Object.assign(config, patch); }
-    },
+    ConfigStore: class { get() { return { globalShortcuts: {} }; } },
   }));
   mock.module('../electron/storage/deviceSessionStore', () => ({ DeviceSessionStore: class {} }));
   mock.module('../electron/storage/secretStore', () => ({ SecretStore: class {} }));
@@ -161,24 +146,6 @@ test('主进程注册文档渠道，只转发主窗口合法提示，退出先�
   ipcMain.emit('orbit:doc-bridge:pageContext', docFrame, { ...context, pageSlug: 'x'.repeat(257) });
   ipcMain.emit('orbit:doc-bridge:pageContext', docFrame, context);
   expect(contexts).toEqual([{ pageSlug: context.pageSlug, pageTitle: '中'.repeat(254) + '…', spaceName: '组'.repeat(127) + '…' }]);
-  const setKey = handlers.get('orbit:system:setGlobalShortcut')!;
-  const isActive = handlers.get('orbit:system:isGlobalShortcutActive')!;
-  expect([...shortcuts.keys()]).toEqual(['Ctrl+Tab', 'F9']);
-  expect(setKey({}, 'openDoc', 'F6')).toContain('主窗口');
-  expect(setKey(mainFrame, 'openDoc', 'F6')).toBeUndefined();
-  expect(setKey(mainFrame, 'openSchedule', 'F9')).toContain('团队文档');
-  expect(setKey(mainFrame, 'openDoc', 'F6', 'alternate')).toContain('团队文档');
-  expect(setKey(mainFrame, 'openDoc', 'F12', 'alternate')).toContain('占用');
-  expect(config.globalShortcuts.alternate.openDoc).toBe('F9');
-  expect(isActive(mainFrame, 'openDoc', 'alternate')).toBe(true);
-  expect(isActive(mainFrame, 'openSchedule')).toBe(false);
-  shortcuts.get('Ctrl+Tab')!();
-  shortcuts.get('F6')!();
-  shortcuts.get('F9')!();
-  expect(shortcutsSent).toEqual(['toggleMainWindow', 'openDoc', 'openDoc']);
-  expect(setKey(mainFrame, 'openDoc', '')).toBeUndefined();
-  expect(isActive(mainFrame, 'openDoc')).toBe(false);
-  expect([...shortcuts.keys()]).toEqual(['Ctrl+Tab', 'F9']);
   // 当前未登录；显式卸载仍使提醒失效，缓存清理和卸载其他应用不会。
   const uninstall = handlers.get('orbit:hub:uninstall')!;
   const clearCache = handlers.get('orbit:hub:clearCache')!;
@@ -214,6 +181,5 @@ test('主进程注册文档渠道，只转发主窗口合法提示，退出先�
   ipcMain.emit(updated, mainFrame, hint);
   ipcMain.emit(restored, mainFrame);
   expect(atDispose).toEqual([0, 0, 0, 0]);
-  expect(shortcuts.size).toBe(0);
   expect(calls).toEqual(['销毁注册表', '停止宿主', '关闭数据库']);
 });

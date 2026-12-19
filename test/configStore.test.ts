@@ -50,23 +50,6 @@ test('ConfigStore 原子持久化并在重载后恢复配置', () => {
   }
 });
 
-test('独立保存主、备用快捷键，旧配置和其他偏好不被覆盖', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'orbit-shortcut-slots-'));
-  try {
-    const store = new ConfigStore(dir);
-    const shortcuts = { toggleMainWindow: 'Ctrl+Tab', openDoc: 'Alt+Shift+D', alternate: { openDoc: 'F9', openToday: 'F8' } };
-    store.update({ theme: 'dark', globalShortcuts: shortcuts });
-    const reloaded = new ConfigStore(dir);
-    assert.deepEqual(reloaded.get().globalShortcuts, shortcuts);
-    reloaded.update({ globalShortcuts: { ...shortcuts, openDoc: '' } });
-    const cleared = new ConfigStore(dir).get();
-    assert.equal(cleared.theme, 'dark');
-    assert.deepEqual(cleared.globalShortcuts, { ...shortcuts, openDoc: '' });
-  } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
-  }
-});
-
 test('ConfigStore 遇到损坏 JSON 文件时安全回退默认配置不崩溃', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lec-orbit-corrupt-'));
   try {

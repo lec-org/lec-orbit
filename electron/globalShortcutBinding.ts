@@ -1,7 +1,4 @@
 import type { globalShortcut } from 'electron';
-import { formatShortcut } from '../src/shared/shortcuts';
-
-export class ShortcutRegistrationError extends Error {}
 
 export class GlobalShortcutBinding {
   private accelerator = '';
@@ -34,14 +31,14 @@ export class GlobalShortcutBinding {
     }
 
     if (accelerator) {
-      const message = `无法设置 ${formatShortcut(accelerator, process.platform)}，该组合已被占用或系统不支持。`;
+      const message = `无法注册快捷键 ${accelerator}，可能已被占用或当前系统不支持。`;
       let registered: boolean;
       try {
         registered = this.shortcuts.register(accelerator, this.onTrigger);
       } catch (cause) {
-        throw new ShortcutRegistrationError(message, { cause });
+        throw new Error(message, { cause });
       }
-      if (!registered) throw new ShortcutRegistrationError(message);
+      if (!registered) throw new Error(message);
     }
 
     try {
