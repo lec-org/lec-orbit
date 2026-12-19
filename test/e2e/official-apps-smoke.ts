@@ -29,7 +29,9 @@ app.whenReady().then(async () => {
   const record = { appId, installDir, manifest, sha256 };
   let checkedIn = false;
   let networkAllowed = true;
+  let walletUpdates = 0;
   const manager = new MiniAppContainerManager({
+    notifyPetWalletChanged: () => { walletUpdates++; },
     getFloatingState: () => ({ checkedIn, elapsedSeconds: 120, weekSeconds: 120, weekTargetSeconds: 3600,
       authenticated: true, networkAllowed, statusLabel: checkedIn ? '专注中' : '未打卡' }),
     submitPunch: (action: string) => {
@@ -57,15 +59,35 @@ app.whenReady().then(async () => {
     return { response: 1, checkboxChecked: false };
   };
   let feeds = 0;
+  let balance = 2;
+  let lostKey = '';
+  let rejectFeed = false;
   globalThis.fetch = async (url, init) => {
     const path = new URL(String(url)).pathname;
     if (path.endsWith('/overlay-release')) return Response.json({ sha256 });
+    let alreadyProcessed = false;
     if (path.endsWith('/feed')) {
-      assert.equal(JSON.parse(String(init?.body)).foodId, 'snack');
-      feeds++;
+      const { foodId, requestKey } = JSON.parse(String(init?.body));
+      assert.equal(foodId, 'snack');
+      if (rejectFeed) {
+        balance = 0;
+        return Response.json({ message: '当前可用乐币不足' }, { status: 400 });
+      }
+      if (lostKey) {
+        assert.equal(requestKey, lostKey);
+        alreadyProcessed = true;
+      } else {
+        feeds++;
+        balance--;
+        if (feeds === 2) {
+          lostKey = requestKey;
+          throw new Error('模拟已扣款但响应丢失');
+        }
+      }
     }
-    return Response.json({ profile: { userId: 'test', level: 2, satiety: 12 + feeds }, coinBalance: 30 - feeds,
-      foods: [{ id: 'snack', name: 'Snack', costCoins: 1 }], reaction: { speech: 'Yum' } });
+    return Response.json({ profile: { userId: 'test', level: 2, satiety: 12 + feeds }, coinBalance: balance, alreadyProcessed,
+      foods: [{ id: 'snack', name: '能量小饼干', costCoins: 1 }, { id: 'bento', name: '便当', costCoins: 5 },
+        { id: 'feast', name: '豪华大餐', costCoins: 10 }], reaction: { speech: 'Yum' } });
   };
   await manager.launch({ appId });
   const win = BrowserWindow.getAllWindows()[0];
@@ -82,6 +104,7 @@ app.whenReady().then(async () => {
   }
   const forbidden = floating ? 'window.orbitSDK.pet.getPetProfile()' : 'window.orbitSDK.floating.getState()';
   await until('document.readyState === "complete"');
+  assert.equal(await run('window.orbitSDK.sdkVersion'), '1.4.0');
   assert.equal(await run(forbidden + '.then(() => false, () => true)'), true);
   if (floating) {
     await until('!document.getElementById("primary").disabled');
@@ -122,6 +145,31 @@ app.whenReady().then(async () => {
     await run('document.querySelector("#foods button").click()');
     await until('document.getElementById("status").textContent === "Yum"');
     assert.equal(feeds, 1);
+    assert.equal(walletUpdates, 1);
+    await run('document.querySelector("#foods button").click()');
+    await until('document.querySelector("#foods button").textContent.includes("核对")');
+    manager.notifyOfficialPetWalletChanged();
+    await until('document.querySelector("#balance").textContent.includes("余额 0")');
+    assert.equal(await run('document.querySelectorAll("#foods button:enabled").length'), 1);
+    await run('document.querySelector("#foods button").click()');
+    await until('document.querySelector("#status").textContent.includes("未重复扣款")');
+    assert.match(confirmation, /核对上次投喂/);
+    assert.equal(feeds, 2);
+    assert.equal(await run('document.querySelectorAll("#foods button:enabled").length'), 0);
+    for (const theme of ['dark', 'light'] as const) {
+      nativeTheme.themeSource = theme;
+      await until(`matchMedia('(prefers-color-scheme: ${theme})').matches`);
+      assert(await run('document.querySelector("#status").getBoundingClientRect().bottom <= innerHeight'));
+      assert(await run('document.documentElement.scrollWidth <= innerWidth'));
+    }
+    balance = 1;
+    rejectFeed = true;
+    manager.notifyOfficialPetWalletChanged();
+    await until('document.querySelector("#foods button:enabled") !== null');
+    await run('document.querySelector("#foods button").click()');
+    await until('document.querySelector("#status").textContent.includes("乐币不足") && !document.querySelector("#refresh").disabled');
+    assert.equal(await run('document.querySelectorAll("#foods button:enabled").length'), 0);
+    assert.equal(walletUpdates, 2);
   }
   await run('document.getElementById("toggle").click()');
   await until('document.body.classList.contains("compact")');
