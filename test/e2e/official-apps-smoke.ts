@@ -123,7 +123,7 @@ app.whenReady().then(async () => {
     await run('document.getElementById("primary").click()');
     await until('document.getElementById("primary").textContent === "签到" && document.getElementById("primary").disabled');
     assert(!checkedIn);
-    assert.match(confirmation, /远程签退.*最后一次确认有效/);
+    assert.match(confirmation, /确认现在签退.*最后一次确认有效/);
     for (const [id, title] of [['water', '该喝水啦'], ['sit', '该活动啦'], ['water', '该喝水啦']]) {
       wc.send('orbit:sdk:event:reminder', { id, title });
     }

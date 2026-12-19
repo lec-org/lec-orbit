@@ -2,6 +2,21 @@ import { expect, test } from 'bun:test';
 import { OfficialFloating } from '../electron/officialFloating';
 import type { FloatingBallState } from '../src/shared/ipc';
 
+test('网络缓存仍允许签到时也告知远程签退结算规则', async () => {
+  let message = '';
+  const bridge = new OfficialFloating({
+    getUserId: () => '甲',
+    confirm: async text => { message = text; return false; },
+    getFloatingState: () => ({ networkAllowed: true } as FloatingBallState),
+    showMainWindow: () => {},
+    submitPunch: () => { throw new Error('取消后不应提交'); },
+  });
+  await bridge.submitPunch('checkOut');
+  expect(message).toContain('按最后一次确认有效的时间结算');
+  await bridge.submitPunch('checkIn');
+  expect(message).toBe('确认现在签到？');
+});
+
 test('用户取消、确认期间切号、重复点击不提交额外打卡', async () => {
   let user = 'a';
   let accepted = false;

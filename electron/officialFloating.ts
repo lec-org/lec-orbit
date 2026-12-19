@@ -35,10 +35,8 @@ export class OfficialFloating {
     if (this.pending) return { ok: false, message: '考勤正在处理中' };
     this.pending = true;
     try {
-      let message = action === 'checkIn' ? '确认现在签到？' : '确认现在签退？';
-      if (action === 'checkOut' && this.deps.getFloatingState().networkAllowed === false) {
-        message = '确认远程签退？若未通过工作室网络验证，将按最后一次确认有效的时间结算。';
-      }
+      const message = action === 'checkIn' ? '确认现在签到？'
+        : '确认现在签退？若未通过工作室网络验证，将按最后一次确认有效的时间结算。';
       if (!await this.deps.confirm(message)) {
         return { ok: false, message: '已取消考勤' };
       }
