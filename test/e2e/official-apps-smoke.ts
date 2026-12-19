@@ -99,6 +99,24 @@ app.whenReady().then(async () => {
   await run('document.getElementById("toggle").click()');
   await until('!document.body.classList.contains("compact")');
   assert.deepEqual(win.getContentSize(), [296, 300]);
+  if (floating) {
+    const removed = new Promise<void>(resolve => {
+      const off = manager.onRuntimeChanged(({ apps }) => {
+        if (apps.some(item => item.appId === appId)) return;
+        off();
+        resolve();
+      });
+    });
+    wc.forcefullyCrashRenderer();
+    await removed;
+    assert(win.isDestroyed());
+    await manager.launch({ appId });
+    const replacement = BrowserWindow.getAllWindows()[0];
+    const next = (replacement.contentView.children[0] as Electron.WebContentsView).webContents;
+    assert.notEqual(next, wc);
+    assert.equal(await next.executeJavaScript('typeof window.orbitSDK.floating.getState'), 'function');
+    assert(!next.isCrashed());
+  }
   manager.closeOverlays();
   assert(win.isDestroyed());
   finish('PASS Electron ' + process.versions.electron + ' ' + appId, 0);

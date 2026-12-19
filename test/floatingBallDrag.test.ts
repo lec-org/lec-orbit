@@ -90,8 +90,9 @@ class FakeBrowserWindow extends EventEmitter {
 
   isDestroyed() { return this.destroyed; }
   destroy() { this.destroyed = true; }
-  hide() {}
-  showInactive() {}
+  visible = false;
+  hide() { this.visible = false; }
+  showInactive() { this.visible = true; }
   setAlwaysOnTop() {}
   setVisibleOnAllWorkspaces() {}
   setFocusable(flag: boolean) {
@@ -1289,6 +1290,20 @@ describe('createFloatingDragController 渲染层行为回归', () => {
     wm.setFloatingBallExpanded(false, { immediate: true });
     expect(win.getBounds().x).toBe(draggedBounds.x);
     expect(win.getBounds().y).toBe(draggedBounds.y);
+  });
+
+  it('官方悬浮球退出后仅按原设置恢复内置球', () => {
+    const { wm, win, config } = createFloatingWindowManager();
+    wm.syncFloatingBallVisibility();
+    expect(win.visible).toBe(true);
+    wm.setOfficialBallActive(true);
+    expect(win.visible).toBe(false);
+    wm.setOfficialBallActive(false);
+    expect(win.visible).toBe(true);
+    wm.setOfficialBallActive(true);
+    config.floatingBallEnabled = false;
+    wm.setOfficialBallActive(false);
+    expect(win.destroyed).toBe(true);
   });
 
   it('换号清除旧考勤和健康计时，保留当日统计并等待新快照', () => {

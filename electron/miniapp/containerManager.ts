@@ -174,7 +174,7 @@ export class MiniAppContainerManager {
     const inst = this.instances.get(appId);
     if (inst?.overlayDispatch && inst.manifest.permissions.scopes.includes('reminders.schedule') &&
         inst.standaloneWindow?.isVisible() && inst.standaloneWindow.getContentSize()[0] > 80 &&
-        !inst.loading && !inst.error && !inst.view.webContents.isDestroyed()) {
+        !inst.loading && !inst.error && !inst.view.webContents.isDestroyed() && !inst.view.webContents.isCrashed()) {
       inst.view.webContents.send('orbit:sdk:event:reminder', reminder);
     } else if (Notification.isSupported()) {
       new Notification({ title: 'Orbit · ' + reminder.title, body: reminder.body ?? '' }).show();
@@ -1467,7 +1467,11 @@ export class MiniAppContainerManager {
   }
 
   async launch(input: MiniAppLaunchInput): Promise<RunningMiniAppState> {
-    const existing = this.instances.get(input.appId);
+    let existing = this.instances.get(input.appId);
+    if (existing?.overlayDispatch && (existing.view.webContents.isDestroyed() || existing.view.webContents.isCrashed())) {
+      this.close(input.appId);
+      existing = undefined;
+    }
     const sameRunningVersion =
       existing &&
       (!input.remoteBundle ||
@@ -1719,6 +1723,9 @@ export class MiniAppContainerManager {
         const { win, dispatch } = createOverlay(view, manifest.window.width, manifest.window.height);
         instance.standaloneWindow = win;
         instance.overlayDispatch = dispatch;
+        wc.once('render-process-gone', () => {
+          if (this.instances.get(appId) === instance) this.close(appId);
+        });
         win.once('closed', () => {
           if (instance.standaloneWindow === win) {
             instance.standaloneWindow = null;
