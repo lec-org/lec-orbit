@@ -122,6 +122,7 @@ export interface ContainerManagerDeps {
   showMainWindow: () => void;
   mainPreloadPath: string;
   miniAppPreloadPath: string;
+  notifyPetWalletChanged: () => void;
   rendererEntry: { devUrl?: string; htmlPath: string; iconPath?: string };
   onToastRequested: (payload: {
     appId: string;
@@ -189,6 +190,13 @@ export class MiniAppContainerManager {
       type: 'question', title: 'Orbit', message, buttons: ['取消', '确认'], defaultId: 0, cancelId: 0,
     });
     return result.response === 1 && !win.isDestroyed() && this.instances.get(inst.appId) === inst;
+  }
+
+  notifyOfficialPetWalletChanged(): void {
+    const inst = this.instances.get('orbit-desktop-pet');
+    if (!inst?.overlayDispatch || !inst.manifest.permissions.scopes.includes('pet.feed')) return;
+    const wc = inst.view.webContents;
+    if (!wc.isDestroyed() && !wc.isCrashed()) wc.send('orbit:sdk:event:petWalletChanged');
   }
 
   closeOverlays(): void {
@@ -353,9 +361,9 @@ export class MiniAppContainerManager {
       });
     };
     ipcMain.handle('orbit:sdk:pet:profile', event => pet(event).getPetProfile());
-    ipcMain.handle('orbit:sdk:pet:feed', async (event, food, key) => {
-      const result = await pet(event).feedPet(food, key);
-      safeSendToWindow(this.deps.getMainWindow(), 'orbit:pet:walletChanged');
+    ipcMain.handle('orbit:sdk:pet:feed', async (event, food, key, retry) => {
+      const result = await pet(event).feedPet(food, key, retry === true);
+      this.deps.notifyPetWalletChanged();
       return result;
     });
     ipcMain.handle('orbit:sdk:overlay:close', event => {

@@ -241,7 +241,8 @@ export interface OrbitSDK {
   pet?: {
     getPetProfile(): Promise<{ profile: { userId: string; level: number; satiety: number }; coinBalance: number;
       foods: Array<{ id: string; name: string; costCoins: number }> }>;
-    feedPet(foodId: string, requestKey: string): Promise<{ profile: { level: number; satiety: number };
+    onWalletChanged(listener: () => void): () => void;
+    feedPet(foodId: string, requestKey: string, retry?: boolean): Promise<{ profile: { level: number; satiety: number };
       coinBalance: number; alreadyProcessed: boolean; reaction: { speech: string } }>;
   };
   overlay?: {
@@ -330,6 +331,7 @@ function createBrowserFallbackSDK(): OrbitSDK {
       onDue: () => () => {},
     },
     pet: {
+      onWalletChanged: () => () => {},
       getPetProfile: async () => { throw new Error('需要 Orbit 桌面端'); },
       feedPet: async () => { throw new Error('需要 Orbit 桌面端'); },
     },

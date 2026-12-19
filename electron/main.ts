@@ -892,6 +892,7 @@ function registerIpcHandlers(): void {
   });
   ipcMain.handle('orbit:pet:notifyWalletChanged', (event) => {
     assertPetIpcSender(event, 'mainOrPet');
+    miniAppContainerManager.notifyOfficialPetWalletChanged();
     return windowManager.notifyPetWalletChanged();
   });
   ipcMain.handle('orbit:pet:setIgnoreMouseEvents', (event, raw) => {
@@ -1552,6 +1553,7 @@ app.whenReady().then(async () => {
     showMainWindow: () => windowManager.showMainWindow(),
     mainPreloadPath: preloadPath,
     miniAppPreloadPath,
+    notifyPetWalletChanged: () => windowManager.notifyPetWalletChanged(),
     rendererEntry: {
       devUrl: app.isPackaged ? undefined : process.env.ELECTRON_RENDERER_URL,
       htmlPath,
