@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, mock } from 'bun:test';
 import { EventEmitter } from 'node:events';
 import type { FloatingBallDockEdge } from '../src/shared/ipc';
+import { punchClockSummary } from '../src/shared/punch';
 import {
   FLOATING_BALL_CANVAS_SIZE,
   FLOATING_BALL_COLLAPSED_SIZE,
@@ -1321,6 +1322,26 @@ describe('createFloatingDragController 渲染层行为回归', () => {
     });
     wm.resetFloatingPunchSummary(true, false);
     expect(wm.getFloatingState()).toMatchObject({ authenticated: true, checkedIn: false });
+  });
+
+  it('页面重新同步时周专注时长不回退、不重复累加，缺少明细时清除旧进度', () => {
+    const { wm } = createFloatingWindowManager();
+    const realNow = Date.now;
+    let now = 1_700_000_000_000;
+    Date.now = () => now;
+    try {
+      const attendance = { isCheckedIn: true, checkedInAt: new Date(now - 5400_000).toISOString(), todayDurationSeconds: 0 };
+      const weekly = { recordedDurationSeconds: 36_600, manualAdjustmentSeconds: -600, totalDurationSeconds: 45_000 };
+      wm.updateFloatingPunchSummary(punchClockSummary(attendance, weekly, now));
+      now += 65_000;
+      expect(wm.getFloatingState().weekSeconds).toBe(41_465);
+      wm.updateFloatingPunchSummary(punchClockSummary(attendance, weekly, now));
+      expect(wm.getFloatingState()).toMatchObject({ weekSeconds: 41_465, elapsedSeconds: 5465, statusLabel: '专注中' });
+      wm.updateFloatingPunchSummary(punchClockSummary(attendance, { totalDurationSeconds: 45_000 }, now));
+      expect(wm.getFloatingState().weekSeconds).toBeUndefined();
+    } finally {
+      Date.now = realNow;
+    }
   });
 
   it('打卡中 getFloatingState 按经过时间动态推进本次/今日/本周时长，避免健康同步回退旧值', () => {

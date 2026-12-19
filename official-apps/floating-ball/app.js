@@ -15,9 +15,11 @@ function render(next) {
   revision++;
   state = next;
   clock.textContent = next.checkedIn ? duration(next.elapsedSeconds) : '待签到';
-  byId('week').max = next.weekTargetSeconds || 1;
-  byId('week').value = next.weekSeconds || 0;
-  byId('summary').textContent = `本周 ${duration(next.weekSeconds || 0)} · ${next.statusLabel}`;
+  const week = byId('week');
+  week.hidden = next.weekSeconds == null;
+  week.max = next.weekTargetSeconds || 1;
+  week.value = next.weekSeconds ?? 0;
+  byId('summary').textContent = `本周 ${week.hidden ? '待同步' : duration(next.weekSeconds)} · ${next.statusLabel}`;
   punch.textContent = next.checkedIn ? '签退' : '签到';
   punch.disabled = pending || next.authenticated === false || (!next.checkedIn && next.networkAllowed === false);
 }

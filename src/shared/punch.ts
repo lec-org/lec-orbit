@@ -953,6 +953,26 @@ export function weeklyFocusSeconds(stats: MyWeeklyStats | null, liveSeconds: num
   return Math.max(0, stats.recordedDurationSeconds + stats.manualAdjustmentSeconds + liveSeconds);
 }
 
+/** 今日专注、托盘和悬浮球共用同一时刻的会话和累计时长。 */
+export function punchClockSummary(attendance: AttendanceSnapshot | null, weekly: MyWeeklyStats | null, nowMs: number) {
+  const checkedIn = Boolean(attendance?.isCheckedIn);
+  const start = attendance?.checkedInAt ? Date.parse(attendance.checkedInAt) : NaN;
+  let elapsedSeconds = 0;
+  if (checkedIn) {
+    elapsedSeconds = Number.isFinite(start)
+      ? Math.max(0, Math.floor((nowMs - start) / 1000))
+      : attendance?.currentSessionSeconds ?? 0;
+  }
+  return {
+    checkedIn,
+    elapsedSeconds,
+    todaySeconds: (attendance?.todayDurationSeconds ?? 0) + elapsedSeconds,
+    weekSeconds: weeklyFocusSeconds(weekly, elapsedSeconds) ?? undefined,
+    weekTargetSeconds: weekly?.targetDurationSeconds ?? attendance?.weekTargetSeconds ?? DEFAULT_WEEK_TARGET_SECONDS,
+    statusLabel: checkedIn ? '专注中' : '未打卡',
+  };
+}
+
 export function formatReadableDuration(totalSeconds: number): string {
   const safe = Math.max(0, Math.floor(totalSeconds));
   const h = Math.floor(safe / 3600);

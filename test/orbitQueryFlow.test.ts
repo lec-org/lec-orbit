@@ -38,7 +38,7 @@ for (const warm of [true, false]) {
       orbitServerOnline: true, orbitAnnouncements: [{ id: '公告' }], orbitNotifications: [{ id: '未读' }],
     });
     expect(f.bridge.system.updateTrayPunch.mock.calls).toEqual([[{ checkedIn: true, elapsedSeconds: 7,
-      todaySeconds: 11, weekSeconds: 28, weekTargetSeconds: 35, networkAllowed: false,
+      todaySeconds: 18, weekSeconds: 24, weekTargetSeconds: 35, networkAllowed: false,
       authenticated: true, statusLabel: '专注中' }, '甲']]);
     expect(f.bridge.storage.setCache).toHaveBeenCalledWith('punch:attendance', state().attendance);
   });

@@ -4,7 +4,7 @@ import { ApprovalState, CaptainPanelKey, GrowthPanelKey, NotificationKind, Orbit
 /** Orbit 全局状态管理（Zustand）：协调身份、配置、弹窗避让与本地缓存。 */
 import { accountScope, orbitQueries, permissionDenied, queryKey } from '@/services/queryCache';
 import { resolveEffectivePermissions } from '@shared/permissions';
-import { DEFAULT_WEEK_TARGET_SECONDS, getCurrentPunchIsoWeek } from '@shared/punch';
+import { getCurrentPunchIsoWeek, punchClockSummary } from '@shared/punch';
 import { create } from 'zustand';
 import { useScheduleStore } from './useScheduleStore';
 import {
@@ -1112,15 +1112,9 @@ export const useOrbitStore = create<OrbitStoreState>((set, get) => ({
           void getOrbitClient().storage.setCache('punch:attendance', nextAttendance);
         }
         void getOrbitClient().system.updateTrayPunch({
-          checkedIn: Boolean(nextAttendance?.isCheckedIn),
-          elapsedSeconds: nextAttendance?.currentSessionSeconds ?? 0,
-          todaySeconds: nextAttendance?.todayDurationSeconds ?? 0,
-          weekSeconds: nextWeekly?.totalDurationSeconds ?? nextAttendance?.weekDurationSeconds ?? 0,
-          weekTargetSeconds:
-            nextWeekly?.targetDurationSeconds ?? nextAttendance?.weekTargetSeconds ?? DEFAULT_WEEK_TARGET_SECONDS,
+          ...punchClockSummary(nextAttendance, nextWeekly, Date.now()),
           networkAllowed: nextNetwork ? nextNetwork.allowed : true,
           authenticated: get().auth.authenticated,
-          statusLabel: nextAttendance?.isCheckedIn ? '专注中' : '未打卡',
         }, get().auth.profile?.subject ?? null);
         set({
           punchLoading: false,
@@ -1213,14 +1207,9 @@ export const useOrbitStore = create<OrbitStoreState>((set, get) => ({
       const orbit = getOrbitClient();
       void orbit.storage.setCache('punch:attendance', snapshot);
       void orbit.system.updateTrayPunch({
-        checkedIn: snapshot.isCheckedIn,
-        elapsedSeconds: snapshot.currentSessionSeconds ?? 0,
-        todaySeconds: snapshot.todayDurationSeconds,
-        weekSeconds: weeklyStats?.totalDurationSeconds ?? snapshot.weekDurationSeconds ?? 0,
-        weekTargetSeconds: weeklyStats?.targetDurationSeconds ?? snapshot.weekTargetSeconds ?? DEFAULT_WEEK_TARGET_SECONDS,
+        ...punchClockSummary(snapshot, weeklyStats, Date.now()),
         networkAllowed: networkStatus?.allowed ?? true,
         authenticated: true,
-        statusLabel: snapshot.isCheckedIn ? '专注中' : '未打卡',
       }, subject);
       void get().refreshPunchData({ afterWrite: true });
     }
@@ -1429,15 +1418,9 @@ export const useOrbitStore = create<OrbitStoreState>((set, get) => ({
       });
       void getOrbitClient().storage.setCache('punch:attendance', nextAttendance);
       void getOrbitClient().system.updateTrayPunch({
-        checkedIn: true,
-        elapsedSeconds: nextAttendance.currentSessionSeconds ?? 0,
-        todaySeconds: nextAttendance.todayDurationSeconds ?? 0,
-        weekSeconds: latest.weeklyStats?.totalDurationSeconds ?? nextAttendance.weekDurationSeconds ?? 0,
-        weekTargetSeconds:
-          latest.weeklyStats?.targetDurationSeconds ?? nextAttendance.weekTargetSeconds ?? DEFAULT_WEEK_TARGET_SECONDS,
+        ...punchClockSummary(nextAttendance, latest.weeklyStats, Date.now()),
         networkAllowed: nextNetwork ? nextNetwork.allowed : true,
         authenticated: true,
-        statusLabel: '专注中',
       }, latest.auth.profile?.subject ?? null);
 
       if (res.environment?.wifiFingerprintEnabled) {
