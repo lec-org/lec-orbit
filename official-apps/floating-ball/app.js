@@ -69,11 +69,25 @@ punch.onclick = async () => {
 };
 refresh.onclick = () => { report(''); void reload(); };
 const unsubscribe = sdk.floating.onStateChanged(render);
-const offDue = sdk.reminders.onDue(event => report(event.title));
+const due = byId('due');
+const reminders = new Map();
+let reminderTimer;
+const offDue = sdk.reminders.onDue(({ id, title }) => {
+  reminders.set(id, title);
+  due.hidden = false;
+  due.textContent = [...reminders.values()].join(' · ');
+  clearTimeout(reminderTimer);
+  reminderTimer = setTimeout(() => {
+    reminders.clear();
+    due.hidden = true;
+    due.textContent = '';
+  }, 30_000);
+});
 document.addEventListener('visibilitychange', syncClock);
 window.onpagehide = () => {
   revision++;
   clearInterval(timer);
+  clearTimeout(reminderTimer);
   document.removeEventListener('visibilitychange', syncClock);
   unsubscribe();
   offDue();

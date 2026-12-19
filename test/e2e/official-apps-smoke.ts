@@ -1,6 +1,6 @@
 // Run bun run build. Bundle test as CommonJS with electron external.
 // Run Electron with ORBIT_OVERLAY_TEST_DIR pointing to the temporary output, ORBIT_TEST_ROOT to repo.
-import { app, BrowserWindow, dialog, session } from 'electron';
+import { app, BrowserWindow, dialog, nativeTheme, session } from 'electron';
 import { strict as assert } from 'node:assert';
 import { join } from 'node:path';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -101,11 +101,22 @@ app.whenReady().then(async () => {
     await until('document.getElementById("primary").textContent === "签到" && document.getElementById("primary").disabled');
     assert(!checkedIn);
     assert.match(confirmation, /远程签退.*最后一次确认有效/);
+    for (const [id, title] of [['water', '该喝水啦'], ['sit', '该活动啦'], ['water', '该喝水啦']]) {
+      wc.send('orbit:sdk:event:reminder', { id, title });
+    }
+    await until('document.getElementById("due").innerText === "该喝水啦 · 该活动啦"');
     assert.equal(await run('document.getElementById("status").textContent'), '已按最后有效时间结算');
+    for (const theme of ['dark', 'light'] as const) {
+      nativeTheme.themeSource = theme;
+      await until(`matchMedia('(prefers-color-scheme: ${theme})').matches`);
+      assert(await run('document.getElementById("status").getBoundingClientRect().bottom <= innerHeight'));
+      assert(await run('document.documentElement.scrollWidth <= innerWidth'));
+    }
     await run('document.getElementById("water").click()');
     await until('document.getElementById("status").textContent.includes("45")');
     await run('document.getElementById("action").value="cancel";document.getElementById("water").click()');
     await until('document.getElementById("status").textContent.includes("取消")');
+    assert.equal(await run('document.getElementById("due").innerText'), '该喝水啦 · 该活动啦');
   } else {
     await until('document.querySelector("#foods button") !== null');
     await run('document.querySelector("#foods button").click()');
