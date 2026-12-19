@@ -1129,7 +1129,9 @@ function registerIpcHandlers(): void {
   ipcMain.handle('orbit:hub:uninstall', async (_e, rawAppId) => {
     const appId = MiniAppIdSchema.parse(rawAppId);
     miniAppContainerManager.close(appId);
-    if (authService.getState().authenticated) miniAppContainerManager.reminders.cancelAll(appId);
+    if (appId === 'orbit-floating-ball' && authService.getState().authenticated) {
+      miniAppContainerManager.reminders.cancelAll(appId);
+    }
     await miniAppPackageManager.uninstall(appId);
   });
 

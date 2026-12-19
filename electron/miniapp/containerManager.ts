@@ -167,15 +167,21 @@ export class MiniAppContainerManager {
       return;
     }
     const inst = this.instances.get(appId);
+    const win = inst?.standaloneWindow;
     if (inst?.overlayDispatch && inst.manifest.permissions.scopes.includes('reminders.schedule') &&
-        !inst.loading && !inst.error && !inst.view.webContents.isDestroyed()) {
+        win && !win.isDestroyed() && win.isVisible() && !win.isMinimized() && win.getBounds().width > 80 &&
+        !inst.loading && !inst.error && !inst.view.webContents.isDestroyed() && !inst.view.webContents.isCrashed()) {
       inst.view.webContents.send('orbit:sdk:event:reminder', reminder);
     } else if (Notification.isSupported()) {
       new Notification({ title: 'Orbit · ' + reminder.title, body: reminder.body ?? '' }).show();
     }
-  });
+  }, Date.now, () => this.deps.onToastRequested({
+    appId: 'orbit-floating-ball', appName: '悬浮球', tone: 'warning',
+    message: '本地提醒存档损坏，原文件已备份。请重新设置提醒。',
+  }));
 
   closeOverlays(): void {
+    for (const check of this.overlayChecks.values()) check.abort(new Error(MINIAPP_INSTALL_CANCELLED_MESSAGE));
     for (const inst of this.instances.values()) if (inst.overlayDispatch) this.close(inst.appId);
   }
 
