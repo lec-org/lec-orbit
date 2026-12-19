@@ -1,4 +1,6 @@
 import { MiniAppInstallStage, MiniAppKind } from '../../src/shared/business-enums';
+import { OfficialFloating } from '../officialFloating';
+import type { FloatingBallState, FloatingPunchAction, FloatingPunchResult } from '../../src/shared/ipc';
 import { OfficialPet } from '../officialPet';
 import { verifyOfficialOverlay } from '../officialOverlay';
 import { MiniAppReminderScheduler } from '../reminders/miniAppReminderScheduler';
@@ -87,6 +89,7 @@ interface ActiveProtocolTarget {
 }
 
 interface RunningMiniAppInstance {
+  floating?: OfficialFloating;
   pet?: OfficialPet;
   overlayDispatch?: ReturnType<typeof createOverlay>['dispatch'];
   appId: string;
@@ -115,6 +118,8 @@ export interface ContainerManagerDeps {
   packageManager: MiniAppPackageManager;
   localDb: LocalDB;
   getScopeKey: () => string;
+  getFloatingState: () => FloatingBallState;
+  submitPunch: (action: FloatingPunchAction) => Promise<FloatingPunchResult> | FloatingPunchResult;
   getAuthState: () => AuthState;
   getOrbitApiToken: () => Promise<string | null>;
   getMainWindow: () => BrowserWindow | null;
@@ -168,6 +173,7 @@ export class MiniAppContainerManager {
     }
     const inst = this.instances.get(appId);
     if (inst?.overlayDispatch && inst.manifest.permissions.scopes.includes('reminders.schedule') &&
+        inst.standaloneWindow?.isVisible() && inst.standaloneWindow.getContentSize()[0] > 80 &&
         !inst.loading && !inst.error && !inst.view.webContents.isDestroyed()) {
       inst.view.webContents.send('orbit:sdk:event:reminder', reminder);
     } else if (Notification.isSupported()) {
@@ -182,6 +188,13 @@ export class MiniAppContainerManager {
       type: 'question', title: 'Orbit', message, buttons: ['取消', '确认'], defaultId: 0, cancelId: 0,
     });
     return result.response === 1 && !win.isDestroyed() && this.instances.get(inst.appId) === inst;
+  }
+
+  broadcastFloatingState(state: FloatingBallState): void {
+    const inst = this.instances.get('orbit-floating-ball');
+    if (inst?.floating && this.currentUser() && !inst.view.webContents.isDestroyed()) {
+      inst.view.webContents.send('orbit:sdk:event:floating', OfficialFloating.summary(state));
+    }
   }
 
   closeOverlays(): void {
@@ -335,6 +348,20 @@ export class MiniAppContainerManager {
           !inst.manifest.permissions.scopes.includes(scope)) throw new Error('未授权的官方应用调用');
       return inst;
     };
+
+    const floating = (event: Electron.IpcMainInvokeEvent) => {
+      const inst = officialCaller(event, 'orbit-floating-ball', 'attendance.punch');
+      return inst.floating ??= new OfficialFloating({
+        getUserId: () => this.instances.get(inst.appId) === inst ? this.currentUser() : null,
+        getFloatingState: this.deps.getFloatingState,
+        submitPunch: this.deps.submitPunch,
+        showMainWindow: this.deps.showMainWindow,
+        confirm: message => this.confirmOverlay(inst, message),
+      });
+    };
+    ipcMain.handle('orbit:sdk:floating:state', event => floating(event).getState());
+    ipcMain.handle('orbit:sdk:floating:punch', (event, action) => floating(event).submitPunch(action));
+    ipcMain.handle('orbit:sdk:floating:openMain', event => floating(event).openMain());
 
     const pet = (event: Electron.IpcMainInvokeEvent) => {
       const inst = officialCaller(event, 'orbit-desktop-pet', 'pet.feed');

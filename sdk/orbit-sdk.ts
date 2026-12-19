@@ -223,6 +223,16 @@ export interface OrbitEnvInfo {
   orbitVersion: string;
 }
 
+export interface OrbitAttendanceSummary {
+  checkedIn: boolean;
+  elapsedSeconds: number;
+  weekSeconds?: number;
+  weekTargetSeconds?: number;
+  networkAllowed?: boolean;
+  authenticated?: boolean;
+  statusLabel: string;
+}
+
 export interface OrbitReminder {
   id: string;
   intervalMinutes: number;
@@ -243,6 +253,12 @@ export interface OrbitSDK {
       foods: Array<{ id: string; name: string; costCoins: number }> }>;
     feedPet(foodId: string, requestKey: string): Promise<{ profile: { level: number; satiety: number };
       coinBalance: number; alreadyProcessed: boolean; reaction: { speech: string } }>;
+  };
+  floating: {
+    getState(): Promise<OrbitAttendanceSummary>;
+    submitPunch(action: 'checkIn' | 'checkOut'): Promise<{ ok: boolean; checkedIn?: boolean; message?: string }>;
+    openMain(): Promise<void>;
+    onStateChanged(listener: (input: OrbitAttendanceSummary) => void): () => void;
   };
   overlay: {
     close(): Promise<void>;
@@ -332,6 +348,12 @@ function createBrowserFallbackSDK(): OrbitSDK {
     pet: {
       getPetProfile: async () => { throw new Error('需要 Orbit 桌面端'); },
       feedPet: async () => { throw new Error('需要 Orbit 桌面端'); },
+    },
+    floating: {
+      getState: async () => { throw new Error('需要 Orbit 桌面端'); },
+      submitPunch: async () => { throw new Error('需要 Orbit 桌面端'); },
+      openMain: async () => {},
+      onStateChanged: () => () => {},
     },
     overlay: {
       close: async () => {},

@@ -1,0 +1,102 @@
+// Run bun run build. Bundle test as CommonJS with electron external.
+// Run Electron with ORBIT_OVERLAY_TEST_DIR pointing to the temporary output, ORBIT_TEST_ROOT to repo.
+import { app, BrowserWindow, dialog, session } from 'electron';
+import { strict as assert } from 'node:assert';
+import { join } from 'node:path';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { MiniAppContainerManager, registerMiniAppProtocolScheme } from '../../electron/miniapp/containerManager';
+import { OrbitAppManifestSchema } from '../../src/shared/miniapp';
+
+const dir = process.env.ORBIT_OVERLAY_TEST_DIR;
+if (!dir || !process.env.ORBIT_TEST_ROOT) throw new Error('Missing isolated test paths');
+const dist = join(process.env.ORBIT_TEST_ROOT, 'official-apps', 'dist');
+app.setPath('userData', dir);
+registerMiniAppProtocolScheme();
+const log: string[] = [];
+const finish = (message: string, code: number) => {
+  writeFileSync(join(dir, 'result.txt'), [...log, message].join('\n'));
+  app.exit(code);
+};
+setTimeout(() => finish('Timeout', 1), 12000);
+app.on('window-all-closed', () => {});
+app.whenReady().then(async () => {
+  const floating = process.env.ORBIT_TEST_APP === 'floating-ball';
+  const appId = floating ? 'orbit-floating-ball' : 'orbit-desktop-pet';
+  const installDir = join(dist, appId.slice(6));
+  const manifest = OrbitAppManifestSchema.parse(JSON.parse(readFileSync(join(installDir, 'orbit.manifest.json'), 'utf8')));
+  const sha256 = createHash('sha256').update(readFileSync(join(dist, appId + '.lecapp'))).digest('hex');
+  const record = { appId, installDir, manifest, sha256 };
+  let checkedIn = false;
+  const manager = new MiniAppContainerManager({
+    getFloatingState: () => ({ checkedIn, elapsedSeconds: 120, weekSeconds: 120, weekTargetSeconds: 3600,
+      authenticated: true, networkAllowed: true, statusLabel: 'test' }),
+    submitPunch: (action: string) => {
+      assert.equal(action, 'checkIn');
+      checkedIn = true;
+      return { ok: true, message: 'OK' };
+    },
+    getMainWindow: () => null,
+    getAuthState: () => ({ authenticated: true, profile: { subject: 'test' } }),
+    getScopeKey: () => 'test',
+    getOrbitApiToken: async () => 'mock-token',
+    packageManager: {
+      getInstalled: () => record, findBuiltin: () => null,
+      mountInstalledDir() {}, releaseInstalledDir: async () => {},
+    },
+    localDb: { getAppPref: () => ({}), setAppPref() {} },
+    miniAppPreloadPath: join(process.env.ORBIT_TEST_ROOT!, 'out/preload/miniAppPreload.js'),
+  } as any);
+  manager.registerSdkIpcHandlers();
+  session.fromPartition('orbit-overlay-' + appId).webRequest.onBeforeRequest(
+    { urls: ['http://*/*', 'https://*/*'] }, (_, cb) => cb({ cancel: true }));
+  dialog.showMessageBox = async () => ({ response: 1, checkboxChecked: false });
+  let feeds = 0;
+  globalThis.fetch = async (url, init) => {
+    const path = new URL(String(url)).pathname;
+    if (path.endsWith('/overlay-release')) return Response.json({ sha256 });
+    if (path.endsWith('/feed')) {
+      assert.equal(JSON.parse(String(init?.body)).foodId, 'snack');
+      feeds++;
+    }
+    return Response.json({ profile: { userId: 'test', level: 2, satiety: 12 + feeds }, coinBalance: 30 - feeds,
+      foods: [{ id: 'snack', name: 'Snack', costCoins: 1 }], reaction: { speech: 'Yum' } });
+  };
+  await manager.launch({ appId });
+  const win = BrowserWindow.getAllWindows()[0];
+  const wc = (win.contentView.children[0] as Electron.WebContentsView).webContents;
+  wc.on('console-message', e => log.push(e.message));
+  wc.on('preload-error', (_, __, error) => log.push(error.message));
+  const run = (script: string) => wc.executeJavaScript(script);
+  async function until(condition: string) {
+    for (let i = 0; i < 60; i++) {
+      await new Promise(resolve => setTimeout(resolve, 50));
+      if (await run(condition)) return;
+    }
+    throw new Error(condition + ' failed: ' + await run('document.body?.innerText'));
+  }
+  if (floating) {
+    await until('!document.getElementById("primary").disabled');
+    await run('document.getElementById("primary").click()');
+    await until('document.getElementById("primary").textContent === "签退"');
+    assert(checkedIn);
+    await run('document.getElementById("water").click()');
+    await until('document.getElementById("status").textContent.includes("45")');
+    await run('document.getElementById("action").value="cancel";document.getElementById("water").click()');
+    await until('document.getElementById("status").textContent.includes("取消")');
+  } else {
+    await until('document.querySelector("#foods button") !== null');
+    await run('document.querySelector("#foods button").click()');
+    await until('document.getElementById("status").textContent === "Yum"');
+    assert.equal(feeds, 1);
+  }
+  await run('document.getElementById("toggle").click()');
+  await until('document.body.classList.contains("compact")');
+  assert.deepEqual(win.getContentSize(), [80, 80]);
+  await run('document.getElementById("toggle").click()');
+  await until('!document.body.classList.contains("compact")');
+  assert.deepEqual(win.getContentSize(), [296, 300]);
+  manager.closeOverlays();
+  assert(win.isDestroyed());
+  finish('PASS Electron ' + process.versions.electron + ' ' + appId, 0);
+}).catch(error => finish(String(error.stack), 1));

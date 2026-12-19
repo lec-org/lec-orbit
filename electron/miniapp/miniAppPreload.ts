@@ -196,6 +196,16 @@ const orbitSDK = {
     getPetProfile: () => ipcRenderer.invoke('orbit:sdk:pet:profile'),
     feedPet: (food: string, key: string) => ipcRenderer.invoke('orbit:sdk:pet:feed', food, key),
   },
+  floating: {
+    getState: () => ipcRenderer.invoke('orbit:sdk:floating:state'),
+    submitPunch: (action: string) => ipcRenderer.invoke('orbit:sdk:floating:punch', action),
+    openMain: () => ipcRenderer.invoke('orbit:sdk:floating:openMain'),
+    onStateChanged: (listener: (input: unknown) => void) => {
+      const wrapped = (_: Electron.IpcRendererEvent, input: unknown) => listener(input);
+      ipcRenderer.on('orbit:sdk:event:floating', wrapped);
+      return () => ipcRenderer.removeListener('orbit:sdk:event:floating', wrapped);
+    },
+  },
   overlay: {
     close: () => ipcRenderer.invoke('orbit:sdk:overlay:close'),
     startDrag: () => ipcRenderer.invoke('orbit:sdk:overlay', { action: 'startDrag' }),

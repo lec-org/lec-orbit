@@ -165,6 +165,7 @@ export class WindowManager {
     healthStorageDir?: string,
     private readonly capsules?: CapsuleManager,
     private readonly capsuleHealth?: CapsuleHealth,
+    private readonly onFloatingState?: (state: FloatingBallState) => void,
   ) {
     this.docLastUrl = getOrbitEndpoints().docWebUrl;
     if (capsules) {
@@ -1710,7 +1711,9 @@ export class WindowManager {
   }
 
   private emitFloatingState(): void {
-    safeSendToWindow(this.floatingWindow, 'orbit:floating:stateChanged', this.getFloatingState());
+    const state = this.getFloatingState();
+    safeSendToWindow(this.floatingWindow, 'orbit:floating:stateChanged', state);
+    this.onFloatingState?.(state);
   }
 
   /** 当浮窗隐藏且主窗可见时，将到期的喝水/久坐提醒转发给主窗轻 Toast。 */

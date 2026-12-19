@@ -560,6 +560,30 @@ function registerScheduleIpcHandlers(): void {
   });
 }
 
+const FloatingPunchActionSchema = z.enum(['checkIn', 'checkOut']);
+function submitQuickPunch(raw: unknown): FloatingPunchResult | Promise<FloatingPunchResult> {
+  const action = FloatingPunchActionSchema.parse(raw);
+  const auth = authService.getState();
+  if (!auth.authenticated) return { ok: false, message: '请先在主窗口登录。' };
+  if (pendingQuickPunchRequests.size) return { ok: false, message: '考勤正在处理中。' };
+  const mainWin = windowManager.getMainWindow();
+  if (!mainWin || mainWin.webContents.isDestroyed()) {
+    return { ok: false, message: '主窗口未就绪，请打开主窗口重试。' };
+  }
+  const requestId = `qp-${Date.now()}-${++quickPunchSeq}`;
+  const request: QuickPunchRequest = { requestId, action, subject: auth.profile?.subject ?? null };
+  return new Promise<FloatingPunchResult>((resolve) => {
+    const timer = setTimeout(() => {
+      settlePendingQuickPunch(requestId, {
+        ok: false,
+        message: '暂未确认考勤结果，再操作时会先核对状态。',
+      });
+    }, QUICK_PUNCH_REPLY_TIMEOUT_MS);
+    pendingQuickPunchRequests.set(requestId, { resolve, timer });
+    safeSendToWindow(mainWin, 'orbit:system:quickPunch', request);
+  });
+}
+
 function registerIpcHandlers(): void {
   ipcMain.handle('orbit:auth:getState', () => authService.getState());
   ipcMain.handle('orbit:auth:retryRestore', () => authService.restoreSession());
@@ -1001,29 +1025,7 @@ function registerIpcHandlers(): void {
     });
   });
 
-  const FloatingPunchActionSchema = z.enum(['checkIn', 'checkOut']);
-  ipcMain.handle('orbit:floating:submitPunch', (_event, raw): FloatingPunchResult | Promise<FloatingPunchResult> => {
-    const action = FloatingPunchActionSchema.parse(raw);
-    const auth = authService.getState();
-    if (!auth.authenticated) return { ok: false, message: '请先在主窗口登录。' };
-    if (pendingQuickPunchRequests.size) return { ok: false, message: '考勤正在处理中。' };
-    const mainWin = windowManager.getMainWindow();
-    if (!mainWin || mainWin.webContents.isDestroyed()) {
-      return { ok: false, message: '主窗口未就绪，请打开主窗口重试。' };
-    }
-    const requestId = `qp-${Date.now()}-${++quickPunchSeq}`;
-    const request: QuickPunchRequest = { requestId, action, subject: auth.profile?.subject ?? null };
-    return new Promise<FloatingPunchResult>((resolve) => {
-      const timer = setTimeout(() => {
-        settlePendingQuickPunch(requestId, {
-          ok: false,
-          message: '暂未确认考勤结果，再操作时会先核对状态。',
-        });
-      }, QUICK_PUNCH_REPLY_TIMEOUT_MS);
-      pendingQuickPunchRequests.set(requestId, { resolve, timer });
-      safeSendToWindow(mainWin, 'orbit:system:quickPunch', request);
-    });
-  });
+  ipcMain.handle('orbit:floating:submitPunch', (_event, raw) => submitQuickPunch(raw));
   ipcMain.handle('orbit:floating:openMain', () => {
     windowManager.setFloatingBallExpanded(false, { immediate: true });
     windowManager.showMainWindow();
@@ -1521,6 +1523,7 @@ app.whenReady().then(async () => {
     userDataDir,
     docCapsule?.manager,
     docCapsule?.health,
+    (state) => miniAppContainerManager?.broadcastFloatingState(state),
   );
   capsuleRegistry?.start();
 
@@ -1547,6 +1550,8 @@ app.whenReady().then(async () => {
     getAuthState: () => authService.getState(),
     getOrbitApiToken: () => authService.getApiToken('orbit'),
     getMainWindow: () => windowManager.getMainWindow(),
+    getFloatingState: () => windowManager.getFloatingState(),
+    submitPunch: submitQuickPunch,
     showMainWindow: () => windowManager.showMainWindow(),
     mainPreloadPath: preloadPath,
     miniAppPreloadPath,
