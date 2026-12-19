@@ -8,6 +8,8 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { DocRecentItem, WeeklyDraftRecord } from '../../src/shared/ipc';
+import { getOrbitEndpoints } from '../../src/shared/env';
+import { recentDocPages } from '../doc/docRoute';
 import {
   OrbitAppManifestSchema,
   type InstalledMiniAppRecord,
@@ -60,6 +62,7 @@ interface SqliteStatementLike {
   run: (...params: unknown[]) => unknown;
   get: (...params: unknown[]) => Record<string, unknown> | null | undefined;
   all: (...params: unknown[]) => Array<Record<string, unknown>>;
+  iterate: (...params: unknown[]) => Iterable<Record<string, unknown>>;
 }
 
 interface SqliteDatabaseLike {
@@ -407,6 +410,16 @@ export class LocalDB implements CapsulePersistencePort {
         `);
       });
     }
+
+    if (version < 7) {
+      // 旧缓存中的标题可能属于上一篇文档。保留访问地址和时间，重新访问后再以标题参与搜索。
+      this.withWriteTx(() => {
+        this.db!.exec(`
+          ALTER TABLE doc_recents ADD COLUMN title_confirmed INTEGER NOT NULL DEFAULT 0;
+          PRAGMA user_version = 7;
+        `);
+      });
+    }
   }
 
   /** SQLite 的临时内存库也不能提供跨重启的防重放下限。 */
@@ -623,43 +636,34 @@ export class LocalDB implements CapsulePersistencePort {
     this.withWriteTx(() => {
       this.db!
         .prepare(
-          `INSERT INTO doc_recents (scope, url, title, visited_at)
-           VALUES (?, ?, ?, ?)
-           ON CONFLICT(scope, url) DO UPDATE SET title = excluded.title, visited_at = excluded.visited_at`,
+          `INSERT INTO doc_recents (scope, url, title, visited_at, title_confirmed)
+           VALUES (?, ?, ?, ?, 1)
+           ON CONFLICT(scope, url) DO UPDATE SET title = excluded.title, visited_at = excluded.visited_at, title_confirmed = 1`,
         )
         .run(scope, url, cleanTitle, now);
     });
   }
 
   listDocRecents(scope: string, query?: string, limit = 12): DocRecentItem[] {
-    const q = (query ?? '').trim().toLowerCase();
+    return recentDocPages(this.docVisits(scope), getOrbitEndpoints().docWebUrl, query, limit);
+  }
+
+  /** 按访问顺序逐条取，凑满有效文档即停止；旧的首页和登录页不占名额。 */
+  private *docVisits(scope: string): Iterable<DocRecentItem> {
     if (!this.db) {
-      return [...this.memoryRecents.entries()]
+      yield* [...this.memoryRecents.entries()]
         .filter(([k]) => k.startsWith(`${scope}::`))
         .map(([, item]) => item)
-        .filter((item) => !q || item.title.toLowerCase().includes(q) || item.url.toLowerCase().includes(q))
-        .sort((a, b) => b.visitedAt - a.visitedAt)
-        .slice(0, limit);
+        .reverse().sort((a, b) => b.visitedAt - a.visitedAt);
+      return;
     }
-    const rows = q
-      ? this.db
-          .prepare(
-            `SELECT url, title, visited_at FROM doc_recents
-             WHERE scope = ? AND (lower(title) LIKE ? OR lower(url) LIKE ?)
-             ORDER BY visited_at DESC LIMIT ?`,
-          )
-          .all(scope, `%${q}%`, `%${q}%`, limit)
-      : this.db
-          .prepare(
-            `SELECT url, title, visited_at FROM doc_recents
-             WHERE scope = ? ORDER BY visited_at DESC LIMIT ?`,
-          )
-          .all(scope, limit);
-    return rows.map((row) => ({
-      url: String(row.url),
-      title: String(row.title),
-      visitedAt: Number(row.visited_at),
-    }));
+    const rows = this.db.prepare(
+      `SELECT url, CASE WHEN title_confirmed = 1 THEN title ELSE '' END AS title, visited_at
+       FROM doc_recents WHERE scope = ? ORDER BY visited_at DESC, rowid DESC`,
+    ).iterate(scope);
+    for (const row of rows) {
+      yield { url: String(row.url), title: String(row.title), visitedAt: Number(row.visited_at) };
+    }
   }
 
   listInstalledApps(): InstalledMiniAppRecord[] {

@@ -20,8 +20,8 @@ test('LocalDB 支持按 scope 隔离 SWR 缓存、周报草稿与 LecDoc 最近�
     db.saveWeeklyDraft(scopeA, '2026-W47', '本周完成 Orbit Stage 1A');
     assert.equal(db.getWeeklyDraft(scopeA, '2026-W47')?.content, '本周完成 Orbit Stage 1A');
 
-    db.recordDocVisit(scopeA, 'https://doc.lecspace.top/s/onboarding', '新人入场手册');
-    db.recordDocVisit(scopeA, 'https://doc.lecspace.top/s/deploy', '校园生产部署指南');
+    db.recordDocVisit(scopeA, 'https://doc.lecspace.top/wiki/AbC123xYz9', '新人入场手册');
+    db.recordDocVisit(scopeA, 'https://doc.lecspace.top/wiki/D0cPage002', '校园生产部署指南');
     const filtered = db.listDocRecents(scopeA, '部署');
     assert.equal(filtered.length, 1);
     assert.equal(filtered[0]?.title, '校园生产部署指南');
@@ -37,7 +37,42 @@ test('LocalDB 支持按 scope 隔离 SWR 缓存、周报草稿与 LecDoc 最近�
   }
 });
 
-test('从第五版迁移至第六版，旧缓存、策略信封与制品跨重启保留', () => {
+test('升级旧版文档访问记录后保留链接与时间，不按错配标题搜索，重访后恢复标题', () => {
+  const { Database } = require('bun:sqlite');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'orbit-doc-v6-'));
+  const url = 'https://doc.lecspace.top/wiki/D0cPage002';
+  const legacy = new Database(path.join(dir, 'orbit.db'));
+  legacy.exec(`BEGIN;
+               CREATE TABLE doc_recents (scope TEXT, url TEXT, title TEXT, visited_at INTEGER, PRIMARY KEY (scope, url));
+               PRAGMA user_version=6;`);
+  const insert = legacy.query('INSERT INTO doc_recents VALUES (?, ?, ?, ?)');
+  insert.run('甲', url, '上一篇', 123);
+  for (let i = 0; i < 12; i++) {
+    insert.run('甲', `https://doc.lecspace.top/s/${i}`, '工作区', 124 + i);
+  }
+  legacy.exec('COMMIT');
+  legacy.close();
+  let db = new LocalDB(dir);
+  try {
+    assert.deepEqual(db.listDocRecents('甲'), [{ url, title: '文档 D0cPage002', visitedAt: 123 }]);
+    assert.deepEqual(db.listDocRecents('甲', '上一篇'), []);
+    assert.equal(db.listDocRecents('甲', 'D0cPage002').length, 1);
+    db.recordDocVisit('甲', url, '会议纪要');
+    db.close();
+    db = new LocalDB(dir);
+    assert.equal(db.listDocRecents('甲', '会议')[0]?.title, '会议纪要');
+    db.recordDocVisit('甲', url + '?q=1#next', '新版总结');
+    assert.equal(db.listDocRecents('甲').length, 1);
+    assert.equal(db.listDocRecents('甲')[0]?.url, url + '?q=1#next');
+    assert.deepEqual(db.listDocRecents('甲', '会议'), []);
+    assert.deepEqual(db.listDocRecents('乙'), []);
+  } finally {
+    db.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('从第五版升级，旧缓存、策略信封与制品跨重启保留', () => {
   const { Database } = require('bun:sqlite');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'orbit-v5-'));
   const file = path.join(dir, 'orbit.db');
@@ -46,7 +81,7 @@ test('从第五版迁移至第六版，旧缓存、策略信封与制品跨重�
     db.setCache('旧账号', '旧记录', 5);
     db.close();
     const legacy = new Database(file);
-    legacy.exec('DROP TABLE capsule_channels; DROP TABLE capsule_artifacts; PRAGMA user_version=5;');
+    legacy.exec('DROP TABLE capsule_channels; DROP TABLE capsule_artifacts; ALTER TABLE doc_recents DROP COLUMN title_confirmed; PRAGMA user_version=5;');
     legacy.close();
     db = new LocalDB(dir);
     assert.equal(db.isPersistent(), true);
@@ -81,7 +116,7 @@ test('从第五版迁移至第六版，旧缓存、策略信封与制品跨重�
     assert.deepEqual(db.listCapsuleArtifacts(scope), [record]);
     assert.equal(db.getCapsuleChannel({ ...scope, environment: 'production' }), null);
     const upgraded = new Database(file);
-    assert.equal(upgraded.query('PRAGMA user_version').get().user_version, 6);
+    assert.equal(upgraded.query('PRAGMA user_version').get().user_version, 7);
     upgraded.close();
   } finally {
     db.close();

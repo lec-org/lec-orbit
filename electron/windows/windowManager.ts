@@ -34,7 +34,7 @@ import type {
 } from '../../src/shared/ipc';
 import { DEFAULT_WEEK_TARGET_SECONDS } from '../../src/shared/punch';
 import { ORBIT_SHARED_PARTITION } from '../auth/authService';
-import { buildDocThemeSyncScript, isDocPageRoute } from '../doc/docRoute';
+import { buildDocThemeSyncScript, docPageSlug } from '../doc/docRoute';
 import type { LocalDocHost } from '../doc/localDocHost';
 import { HealthReminderTimer } from '../reminders/healthReminderTimer';
 import type { ConfigStore } from '../storage/configStore';
@@ -135,6 +135,7 @@ export class WindowManager {
   private docLastAppliedBounds: DocBounds | null = null;
   private docLastBorderRadius: number | null = null;
   private docLastUrl: string;
+  private pendingDocUrl?: string;
   private docTitle = 'LecDoc';
   private docLoading = false;
   private docHibernated = false;
@@ -148,6 +149,7 @@ export class WindowManager {
   private boundsSaveTimer: NodeJS.Timeout | null = null;
   private isQuitting = false;
   private recordingShortcut = false;
+  onShortcutRecordingChanged?: (recording: boolean) => void;
   private readonly docStateListeners = new Set<(state: DocViewState) => void>();
 
   constructor(
@@ -219,11 +221,26 @@ export class WindowManager {
   }
 
   updateDocPageContext(ctx: DocPageContext | null): void {
-    this.docPageContext = ctx;
-    if (ctx?.pageTitle) {
-      this.docTitle = ctx.pageTitle;
+    if (ctx) {
+      const wc = this.docView?.webContents;
+      if (!wc || wc.isDestroyed() || this.docSessionResetPending) return;
+      // SPA 切页时 did-stop-loading 可能已经拿到新地址，但窗口标题仍属于上一篇。
+      // 只在 LecDoc 返回的页面标识与当前主框架一致时，将标题和链接一起写入。
+      const url = wc.getURL();
+      if (!ctx.pageSlug || !this.isDocAppOrigin(url) || docPageSlug(url) !== ctx.pageSlug) return;
+      this.recordDocVisit(url, ctx);
     }
+    this.docPageContext = ctx;
     this.emitDocState();
+  }
+
+  private recordDocVisit(url: string, ctx: DocPageContext): void {
+    if (!ctx.pageTitle?.trim()) return;
+    try {
+      this.localDb.recordDocVisit(this.getScopeKey(), this.localDocHost.toCanonicalUrl(url), ctx.pageTitle);
+    } catch (error) {
+      console.warn('[Orbit] 无法保存最近文档', error);
+    }
   }
 
   onAuthSessionUpdated(authenticated: boolean): void {
@@ -447,7 +464,7 @@ export class WindowManager {
       hibernated: this.docHibernated,
       overlayHidden: this.docOverlayHidden,
       url: this.localDocHost.toCanonicalUrl(rawUrl),
-      title: this.docTitle,
+      title: this.docPageContext?.pageTitle || this.docTitle,
       canGoBack: Boolean(wc && !wc.isDestroyed() && wc.navigationHistory.canGoBack()),
       canGoForward: Boolean(wc && !wc.isDestroyed() && wc.navigationHistory.canGoForward()),
       loading: this.docLoading || this.docPreparing,
@@ -590,7 +607,7 @@ export class WindowManager {
       // 必须先置空主窗引用再销毁子视图，避免 destroyDocView -> emitDocState 向已销毁窗口发送 IPC 抛 Object has been destroyed
       this.mainWindow = null;
       this.mainWindowReady = false;
-      this.recordingShortcut = false;
+      this.setShortcutRecording(false);
       this.destroyDocView(false);
       this.blog.destroy();
       this.syncFloatingBallVisibility();
@@ -637,17 +654,22 @@ export class WindowManager {
     this.mainWindow.focus();
   }
 
+  get isRecordingShortcut(): boolean { return this.recordingShortcut; }
+
+  get hasDocDialog(): boolean { return this.docActive && this.docInnerOverlay; }
+
   setShortcutRecording(recording: boolean): void {
     if (this.recordingShortcut === recording) return;
     const win = this.mainWindow;
-    if (!win || win.isDestroyed() || (recording && !win.isFocused())) return;
-    win.webContents.setIgnoreMenuShortcuts(recording);
+    if (recording && (!win || win.isDestroyed() || !win.isFocused())) return;
+    if (win && !win.isDestroyed() && !win.webContents.isDestroyed()) win.webContents.setIgnoreMenuShortcuts(recording);
     this.recordingShortcut = recording;
+    if (!this.isQuitting) this.onShortcutRecordingChanged?.(recording);
   }
 
   toggleMainWindow(): void {
-    // 录制期间仍保留原键的系统注册，但不执行其动作。
-    if (this.recordingShortcut) return;
+    // 录制期间忽略尚未派发的按键和仍在检测的多键组合。
+    if (this.recordingShortcut || this.isQuitting) return;
     if (!this.mainWindow || this.mainWindow.isDestroyed()) {
       this.createMainWindow();
       return;
@@ -884,6 +906,9 @@ export class WindowManager {
   }
 
   private syncDocNavigation(url: string) {
+    if (this.docPageContext && (!this.isDocAppOrigin(url) || docPageSlug(url) !== this.docPageContext.pageSlug)) {
+      this.docPageContext = null;
+    }
     this.capsuleHealth?.setPaused('login', this.isDocLogin(url));
     this.capsuleHealth?.setPaused('authorization', this.isDocAuthorization(url) || !this.isDocAppOrigin(url));
     this.attachAndSyncDocBounds();
@@ -892,8 +917,21 @@ export class WindowManager {
   private createOrNavigateDocView(targetUrl?: string): WebContentsView {
     const mappedTarget = targetUrl ? this.localDocHost.toLocalUrl(targetUrl) : undefined;
     if (this.docView && !this.docView.webContents.isDestroyed()) {
-      if (mappedTarget && mappedTarget !== this.docView.webContents.getURL()) {
-        void this.docView.webContents.loadURL(mappedTarget);
+      const wc = this.docView.webContents;
+      // getURL() 只反映已提交的地址。A → B 尚在加载时回选 A，也要取代在途的 B。
+      if (mappedTarget && this.pendingDocUrl && this.pendingDocUrl !== mappedTarget &&
+          mappedTarget.split('#')[0] === wc.getURL().split('#')[0]) {
+        this.pendingDocUrl = undefined;
+        wc.stop();
+      }
+      if (mappedTarget && mappedTarget !== wc.getURL() && mappedTarget !== this.pendingDocUrl) {
+        this.pendingDocUrl = mappedTarget;
+        void wc.loadURL(mappedTarget).catch((error) => {
+          if (this.docView?.webContents !== wc || wc.isDestroyed() || error?.code === 'ERR_ABORTED') return;
+          if (error?.code === 'ERR_FAILED' && this.pendingDocUrl !== mappedTarget) return;
+          if (this.pendingDocUrl === mappedTarget) this.pendingDocUrl = undefined;
+          console.warn('[Orbit] 云文档导航失败', error);
+        });
       }
       return this.docView;
     }
@@ -933,7 +971,7 @@ export class WindowManager {
       });
     }
     wc.on('before-input-event', (event, input) => {
-      if (this.docView !== view || input.type !== 'keyDown') return;
+      if (event.defaultPrevented || this.docView !== view || input.type !== 'keyDown') return;
       if (input.key !== 'F5' && !((input.meta || input.control) && input.key.toLowerCase() === 'r')) return;
       event.preventDefault();
       if (!input.isAutoRepeat) void this.docReload();
@@ -968,6 +1006,7 @@ export class WindowManager {
 
     wc.on('did-start-navigation', (details) => {
       if (this.docView !== view || !details.isMainFrame || details.isSameDocument) return;
+      this.pendingDocUrl = details.url;
       this.cancelDocReload();
       if (!this.docMount) return;
       if (this.isDocAuthorization(details.url)) this.capsuleHealth?.setPaused('authorization', true);
@@ -977,6 +1016,7 @@ export class WindowManager {
     });
     wc.on('did-navigate', (_event, _url, status) => {
       if (this.docView !== view) return;
+      this.pendingDocUrl = undefined;
       const url = wc.getURL();
       if (this.docMount && (status === 401 || status === 403 || status >= 500)) {
         this.capsuleHealth?.serviceFailed(this.docMount.mountId);
@@ -1020,18 +1060,18 @@ export class WindowManager {
       if (maybeAutoTriggerDocSso(currentUrl)) return;
       if (currentUrl && !this.isDocSignIn(currentUrl)) {
         this.docLastUrl = this.localDocHost.toCanonicalUrl(currentUrl);
-        if (!isDocPageRoute(currentUrl)) {
-          this.docPageContext = null;
-        }
+        // 同一页的锚点或查询参数变化不一定触发新上报。不同文档的上下文已由 syncDocNavigation 清除。
+        if (this.docPageContext && wc.getURL() === currentUrl) this.recordDocVisit(currentUrl, this.docPageContext);
       }
       this.emitDocState();
     });
 
     wc.on('did-stop-loading', () => {
       if (this.docView !== view) return;
+      this.pendingDocUrl = undefined;
       this.docLoading = false;
-      this.attachAndSyncDocBounds();
       const currentUrl = wc.getURL();
+      this.syncDocNavigation(currentUrl);
       const title = wc.getTitle();
       if (currentUrl && maybeRedirectRemoteToLocal(currentUrl)) return;
       if (currentUrl && maybeAutoTriggerDocSso(currentUrl)) return;
@@ -1040,18 +1080,10 @@ export class WindowManager {
       }
       if (currentUrl && !this.isDocSignIn(currentUrl)) {
         this.docLastUrl = this.localDocHost.toCanonicalUrl(currentUrl);
-        if (!isDocPageRoute(currentUrl)) {
-          this.docPageContext = null;
-        }
       }
       if (title) this.docTitle = title;
       if (currentUrl && this.isDocAppOrigin(currentUrl)) {
         this.applyThemeToDocView();
-        this.localDb.recordDocVisit(
-          this.getScopeKey(),
-          this.localDocHost.toCanonicalUrl(currentUrl),
-          this.docTitle,
-        );
       }
       this.emitDocState();
     });
@@ -1211,6 +1243,7 @@ export class WindowManager {
     ++this.docEpoch;
     const view = this.docView;
     this.docView = null;
+    this.pendingDocUrl = undefined;
     this.cancelDocReload();
     this.capsuleHealth?.cancel();
     if (this.docMount) {

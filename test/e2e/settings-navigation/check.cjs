@@ -14,9 +14,13 @@ app.whenReady().then(async () => {
   const errors = [];
   wc.on('console-message', details => { if (details.level === 'error') errors.push(details.message); });
   wc.debugger.attach('1.3');
-  async function key(name, number) {
-    for (const type of ['keyDown', 'keyUp']) await wc.debugger.sendCommand('Input.dispatchKeyEvent',
-      { type, key: name, code: name, windowsVirtualKeyCode: number });
+  async function sendKey(type, name, number, modifiers = 0, code = name) {
+    const input = { type, key: name, code, windowsVirtualKeyCode: number, modifiers };
+    if (name === ' ' && type === 'keyDown') input.text = ' ';
+    await wc.debugger.sendCommand('Input.dispatchKeyEvent', input);
+  }
+  async function key(...args) {
+    for (const type of ['keyDown', 'keyUp']) await sendKey(type, ...args);
   }
   async function wait(code) {
     for (let i = 0; i < 150; i++) {
@@ -30,6 +34,67 @@ app.whenReady().then(async () => {
     await pause(350);
     const image = await wc.capturePage();
     await writeFile(path.join(process.env.ORBIT_UI_CAPTURE_DIR, `settings-${name}.png`), image.toPNG());
+  }
+  async function checkShortcuts() {
+    const ctrl = 2; // CDP: Alt=1, Ctrl=2, Meta=4, Shift=8
+    await js(`window.shortcutRow = panel().querySelector('[aria-labelledby="shortcut-toggleMainWindow"]');
+      window.recorder = () => shortcutRow.querySelector('button');
+      window.shortcutValue = () => shortcutRow.querySelector('[role="status"]').textContent;
+      window.shortcutIssue = () => shortcutRow.querySelector('[role="alert"]')?.textContent;
+      recorder().focus()`);
+    await key(' ', 32, 0, 'Space');
+    await wait(`fixture.recording.at(-1) && document.activeElement === recorder()`);
+    await key(' ', 32, 0, 'Space');
+    await wait(`fixture.recording.at(-1) && shortcutIssue()?.includes('请搭配')`);
+    await key('Escape', 27);
+    await wait(`!fixture.recording.at(-1) && shortcutValue() === '未设置' && !shortcutIssue()`);
+
+    await js('recorder().click()');
+    await sendKey('keyDown', 'Control', 17, ctrl, 'ControlLeft');
+    await sendKey('keyDown', ' ', 32, ctrl, 'Space');
+    await wait(`shortcutValue() === 'Ctrl+Space' && fixture.recording.at(-1)`);
+    await sendKey('keyUp', 'Control', 17, 0, 'ControlLeft');
+    await wait(`!fixture.recording.at(-1) && shortcutValue() === 'Ctrl+Space'`);
+    await sendKey('keyUp', ' ', 32, 0, 'Space');
+    assert.equal(await js('fixture.recording.at(-1)'), false, 'Space keyup restarted recording');
+    await js('recorder().click()');
+    await key('F8', 119);
+    await wait(`!fixture.recording.at(-1) && shortcutValue() === 'F8'`);
+    await js('recorder().click()');
+    await sendKey('keyDown', 'Control', 17, ctrl, 'ControlLeft');
+    await sendKey('keyDown', 'k', 75, ctrl, 'KeyK');
+    await wait(`shortcutValue() === 'Ctrl+K' && !shortcutIssue() && !fixture.paletteOpen`);
+    await sendKey('keyUp', 'k', 75, ctrl, 'KeyK');
+    await wait(`shortcutIssue()?.includes('快捷命令') && !fixture.paletteOpen`);
+    await sendKey('keyDown', 'k', 75, ctrl, 'KeyK');
+    await sendKey('keyDown', 'v', 86, ctrl, 'KeyV');
+    await wait(`shortcutValue() === 'Ctrl+K+V' && !shortcutIssue() && !fixture.paletteOpen`);
+    assert.deepEqual(await js('fixture.shortcuts'), [['toggleMainWindow', 'Ctrl+Space'], ['toggleMainWindow', 'F8']]);
+    await capture('480-dark-ctrl-k-v');
+    await sendKey('keyUp', 'k', 75, ctrl, 'KeyK');
+    await wait(`!fixture.recording.at(-1) && shortcutValue() === 'Ctrl+K+V'`);
+    await sendKey('keyUp', 'v', 86, ctrl, 'KeyV');
+    await sendKey('keyUp', 'Control', 17, 0, 'ControlLeft');
+
+    await js(`fixture.shortcutError = '快捷键已被占用'; recorder().click()`);
+    const longest = [['W', 87, 15, 'KeyW'], ['M', 77, 15, 'KeyM'], ['8', 56, 15, 'Digit8']];
+    for (const args of longest) await sendKey('keyDown', ...args);
+    await wait(`shortcutValue() === 'Ctrl+Alt+Shift+Super+W+M+8'`);
+    assert.equal(await js(`panel().scrollWidth <= panel().clientWidth + 1 &&
+      [...shortcutRow.querySelectorAll('button, [role="status"], kbd')].every(el => {
+        const rect = el.getBoundingClientRect(), row = shortcutRow.getBoundingClientRect();
+        return el.scrollWidth <= el.clientWidth + 1 && rect.left >= row.left - 1 && rect.right <= row.right + 1;
+      })`), true, '480px shortcut preview or controls clipped');
+    for (const args of longest) await sendKey('keyUp', ...args);
+    await wait(`shortcutIssue() === '快捷键已被占用' && shortcutValue() === 'Ctrl+K+V'`);
+    assert.deepEqual(await js('fixture.shortcuts'), [
+      ['toggleMainWindow', 'Ctrl+Space'], ['toggleMainWindow', 'F8'],
+      ['toggleMainWindow', 'Ctrl+K+V'], ['toggleMainWindow', 'Ctrl+Alt+Shift+Super+W+M+8'],
+    ]);
+    assert.deepEqual(await js('fixture.recording'), Array(5).fill([true, false]).flat());
+    await js(`fixture.shortcutError = ''; shortcutRow.querySelector('[aria-label^="清除"]').click()`);
+    await wait(`shortcutValue() === '未设置' && !shortcutIssue()`);
+    console.log('PASS 480px shortcuts: Space/Esc, Ctrl+Space, F8, Ctrl+K conflict → Ctrl+K+V on release, no palette, long chord fits, failed save preserves value');
   }
   await win.loadURL(process.argv.at(-1));
   await wait(`document.querySelector('[role="tablist"][aria-label="设置分类"]') && typeof window.fixture?.navigate === 'function'`);
@@ -86,6 +151,7 @@ app.whenReady().then(async () => {
         return reachable;
       })()`), true, `${width} ${label} controls are clipped`);
     }
+    if (width === 480) await checkShortcuts();
     console.log(`PASS ${width}px ${theme}: five reachable categories without horizontal overflow`);
   }
   assert.deepEqual(await js('fixture.invites'), []);
@@ -108,7 +174,7 @@ app.whenReady().then(async () => {
   }
   console.log('PASS nested contributor profile → pet / account → storage without lingering or reopened dialogs');
   await js(`panel().querySelector('[aria-label="设置呼出/隐藏主界面快捷键"]').click()`);
-  await wait(`fixture.recording[0] === true`);
+  await wait(`fixture.recording.at(-1) === true`);
   await js(`fixture.navigate('settings')`);
   await wait(`shown('pet') && fixture.recording.at(-1) === false`);
   await js(`fill(bot(), '待完成的助手'); choose('appearance')`);

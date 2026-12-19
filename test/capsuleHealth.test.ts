@@ -46,13 +46,13 @@ test('H0 到 H3 分离，提前就绪不能跳过入口加载，观察结束才�
   health.reportReady(boot);
   expect(ready).not.toHaveBeenCalled();
   wc.emit('did-finish-load');
-  await flush();
+  await store.serial(() => {});
   expect(ready).toHaveBeenCalledTimes(1);
   expect(store.state().pendingBoot?.stage).toBe('H2');
   time.tick(14999);
   expect(store.state().lastKnownGoodId).toBeNull();
   time.tick(1);
-  await flush();
+  await store.serial(() => {});
   expect(store.state()).toMatchObject({ pendingBoot: null, activeArtifactId: first, lastKnownGoodId: first });
   health.dispose();
 });
@@ -147,7 +147,7 @@ test('12、20 观察期崩溃回到健康种子，十分钟内第二次根边界
       time.tick(5000);
       wc.emit('render-process-gone', {}, { reason: 'crashed' });
     } else health.reportBootFailed({ ...boot, reason: '根边界渲染异常' });
-    await flush();
+    await store.serial(() => {});
     time.tick(15000);
     expect(store.state().lastKnownGoodId).toBe(first);
     await manager.releaseMount(boot.mountId);
@@ -171,20 +171,20 @@ test('超过十分钟重新累计，确定性懒加载损坏无须等第二次�
   const { manager, store, resources, publish } = await setup(undefined, time);
   await prepareLecDocSeed(await publish(), resources, trust);
   const health = new CapsuleHealth(manager, time);
+  // 故障记录和后台回收共用提交队列；只等一次 setImmediate 仍可能读到上一次的记录。
+  const latestFailure = () => store.serial(() => store.records()[0].failedVersions[0]);
   for (let i = 0; i < 2; i++) {
     const boot = await open(manager);
     watch(health, boot);
     time.tick(10000);
-    await flush();
-    expect(store.records()[0].failedVersions[0]).toMatchObject({ count: 1, quarantined: false });
+    expect(await latestFailure()).toMatchObject({ count: 1, reason: 'timeout', quarantined: false });
     await manager.releaseMount(boot.mountId);
     time.tick(600001);
   }
   const boot = await open(manager);
   watch(health, boot);
   health.invalidAsset(boot.mountId);
-  await flush();
-  expect(store.records()[0].failedVersions[0]).toMatchObject({ count: 1, reason: 'integrity', quarantined: true });
+  expect(await latestFailure()).toMatchObject({ count: 1, reason: 'integrity', quarantined: true });
 });
 
 test('每次打开至多两次自动恢复，迟到就绪不会使失败尝试晋升', async () => {
@@ -269,6 +269,38 @@ test('H3 授权返回不得沿用上个页面的就绪消息，新首绘后继�
   expect(manager.confirmHealthy).not.toHaveBeenCalled();
   time.tick(1);
   expect(manager.confirmHealthy).toHaveBeenCalledTimes(1);
+});
+
+test('取消未提交的导航恢复上一页和剩余观察时间，提交新页后禁止复用旧首绘', () => {
+  const { time, manager, wc, health, boot, ready, failed } = unit();
+  const navigate = () => wc.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false });
+  wc.emit('did-stop-loading');
+  expect(ready).not.toHaveBeenCalled();
+  wc.emit('did-finish-load');
+  health.reportReady(boot);
+  time.tick(10_000);
+  navigate();
+  navigate();
+  wc.emit('did-stop-loading');
+  expect(ready).toHaveBeenCalledTimes(2);
+  time.tick(4_999);
+  expect(manager.confirmHealthy).not.toHaveBeenCalled();
+  time.tick(1);
+  expect(manager.confirmHealthy).toHaveBeenCalledTimes(1);
+  navigate();
+  wc.emit('did-stop-loading');
+  time.tick(30_000);
+  expect(ready).toHaveBeenCalledTimes(3);
+  expect(failed).not.toHaveBeenCalled();
+  expect(manager.confirmHealthy).toHaveBeenCalledTimes(1);
+  navigate();
+  wc.emit('did-navigate');
+  wc.emit('did-stop-loading');
+  wc.emit('did-finish-load');
+  expect(ready).toHaveBeenCalledTimes(3);
+  health.reportReady(boot);
+  expect(ready).toHaveBeenCalledTimes(4);
+  health.dispose();
 });
 
 test('健康挂载整页导航重新检查入口与首绘，成功不重复晋升，入口超时不隔离健康包', () => {

@@ -20,6 +20,7 @@ class Contents extends EventEmitter {
   reloadIgnoringCache = mock(() => {});
   isDestroyed() { return this.destroyed; }
   getURL() { return this.mainFrame.url; }
+  stop = mock(() => {});
   getTitle() { return '云文档'; }
   setWindowOpenHandler() {}
   executeJavaScript = async () => {};
@@ -72,8 +73,9 @@ function setup(legacy = false, health?: CapsuleHealth) {
     }),
     releaseMount: mock(async () => true),
   };
+  const recordDocVisit = mock((_scope: string, _url: string, _title: string) => {});
   const wm = new WindowManager({ get: () => ({ docHibernateMinutes: 15 }) } as never,
-    { recordDocVisit() {} } as never, () => '账户', () => false, '', '', host, { htmlPath: '' }, undefined,
+    { recordDocVisit } as never, () => '账户', () => false, '', '', host, { htmlPath: '' }, undefined,
     { getSharedSession: () => session as never, canAutoBridgeDocSignIn: () => false },
     undefined, legacy ? undefined : manager as never, health);
   const main = new Contents();
@@ -85,7 +87,7 @@ function setup(legacy = false, health?: CapsuleHealth) {
   } });
   const stage = () => { channel.stagedArtifactId = '2'; channel.highestPolicySeq++; progress({ phase: 'Staged' }); };
   const initial = wm.activateDoc(bounds, doc + '/p/AbC123xYz9?tab=1#标题');
-  return { wm, host, manager, main, stage, initial };
+  return { wm, host, manager, main, stage, initial, recordDocVisit };
 }
 
 afterEach(() => {
@@ -149,6 +151,75 @@ test('消息绑定发送者、主框架、精确源和启动代次，只有主�
     wc.mainFrame.url = url;
     expect(valid()).toBe(false);
   }
+});
+
+test('最近文档只采信当前路由匹配的页面数据，迟到的标题和加载事件不能串页', async () => {
+  const { wm, recordDocVisit } = setup();
+  await flush();
+  const wc = views[0]!.webContents;
+  const first = { pageSlug: 'AbC123xYz9', pageTitle: '开发手册' };
+  const second = { pageSlug: 'D0cPage002', pageTitle: '会议记录' };
+  wm.updateDocPageContext(first);
+  const navigate = (path: string) => {
+    wc.mainFrame.url = local + path;
+    wc.emit('did-navigate-in-page', {}, wc.getURL(), true);
+  };
+  navigate('/wiki/D0cPage002/?tab=1#section');
+  expect(wm.getDocState().pageContext).toBeNull();
+  wc.emit('did-stop-loading');
+  wm.updateDocPageContext(second);
+  wm.updateDocPageContext(first);
+  wc.emit('did-stop-loading');
+  expect(wm.getDocState().pageContext).toEqual(second);
+  expect(wm.getDocState().title).toBe(second.pageTitle);
+  wm.updateDocPageContext({ ...second, pageTitle: '会议纪要' });
+  wc.emit('did-navigate-in-page', {}, local + '/wiki/D0cPage002#frame', false);
+  navigate('/wiki/D0cPage002/?tab=1#results');
+  navigate('/wiki/D0cPage002/?tab=2#results');
+  navigate('/home');
+  wm.updateDocPageContext(second);
+  wc.emit('did-stop-loading');
+  expect(wm.getDocState().pageContext).toBeNull();
+  expect(recordDocVisit.mock.calls).toEqual([
+    ['账户', doc + '/wiki/AbC123xYz9?tab=1#%E6%A0%87%E9%A2%98', '开发手册'],
+    ['账户', doc + '/wiki/D0cPage002/?tab=1#section', '会议记录'],
+    ['账户', doc + '/wiki/D0cPage002/?tab=1#section', '会议纪要'],
+    ['账户', doc + '/wiki/D0cPage002/?tab=1#results', '会议纪要'],
+    ['账户', doc + '/wiki/D0cPage002/?tab=2#results', '会议纪要'],
+  ]);
+});
+
+test('从其他页面选择最近文档时，挂载完成前最后一次选择生效，复用旧视图时不回跳', async () => {
+  const { wm } = setup();
+  wm.deactivateDoc();
+  wm.navigateDoc(doc + '/wiki/D0cPage002');
+  wm.activateDoc(bounds);
+  wm.navigateDoc(doc + '/wiki/D0cPage003#next');
+  await flush();
+  expect(views).toHaveLength(1);
+  const wc = views[0]!.webContents;
+  expect(wc.getURL()).toBe(local + '/wiki/D0cPage003#next');
+  wm.deactivateDoc();
+  wm.navigateDoc(doc + '/wiki/D0cPage002');
+  wm.activateDoc(bounds);
+  expect(wc.getURL()).toBe(local + '/wiki/D0cPage002');
+  const load = spyOn(wc, 'loadURL');
+  wm.navigateDoc(doc + '/wiki/D0cPage002');
+  expect(load).not.toHaveBeenCalled();
+  const pending = Promise.withResolvers<void>();
+  load.mockImplementationOnce(() => pending.promise);
+  wm.navigateDoc(doc + '/wiki/D0cPage003');
+  wm.navigateDoc(doc + '/wiki/D0cPage003');
+  wm.navigateDoc(doc + '/wiki/D0cPage002');
+  pending.reject(Object.assign(new Error('取消导航'), { code: 'ERR_ABORTED' }));
+  await flush();
+  expect(load.mock.calls).toEqual([[local + '/wiki/D0cPage003']]);
+  expect(wc.stop).toHaveBeenCalledTimes(1);
+  wc.emit('did-stop-loading');
+  wm.navigateDoc(doc + '/wiki/D0cPage003');
+  wm.navigateDoc(doc + '/wiki/D0cPage003');
+  expect(wc.getURL()).toBe(local + '/wiki/D0cPage003');
+  expect(wc.stop).toHaveBeenCalledTimes(1);
 });
 
 test('胶囊就绪前隐藏视图，单点登录可见，宿主浮层与尺寸限制仍生效', async () => {
@@ -329,6 +400,8 @@ test('快捷键也走确认，等待时路由或浮层变化会取消本次刷�
   wm.reportDocBoot(view.boot.attemptId, true);
   const wc = view.webContents;
   const preventDefault = mock(() => {});
+  wc.emit('before-input-event', { preventDefault, defaultPrevented: true }, { type: 'keyDown', key: 'r', control: true });
+  expect(wc.requests).toHaveLength(0);
   wc.emit('before-input-event', { preventDefault }, { type: 'keyDown', key: 'r', meta: true });
   expect(preventDefault).toHaveBeenCalledTimes(1);
   expect(wc.requests).toHaveLength(1);

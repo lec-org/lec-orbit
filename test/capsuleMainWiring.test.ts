@@ -12,6 +12,8 @@ test('主进程注册文档渠道，只转发主窗口合法提示，退出先�
   const miniAppLifecycle: string[] = [];
   const powerMonitor = new EventEmitter();
   const mainFrame = {};
+  const docFrame = {};
+  const contexts: unknown[] = [];
   const manager = {};
   const health = {};
   const updated = 'orbit:capsule:updated';
@@ -59,6 +61,8 @@ test('主进程注册文档渠道，只转发主窗口合法提示，退出先�
         calls.push('接入窗口');
       }
       acceptsMainFrame(event: unknown) { return event === mainFrame; }
+      acceptsDocBridge(event: unknown) { return event === docFrame; }
+      updateDocPageContext(payload: unknown) { contexts.push(payload); }
       onDocStateChanged() {}
       syncTheme() {}
       createMainWindow() {}
@@ -137,6 +141,11 @@ test('主进程注册文档渠道，只转发主窗口合法提示，退出先�
   await startup;
   expect(calls).toEqual(['注册 lec-doc', '启动宿主', '接入窗口', '启动']);
   expect(listeners()).toEqual([1, 1, 1, 1]);
+  const context = { pageSlug: 'AbC123xYz9', pageTitle: '中'.repeat(254) + '🌏文档', spaceName: '组'.repeat(140) };
+  ipcMain.emit('orbit:doc-bridge:pageContext', mainFrame, context);
+  ipcMain.emit('orbit:doc-bridge:pageContext', docFrame, { ...context, pageSlug: 'x'.repeat(257) });
+  ipcMain.emit('orbit:doc-bridge:pageContext', docFrame, context);
+  expect(contexts).toEqual([{ pageSlug: context.pageSlug, pageTitle: '中'.repeat(254) + '…', spaceName: '组'.repeat(127) + '…' }]);
   // 当前未登录；显式卸载仍使提醒失效，缓存清理和卸载其他应用不会。
   const uninstall = handlers.get('orbit:hub:uninstall')!;
   const clearCache = handlers.get('orbit:hub:clearCache')!;

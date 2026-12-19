@@ -13,6 +13,7 @@ import { parseBlogUrl } from '../src/shared/blogUrl';
 import { getOrbitEndpoints } from '../src/shared/env';
 import { GlobalShortcutActionSchema, normalizeShortcut, type GlobalShortcutAction } from '../src/shared/shortcuts';
 import { GlobalShortcutBinding } from './globalShortcutBinding';
+import { ShortcutUnavailableError } from './shortcutKeyState';
 import {
   ChangePasswordInputSchema,
   DocBoundsSchema,
@@ -165,7 +166,11 @@ function clearAllPendingQuickPunch(message = '应用正在退出'): void {
   }
 }
 
-const restoreCommandSourceFocus = bindNativeCommandPalette(() => windowManager?.getMainWindow());
+const restoreCommandSourceFocus = bindNativeCommandPalette(
+  () => windowManager?.getMainWindow(),
+  () => windowManager?.isRecordingShortcut ? undefined : shortcutBindings.toggleMainWindow.activeChord,
+  () => windowManager?.hasDocDialog,
+);
 
 function currentScopeKey(): string {
   const sub = authService?.getState().profile?.subject || 'anonymous';
@@ -248,14 +253,17 @@ function registerDocIpcHandlers(): void {
   });
 
   // 来自内嵌 LecDoc 的极简只读桥接事件（同步页面上下文 & 触发原生申请编辑权弹窗）
+  // 仅截短展示字段，不能因标题或空间名较长而丢失整条页面记录。
+  const displayText = (limit: number) => z.string().transform(text => text.length <= limit ? text :
+    text.slice(0, limit - 1).replace(/[\uD800-\uDBFF]$/, '') + '…').optional();
   onBridge('pageContext', (raw) => {
     const parsed = z
       .object({
         pageId: z.string().max(128).optional(),
         pageSlug: z.string().max(256).optional(),
-        pageTitle: z.string().max(256).optional(),
+        pageTitle: displayText(256),
         canEdit: z.boolean().optional(),
-        spaceName: z.string().max(128).optional(),
+        spaceName: displayText(128),
       })
       .safeParse(raw);
     if (parsed.success) {
@@ -268,7 +276,7 @@ function registerDocIpcHandlers(): void {
       .object({
         pageId: z.string().max(128).optional(),
         pageSlug: z.string().max(256).optional(),
-        pageTitle: z.string().max(256).optional(),
+        pageTitle: displayText(256),
         reason: z.string().max(500).optional(),
       })
       .safeParse(raw);
@@ -735,7 +743,8 @@ function registerIpcHandlers(): void {
     }
     return shell.openExternal(url);
   });
-  ipcMain.handle('orbit:system:isGlobalShortcutActive', (_e, rawAction) => {
+  ipcMain.handle('orbit:system:isGlobalShortcutActive', (event, rawAction) => {
+    if (!windowManager.acceptsMainFrame(event)) return false;
     return shortcutBindings[GlobalShortcutActionSchema.parse(rawAction)].active;
   });
   ipcMain.on('orbit:system:setShortcutRecording', (event, recording) => {
@@ -744,12 +753,19 @@ function registerIpcHandlers(): void {
         typeof recording !== 'boolean') return;
     windowManager.setShortcutRecording(recording);
   });
-  ipcMain.handle('orbit:system:setGlobalShortcut', (_e, rawAction, rawAccelerator) => {
+  ipcMain.handle('orbit:system:setGlobalShortcut', (event, rawAction, rawAccelerator) => {
+    if (!windowManager.acceptsMainFrame(event)) return '请在主窗口设置快捷键';
     const action = GlobalShortcutActionSchema.parse(rawAction);
     const accelerator = normalizeShortcut(rawAccelerator, process.platform);
-    shortcutBindings[action].replace(accelerator, () => {
-      configStore.update({ globalShortcuts: { ...configStore.get().globalShortcuts, [action]: accelerator } });
-    });
+    try {
+      shortcutBindings[action].replace(accelerator, () => {
+        configStore.update({ globalShortcuts: { ...configStore.get().globalShortcuts, [action]: accelerator } });
+      });
+    } catch (error) {
+      if (error instanceof ShortcutUnavailableError) return error.message;
+      console.warn('[Orbit] 无法保存快捷键', error);
+      return '保存快捷键失败，请重试';
+    }
   });
   ipcMain.handle('orbit:system:copyText', (_e, rawText) => {
     clipboard.writeText(z.string().max(50_000).parse(rawText));
@@ -1525,6 +1541,7 @@ app.whenReady().then(async () => {
     docCapsule?.health,
     (state) => miniAppContainerManager?.broadcastFloatingState(state),
   );
+  windowManager.onShortcutRecordingChanged = recording => shortcutBindings.toggleMainWindow.setRecording(recording);
   capsuleRegistry?.start();
 
   trayManager = new TrayManager({

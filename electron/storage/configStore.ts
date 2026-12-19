@@ -4,6 +4,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { hasMultipleKeys } from '../../src/shared/shortcuts';
 import {
   OrbitConfigPatchSchema,
   OrbitConfigSchema,
@@ -25,6 +26,11 @@ function migrateRawConfig(raw: Record<string, unknown>): Record<string, unknown>
     if (legacy && legacy !== 'CommandOrControl+Shift+K') {
       next.globalShortcuts = { toggleMainWindow: legacy };
     }
+  }
+  const shortcuts = next.globalShortcuts as Record<string, unknown> | undefined;
+  if (shortcuts?.toggleMainWindow === '' && typeof shortcuts.toggleMainWindowChord === 'string' &&
+      hasMultipleKeys(shortcuts.toggleMainWindowChord)) {
+    next.globalShortcuts = { toggleMainWindow: shortcuts.toggleMainWindowChord };
   }
   return next;
 }
@@ -62,7 +68,12 @@ export class ConfigStore {
   private saveAtomic(next: OrbitConfig): void {
     fs.mkdirSync(path.dirname(this.filePath), { recursive: true });
     const tmp = `${this.filePath}.${process.pid}.${Date.now()}.tmp`;
-    fs.writeFileSync(tmp, `${JSON.stringify(next, null, 2)}\n`, 'utf8');
+    // 降级后旧版直接将 toggleMainWindow 交给 Electron，不能让 Ctrl+K+V 被误注册成 Ctrl+V。
+    const shortcut = next.globalShortcuts.toggleMainWindow;
+    const disk = hasMultipleKeys(shortcut)
+      ? { ...next, globalShortcuts: { toggleMainWindow: '', toggleMainWindowChord: shortcut } }
+      : next;
+    fs.writeFileSync(tmp, `${JSON.stringify(disk, null, 2)}\n`, 'utf8');
     fs.renameSync(tmp, this.filePath);
   }
 
