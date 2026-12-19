@@ -1129,11 +1129,13 @@ function registerIpcHandlers(): void {
   ipcMain.handle('orbit:hub:uninstall', async (_e, rawAppId) => {
     const appId = MiniAppIdSchema.parse(rawAppId);
     miniAppContainerManager.close(appId);
+    if (authService.getState().authenticated) miniAppContainerManager.reminders.cancelAll(appId);
     await miniAppPackageManager.uninstall(appId);
   });
 
   ipcMain.handle('orbit:hub:clearCache', () => {
     miniAppContainerManager.destroyAll();
+    if (authService.getState().authenticated) miniAppContainerManager.reminders.cancelAll('orbit-floating-ball');
     return miniAppPackageManager.clearAllCache();
   });
 
@@ -1260,6 +1262,7 @@ function cleanupBeforeQuit(): void {
   safe(() => windowManager?.markQuitting());
   safe(() => windowManager?.blog.destroy());
   safe(() => swpuScheduleImporter?.destroy());
+  safe(() => miniAppContainerManager?.reminders.stop());
   safe(() => miniAppContainerManager?.destroyAll());
   safe(() => windowManager?.destroyFloatingBallWindow());
   safe(() => updater?.stopAutoCheck());
@@ -1557,6 +1560,7 @@ app.whenReady().then(async () => {
     },
   });
   miniAppContainerManager.registerSdkIpcHandlers();
+  miniAppContainerManager.reminders.start();
   miniAppContainerManager.onRuntimeChanged((snapshot) => {
     sendToMainWindow('orbit:hub:runtimeChanged', snapshot);
   });
@@ -1580,6 +1584,7 @@ app.whenReady().then(async () => {
     }
     windowManager.onAuthSessionUpdated(state.authenticated);
     if (identityChanged) {
+      miniAppContainerManager.closeOverlays();
       windowManager.resetDesktopPetSession();
       const summary = windowManager.resetFloatingPunchSummary(state.authenticated, lastAuth.authenticated);
       trayManager.updatePunchSummary(summary);

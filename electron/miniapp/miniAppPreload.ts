@@ -183,6 +183,15 @@ const orbitSDK = {
   sdkVersion: '1.3.0' as const,
   isOrbit: true as const,
 
+  reminders: {
+    schedule: (input: unknown) => ipcRenderer.invoke('orbit:sdk:reminders:schedule', input),
+    cancel: (id: string) => ipcRenderer.invoke('orbit:sdk:reminders:cancel', id),
+    onDue: (listener: (input: unknown) => void) => {
+      const wrapped = (_: Electron.IpcRendererEvent, input: unknown) => listener(input);
+      ipcRenderer.on('orbit:sdk:event:reminder', wrapped);
+      return () => ipcRenderer.removeListener('orbit:sdk:event:reminder', wrapped);
+    },
+  },
   overlay: {
     startDrag: () => ipcRenderer.invoke('orbit:sdk:overlay', { action: 'startDrag' }),
     endDrag: () => ipcRenderer.invoke('orbit:sdk:overlay', { action: 'endDrag' }),

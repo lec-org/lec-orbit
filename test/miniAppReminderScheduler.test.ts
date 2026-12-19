@@ -1,0 +1,74 @@
+import { afterEach, describe, expect, test } from 'bun:test';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { MiniAppReminderScheduler } from '../electron/reminders/miniAppReminderScheduler';
+
+const dirs: string[] = [];
+afterEach(() => {
+  for (const dir of dirs.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
+});
+
+const spec = { id: 'tea', intervalMinutes: 1, title: '休息' };
+function setup() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'orbit-reminder-'));
+  dirs.push(dir);
+  const session = { user: 'one' as string | null, now: 0 };
+  const sent: string[] = [];
+  const create = () => new MiniAppReminderScheduler(dir, () => session.user,
+    (app, r) => { sent.push([session.user, app, r.title].join('/')); }, () => session.now);
+  return { session, create, sent, scheduler: create() };
+}
+
+describe('MiniAppReminderScheduler', () => {
+  test('同名提醒按账号和应用隔离，退出后不发送，取消可重复', () => {
+    const { session, scheduler, sent } = setup();
+    scheduler.schedule('a', spec);
+    scheduler.schedule('b', spec);
+    session.user = 'two';
+    scheduler.schedule('a', spec);
+    session.user = null;
+    session.now = 60_000;
+    scheduler.tick();
+    expect(sent).toEqual([]);
+    expect(() => scheduler.schedule('b', spec)).toThrow();
+    session.user = 'one';
+    scheduler.cancel('a', spec.id);
+    scheduler.cancel('a', spec.id);
+    scheduler.tick();
+    session.user = 'two';
+    scheduler.tick();
+    expect(sent).toEqual(['one/b/休息', 'two/a/休息']);
+  });
+
+  test('覆盖重置倒计时，跨重启及休眠只补发一次，卸载后不再发送', () => {
+    const { session, scheduler, sent, create } = setup();
+    scheduler.schedule('a', spec);
+    session.now = 30_000;
+    scheduler.schedule('a', { ...spec, title: '新' });
+    session.now = 60_000;
+    scheduler.tick();
+    expect(sent).toEqual([]);
+    session.now = 900_000;
+    create().tick();
+    const next = create();
+    next.tick();
+    expect(sent).toEqual(['one/a/新']);
+    session.now += 60_000;
+    next.tick();
+    next.cancelAll('a');
+    session.now += 60_000;
+    create().tick();
+    expect(sent).toEqual(['one/a/新', 'one/a/新']);
+  });
+
+  test('拒绝身份注入、无效周期和超额创建，允许更新已有项', () => {
+    const { scheduler } = setup();
+    expect(() => scheduler.schedule('a', { ...spec, appId: 'b' })).toThrow();
+    expect(() => scheduler.schedule('a', { ...spec, intervalMinutes: 0 })).toThrow();
+    for (let i = 0; i < 8; i++) scheduler.schedule('a', { ...spec, id: String(i) });
+    expect(() => scheduler.schedule('a', spec)).toThrow();
+    scheduler.schedule('a', { ...spec, id: '0' });
+    scheduler.schedule('b', spec);
+  });
+});

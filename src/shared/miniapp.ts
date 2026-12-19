@@ -27,6 +27,7 @@ export const MiniAppPermissionScopeSchema = z.enum([
   'cloud.functions',
   'realtime.room',
   'window.overlay',
+  'reminders.schedule',
 ]);
 export type MiniAppPermissionScope = z.infer<typeof MiniAppPermissionScopeSchema>;
 
@@ -187,7 +188,7 @@ export const OrbitAppManifestSchema = z.object({
   runtime: MiniAppRuntimeConfigSchema,
   permissions: MiniAppPermissionsSchema,
   functions: MiniAppFunctionsConfigSchema.optional(),
-}).refine(m => m.window.defaultMode === 'overlay'
+}).refine(m => !m.permissions.scopes.includes('reminders.schedule') || (m.id === 'orbit-floating-ball' && m.window.defaultMode === 'overlay'), '无权申请 reminders.schedule').refine(m => m.window.defaultMode === 'overlay'
   ? ['orbit-desktop-pet', 'orbit-floating-ball'].includes(m.id) && m.permissions.scopes.includes('window.overlay')
   : !m.permissions.scopes.includes('window.overlay'), '仅官方悬浮应用可声明 window.overlay');
 export type OrbitAppManifest = z.infer<typeof OrbitAppManifestSchema>;

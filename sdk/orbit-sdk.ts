@@ -223,9 +223,21 @@ export interface OrbitEnvInfo {
   orbitVersion: string;
 }
 
+export interface OrbitReminder {
+  id: string;
+  intervalMinutes: number;
+  title: string;
+  body?: string;
+}
+
 export interface OrbitSDK {
   sdkVersion: '1.3.0' | '1.2.0' | '1.1.0' | '1.0.0';
   isOrbit: boolean;
+  reminders: {
+    schedule(input: OrbitReminder): Promise<void>;
+    cancel(id: string): Promise<void>;
+    onDue(listener: (input: OrbitReminder) => void): () => void;
+  };
   overlay: {
     startDrag(): Promise<void>;
     endDrag(): Promise<void>;
@@ -305,6 +317,11 @@ function createBrowserFallbackSDK(): OrbitSDK {
   return {
     sdkVersion: '1.3.0',
     isOrbit: false,
+    reminders: {
+      schedule: async () => { throw new Error('定时提醒需要 Orbit 桌面端'); },
+      cancel: async () => {},
+      onDue: () => () => {},
+    },
     overlay: {
       startDrag: async () => {},
       endDrag: async () => {},

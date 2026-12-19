@@ -1,5 +1,6 @@
 import { MiniAppInstallStage, MiniAppKind } from '../../src/shared/business-enums';
 import { verifyOfficialOverlay } from '../officialOverlay';
+import { MiniAppReminderScheduler } from '../reminders/miniAppReminderScheduler';
 import { createOverlay } from './overlay';
 import { WorkspaceDisplayMode } from '../../src/shared/business-enums';
 /**
@@ -16,6 +17,7 @@ import {
   clipboard,
   dialog,
   ipcMain,
+  Notification,
   nativeTheme,
   protocol,
   session,
@@ -151,6 +153,29 @@ export class MiniAppContainerManager {
   private overlayHidden = false;
   private currentTheme: ThemePreference = 'system';
   private sdkIpcRegistered = false;
+
+  private currentUser = () => {
+    const auth = this.deps.getAuthState();
+    return auth.authenticated ? auth.profile?.subject ?? null : null;
+  };
+
+  readonly reminders = new MiniAppReminderScheduler(app.getPath('userData'), this.currentUser, (appId, reminder) => {
+    if (appId !== 'orbit-floating-ball' || !this.deps.packageManager.getInstalled(appId)?.manifest.permissions.scopes.includes('reminders.schedule')) {
+      this.reminders.cancelAll(appId);
+      return;
+    }
+    const inst = this.instances.get(appId);
+    if (inst?.overlayDispatch && inst.manifest.permissions.scopes.includes('reminders.schedule') &&
+        !inst.loading && !inst.error && !inst.view.webContents.isDestroyed()) {
+      inst.view.webContents.send('orbit:sdk:event:reminder', reminder);
+    } else if (Notification.isSupported()) {
+      new Notification({ title: 'Orbit · ' + reminder.title, body: reminder.body ?? '' }).show();
+    }
+  });
+
+  closeOverlays(): void {
+    for (const inst of this.instances.values()) if (inst.overlayDispatch) this.close(inst.appId);
+  }
 
   constructor(private readonly deps: ContainerManagerDeps) {}
 
@@ -291,6 +316,19 @@ export class MiniAppContainerManager {
       }
       return inst;
     };
+
+    const officialCaller = (event: Electron.IpcMainInvokeEvent, appId: string, scope: import('../../src/shared/miniapp').MiniAppPermissionScope) => {
+      const inst = resolveCaller(event.sender.id);
+      if (!this.currentUser() || !inst.overlayDispatch || inst.appId !== appId ||
+          event.senderFrame !== event.sender.mainFrame || event.sender !== inst.view.webContents ||
+          !inst.manifest.permissions.scopes.includes(scope)) throw new Error('未授权的官方应用调用');
+      return inst;
+    };
+
+    ipcMain.handle('orbit:sdk:reminders:schedule', (event, raw) =>
+      this.reminders.schedule(officialCaller(event, 'orbit-floating-ball', 'reminders.schedule').appId, raw));
+    ipcMain.handle('orbit:sdk:reminders:cancel', (event, id) =>
+      this.reminders.cancel(officialCaller(event, 'orbit-floating-ball', 'reminders.schedule').appId, id));
 
     ipcMain.handle('orbit:sdk:overlay', (event, command) => {
       const inst = resolveCaller(event.sender.id);
