@@ -33,6 +33,7 @@ import { getOrbitEndpoints } from '../../src/shared/env';
 import type { AuthState, ThemePreference } from '../../src/shared/ipc';
 import {
   MINIAPP_ECONOMY_LIMITS,
+  MINIAPP_INSTALL_CANCELLED_MESSAGE,
   MiniAppDisplayModeSchema,
   MiniAppSpendInputSchema,
   MiniAppTipInputSchema,
@@ -142,6 +143,7 @@ function isLocalhostDevUrl(rawUrl: string): boolean {
 
 export class MiniAppContainerManager {
   private readonly instances = new Map<string, RunningMiniAppInstance>();
+  private readonly overlayChecks = new Map<string, AbortController>();
   private readonly activeInstallProgress = new Map<string, MiniAppInstallProgress>();
   private readonly webContentsToAppId = new Map<number, string>();
   private readonly protocolTargets = new Map<string, ActiveProtocolTarget>();
@@ -167,13 +169,18 @@ export class MiniAppContainerManager {
       return;
     }
     const inst = this.instances.get(appId);
+    const win = inst?.standaloneWindow;
     if (inst?.overlayDispatch && inst.manifest.permissions.scopes.includes('reminders.schedule') &&
-        !inst.loading && !inst.error && !inst.view.webContents.isDestroyed()) {
+        win && !win.isDestroyed() && win.isVisible() && !win.isMinimized() && win.getBounds().width > 80 &&
+        !inst.loading && !inst.error && !inst.view.webContents.isDestroyed() && !inst.view.webContents.isCrashed()) {
       inst.view.webContents.send('orbit:sdk:event:reminder', reminder);
     } else if (Notification.isSupported()) {
       new Notification({ title: 'Orbit · ' + reminder.title, body: reminder.body ?? '' }).show();
     }
-  });
+  }, Date.now, () => this.deps.onToastRequested({
+    appId: 'orbit-floating-ball', appName: '悬浮球', tone: 'warning',
+    message: '本地提醒存档损坏，原文件已备份。请重新设置提醒。',
+  }));
 
   private async confirmOverlay(inst: RunningMiniAppInstance, message: string): Promise<boolean> {
     const win = inst.standaloneWindow;
@@ -185,6 +192,7 @@ export class MiniAppContainerManager {
   }
 
   closeOverlays(): void {
+    for (const check of this.overlayChecks.values()) check.abort(new Error(MINIAPP_INSTALL_CANCELLED_MESSAGE));
     for (const inst of this.instances.values()) if (inst.overlayDispatch) this.close(inst.appId);
   }
 
@@ -1408,12 +1416,14 @@ export class MiniAppContainerManager {
   }
 
   async cancelLaunch(appId: string): Promise<boolean> {
+    const check = this.overlayChecks.get(appId);
+    check?.abort(new Error(MINIAPP_INSTALL_CANCELLED_MESSAGE));
     const cancelled = this.deps.packageManager.cancelInstall(appId);
     if (this.instances.get(appId)?.loading) {
       await this.close(appId);
       return true;
     }
-    return cancelled;
+    return !!check || cancelled;
   }
 
   private reportInstallProgress(progress: MiniAppInstallProgress): void {
@@ -1440,7 +1450,11 @@ export class MiniAppContainerManager {
   }
 
   async launch(input: MiniAppLaunchInput): Promise<RunningMiniAppState> {
-    const existing = this.instances.get(input.appId);
+    let existing = this.instances.get(input.appId);
+    if (existing?.overlayDispatch && (existing.view.webContents.isDestroyed() || existing.view.webContents.isCrashed())) {
+      this.close(input.appId);
+      existing = undefined;
+    }
     const sameRunningVersion =
       existing &&
       (!input.remoteBundle ||
@@ -1450,7 +1464,7 @@ export class MiniAppContainerManager {
           (existing.source !== 'installed' ||
             (Boolean(existing.bundleSha256) &&
               existing.bundleSha256!.toLowerCase() === input.remoteBundle.bundleSha256.toLowerCase()))));
-    if (sameRunningVersion) {
+    if (existing && sameRunningVersion) {
       if (input.mode && input.mode !== existing.mode) {
         this.switchMode(existing.appId, input.mode);
       } else {
@@ -1487,7 +1501,15 @@ export class MiniAppContainerManager {
     if (verifiedOverlay) {
       if (input.appId !== installed.manifest.id) throw new Error('悬浮应用 ID 不匹配');
       const scope = this.deps.getScopeKey();
-      await verifyOfficialOverlay(input.appId, installed.sha256.toLowerCase(), await this.deps.getOrbitApiToken());
+      const check = new AbortController();
+      this.overlayChecks.get(input.appId)?.abort(new Error(MINIAPP_INSTALL_CANCELLED_MESSAGE));
+      this.overlayChecks.set(input.appId, check);
+      try {
+        await verifyOfficialOverlay(input.appId, installed.sha256.toLowerCase(), await this.deps.getOrbitApiToken(), check.signal);
+        check.signal.throwIfAborted();
+      } finally {
+        if (this.overlayChecks.get(input.appId) === check) this.overlayChecks.delete(input.appId);
+      }
       if (scope !== this.deps.getScopeKey() || this.deps.packageManager.getInstalled(input.appId)?.installDir !== installed.installDir) {
         throw new Error('账号或应用已变更，请重新打开');
       }
@@ -1624,8 +1646,8 @@ export class MiniAppContainerManager {
     }
     this.webContentsToAppId.set(wc.id, appId);
 
-    // 仅针对正式安装作品与官方示例上报在线在玩状态（每 30 秒续期心跳）
-    if (params.source === 'installed' || params.source === 'builtin') {
+    // 悬浮组件常驻桌面，不计入游玩会话。
+    if (!overlay && (params.source === 'installed' || params.source === 'builtin')) {
       void this.reportPresence(appId, manifest.name, manifest.type);
       instance.presenceTimer = setInterval(() => {
         if (!this.instances.has(appId)) return;
@@ -1692,6 +1714,9 @@ export class MiniAppContainerManager {
         const { win, dispatch } = createOverlay(view, manifest.window.width, manifest.window.height);
         instance.standaloneWindow = win;
         instance.overlayDispatch = dispatch;
+        wc.once('render-process-gone', () => {
+          if (this.instances.get(appId) === instance) this.close(appId);
+        });
         win.once('closed', () => {
           if (instance.standaloneWindow === win) {
             instance.standaloneWindow = null;
@@ -2026,14 +2051,13 @@ export class MiniAppContainerManager {
     if (inst.presenceTimer) {
       clearInterval(inst.presenceTimer);
       inst.presenceTimer = undefined;
-    }
-
-    // 启动并结束算一局：结算游玩记录与评分机会（非作者封顶 1 次机会），并清除在线在玩状态
-    if (inst.source === 'installed') {
-      const durationSeconds = Math.max(0, Math.round((Date.now() - inst.startedAt) / 1000));
-      void this.endPlaySession(appId, durationSeconds);
-    } else if (inst.source === 'builtin') {
-      void this.clearPresence(appId);
+      // 仅结算启动过在玩心跳的会话。
+      if (inst.source === 'installed') {
+        const durationSeconds = Math.max(0, Math.round((Date.now() - inst.startedAt) / 1000));
+        void this.endPlaySession(appId, durationSeconds);
+      } else if (inst.source === 'builtin') {
+        void this.clearPresence(appId);
+      }
     }
 
     const wc = inst.view.webContents;
@@ -2087,6 +2111,7 @@ export class MiniAppContainerManager {
   }
 
   destroyAll(): void {
+    for (const check of this.overlayChecks.values()) check.abort(new Error(MINIAPP_INSTALL_CANCELLED_MESSAGE));
     for (const appId of [...this.instances.keys()]) {
       this.close(appId);
     }

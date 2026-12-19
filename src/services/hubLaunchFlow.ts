@@ -343,7 +343,9 @@ async function runLaunch(input: MiniAppLaunchInput, details: LaunchDetails, getH
     } : {
       tone: 'success',
       title: `已启动「${app.name}」`,
-      description: `当前形态：${modeDisplayLabel(app.mode)}（关闭后自动结算本局并获得评分机会）`,
+      description: app.mode === WorkspaceDisplayMode.Overlay
+        ? '悬浮组件已在桌面打开'
+        : `当前形态：${modeDisplayLabel(app.mode)}（关闭后自动结算本局并获得评分机会）`,
     });
   } catch (error) {
     if (request.cancellation) await request.cancellation;

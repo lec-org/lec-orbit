@@ -15,12 +15,45 @@ function setup() {
   dirs.push(dir);
   const session = { user: 'one' as string | null, now: 0 };
   const sent: string[] = [];
+  const corrupt: string[] = [];
   const create = () => new MiniAppReminderScheduler(dir, () => session.user,
-    (app, r) => { sent.push([session.user, app, r.title].join('/')); }, () => session.now);
-  return { session, create, sent, scheduler: create() };
+    (app, r) => { sent.push([session.user, app, r.title].join('/')); }, () => session.now, () => corrupt.push(session.user!));
+  return { session, create, sent, scheduler: create(), folder: path.join(dir, 'miniapp-reminders'), corrupt };
 }
 
 describe('MiniAppReminderScheduler', () => {
+  for (const invalid of ['[{', '[{"appId":1}]']) {
+    test(`损坏存档 ${invalid} 只隔离一次，可清理并重新设置`, () => {
+      const { scheduler, create, session, sent, folder, corrupt } = setup();
+      scheduler.schedule('a', spec);
+      fs.writeFileSync(path.join(folder, fs.readdirSync(folder)[0]), invalid);
+      create().cancelAll('a');
+      const backup = fs.readdirSync(folder)[0];
+      expect(backup.endsWith('.bak')).toBe(true);
+      expect(fs.readFileSync(path.join(folder, backup), 'utf8')).toBe(invalid);
+      create().schedule('b', spec);
+      session.now = 60_000;
+      create().tick();
+      expect(sent).toEqual(['one/b/休息']);
+      expect(corrupt).toEqual(['one']);
+    });
+  }
+
+  test('文件暂时无法读取时不覆盖也不当作损坏存档', () => {
+    const { scheduler, create, folder, corrupt } = setup();
+    scheduler.schedule('a', spec);
+    const file = path.join(folder, fs.readdirSync(folder)[0]);
+    fs.renameSync(file, file + '.saved');
+    fs.mkdirSync(file);
+    const restarted = create();
+    expect(() => restarted.schedule('b', spec)).toThrow();
+    expect(corrupt).toEqual([]);
+    fs.rmdirSync(file);
+    fs.renameSync(file + '.saved', file);
+    restarted.schedule('b', spec);
+    expect(JSON.parse(fs.readFileSync(file, 'utf8'))).toHaveLength(2);
+  });
+
   test('同名提醒按账号和应用隔离，退出后不发送，取消可重复', () => {
     const { session, scheduler, sent } = setup();
     scheduler.schedule('a', spec);
