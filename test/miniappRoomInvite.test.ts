@@ -197,9 +197,13 @@ test('悬浮窗校验可中止，旧响应不影响重试；崩溃重开和切�
     window: { defaultMode: 'overlay', supportedModes: ['overlay'], width: 240, height: 240 },
   });
   let user = 'A';
+  const installation = Promise.withResolvers<unknown>();
+  const cancelledInstalls: string[] = [];
+  const record = { manifest, sha256, installDir: '/pet' };
   const manager = new MiniAppContainerManager({
     packageManager: {
-      findBuiltin() {}, cancelInstall: () => false, getInstalled: () => ({ manifest, sha256, installDir: '/pet' }),
+      findBuiltin() {}, cancelInstall: (id: string) => { cancelledInstalls.push(id); return true; },
+      getInstalled: () => record, ensureRemoteInstalled: () => installation.promise,
       mountInstalledDir() {}, releaseInstalledDir: async () => {},
     },
     localDb: { getAppPref: () => ({}), setAppPref() {} },
@@ -233,10 +237,24 @@ test('悬浮窗校验可中止，旧响应不影响重试；崩溃重开和切�
     expect(live.destroyed).toBe(true);
     await manager.launch({ appId });
     expect(overlayContents).not.toBe(live);
+    const last = overlayContents;
     user = 'B';
-    manager.close(appId);
-    await Promise.resolve();
-    expect(urls.map(url => new URL(url).pathname)).toEqual(Array(3).fill(`/api/v1/apps/${appId}/overlay-release`));
+    manager.closeOverlays();
+    expect(last.destroyed).toBe(true);
+    expect(manager.getRuntimeSnapshot().apps).toEqual([]);
+    const stale = manager.launch({ appId, remoteBundle: {
+      version: manifest.version, bundleUrl: 'https://example.test/pet.lecapp', bundleSha256: sha256, manifest,
+    } });
+    const staleResult = expect(stale).rejects.toThrow('已中止加载');
+    user = 'C';
+    manager.closeOverlays();
+    expect(cancelledInstalls).toEqual([appId, appId]); // 主动中止 + 换号中止
+    installation.resolve(record);
+    await staleResult;
+    expect(manager.getRuntimeSnapshot().apps).toEqual([]);
+    await manager.launch({ appId });
+    expect(overlayContents).not.toBe(last);
+    expect(urls.map(url => new URL(url).pathname)).toEqual(Array(4).fill(`/api/v1/apps/${appId}/overlay-release`));
   } finally {
     manager.destroyAll();
     globalThis.fetch = original;

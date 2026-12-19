@@ -1580,6 +1580,7 @@ app.whenReady().then(async () => {
     }
     windowManager.onAuthSessionUpdated(state.authenticated);
     if (identityChanged) {
+      miniAppContainerManager.closeOverlays();
       windowManager.resetDesktopPetSession();
       const summary = windowManager.resetFloatingPunchSummary(state.authenticated, lastAuth.authenticated);
       trayManager.updatePunchSummary(summary);

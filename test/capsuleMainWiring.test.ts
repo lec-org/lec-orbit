@@ -16,6 +16,7 @@ test('主进程注册文档渠道，只转发主窗口合法提示，退出先�
   ];
   let atDispose: number[] = [];
   let startup!: Promise<void>;
+  let emitAuth!: (state: { authenticated: boolean; profile?: { subject: string } }) => void;
   const app = Object.assign(new EventEmitter(), {
     isPackaged: true, setName() {}, setAsDefaultProtocolClient() {}, requestSingleInstanceLock: () => true,
     getPath: () => '.', getAppPath: () => '.', getVersion: () => '0.2.10',
@@ -57,6 +58,10 @@ test('主进程注册文档渠道，只转发主窗口合法提示，退出先�
       syncFloatingBallEnabled() {}
       syncDesktopPetVisibility() {}
       startHealthReminderTimer() {}
+      getMainWindow() { return null; }
+      onAuthSessionUpdated() {}
+      resetDesktopPetSession() {}
+      resetFloatingPunchSummary() {}
       markQuitting() {}
       blog = { destroy() {} };
       destroyFloatingBallWindow() {}
@@ -81,7 +86,7 @@ test('主进程注册文档渠道，只转发主窗口合法提示，退出先�
     AuthService: class {
       getSharedSession() { return { isPersistent: () => true }; }
       getState() { return {}; }
-      onStateChanged() {}
+      onStateChanged(listener: typeof emitAuth) { emitAuth = listener; }
       async restoreSession() {}
       dispose() {}
     },
@@ -92,13 +97,14 @@ test('主进程注册文档渠道，只转发主窗口合法提示，退出先�
       registerSdkIpcHandlers() {}
       onRuntimeChanged() {}
       syncTheme() {}
+      closeOverlays() { calls.push('关闭悬浮窗'); }
       destroyAll() {}
     },
   }));
   mock.module('../electron/miniapp/packageManager', () => ({ MiniAppPackageManager: class {} }));
-  mock.module('../electron/schedule/swpuImporter', () => ({ SwpuScheduleImporter: class { destroy() {} } }));
+  mock.module('../electron/schedule/swpuImporter', () => ({ SwpuScheduleImporter: class { destroy() {} async resetForSignOut() {} } }));
   mock.module('../electron/tray/trayManager', () => ({
-    TrayManager: class { init() {} setFloatingBallEnabled() {} dispose() {} },
+    TrayManager: class { init() {} setFloatingBallEnabled() {} updatePunchSummary() {} dispose() {} },
   }));
   mock.module('../electron/updater/releaseUpdater', () => ({
     OrbitUpdater: class { onStateChanged() {} startAutoCheck() {} stopAutoCheck() {} },
@@ -108,6 +114,12 @@ test('主进程注册文档渠道，只转发主窗口合法提示，退出先�
   await startup;
   expect(calls).toEqual(['注册 lec-doc', '启动宿主', '接入窗口', '启动']);
   expect(listeners()).toEqual([1, 1, 1, 1]);
+  calls.length = 0;
+  emitAuth({ authenticated: true, profile: { subject: '甲' } });
+  emitAuth({ authenticated: true, profile: { subject: '甲' } });
+  emitAuth({ authenticated: true, profile: { subject: '乙' } });
+  emitAuth({ authenticated: false });
+  expect(calls).toEqual(Array(3).fill('关闭悬浮窗'));
   const hint = { channel: 'lec-doc', policySeq: 8 };
   calls.length = 0;
   ipcMain.emit(updated, {}, hint);
