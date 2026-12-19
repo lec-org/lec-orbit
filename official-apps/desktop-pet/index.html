@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>Orbit 桌宠</title>
+<link rel="stylesheet" href="overlay.css">
+<main>
+  <header>
+    <button id="drag" title="按住拖动">⠿ 我的桌宠</button>
+    <button id="dock">贴边</button>
+    <button id="refresh">刷新</button>
+  </header>
+  <svg role="img" aria-label="Orbit 精灵" viewBox="0 0 200 200">
+    <circle cx="100" cy="100" r="100"/><path id="left"/><path id="right"/>
+  </svg>
+  <strong id="summary">读取中…</strong>
+  <span id="balance"></span>
+  <section id="foods" aria-label="投喂食物与乐币价格"></section>
+  <output id="status" aria-live="polite"></output>
+</main>
+<script type="module" src="app.js"></script>
+</html>

@@ -192,7 +192,12 @@ const orbitSDK = {
       return () => ipcRenderer.removeListener('orbit:sdk:event:reminder', wrapped);
     },
   },
+  pet: {
+    getPetProfile: () => ipcRenderer.invoke('orbit:sdk:pet:profile'),
+    feedPet: (food: string, key: string) => ipcRenderer.invoke('orbit:sdk:pet:feed', food, key),
+  },
   overlay: {
+    close: () => ipcRenderer.invoke('orbit:sdk:overlay:close'),
     startDrag: () => ipcRenderer.invoke('orbit:sdk:overlay', { action: 'startDrag' }),
     endDrag: () => ipcRenderer.invoke('orbit:sdk:overlay', { action: 'endDrag' }),
     snapToEdge: () => ipcRenderer.invoke('orbit:sdk:overlay', { action: 'snapToEdge' }),

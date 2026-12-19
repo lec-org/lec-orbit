@@ -1,4 +1,5 @@
 import { MiniAppInstallStage, MiniAppKind } from '../../src/shared/business-enums';
+import { OfficialPet } from '../officialPet';
 import { verifyOfficialOverlay } from '../officialOverlay';
 import { MiniAppReminderScheduler } from '../reminders/miniAppReminderScheduler';
 import { createOverlay } from './overlay';
@@ -86,6 +87,7 @@ interface ActiveProtocolTarget {
 }
 
 interface RunningMiniAppInstance {
+  pet?: OfficialPet;
   overlayDispatch?: ReturnType<typeof createOverlay>['dispatch'];
   appId: string;
   manifest: OrbitAppManifest;
@@ -172,6 +174,15 @@ export class MiniAppContainerManager {
       new Notification({ title: 'Orbit · ' + reminder.title, body: reminder.body ?? '' }).show();
     }
   });
+
+  private async confirmOverlay(inst: RunningMiniAppInstance, message: string): Promise<boolean> {
+    const win = inst.standaloneWindow;
+    if (!win || win.isDestroyed() || this.instances.get(inst.appId) !== inst) return false;
+    const result = await dialog.showMessageBox(win, {
+      type: 'question', title: 'Orbit', message, buttons: ['取消', '确认'], defaultId: 0, cancelId: 0,
+    });
+    return result.response === 1 && !win.isDestroyed() && this.instances.get(inst.appId) === inst;
+  }
 
   closeOverlays(): void {
     for (const inst of this.instances.values()) if (inst.overlayDispatch) this.close(inst.appId);
@@ -324,6 +335,24 @@ export class MiniAppContainerManager {
           !inst.manifest.permissions.scopes.includes(scope)) throw new Error('未授权的官方应用调用');
       return inst;
     };
+
+    const pet = (event: Electron.IpcMainInvokeEvent) => {
+      const inst = officialCaller(event, 'orbit-desktop-pet', 'pet.feed');
+      return inst.pet ??= new OfficialPet({
+        getUserId: () => this.instances.get(inst.appId) === inst ? this.currentUser() : null,
+        getOrbitApiToken: this.deps.getOrbitApiToken,
+        confirm: message => this.confirmOverlay(inst, message),
+      });
+    };
+    ipcMain.handle('orbit:sdk:pet:profile', event => pet(event).getPetProfile());
+    ipcMain.handle('orbit:sdk:pet:feed', (event, food, key) => pet(event).feedPet(food, key));
+    ipcMain.handle('orbit:sdk:overlay:close', event => {
+      const inst = resolveCaller(event.sender.id);
+      if (!inst.overlayDispatch || event.senderFrame !== event.sender.mainFrame || event.sender !== inst.view.webContents) {
+        throw new Error('无权关闭悬浮窗口');
+      }
+      this.close(inst.appId);
+    });
 
     ipcMain.handle('orbit:sdk:reminders:schedule', (event, raw) =>
       this.reminders.schedule(officialCaller(event, 'orbit-floating-ball', 'reminders.schedule').appId, raw));

@@ -238,7 +238,14 @@ export interface OrbitSDK {
     cancel(id: string): Promise<void>;
     onDue(listener: (input: OrbitReminder) => void): () => void;
   };
+  pet: {
+    getPetProfile(): Promise<{ profile: { userId: string; level: number; satiety: number }; coinBalance: number;
+      foods: Array<{ id: string; name: string; costCoins: number }> }>;
+    feedPet(foodId: string, requestKey: string): Promise<{ profile: { level: number; satiety: number };
+      coinBalance: number; alreadyProcessed: boolean; reaction: { speech: string } }>;
+  };
   overlay: {
+    close(): Promise<void>;
     startDrag(): Promise<void>;
     endDrag(): Promise<void>;
     snapToEdge(): Promise<'left' | 'right' | 'top' | 'bottom'>;
@@ -322,7 +329,12 @@ function createBrowserFallbackSDK(): OrbitSDK {
       cancel: async () => {},
       onDue: () => () => {},
     },
+    pet: {
+      getPetProfile: async () => { throw new Error('需要 Orbit 桌面端'); },
+      feedPet: async () => { throw new Error('需要 Orbit 桌面端'); },
+    },
     overlay: {
+      close: async () => {},
       startDrag: async () => {},
       endDrag: async () => {},
       snapToEdge: async () => 'right',
