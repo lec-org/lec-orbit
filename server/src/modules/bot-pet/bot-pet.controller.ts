@@ -38,4 +38,9 @@ export class BotPetController {
   feed(@CurrentUser() user: AuthUser, @Body() input: Parameters<BotPetService['feedPet']>[1]) {
     return this.service.feedPet(user, input);
   }
+
+  @Post('pet/feed/confirmed')
+  feedConfirmed(@CurrentUser() user: AuthUser, @Body() input: Parameters<BotPetService['feedConfirmedPet']>[1]) {
+    return this.service.feedConfirmedPet(user, input);
+  }
 }

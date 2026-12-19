@@ -1,4 +1,10 @@
 import { MiniAppInstallStage, MiniAppKind } from '../../src/shared/business-enums';
+import { OfficialFloating } from '../officialFloating';
+import type { FloatingBallState, QuickPunchRequest, FloatingPunchResult } from '../../src/shared/ipc';
+import { OfficialPet } from '../officialPet';
+import { verifyOfficialOverlay } from '../officialOverlay';
+import { MiniAppReminderScheduler } from '../reminders/miniAppReminderScheduler';
+import { createOverlay } from './overlay';
 import { WorkspaceDisplayMode } from '../../src/shared/business-enums';
 /**
  * Orbit 工坊三态无损容器管理器（MiniAppContainerManager）：
@@ -14,6 +20,7 @@ import {
   clipboard,
   dialog,
   ipcMain,
+  Notification,
   nativeTheme,
   protocol,
   session,
@@ -28,6 +35,7 @@ import { getOrbitEndpoints } from '../../src/shared/env';
 import type { AuthState, ThemePreference } from '../../src/shared/ipc';
 import {
   MINIAPP_ECONOMY_LIMITS,
+  MINIAPP_INSTALL_CANCELLED_MESSAGE,
   MiniAppDisplayModeSchema,
   MiniAppSpendInputSchema,
   MiniAppTipInputSchema,
@@ -82,6 +90,9 @@ interface ActiveProtocolTarget {
 }
 
 interface RunningMiniAppInstance {
+  floating?: OfficialFloating;
+  pet?: OfficialPet;
+  overlayDispatch?: ReturnType<typeof createOverlay>['dispatch'];
   appId: string;
   manifest: OrbitAppManifest;
   source: MiniAppLaunchSource;
@@ -108,12 +119,15 @@ export interface ContainerManagerDeps {
   packageManager: MiniAppPackageManager;
   localDb: LocalDB;
   getScopeKey: () => string;
+  getFloatingState: () => FloatingBallState;
+  submitPunch: (action: QuickPunchRequest['action']) => Promise<FloatingPunchResult> | FloatingPunchResult;
   getAuthState: () => AuthState;
   getOrbitApiToken: () => Promise<string | null>;
   getMainWindow: () => BrowserWindow | null;
   showMainWindow: () => void;
   mainPreloadPath: string;
   miniAppPreloadPath: string;
+  notifyPetWalletChanged: () => void;
   rendererEntry: { devUrl?: string; htmlPath: string; iconPath?: string };
   onToastRequested: (payload: {
     appId: string;
@@ -135,6 +149,9 @@ function isLocalhostDevUrl(rawUrl: string): boolean {
 
 export class MiniAppContainerManager {
   private readonly instances = new Map<string, RunningMiniAppInstance>();
+  private readonly overlayChecks = new Map<string, AbortController>();
+  private readonly overlayInstalls = new Map<string, symbol>();
+  private overlaySession = 0;
   private readonly activeInstallProgress = new Map<string, MiniAppInstallProgress>();
   private readonly webContentsToAppId = new Map<number, string>();
   private readonly protocolTargets = new Map<string, ActiveProtocolTarget>();
@@ -148,6 +165,50 @@ export class MiniAppContainerManager {
   private overlayHidden = false;
   private currentTheme: ThemePreference = 'system';
   private sdkIpcRegistered = false;
+
+  private currentUser = () => {
+    const auth = this.deps.getAuthState();
+    return auth.authenticated ? auth.profile?.subject ?? null : null;
+  };
+
+  readonly reminders = new MiniAppReminderScheduler(app.getPath('userData'), this.currentUser, (appId, reminder) => {
+    const inst = this.instances.get(appId);
+    const win = inst?.standaloneWindow;
+    if (inst?.overlayDispatch && inst.manifest.permissions.scopes.includes('reminders.schedule') &&
+        win && !win.isDestroyed() && win.isVisible() && !win.isMinimized() && win.getBounds().width > 80 &&
+        !inst.loading && !inst.error && !inst.view.webContents.isDestroyed() && !inst.view.webContents.isCrashed()) {
+      inst.view.webContents.send('orbit:sdk:event:reminder', reminder);
+    } else if (Notification.isSupported()) {
+      new Notification({ title: 'Orbit · ' + reminder.title, body: reminder.body ?? '' }).show();
+    }
+  }, Date.now, () => this.deps.onToastRequested({
+    appId: 'orbit-floating-ball', appName: '悬浮球', tone: 'warning',
+    message: '本地提醒存档损坏，原文件已备份。请重新设置提醒。',
+  }), (appId) => appId === 'orbit-floating-ball' &&
+    this.deps.packageManager.getInstalled(appId)?.manifest.permissions.scopes.includes('reminders.schedule') === true);
+
+  private async confirmOverlay(inst: RunningMiniAppInstance, message: string): Promise<boolean> {
+    const win = inst.standaloneWindow;
+    if (!win || win.isDestroyed() || this.instances.get(inst.appId) !== inst) return false;
+    const result = await dialog.showMessageBox(win, {
+      type: 'question', title: 'Orbit', message, buttons: ['取消', '确认'], defaultId: 0, cancelId: 0,
+    });
+    return result.response === 1 && !win.isDestroyed() && this.instances.get(inst.appId) === inst;
+  }
+
+  broadcastFloatingState(state: FloatingBallState): void {
+    const inst = this.instances.get('orbit-floating-ball');
+    if (inst?.floating && this.currentUser() && !inst.view.webContents.isDestroyed()) {
+      inst.view.webContents.send('orbit:sdk:event:floating', OfficialFloating.summary(state));
+    }
+  }
+
+  notifyOfficialPetWalletChanged(): void {
+    const inst = this.instances.get('orbit-desktop-pet');
+    if (!inst?.overlayDispatch || !inst.manifest.permissions.scopes.includes('pet.feed')) return;
+    const wc = inst.view.webContents;
+    if (!wc.isDestroyed() && !wc.isCrashed()) wc.send('orbit:sdk:event:petWalletChanged');
+  }
 
   constructor(private readonly deps: ContainerManagerDeps) {}
 
@@ -211,7 +272,7 @@ export class MiniAppContainerManager {
         inst.view.webContents.send('orbit:sdk:event:themeChanged', resolved);
       }
       if (inst.standaloneWindow && !inst.standaloneWindow.isDestroyed()) {
-        if (process.platform !== 'darwin' && typeof inst.standaloneWindow.setTitleBarOverlay === 'function') {
+        if (!inst.overlayDispatch && process.platform !== 'darwin' && typeof inst.standaloneWindow.setTitleBarOverlay === 'function') {
           inst.standaloneWindow.setTitleBarOverlay({
             color: '#00000000',
             symbolColor: resolved === 'dark' ? '#e2e8f0' : '#334155',
@@ -288,6 +349,67 @@ export class MiniAppContainerManager {
       }
       return inst;
     };
+
+    const officialCaller = (event: Electron.IpcMainInvokeEvent, appId: string, scope: import('../../src/shared/miniapp').MiniAppPermissionScope) => {
+      const inst = resolveCaller(event.sender.id);
+      if (!this.currentUser() || !inst.overlayDispatch || inst.appId !== appId ||
+          event.senderFrame !== event.sender.mainFrame || event.sender !== inst.view.webContents ||
+          !inst.manifest.permissions.scopes.includes(scope)) throw new Error('未授权的官方应用调用');
+      return inst;
+    };
+
+    const floating = (event: Electron.IpcMainInvokeEvent) => {
+      const inst = officialCaller(event, 'orbit-floating-ball', 'attendance.punch');
+      return inst.floating ??= new OfficialFloating({
+        getUserId: () => this.instances.get(inst.appId) === inst ? this.currentUser() : null,
+        getFloatingState: this.deps.getFloatingState,
+        submitPunch: this.deps.submitPunch,
+        showMainWindow: this.deps.showMainWindow,
+        confirm: message => this.confirmOverlay(inst, message),
+      });
+    };
+    ipcMain.handle('orbit:sdk:floating:state', event => floating(event).getState());
+    ipcMain.handle('orbit:sdk:floating:refresh', event => floating(event).refreshState());
+    ipcMain.handle('orbit:sdk:floating:punch', (event, action) => floating(event).submitPunch(action));
+    ipcMain.handle('orbit:sdk:floating:openMain', event => floating(event).openMain());
+
+    const pet = (event: Electron.IpcMainInvokeEvent) => {
+      const inst = officialCaller(event, 'orbit-desktop-pet', 'pet.feed');
+      return inst.pet ??= new OfficialPet({
+        getUserId: () => this.instances.get(inst.appId) === inst ? this.currentUser() : null,
+        getOrbitApiToken: this.deps.getOrbitApiToken,
+        confirm: message => this.confirmOverlay(inst, message),
+        onWalletChanged: (userId) => {
+          if (this.currentUser() !== userId) return;
+          this.deps.notifyPetWalletChanged();
+          // A replacement window may have loaded its profile while the request was still in flight.
+          if (this.instances.get(inst.appId) !== inst) this.notifyOfficialPetWalletChanged();
+        },
+      });
+    };
+    ipcMain.handle('orbit:sdk:pet:profile', event => pet(event).getPetProfile());
+    ipcMain.handle('orbit:sdk:pet:feed', (event, food, key, retry) =>
+      pet(event).feedPet(food, key, retry === true));
+    ipcMain.handle('orbit:sdk:overlay:close', event => {
+      const inst = resolveCaller(event.sender.id);
+      if (!inst.overlayDispatch || event.senderFrame !== event.sender.mainFrame || event.sender !== inst.view.webContents) {
+        throw new Error('无权关闭悬浮窗口');
+      }
+      this.close(inst.appId);
+    });
+
+    ipcMain.handle('orbit:sdk:reminders:schedule', (event, raw) =>
+      this.reminders.schedule(officialCaller(event, 'orbit-floating-ball', 'reminders.schedule').appId, raw));
+    ipcMain.handle('orbit:sdk:reminders:cancel', (event, id) =>
+      this.reminders.cancel(officialCaller(event, 'orbit-floating-ball', 'reminders.schedule').appId, id));
+
+    ipcMain.handle('orbit:sdk:overlay', (event, command) => {
+      const inst = resolveCaller(event.sender.id);
+      if (!inst.overlayDispatch || event.senderFrame !== event.sender.mainFrame || event.sender !== inst.view.webContents) {
+        throw new Error('未授权的悬浮窗口调用');
+      }
+      return inst.overlayDispatch(command);
+    });
 
     ipcMain.handle('orbit:sdk:env:getInfo', (event) => {
       const inst = resolveCaller(event.sender.id);
@@ -1312,26 +1434,36 @@ export class MiniAppContainerManager {
   async prepareRemoteBundle(input: MiniAppLaunchInput): Promise<InstalledMiniAppRecord | null> {
     const { appId, remoteBundle } = input;
     if (!remoteBundle) return null;
-    return this.deps.packageManager.ensureRemoteInstalled(
-      {
-        appId,
-        version: remoteBundle.version,
-        sourceType: remoteBundle.sourceType,
-        bundleUrl: remoteBundle.bundleUrl,
-        mirrorBundleUrl: remoteBundle.mirrorBundleUrl,
-        bundleSha256: remoteBundle.bundleSha256,
-      },
-      (progress) => this.reportInstallProgress(progress),
-    );
+    const install = Symbol(appId);
+    if (remoteBundle.manifest?.window.defaultMode === WorkspaceDisplayMode.Overlay) {
+      this.overlayInstalls.set(appId, install);
+    }
+    try {
+      return await this.deps.packageManager.ensureRemoteInstalled(
+        {
+          appId,
+          version: remoteBundle.version,
+          sourceType: remoteBundle.sourceType,
+          bundleUrl: remoteBundle.bundleUrl,
+          mirrorBundleUrl: remoteBundle.mirrorBundleUrl,
+          bundleSha256: remoteBundle.bundleSha256,
+        },
+        (progress) => this.reportInstallProgress(progress),
+      );
+    } finally {
+      if (this.overlayInstalls.get(appId) === install) this.overlayInstalls.delete(appId);
+    }
   }
 
   async cancelLaunch(appId: string): Promise<boolean> {
+    const check = this.overlayChecks.get(appId);
+    check?.abort(new Error(MINIAPP_INSTALL_CANCELLED_MESSAGE));
     const cancelled = this.deps.packageManager.cancelInstall(appId);
     if (this.instances.get(appId)?.loading) {
       await this.close(appId);
       return true;
     }
-    return cancelled;
+    return !!check || cancelled;
   }
 
   private reportInstallProgress(progress: MiniAppInstallProgress): void {
@@ -1358,7 +1490,13 @@ export class MiniAppContainerManager {
   }
 
   async launch(input: MiniAppLaunchInput): Promise<RunningMiniAppState> {
-    const existing = this.instances.get(input.appId);
+    const scope = this.deps.getScopeKey();
+    const overlaySession = this.overlaySession;
+    let existing = this.instances.get(input.appId);
+    if (existing?.overlayDispatch && (existing.view.webContents.isDestroyed() || existing.view.webContents.isCrashed())) {
+      this.close(input.appId);
+      existing = undefined;
+    }
     const sameRunningVersion =
       existing &&
       (!input.remoteBundle ||
@@ -1368,7 +1506,7 @@ export class MiniAppContainerManager {
           (existing.source !== 'installed' ||
             (Boolean(existing.bundleSha256) &&
               existing.bundleSha256!.toLowerCase() === input.remoteBundle.bundleSha256.toLowerCase()))));
-    if (sameRunningVersion) {
+    if (existing && sameRunningVersion) {
       if (input.mode && input.mode !== existing.mode) {
         this.switchMode(existing.appId, input.mode);
       } else {
@@ -1401,7 +1539,27 @@ export class MiniAppContainerManager {
     if (!installed) {
       throw new Error(`未找到已安装的应用：${input.appId}`);
     }
+    const verifiedOverlay = installed.manifest.window.supportedModes.includes(WorkspaceDisplayMode.Overlay);
+    if (verifiedOverlay) {
+      if (input.appId !== installed.manifest.id) throw new Error('悬浮应用 ID 不匹配');
+      if (overlaySession !== this.overlaySession || scope !== this.deps.getScopeKey()) {
+        throw new Error(MINIAPP_INSTALL_CANCELLED_MESSAGE);
+      }
+      const check = new AbortController();
+      this.overlayChecks.get(input.appId)?.abort(new Error(MINIAPP_INSTALL_CANCELLED_MESSAGE));
+      this.overlayChecks.set(input.appId, check);
+      try {
+        await verifyOfficialOverlay(input.appId, installed.sha256.toLowerCase(), await this.deps.getOrbitApiToken(), check.signal);
+        check.signal.throwIfAborted();
+      } finally {
+        if (this.overlayChecks.get(input.appId) === check) this.overlayChecks.delete(input.appId);
+      }
+      if (scope !== this.deps.getScopeKey() || this.deps.packageManager.getInstalled(input.appId)?.installDir !== installed.installDir) {
+        throw new Error('账号或应用已变更，请重新打开');
+      }
+    }
     return this.mountBundle({
+      verifiedOverlay,
       manifest: installed.manifest,
       rootDir: installed.installDir,
       source: 'installed',
@@ -1457,6 +1615,7 @@ export class MiniAppContainerManager {
   }
 
   private mountBundle(params: {
+    verifiedOverlay?: boolean;
     manifest: OrbitAppManifest;
     rootDir?: string;
     devUrl?: string;
@@ -1470,6 +1629,12 @@ export class MiniAppContainerManager {
     const { manifest } = params;
     const appId = manifest.id;
 
+    const overlay = manifest.window.supportedModes.includes(WorkspaceDisplayMode.Overlay);
+    if (overlay && (!params.verifiedOverlay || params.source !== 'installed' ||
+      manifest.window.supportedModes.length !== 1 || !manifest.permissions.scopes.includes('window.overlay'))) {
+      throw new Error('悬浮模式仅限经过验证的官方独占悬浮应用');
+    }
+
     // 若已在运行且源路径/版本变动，先平滑关闭旧实例再重建
     if (this.instances.has(appId)) {
       this.close(appId);
@@ -1478,7 +1643,7 @@ export class MiniAppContainerManager {
     const targetMode = this.pickInitialMode(manifest, params.requestedMode);
     this.evictConflictingHostSlot(targetMode, appId);
 
-    const partition = `persist:orbit-app-${appId}`;
+    const partition = overlay ? `orbit-overlay-${appId}` : `persist:orbit-app-${appId}`;
     this.ensurePartitionProtocol(appId, partition);
     if (params.rootDir) {
       this.protocolTargets.set(appId, { rootDir: params.rootDir, manifest });
@@ -1525,8 +1690,8 @@ export class MiniAppContainerManager {
     }
     this.webContentsToAppId.set(wc.id, appId);
 
-    // 仅针对正式安装作品与官方示例上报在线在玩状态（每 30 秒续期心跳）
-    if (params.source === 'installed' || params.source === 'builtin') {
+    // 悬浮组件常驻桌面，不计入游玩会话。
+    if (!overlay && (params.source === 'installed' || params.source === 'builtin')) {
       void this.reportPresence(appId, manifest.name, manifest.type);
       instance.presenceTimer = setInterval(() => {
         if (!this.instances.has(appId)) return;
@@ -1552,7 +1717,7 @@ export class MiniAppContainerManager {
     });
 
     wc.on('will-navigate', (event, navUrl) => {
-      if (navUrl.startsWith(allowedOrigin)) return;
+      if (navUrl.startsWith(allowedOrigin + '/')) return;
       event.preventDefault();
       if (navUrl.startsWith('https://') || navUrl.startsWith('http://')) {
         void shell.openExternal(navUrl);
@@ -1588,7 +1753,25 @@ export class MiniAppContainerManager {
       params.devUrl ??
       `${MINIAPP_PROTOCOL_SCHEME}://${appId}/${manifest.entry.replace(/^\/+/, '')}`;
 
-    if (targetMode === WorkspaceDisplayMode.Standalone) {
+    if (overlay) {
+      try {
+        const { win, dispatch } = createOverlay(view, manifest.window.width, manifest.window.height);
+        instance.standaloneWindow = win;
+        instance.overlayDispatch = dispatch;
+        wc.once('render-process-gone', () => {
+          if (this.instances.get(appId) === instance) this.close(appId);
+        });
+        win.once('closed', () => {
+          if (instance.standaloneWindow === win) {
+            instance.standaloneWindow = null;
+            this.close(appId);
+          }
+        });
+      } catch (error) {
+        this.close(appId);
+        throw error;
+      }
+    } else if (targetMode === WorkspaceDisplayMode.Standalone) {
       this.attachToStandaloneWindow(instance);
     } else {
       this.syncMainWindowHostedViews();
@@ -1600,7 +1783,7 @@ export class MiniAppContainerManager {
   }
 
   private evictConflictingHostSlot(targetMode: MiniAppDisplayMode, incomingAppId: string): void {
-    if (targetMode === WorkspaceDisplayMode.Standalone) return;
+    if (targetMode === WorkspaceDisplayMode.Standalone || targetMode === WorkspaceDisplayMode.Overlay) return;
     const conflict = this.findByMode(targetMode);
     if (conflict && conflict.appId !== incomingAppId) {
       this.close(conflict.appId);
@@ -1618,6 +1801,9 @@ export class MiniAppContainerManager {
       return this.toState(inst);
     }
 
+    if (inst.overlayDispatch || nextMode === WorkspaceDisplayMode.Overlay) {
+      throw new Error('悬浮窗口不能与普通窗口互相切换');
+    }
     this.evictConflictingHostSlot(nextMode, appId);
 
     const prevMode = inst.mode;
@@ -1768,7 +1954,7 @@ export class MiniAppContainerManager {
     if (!mainWin || mainWin.isDestroyed()) return;
 
     for (const inst of this.instances.values()) {
-      if (inst.mode === WorkspaceDisplayMode.Standalone) continue;
+      if (inst.standaloneWindow) continue;
       if (inst.view.webContents.isDestroyed()) continue;
 
       const targetBounds =
@@ -1813,7 +1999,7 @@ export class MiniAppContainerManager {
   }
 
   private focusInstance(inst: RunningMiniAppInstance): void {
-    if (inst.mode === WorkspaceDisplayMode.Standalone && inst.standaloneWindow && !inst.standaloneWindow.isDestroyed()) {
+    if (inst.standaloneWindow && !inst.standaloneWindow.isDestroyed()) {
       if (inst.standaloneWindow.isMinimized()) inst.standaloneWindow.restore();
       inst.standaloneWindow.show();
       inst.standaloneWindow.focus();
@@ -1846,7 +2032,7 @@ export class MiniAppContainerManager {
 
   toggleFullscreen(appId: string): void {
     const inst = this.instances.get(appId);
-    if (!inst || !inst.standaloneWindow || inst.standaloneWindow.isDestroyed()) return;
+    if (!inst || inst.overlayDispatch || !inst.standaloneWindow || inst.standaloneWindow.isDestroyed()) return;
     inst.standaloneWindow.setFullScreen(!inst.standaloneWindow.isFullScreen());
   }
 
@@ -1909,14 +2095,13 @@ export class MiniAppContainerManager {
     if (inst.presenceTimer) {
       clearInterval(inst.presenceTimer);
       inst.presenceTimer = undefined;
-    }
-
-    // 启动并结束算一局：结算游玩记录与评分机会（非作者封顶 1 次机会），并清除在线在玩状态
-    if (inst.source === 'installed') {
-      const durationSeconds = Math.max(0, Math.round((Date.now() - inst.startedAt) / 1000));
-      void this.endPlaySession(appId, durationSeconds);
-    } else if (inst.source === 'builtin') {
-      void this.clearPresence(appId);
+      // 仅结算启动过在玩心跳的会话。
+      if (inst.source === 'installed') {
+        const durationSeconds = Math.max(0, Math.round((Date.now() - inst.startedAt) / 1000));
+        void this.endPlaySession(appId, durationSeconds);
+      } else if (inst.source === 'builtin') {
+        void this.clearPresence(appId);
+      }
     }
 
     const wc = inst.view.webContents;
@@ -1963,13 +2148,22 @@ export class MiniAppContainerManager {
   /** 主窗口关闭时回收依附在主窗口上的小程序视图，保留或一并销毁全部容器。 */
   destroyMainWindowHostedApps(): void {
     for (const inst of [...this.instances.values()]) {
-      if (inst.mode !== WorkspaceDisplayMode.Standalone) {
+      if (!inst.standaloneWindow) {
         this.close(inst.appId);
       }
     }
   }
 
+  closeOverlays(): void {
+    this.overlaySession++;
+    for (const appId of this.overlayInstalls.keys()) this.deps.packageManager.cancelInstall(appId);
+    this.overlayInstalls.clear();
+    for (const check of this.overlayChecks.values()) check.abort(new Error(MINIAPP_INSTALL_CANCELLED_MESSAGE));
+    for (const inst of this.instances.values()) if (inst.overlayDispatch) this.close(inst.appId);
+  }
+
   destroyAll(): void {
+    this.closeOverlays();
     for (const appId of [...this.instances.keys()]) {
       this.close(appId);
     }

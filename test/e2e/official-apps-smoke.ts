@@ -1,0 +1,215 @@
+// bun run test:e2e:official-apps
+import { app, BrowserWindow, dialog, nativeTheme, session } from 'electron';
+import { strict as assert } from 'node:assert';
+import { join } from 'node:path';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { MiniAppContainerManager, registerMiniAppProtocolScheme } from '../../electron/miniapp/containerManager';
+import { OrbitAppManifestSchema } from '../../src/shared/miniapp';
+
+const dir = process.env.ORBIT_OVERLAY_TEST_DIR;
+if (!dir || !process.env.ORBIT_TEST_ROOT || !process.env.ORBIT_TEST_PRELOAD) throw new Error('Missing isolated test paths');
+const dist = join(process.env.ORBIT_TEST_ROOT, 'official-apps', 'dist');
+app.setPath('userData', dir);
+registerMiniAppProtocolScheme();
+const log: string[] = [];
+const finish = (message: string, code: number) => {
+  writeFileSync(join(dir, 'result.txt'), [...log, message].join('\n'));
+  app.exit(code);
+};
+setTimeout(() => finish('Timeout', 1), 12000);
+app.on('window-all-closed', () => {});
+app.whenReady().then(async () => {
+  const floating = process.env.ORBIT_TEST_APP === 'floating-ball';
+  const appId = floating ? 'orbit-floating-ball' : 'orbit-desktop-pet';
+  const installDir = join(dist, appId.slice(6));
+  const manifest = OrbitAppManifestSchema.parse(JSON.parse(readFileSync(join(installDir, 'orbit.manifest.json'), 'utf8')));
+  const sha256 = createHash('sha256').update(readFileSync(join(dist, appId + '.lecapp'))).digest('hex');
+  const record = { appId, installDir, manifest, sha256 };
+  let checkedIn = false;
+  let networkAllowed = true;
+  let studioNetwork = true;
+  let refreshes = 0;
+  let walletUpdates = 0;
+  const manager = new MiniAppContainerManager({
+    notifyPetWalletChanged: () => { walletUpdates++; },
+    getFloatingState: () => ({ checkedIn, elapsedSeconds: 120, weekSeconds: 120, weekTargetSeconds: 3600,
+      authenticated: true, networkAllowed, statusLabel: checkedIn ? '专注中' : '未打卡' }),
+    submitPunch: (action: string) => {
+      if (action === 'refresh') {
+        refreshes++;
+        networkAllowed = studioNetwork;
+        return { ok: true };
+      }
+      assert.equal(action, checkedIn ? 'checkOut' : 'checkIn');
+      checkedIn = !checkedIn;
+      return { ok: true, message: checkedIn ? 'OK' : '已按最后有效时间结算' };
+    },
+    getMainWindow: () => null,
+    getAuthState: () => ({ authenticated: true, profile: { subject: 'test' } }),
+    getScopeKey: () => 'test',
+    getOrbitApiToken: async () => 'mock-token',
+    packageManager: {
+      getInstalled: () => record, findBuiltin: () => null,
+      mountInstalledDir() {}, releaseInstalledDir: async () => {},
+    },
+    localDb: { getAppPref: () => ({}), setAppPref() {} },
+    miniAppPreloadPath: process.env.ORBIT_TEST_PRELOAD,
+  } as any);
+  manager.registerSdkIpcHandlers();
+  session.fromPartition('orbit-overlay-' + appId).webRequest.onBeforeRequest(
+    { urls: ['http://*/*', 'https://*/*'] }, (_, cb) => cb({ cancel: true }));
+  let confirmation = '';
+  dialog.showMessageBox = async (...args) => {
+    confirmation = (args.at(-1) as Electron.MessageBoxOptions).message;
+    return { response: 1, checkboxChecked: false };
+  };
+  let feeds = 0;
+  let balance = 2;
+  let lostKey = '';
+  let rejectFeed = false;
+  globalThis.fetch = async (url, init) => {
+    const path = new URL(String(url)).pathname;
+    if (path.endsWith('/overlay-release')) return Response.json({ sha256 });
+    let alreadyProcessed = false;
+    if (path.endsWith('/feed/confirmed')) {
+      const { foodId, requestKey, expectedCostCoins } = JSON.parse(String(init?.body));
+      assert.equal(foodId, 'snack');
+      assert.equal(expectedCostCoins, 1);
+      if (rejectFeed) {
+        balance = 0;
+        return Response.json({ message: '当前可用乐币不足' }, { status: 400 });
+      }
+      if (lostKey) {
+        assert.equal(requestKey, lostKey);
+        alreadyProcessed = true;
+      } else {
+        feeds++;
+        balance--;
+        if (feeds === 2) {
+          lostKey = requestKey;
+          throw new Error('模拟已扣款但响应丢失');
+        }
+      }
+    }
+    return Response.json({ profile: { userId: 'test', level: 2, satiety: 12 + feeds }, coinBalance: balance, alreadyProcessed,
+      foods: [{ id: 'snack', name: '能量小饼干', costCoins: 1 }, { id: 'bento', name: '便当', costCoins: 5 },
+        { id: 'feast', name: '豪华大餐', costCoins: 10 }], reaction: { speech: 'Yum' } });
+  };
+  await manager.launch({ appId });
+  const win = BrowserWindow.getAllWindows()[0];
+  const wc = (win.contentView.children[0] as Electron.WebContentsView).webContents;
+  wc.on('console-message', e => log.push(e.message));
+  wc.on('preload-error', (_, __, error) => log.push(error.message));
+  const run = (script: string) => wc.executeJavaScript(script);
+  async function until(condition: string) {
+    for (let i = 0; i < 60; i++) {
+      await new Promise(resolve => setTimeout(resolve, 50));
+      if (await run(condition)) return;
+    }
+    throw new Error(condition + ' failed: ' + await run('document.body?.innerText'));
+  }
+  const forbidden = floating ? 'window.orbitSDK.pet.getPetProfile()' : 'window.orbitSDK.floating.getState()';
+  await until('document.readyState === "complete"');
+  assert.equal(await run('window.orbitSDK.sdkVersion'), '1.4.0');
+  assert.equal(await run(forbidden + '.then(() => false, () => true)'), true);
+  if (floating) {
+    await until('!document.getElementById("primary").disabled');
+    await run('document.getElementById("primary").click()');
+    await until('document.getElementById("primary").textContent === "签退"');
+    assert(checkedIn);
+    // 模拟休眠后无宿主推送，下一次计时应补齐经过的时间。
+    await run('window.realNow = Date.now; Date.now = () => window.realNow() + 185000; void 0');
+    await until('document.getElementById("elapsed").textContent === "00:05"');
+    assert.equal(await run('document.getElementById("summary").textContent'), '本周 00:05 · 专注中');
+    await run('Date.now = window.realNow; void 0');
+    assert.equal(refreshes, 0);
+    studioNetwork = false;
+    await run('document.getElementById("refresh").click()');
+    await until('!document.getElementById("refresh").disabled && !document.getElementById("primary").disabled');
+    assert.equal(await run('document.getElementById("elapsed").textContent'), '00:02');
+    await run('document.getElementById("primary").click()');
+    await until('document.getElementById("primary").textContent === "签到" && document.getElementById("primary").disabled');
+    assert(!checkedIn);
+    assert.match(confirmation, /确认现在签退.*最后一次确认有效/);
+    for (const [id, title] of [['water', '该喝水啦'], ['sit', '该活动啦'], ['water', '该喝水啦']]) {
+      wc.send('orbit:sdk:event:reminder', { id, title });
+    }
+    await until('document.getElementById("due").innerText === "该喝水啦 · 该活动啦"');
+    assert.equal(await run('document.getElementById("status").textContent'), '已按最后有效时间结算');
+    assert.equal(refreshes, 1);
+    studioNetwork = true;
+    await run('document.getElementById("refresh").click()');
+    await until('!document.getElementById("refresh").disabled && !document.getElementById("primary").disabled');
+    assert.equal(refreshes, 2);
+    assert(!checkedIn);
+    for (const theme of ['dark', 'light'] as const) {
+      nativeTheme.themeSource = theme;
+      await until(`matchMedia('(prefers-color-scheme: ${theme})').matches`);
+      assert(await run('document.getElementById("status").getBoundingClientRect().bottom <= innerHeight'));
+      assert(await run('document.documentElement.scrollWidth <= innerWidth'));
+    }
+    await run('document.getElementById("water").click()');
+    await until('document.getElementById("status").textContent.includes("45")');
+    await run('document.getElementById("action").value="cancel";document.getElementById("water").click()');
+    await until('document.getElementById("status").textContent.includes("取消")');
+    assert.equal(await run('document.getElementById("due").innerText'), '该喝水啦 · 该活动啦');
+  } else {
+    await until('document.querySelector("#foods button") !== null');
+    await run('document.querySelector("#foods button").click()');
+    await until('document.getElementById("status").textContent === "Yum"');
+    assert.equal(feeds, 1);
+    assert.equal(walletUpdates, 1);
+    await run('document.querySelector("#foods button").click()');
+    await until('document.querySelector("#foods button").textContent.includes("核对")');
+    manager.notifyOfficialPetWalletChanged();
+    await until('document.querySelector("#balance").textContent.includes("余额 0")');
+    assert.equal(await run('document.querySelectorAll("#foods button:enabled").length'), 1);
+    await run('document.querySelector("#foods button").click()');
+    await until('document.querySelector("#status").textContent.includes("未重复扣款")');
+    assert.match(confirmation, /核对上次投喂/);
+    assert.equal(feeds, 2);
+    assert.equal(await run('document.querySelectorAll("#foods button:enabled").length'), 0);
+    for (const theme of ['dark', 'light'] as const) {
+      nativeTheme.themeSource = theme;
+      await until(`matchMedia('(prefers-color-scheme: ${theme})').matches`);
+      assert(await run('document.querySelector("#status").getBoundingClientRect().bottom <= innerHeight'));
+      assert(await run('document.documentElement.scrollWidth <= innerWidth'));
+    }
+    balance = 1;
+    rejectFeed = true;
+    manager.notifyOfficialPetWalletChanged();
+    await until('document.querySelector("#foods button:enabled") !== null');
+    await run('document.querySelector("#foods button").click()');
+    await until('document.querySelector("#status").textContent.includes("乐币不足") && !document.querySelector("#refresh").disabled');
+    assert.equal(await run('document.querySelectorAll("#foods button:enabled").length'), 0);
+    assert.equal(walletUpdates, 3);
+  }
+  await run('document.getElementById("toggle").click()');
+  await until('document.body.classList.contains("compact")');
+  assert.deepEqual(win.getContentSize(), [80, 80]);
+  await run('document.getElementById("toggle").click()');
+  await until('!document.body.classList.contains("compact")');
+  assert.deepEqual(win.getContentSize(), [296, 300]);
+  if (floating) {
+    const removed = new Promise<void>(resolve => {
+      const off = manager.onRuntimeChanged(({ apps }) => {
+        if (apps.some(item => item.appId === appId)) return;
+        off();
+        resolve();
+      });
+    });
+    wc.forcefullyCrashRenderer();
+    await removed;
+    assert(win.isDestroyed());
+    await manager.launch({ appId });
+    const replacement = BrowserWindow.getAllWindows()[0];
+    const next = (replacement.contentView.children[0] as Electron.WebContentsView).webContents;
+    assert.notEqual(next, wc);
+    assert.equal(await next.executeJavaScript('typeof window.orbitSDK.floating.getState'), 'function');
+    assert(!next.isCrashed());
+  }
+  manager.closeOverlays();
+  assert(win.isDestroyed());
+  finish('PASS Electron ' + process.versions.electron + ' ' + appId, 0);
+}).catch(error => finish(String(error.stack), 1));

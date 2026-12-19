@@ -1,11 +1,11 @@
 /**
- * @lec-space/orbit-sdk（v1.3.0）
+ * @lec-space/orbit-sdk（v1.4.0）
  * 面向 Orbit 工坊小程序（React/Vue/Vanilla）与 Cocos Creator 3.x 的标准 TypeScript SDK。
  * 在 Orbit 容器外（例如普通浏览器预览）自动提供本地 localStorage 降级实现。
  */
 
 export type OrbitTheme = 'light' | 'dark';
-export type OrbitDisplayMode = 'sidepanel' | 'workspace' | 'standalone';
+export type OrbitDisplayMode = 'sidepanel' | 'workspace' | 'standalone' | 'overlay';
 export type OrbitEconomyAsset = 'coin' | 'punch_minutes';
 
 export interface OrbitWalletSummary {
@@ -223,9 +223,57 @@ export interface OrbitEnvInfo {
   orbitVersion: string;
 }
 
+export interface OrbitAttendanceSummary {
+  checkedIn: boolean;
+  elapsedSeconds: number;
+  weekSeconds?: number;
+  weekTargetSeconds?: number;
+  networkAllowed?: boolean;
+  authenticated?: boolean;
+  statusLabel: string;
+}
+
+export interface OrbitReminder {
+  id: string;
+  intervalMinutes: number;
+  title: string;
+  body?: string;
+}
+
 export interface OrbitSDK {
-  sdkVersion: '1.3.0' | '1.2.0' | '1.1.0' | '1.0.0';
+  sdkVersion: '1.4.0' | '1.3.0' | '1.2.0' | '1.1.0' | '1.0.0';
   isOrbit: boolean;
+  reminders?: {
+    schedule(input: OrbitReminder): Promise<void>;
+    cancel(id: string): Promise<void>;
+    onDue(listener: (input: OrbitReminder) => void): () => void;
+  };
+  pet?: {
+    getPetProfile(): Promise<{ profile: { userId: string; level: number; satiety: number }; coinBalance: number;
+      foods: Array<{ id: string; name: string; costCoins: number }> }>;
+    onWalletChanged(listener: () => void): () => void;
+    feedPet(foodId: string, requestKey: string, retry?: boolean): Promise<
+      | { status: 'ok'; receipt: { profile: { level: number; satiety: number }; coinBalance: number;
+          alreadyProcessed: boolean; reaction: { speech: string } } }
+      | { status: 'notSubmitted' | 'cancelled' | 'insufficientBalance' | 'priceChanged' | 'rejected' | 'unknown' }
+    >;
+  };
+  floating?: {
+    getState(): Promise<OrbitAttendanceSummary>;
+    /** 用户主动刷新：重新检测工作室网络并同步考勤。 */
+    refreshState(): Promise<OrbitAttendanceSummary>;
+    submitPunch(action: 'checkIn' | 'checkOut'): Promise<{ ok: boolean; checkedIn?: boolean; message?: string }>;
+    openMain(): Promise<void>;
+    onStateChanged(listener: (input: OrbitAttendanceSummary) => void): () => void;
+  };
+  overlay?: {
+    close(): Promise<void>;
+    startDrag(): Promise<void>;
+    endDrag(): Promise<void>;
+    snapToEdge(): Promise<'left' | 'right' | 'top' | 'bottom'>;
+    setClickThrough(ignore: boolean): Promise<void>;
+    resize(width: number, height: number): Promise<void>;
+  };
   env: {
     getInfo: () => Promise<OrbitEnvInfo>;
     getTheme: () => Promise<OrbitTheme>;
@@ -296,8 +344,33 @@ function createBrowserFallbackSDK(): OrbitSDK {
       : 'light';
 
   return {
-    sdkVersion: '1.3.0',
+    sdkVersion: '1.4.0',
     isOrbit: false,
+    reminders: {
+      schedule: async () => { throw new Error('定时提醒需要 Orbit 桌面端'); },
+      cancel: async () => {},
+      onDue: () => () => {},
+    },
+    pet: {
+      onWalletChanged: () => () => {},
+      getPetProfile: async () => { throw new Error('需要 Orbit 桌面端'); },
+      feedPet: async () => { throw new Error('需要 Orbit 桌面端'); },
+    },
+    floating: {
+      getState: async () => { throw new Error('需要 Orbit 桌面端'); },
+      refreshState: async () => { throw new Error('需要 Orbit 桌面端'); },
+      submitPunch: async () => { throw new Error('需要 Orbit 桌面端'); },
+      openMain: async () => {},
+      onStateChanged: () => () => {},
+    },
+    overlay: {
+      close: async () => {},
+      startDrag: async () => {},
+      endDrag: async () => {},
+      snapToEdge: async () => 'right',
+      setClickThrough: async () => {},
+      resize: async () => {},
+    },
     env: {
       getInfo: async () => ({
         appId: 'browser-dev',

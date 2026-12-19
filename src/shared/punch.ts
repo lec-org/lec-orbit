@@ -27,6 +27,8 @@ export interface AttendanceSnapshot {
   activeSessionId?: string | null;
   todayDurationSeconds: number;
   currentSessionSeconds?: number;
+  /** 服务端会话时长读数对应的本地采样时间。 */
+  sessionSampledAt?: number;
   weekDurationSeconds?: number;
   weekTargetSeconds?: number;
 }
@@ -951,6 +953,43 @@ export function remainingExtraDraws(game: Pick<CardGameView, 'giftDraws' | 'week
 export function weeklyFocusSeconds(stats: MyWeeklyStats | null, liveSeconds: number): number | null {
   if (stats?.recordedDurationSeconds == null || stats.manualAdjustmentSeconds == null) return null;
   return Math.max(0, stats.recordedDurationSeconds + stats.manualAdjustmentSeconds + liveSeconds);
+}
+
+function hasSessionDuration(snapshot: AttendanceSnapshot | null): snapshot is AttendanceSnapshot & { currentSessionSeconds: number } {
+  const seconds = snapshot?.currentSessionSeconds;
+  return typeof seconds === 'number' && Number.isFinite(seconds) && seconds >= 0;
+}
+
+/** 优先使用服务端读数，重复快照保留同一会话的计时基准。 */
+export function anchorSessionClock(next: AttendanceSnapshot, previous: AttendanceSnapshot | null, now = Date.now()) {
+  if (!next.isCheckedIn || !hasSessionDuration(next)) return next;
+  const repeated = previous?.isCheckedIn && (previous.activeSessionId ?? null) === (next.activeSessionId ?? null) &&
+    (previous.checkedInAt ?? null) === (next.checkedInAt ?? null) &&
+    previous.currentSessionSeconds === next.currentSessionSeconds;
+  return { ...next, sessionSampledAt: repeated ? previous.sessionSampledAt ?? now : now };
+}
+
+/** 今日专注、托盘和悬浮球共用同一时刻的会话和累计时长。 */
+export function punchClockSummary(attendance: AttendanceSnapshot | null, weekly: MyWeeklyStats | null, nowMs: number) {
+  const checkedIn = Boolean(attendance?.isCheckedIn);
+  const start = attendance?.checkedInAt ? Date.parse(attendance.checkedInAt) : NaN;
+  let elapsedSeconds = 0;
+  if (checkedIn) {
+    if (hasSessionDuration(attendance)) {
+      const sampledAt = attendance.sessionSampledAt ?? nowMs;
+      elapsedSeconds = attendance.currentSessionSeconds + Math.max(0, Math.floor((nowMs - sampledAt) / 1000));
+    } else if (Number.isFinite(start)) {
+      elapsedSeconds = Math.max(0, Math.floor((nowMs - start) / 1000));
+    }
+  }
+  return {
+    checkedIn,
+    elapsedSeconds,
+    todaySeconds: (attendance?.todayDurationSeconds ?? 0) + elapsedSeconds,
+    weekSeconds: weeklyFocusSeconds(weekly, elapsedSeconds) ?? undefined,
+    weekTargetSeconds: weekly?.targetDurationSeconds ?? attendance?.weekTargetSeconds ?? DEFAULT_WEEK_TARGET_SECONDS,
+    statusLabel: checkedIn ? '专注中' : '未打卡',
+  };
 }
 
 export function formatReadableDuration(totalSeconds: number): string {

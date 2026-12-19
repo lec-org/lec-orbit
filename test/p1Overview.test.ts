@@ -99,6 +99,24 @@ async function legacyDashboard() {
     punch.fetchMyTitles(),
   ]);
 }
+test('考勤和心跳区分服务端未提供秒数与实际零秒', async () => {
+  const route = '/attendance/current';
+  const old = fixtures[route];
+  try {
+    fixtures[route] = { isCheckedIn: true, checkedInAt: stamp };
+    fixtures['/attendance/keepalive'] = {};
+    expect((await punch.fetchAttendance()).currentSessionSeconds).toBeUndefined();
+    expect((await punch.sendAttendanceKeepAlive()).elapsedSeconds).toBeUndefined();
+    fixtures[route] = { hasActiveSession: true, session: { checkInAt: stamp, elapsedSeconds: 0 } };
+    fixtures['/attendance/keepalive'] = { elapsedSeconds: 0 };
+    expect((await punch.fetchAttendance()).currentSessionSeconds).toBe(0);
+    expect((await punch.sendAttendanceKeepAlive()).elapsedSeconds).toBe(0);
+  } finally {
+    fixtures[route] = old;
+    delete fixtures['/attendance/keepalive'];
+  }
+});
+
 test('旧版读取贯通九段考勤适配、工坊、公告详情和两类管理视图', async () => {
   const result = await legacyDashboard();
   expect(result.every((r) => r.status === 'fulfilled')).toBe(true);
@@ -221,6 +239,8 @@ test('真实 Store 在聚合和散接口模式得到相同的工坊、通知中�
     system: { ...fallback.system, updateTrayPunch: tray },
   };
   const network = spyOn(punch, 'fetchNetworkStatus').mockResolvedValue({ allowed: true } as never);
+  // 在同一采样时刻比较兼容考勤快照及其 SQLite 缓存。
+  spyOn(Date, 'now').mockReturnValue(Date.now());
   const snapshots: unknown[] = [];
   try {
     for (const support of [true, false]) {
@@ -288,7 +308,7 @@ test('真实 Store 在聚合和散接口模式得到相同的工坊、通知中�
       description: '请重新登录',
     });
     fixtures['/dashboard/today'] = raw;
-    const retry = spyOn(store.getState(), 'refreshPunchData').mockResolvedValue(undefined);
+    const retry = spyOn(store.getState(), 'refreshPunchData').mockResolvedValue(true);
     store.setState({ cardGame: {} as never });
     store.getState().syncStaleData(1_000_000_000);
     expect(retry).toHaveBeenCalledTimes(1);

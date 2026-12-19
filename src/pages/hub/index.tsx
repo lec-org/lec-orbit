@@ -58,6 +58,7 @@ import {
   modeDisplayLabel,
   OrbitAppManifestSchema,
   type MiniAppCatalogItem,
+  type MiniAppVersionItem,
   type MiniAppDisplayMode,
   type MiniAppEngine,
   type MiniAppInstallProgress,
@@ -143,6 +144,17 @@ function getCardVersion(item: MiniAppCatalogItem, tab: HubFilterTab) {
   if (tab === 'pending') return getPendingRelease(item);
   if (tab === 'mine') return item.latestVersion ?? item.activeVersion;
   return item.activeVersion ?? item.latestVersion;
+}
+
+function canLaunchVersion(card: UnifiedHubCard, version: MiniAppVersionItem | null | undefined) {
+  const item = card.catalogItem;
+  if (!item) return card.isBuiltin && card.defaultMode !== WorkspaceDisplayMode.Overlay;
+  if (!version) return false;
+  if (version.manifest.window.defaultMode !== WorkspaceDisplayMode.Overlay) return true;
+  return item.status === MiniAppPublicationState.Published
+    && version.channel === 'release'
+    && version.status === AppReviewState.Approved
+    && version.id === item.activeVersion?.id;
 }
 
 interface UnifiedHubCard {
@@ -581,6 +593,7 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
 
   const handleLaunchCard = (card: UnifiedHubCard, explicitMode?: MiniAppDisplayMode) => {
     const targetVer = card.catalogItem && !card.isBuiltin ? getCardVersion(card.catalogItem, tab) : undefined;
+    if (!canLaunchVersion(card, targetVer)) return;
     return launchHubApp({
       appId: card.appId,
       mode: explicitMode,
@@ -1235,6 +1248,9 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
       </div>
     </form>;
   };
+  const canLaunchShortcut = (card: UnifiedHubCard) => canLaunchVersion(
+    card, card.catalogItem && getCardVersion(card.catalogItem, tab),
+  );
   const renderLeaderboard = () => {
     if (leaderboardLoading && leaderboardItems.length === 0) {
       return <Skeleton variant="text" lines={4} />;
@@ -1315,8 +1331,8 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
                 <IconButton variant="secondary" size="sm"
                   type="button"
                   className={`orbit-inline-action ${styles.lbQuickPlayBtn}`}
-                  disabled={!launchTasks.has(item.appId) &&
-                    (launchingAppIds.has(item.appId) || installProgressByAppId.has(item.appId))}
+                  disabled={!canLaunchShortcut(targetCard) || (!launchTasks.has(item.appId) &&
+                    (launchingAppIds.has(item.appId) || installProgressByAppId.has(item.appId)))}
                   aria-label={`打开《${item.name}》`}
                   onClick={() => void handleLaunchCard(targetCard)}
                 >
@@ -1360,6 +1376,7 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
               <Button variant="ghost" size="sm"
                 type="button"
                 className={styles.presenceJoinBtn}
+                disabled={!canLaunchShortcut(targetCard)}
                 onClick={() => void handleLaunchCard(targetCard)}
               >
                 一起玩
@@ -1400,7 +1417,9 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
           launchVersion?.manifest?.permissions?.scopes?.includes('cloud.functions'),
         );
         const opensPendingBuild = pendingVersion && launchVersion?.id === pendingVersion.id;
-        const canOpen = isReviewTab || isOwner || !opensPendingBuild;
+        const overlay = card.defaultMode === WorkspaceDisplayMode.Overlay;
+        const unavailableOverlay = overlay && !canLaunchVersion(card, launchVersion);
+        const canOpen = !unavailableOverlay && (isReviewTab || isOwner || !opensPendingBuild);
         const showFunctions = Boolean(launchVersion) && canManageFunctions && !isReviewTab && (isMyWork || hasCloudFunctions);
         const canDelete = card.catalogItem?.canDeleteGame && (isOwner || canManageApps);
         const running = hubRuntime.apps.find((a) => a.appId === card.appId);
@@ -1410,6 +1429,7 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
         const isLaunching = launchingAppIds.has(card.appId) || Boolean(installProgress);
         // 右键、键盘和可见菜单共用动作，同一处判断待审作品是否允许启动。
         const resolveActions = () => {
+          if (unavailableOverlay) return [{ label: '仅可打开当前上架的正式版', disabled: true, run: () => {} }];
           if (canOpen) {
             return [{ label: hasLaunchTask ? '查看启动任务' : '打开作品', run: () => void handleLaunchCard(card), disabled: isLaunching && !hasLaunchTask }];
           }
@@ -1417,7 +1437,7 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
         };
         const actions = [
           ...resolveActions(),
-          ...(card.catalogItem ? [{ label: '游玩数据与评分', run: () => setEngagementTarget({ appId: card.appId, name: card.name }), disabled: false }] : []),
+          ...(card.catalogItem && !overlay ? [{ label: '游玩数据与评分', run: () => setEngagementTarget({ appId: card.appId, name: card.name }), disabled: false }] : []),
         ];
         const renderLaunchAction = () => {
           if (hasLaunchTask) {
@@ -1514,7 +1534,7 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
                 </span>
               </div>
 
-              {!card.isBuiltin && card.catalogItem && (
+              {!overlay && !card.isBuiltin && card.catalogItem && (
                 <div className={styles.cardEngagementRow}>
                   <Button variant="ghost" size="sm"
                     type="button"
@@ -1569,6 +1589,7 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
               )}
 
               <div className={styles.cardActions}>
+                {unavailableOverlay && <Tag tone="warning">仅可打开当前上架的正式版</Tag>}
                 {canOpen && (
                   <>
                     <GlassButton
@@ -1606,7 +1627,7 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
                     )}
                   </>
                 )}
-                {!card.isBuiltin && card.catalogItem && (
+                {!overlay && !card.isBuiltin && card.catalogItem && (
                   <Button variant="ghost" size="sm"
                     type="button"
                     className={styles.statsLinkBtn}

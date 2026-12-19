@@ -495,7 +495,7 @@ export type FloatingPunchAction = 'checkIn' | 'checkOut';
 /** 主窗执行的浮窗考勤请求，绑定发起时的登录身份。 */
 export interface QuickPunchRequest {
   requestId: string;
-  action: FloatingPunchAction;
+  action: FloatingPunchAction | 'refresh';
   subject: string | null;
 }
 

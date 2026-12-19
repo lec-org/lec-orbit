@@ -180,9 +180,46 @@ ipcRenderer.on('orbit:sdk:event:roomJoin', (_event: Electron.IpcRendererEvent, p
 });
 
 const orbitSDK = {
-  sdkVersion: '1.3.0' as const,
+  sdkVersion: '1.4.0' as const,
   isOrbit: true as const,
 
+  reminders: {
+    schedule: (input: unknown) => ipcRenderer.invoke('orbit:sdk:reminders:schedule', input),
+    cancel: (id: string) => ipcRenderer.invoke('orbit:sdk:reminders:cancel', id),
+    onDue: (listener: (input: unknown) => void) => {
+      const wrapped = (_: Electron.IpcRendererEvent, input: unknown) => listener(input);
+      ipcRenderer.on('orbit:sdk:event:reminder', wrapped);
+      return () => ipcRenderer.removeListener('orbit:sdk:event:reminder', wrapped);
+    },
+  },
+  pet: {
+    getPetProfile: () => ipcRenderer.invoke('orbit:sdk:pet:profile'),
+    feedPet: (food: string, key: string, retry = false) => ipcRenderer.invoke('orbit:sdk:pet:feed', food, key, retry),
+    onWalletChanged: (listener: () => void) => {
+      const wrapped = () => listener();
+      ipcRenderer.on('orbit:sdk:event:petWalletChanged', wrapped);
+      return () => ipcRenderer.removeListener('orbit:sdk:event:petWalletChanged', wrapped);
+    },
+  },
+  floating: {
+    getState: () => ipcRenderer.invoke('orbit:sdk:floating:state'),
+    refreshState: () => ipcRenderer.invoke('orbit:sdk:floating:refresh'),
+    submitPunch: (action: string) => ipcRenderer.invoke('orbit:sdk:floating:punch', action),
+    openMain: () => ipcRenderer.invoke('orbit:sdk:floating:openMain'),
+    onStateChanged: (listener: (input: unknown) => void) => {
+      const wrapped = (_: Electron.IpcRendererEvent, input: unknown) => listener(input);
+      ipcRenderer.on('orbit:sdk:event:floating', wrapped);
+      return () => ipcRenderer.removeListener('orbit:sdk:event:floating', wrapped);
+    },
+  },
+  overlay: {
+    close: () => ipcRenderer.invoke('orbit:sdk:overlay:close'),
+    startDrag: () => ipcRenderer.invoke('orbit:sdk:overlay', { action: 'startDrag' }),
+    endDrag: () => ipcRenderer.invoke('orbit:sdk:overlay', { action: 'endDrag' }),
+    snapToEdge: () => ipcRenderer.invoke('orbit:sdk:overlay', { action: 'snapToEdge' }),
+    setClickThrough: (ignore: boolean) => ipcRenderer.invoke('orbit:sdk:overlay', { action: 'setClickThrough', ignore }),
+    resize: (width: number, height: number) => ipcRenderer.invoke('orbit:sdk:overlay', { action: 'resize', width, height }),
+  },
   env: {
     getInfo: (): Promise<OrbitSdkEnvInfo> => ipcRenderer.invoke('orbit:sdk:env:getInfo'),
     getTheme: (): Promise<OrbitSdkTheme> => ipcRenderer.invoke('orbit:sdk:env:getTheme'),

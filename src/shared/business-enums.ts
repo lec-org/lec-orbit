@@ -176,6 +176,7 @@ export enum WorkspaceDisplayMode {
   Sidepanel = 'sidepanel',
   Workspace = 'workspace',
   Standalone = 'standalone',
+  Overlay = 'overlay',
 }
 
 export enum BlogVisibility {

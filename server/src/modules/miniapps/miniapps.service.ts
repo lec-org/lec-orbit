@@ -719,6 +719,13 @@ export class MiniAppsService implements OnModuleDestroy {
     return new Date(Math.max(Date.now(), latest ? latest.createdAt.getTime() + 1 : 0));
   }
 
+  private assertOfficialAppUploader(user: AuthUser, appId: string) {
+    if (['orbit-desktop-pet', 'orbit-floating-ball'].includes(appId) &&
+        (user.isTestAccount || !hasPermission(user, OrbitPermission.MiniappManage))) {
+      throw new ForbiddenException('官方悬浮应用仅限工坊管理员发布');
+    }
+  }
+
   private assertUploadOwner(user: AuthUser, existing: MiniAppEntity | null, targetAppId?: string) {
     if (targetAppId && !existing) throw new NotFoundException('工坊作品不存在');
     if (user.isTestAccount && existing && existing.ownerId !== user.userId) {
@@ -973,6 +980,7 @@ export class MiniAppsService implements OnModuleDestroy {
       throw new BadRequestException(err instanceof Error ? err.message : 'ZIP 校验失败');
     }
 
+    this.assertOfficialAppUploader(user, validated.manifest.id);
     if (form.targetAppId !== undefined && typeof form.targetAppId !== 'string') {
       throw new BadRequestException('无效的作品 ID');
     }
@@ -1075,6 +1083,7 @@ export class MiniAppsService implements OnModuleDestroy {
       throw new BadRequestException(err instanceof Error ? err.message : 'Manifest 非法');
     }
 
+    this.assertOfficialAppUploader(user, manifest.id);
     const targetAppId = input.targetAppId?.trim();
     if (targetAppId && targetAppId !== manifest.id) {
       throw new BadRequestException('清单内的作品 ID 必须与当前作品一致');

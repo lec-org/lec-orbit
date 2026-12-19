@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import {
-  BadRequestException, ConflictException, Inject, Logger, type OnModuleDestroy, HttpException, HttpStatus, Injectable, NotFoundException, UnauthorizedException,
+  BadRequestException, ConflictException, Inject, Logger, type OnModuleDestroy, HttpException, HttpStatus, Injectable, NotFoundException, PreconditionFailedException, UnauthorizedException,
 } from '@nestjs/common';
 import { Redis } from 'ioredis';
 import { APP_CONFIG, type AppConfig } from '../../config/env.config.js';
@@ -34,6 +34,10 @@ const PushSchema = z.object({
 const FeedSchema = z.object({
   foodId: z.enum(['snack', 'bento', 'feast']),
   requestKey: z.string().trim().min(1).max(64),
+});
+
+const ConfirmedFeedSchema = FeedSchema.extend({
+  expectedCostCoins: z.number().int().positive(),
 });
 
 function tokenView({ id, name, tokenPrefix, createdAt, lastUsedAt, revokedAt }: UserBotTokenEntity) {
@@ -224,25 +228,33 @@ export class BotPetService implements OnModuleDestroy {
     };
   }
 
-  async feedPet(user: AuthUser, input: z.input<typeof FeedSchema>) {
+  feedConfirmedPet(user: AuthUser, input: z.input<typeof ConfirmedFeedSchema>) {
+    const confirmed = ConfirmedFeedSchema.safeParse(input);
+    if (!confirmed.success) throw new BadRequestException('投喂请求缺少有效的确认价');
+    return this.feedPet(user, confirmed.data, confirmed.data.expectedCostCoins);
+  }
+
+  async feedPet(user: AuthUser, input: z.input<typeof FeedSchema>, expectedCostCoins?: number) {
     const { foodId, requestKey } = FeedSchema.parse(input);
     const food = PET_FOOD_CATALOG.find((item) => item.id === foodId)!;
+    const title = `投喂桌宠：${food.name}`;
     const { userId } = user;
     const idempotencyKey = `pet:feed:${userId}:${requestKey}`;
     return this.dataSource.transaction(async (manager) => {
       // spendCoinsTx checks its receipt before acquiring the account lock.
       await manager.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [idempotencyKey]);
+      const existingEntry = await manager.findOne(EconomyLedgerEntryEntity, { where: { idempotencyKey } });
+      if (existingEntry && existingEntry.title !== title) {
+        throw new ConflictException('该投喂请求键已用于其他食物，请刷新后重试');
+      }
+      if (!existingEntry && expectedCostCoins !== undefined && expectedCostCoins !== food.costCoins) {
+        throw new PreconditionFailedException('食物价格已变，请刷新后重新确认');
+      }
+      const costCoins = existingEntry ? Math.abs(existingEntry.delta) : food.costCoins;
       const now = new Date();
       const { alreadyProcessed, coinBalance } = await this.economyLedger.spendCoinsTx(manager, {
-        userId, amount: food.costCoins, appId: 'orbit-pet', reason: 'shop_spend',
-        title: `投喂桌宠：${food.name}`, idempotencyKey,
+        userId, amount: costCoins, appId: 'orbit-pet', reason: 'shop_spend', title, idempotencyKey,
       }, now);
-      if (alreadyProcessed) {
-        const existingEntry = await manager.findOne(EconomyLedgerEntryEntity, { where: { idempotencyKey } });
-        if (!existingEntry || Math.abs(existingEntry.delta) !== food.costCoins || existingEntry.title !== `投喂桌宠：${food.name}`) {
-          throw new ConflictException('该投喂请求键已用于其他食物，请刷新后重试');
-        }
-      }
       await manager.createQueryBuilder().insert().into(UserPetProfileEntity)
         .values({ userId, updatedAt: now }).orIgnore().execute();
       const row = await manager.findOneOrFail(UserPetProfileEntity, {
@@ -265,7 +277,7 @@ export class BotPetService implements OnModuleDestroy {
       return {
         alreadyProcessed, coinBalance, profile: profileView(row, now),
         reaction: {
-          foodId, foodName: food.name, costCoins: food.costCoins,
+          foodId, foodName: food.name, costCoins,
           mood: leveledUp ? 'celebrate' : food.mood,
           action: leveledUp ? 'spin' : food.action,
           leveledUp,
