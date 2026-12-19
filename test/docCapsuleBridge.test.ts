@@ -400,6 +400,8 @@ test('快捷键也走确认，等待时路由或浮层变化会取消本次刷�
   wm.reportDocBoot(view.boot.attemptId, true);
   const wc = view.webContents;
   const preventDefault = mock(() => {});
+  wc.emit('before-input-event', { preventDefault, defaultPrevented: true }, { type: 'keyDown', key: 'r', control: true });
+  expect(wc.requests).toHaveLength(0);
   wc.emit('before-input-event', { preventDefault }, { type: 'keyDown', key: 'r', meta: true });
   expect(preventDefault).toHaveBeenCalledTimes(1);
   expect(wc.requests).toHaveLength(1);

@@ -32,7 +32,8 @@ export function OrbitCommandPalette({ sidebarCollapsed, toggleSidebar }: OrbitCo
       setOpen(!state.commandPaletteOpen);
     };
     const unsubscribe = orbit.system.onCommandPaletteRequested(() => {
-      if (useOrbitStore.getState().ready) setOpen(true);
+      const state = useOrbitStore.getState();
+      if (state.ready && !state.loginModalOpen && !state.uiProviderOverlayCount) setOpen(!state.commandPaletteOpen);
     });
     window.addEventListener('keydown', onKeyDown);
     return () => {

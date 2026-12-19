@@ -149,6 +149,7 @@ export class WindowManager {
   private boundsSaveTimer: NodeJS.Timeout | null = null;
   private isQuitting = false;
   private recordingShortcut = false;
+  onShortcutRecordingChanged?: (recording: boolean) => void;
   private readonly docStateListeners = new Set<(state: DocViewState) => void>();
 
   constructor(
@@ -606,7 +607,7 @@ export class WindowManager {
       // 必须先置空主窗引用再销毁子视图，避免 destroyDocView -> emitDocState 向已销毁窗口发送 IPC 抛 Object has been destroyed
       this.mainWindow = null;
       this.mainWindowReady = false;
-      this.recordingShortcut = false;
+      this.setShortcutRecording(false);
       this.destroyDocView(false);
       this.blog.destroy();
       this.syncFloatingBallVisibility();
@@ -653,17 +654,22 @@ export class WindowManager {
     this.mainWindow.focus();
   }
 
+  get isRecordingShortcut(): boolean { return this.recordingShortcut; }
+
+  get hasDocDialog(): boolean { return this.docActive && this.docInnerOverlay; }
+
   setShortcutRecording(recording: boolean): void {
     if (this.recordingShortcut === recording) return;
     const win = this.mainWindow;
-    if (!win || win.isDestroyed() || (recording && !win.isFocused())) return;
-    win.webContents.setIgnoreMenuShortcuts(recording);
+    if (recording && (!win || win.isDestroyed() || !win.isFocused())) return;
+    if (win && !win.isDestroyed() && !win.webContents.isDestroyed()) win.webContents.setIgnoreMenuShortcuts(recording);
     this.recordingShortcut = recording;
+    if (!this.isQuitting) this.onShortcutRecordingChanged?.(recording);
   }
 
   toggleMainWindow(): void {
-    // 录制期间仍保留原键的系统注册，但不执行其动作。
-    if (this.recordingShortcut) return;
+    // 录制期间忽略尚未派发的按键和仍在检测的多键组合。
+    if (this.recordingShortcut || this.isQuitting) return;
     if (!this.mainWindow || this.mainWindow.isDestroyed()) {
       this.createMainWindow();
       return;
@@ -965,7 +971,7 @@ export class WindowManager {
       });
     }
     wc.on('before-input-event', (event, input) => {
-      if (this.docView !== view || input.type !== 'keyDown') return;
+      if (event.defaultPrevented || this.docView !== view || input.type !== 'keyDown') return;
       if (input.key !== 'F5' && !((input.meta || input.control) && input.key.toLowerCase() === 'r')) return;
       event.preventDefault();
       if (!input.isAutoRepeat) void this.docReload();

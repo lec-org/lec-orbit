@@ -11,7 +11,8 @@ import { useOrbitStore } from '../../../src/stores/useOrbitStore';
 
 // 挂载真实主窗，桌面桥和业务数据只使用本地样例。
 const fixture = window.fixture = {
-  invites: [], botReads: 0, recording: [], changes: [], external: [],
+  invites: [], botReads: 0, recording: [], shortcuts: [], changes: [], external: [],
+  get paletteOpen() { return useOrbitStore.getState().commandPaletteOpen; },
   settings: () => useOrbitStore.getState().setActiveTab('settings'),
   theme: theme => useOrbitStore.setState(({ config }) => ({ config: { ...config, theme } })),
   signIn: (subject, role) => useOrbitStore.setState(state => ({
@@ -23,7 +24,7 @@ const fixture = window.fixture = {
 };
 const client = getOrbitClient();
 window.orbit = {
-  ...client,
+  ...client, platform: 'linux',
   auth: {
     ...client.auth,
     getSocialConnections: async () => ({ ok: true, items: [
@@ -45,6 +46,11 @@ window.orbit = {
       items: [{ id: 'settings', category: 'feat', title: '设置分类' }],
       contributors: [{ githubLogin: 'zhixia', commits: 1 }] }),
     setShortcutRecording: state => fixture.recording.push(state),
+    isGlobalShortcutActive: async () => true,
+    setGlobalShortcut: async (action, accelerator) => {
+      fixture.shortcuts.push([action, accelerator]);
+      if (fixture.shortcutError) throw new Error(fixture.shortcutError);
+    },
     openExternal: async url => { fixture.external.push(url); },
     updateConfig: async patch => {
       fixture.changes.push(patch);

@@ -8,6 +8,7 @@ directories:
 files:
   - out/**/*
   - package.json
+  - '!node_modules/koffi/{build,src,vendor,lib,doc}/**/*'
 extraResources:
   - from: resources/lec-doc-dist
     to: lec-doc-dist
@@ -47,11 +48,20 @@ mac:
   extraResources:
     - from: resources/native/orbit_wifi_darwin.node
       to: native/orbit_wifi_darwin.node
+    - from: node_modules/koffi/build/koffi/darwin_${arch}
+      to: koffi/darwin_${arch}
 win:
+  extraResources:
+    - from: node_modules/koffi/build/koffi/win32_${arch}
+      to: koffi/win32_${arch}
   icon: build/icon.ico
   artifactName: Orbit-${version}-win-${arch}-Setup.${ext}
   target:
     - nsis
+linux:
+  extraResources:
+    - from: node_modules/koffi/build/koffi/linux_${arch}
+      to: koffi/linux_${arch}
 nsis:
   oneClick: false
   allowToChangeInstallationDirectory: true

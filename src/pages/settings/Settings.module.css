@@ -274,21 +274,30 @@
 }
 
 .shortcutTile + .shortcutTile { border-block-start: 1px solid var(--lg-border); }
-.shortcutTile .settingTileInfo { flex-basis: 220px; }
+.shortcutTile .settingTileInfo { flex-basis: 280px; }
 
-.shortcutActions {
+.shortcutActions,
+.shortcutButtons {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: var(--lg-space-2);
+}
+
+.shortcutActions {
+  max-width: 100%;
   color: var(--lg-fg-muted);
   font-size: 12px;
 }
 
+.shortcutActions [role='status'] { min-width: 0; }
+.shortcutButtons { margin-inline-start: auto; }
 .shortcutActions [data-recording='true'] { color: var(--lg-brand); }
+.shortcutActions [data-recording='true'] kbd { color: inherit; border-color: currentColor; }
 
 .shortcutActions kbd {
   display: inline-block;
+  max-width: 100%;
   padding: 3px 7px;
   border: 1px solid var(--lg-border);
   border-radius: 5px;
@@ -329,6 +338,7 @@
 
 @container (max-width: 680px) {
   .settingGrid { grid-template-columns: minmax(0, 1fr); }
+  .shortcutActions { width: 100%; }
   .themeTile, .dockBlockHeader { flex-wrap: wrap; }
   .themeTile .settingTileInfo { flex-basis: 185px; }
 }

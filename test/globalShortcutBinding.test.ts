@@ -1,5 +1,6 @@
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, mock, test } from 'bun:test';
 import { GlobalShortcutBinding } from '../electron/globalShortcutBinding';
+import { ShortcutUnavailableError } from '../electron/shortcutKeyState';
 
 const first = 'Control+Shift+K';
 const second = 'Control+Shift+L';
@@ -25,6 +26,81 @@ function setup() {
 }
 
 describe('GlobalShortcutBinding', () => {
+  test('重录先释放旧单键，重设为原键、保存失败或改成多键后不会错误恢复', () => {
+    const { binding, shortcuts, callbacks, persist } = setup();
+    binding.restore('Ctrl+J');
+    binding.setRecording(true);
+    expect(callbacks.size).toBe(0);
+    binding.replace('Ctrl+J', persist);
+    binding.setRecording(false);
+    expect([...callbacks.keys()]).toEqual(['Ctrl+J']);
+    binding.setRecording(true);
+    expect(() => binding.replace('F4', () => { throw new Error('写入失败'); })).toThrow('写入失败');
+    binding.setRecording(false);
+    expect([...callbacks.keys()]).toEqual(['Ctrl+J']);
+    binding.replace('');
+    const chord = new GlobalShortcutBinding(shortcuts, () => {}, () => ({ matches: () => false }));
+    chord.restore('Ctrl+J');
+    chord.setRecording(true);
+    chord.replace('Ctrl+J+V', persist);
+    chord.setRecording(false);
+    expect(callbacks.size).toBe(0);
+    expect(chord.activeChord?.keys).toEqual(['J', 'V']);
+    chord.replace('');
+  });
+
+  test('组合内的 K 和 V 都不交给 Electron 注册；恢复时按住不触发，长按只触发一次', () => {
+    const { shortcuts, events, persist } = setup();
+    let held = true;
+    const close = mock(() => {});
+    const trigger = mock(() => {});
+    const open = mock(() => ({ matches: () => held, close }));
+    const binding = new GlobalShortcutBinding(shortcuts, trigger, open);
+    binding.restore('Ctrl+K+V');
+    binding.replace('Ctrl+K+V');
+    expect(binding.active).toBe(true);
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(open).toHaveBeenCalledWith({ modifiers: ['Ctrl'], keys: ['K', 'V'] });
+    expect(binding.activeChord!.check()).toBe(true);
+    expect(trigger).not.toHaveBeenCalled();
+    for (const down of [false, true, true, true, false, true]) {
+      held = down;
+      binding.activeChord!.check();
+    }
+    expect(trigger).toHaveBeenCalledTimes(2);
+    binding.replace('', persist);
+    binding.replace('');
+    expect(binding.active).toBe(false);
+    expect(binding.activeChord).toBeUndefined();
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(events).toEqual(['persist']);
+  });
+
+  test('多键不可用、非法或写入失败时不退化为末键、不丢失旧绑定，换回单键释放检测', () => {
+    const { callbacks, shortcuts, events, persist } = setup();
+    const close = mock(() => {});
+    const open = mock(() => ({ matches: () => false, close }));
+    const binding = new GlobalShortcutBinding(shortcuts, () => {}, open);
+    binding.restore('Ctrl+Tab');
+    open.mockImplementationOnce(() => { throw new ShortcutUnavailableError('当前桌面不支持'); });
+    expect(() => binding.replace('Ctrl+K+V', persist)).toThrow('当前桌面不支持');
+    expect(() => binding.replace('Ctrl+K+K', persist)).toThrow('不同');
+    expect(() => binding.replace('Ctrl+K+V', () => { throw new Error('写入失败'); })).toThrow('写入失败');
+    expect(close).toHaveBeenCalledTimes(1);
+    expect([...callbacks.keys()]).toEqual(['Ctrl+Tab']);
+    expect(events).toEqual(['register Ctrl+Tab']);
+    binding.replace('Ctrl+K+V', persist);
+    expect(events).toEqual(['register Ctrl+Tab', 'persist', 'unregister Ctrl+Tab']);
+    callbacks.set('F3', () => {});
+    expect(() => binding.replace('F3', persist)).toThrow('占用');
+    expect(binding.activeChord?.keys).toEqual(['K', 'V']);
+    expect(close).toHaveBeenCalledTimes(1);
+    binding.replace('F4', persist);
+    expect([...callbacks.keys()]).toEqual(['F3', 'F4']);
+    expect(close).toHaveBeenCalledTimes(2);
+    expect(binding.activeChord).toBeUndefined();
+  });
+
   test('启动时把旧版配置原样交给 Electron，不要求旧组合能用新录制器输入', () => {
     const { binding, callbacks, events } = setup();
     binding.restore('');

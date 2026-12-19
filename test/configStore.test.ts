@@ -34,6 +34,25 @@ test('全局热键默认留空，旧版内置组合不会自动恢复，自定�
   }
 });
 
+test('多键配置重启后完整恢复，旧版读取时不会错注册末键，清除后不再恢复', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lec-orbit-chord-'));
+  const file = path.join(dir, 'config.json');
+  try {
+    const cfg = new ConfigStore(dir);
+    cfg.update({ globalShortcuts: { toggleMainWindow: 'Ctrl+K+V' } });
+    cfg.update({ theme: 'dark' });
+    assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).globalShortcuts.toggleMainWindow, '');
+    const restored = new ConfigStore(dir);
+    assert.equal(restored.get().globalShortcuts.toggleMainWindow, 'Ctrl+K+V');
+    assert.equal(restored.get().theme, 'dark');
+    restored.update({ globalShortcuts: { toggleMainWindow: '' } });
+    assert.equal(new ConfigStore(dir).get().globalShortcuts.toggleMainWindow, '');
+    assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')).globalShortcuts, { toggleMainWindow: '' });
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('ConfigStore 原子持久化并在重载后恢复配置', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lec-orbit-cfg-'));
   try {
