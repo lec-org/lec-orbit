@@ -42,6 +42,7 @@ const VALID_SCOPES = new Set([
   'window.overlay',
   'attendance.punch',
   'pet.feed',
+  'events.bot',
   'reminders.schedule',
 ]);
 
@@ -204,6 +205,7 @@ export function normalizeAndValidateManifest(raw: Partial<MiniAppManifest>): Min
     : ['user.profile', 'storage.cloud'];
   if (overlay !== scopes.includes('window.overlay')) throw new Error('悬浮模式与 window.overlay 权限必须同时声明');
   if (scopes.includes('reminders.schedule') && (!overlay || id !== 'orbit-floating-ball')) throw new Error('无权申请 reminders.schedule');
+  if (scopes.includes('events.bot') && (!overlay || id !== 'orbit-desktop-pet')) throw new Error('无权申请 events.bot');
   if (scopes.includes('pet.feed') && (!overlay || id !== 'orbit-desktop-pet')) throw new Error('无权申请 pet.feed');
   if (scopes.includes('attendance.punch') && (!overlay || id !== 'orbit-floating-ball')) throw new Error('无权申请 attendance.punch');
   for (const sc of scopes) {

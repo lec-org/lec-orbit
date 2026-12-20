@@ -111,6 +111,7 @@ app.whenReady().then(async () => {
     }
     throw new Error(condition + ' failed: ' + await run('document.body?.innerText'));
   }
+  if (floating) assert(await run('window.orbitSDK.events.enableBotMessages(true).then(() => false, () => true)'));
   const forbidden = floating ? 'window.orbitSDK.pet.getPetProfile()' : 'window.orbitSDK.floating.getState()';
   await until('document.readyState === "complete"');
   assert.equal(await run('window.orbitSDK.sdkVersion'), '1.4.0');
@@ -161,6 +162,28 @@ app.whenReady().then(async () => {
   } else {
     await until('document.getElementById("left").getAttribute("d") && document.getElementById("right").getAttribute("d")');
     await until('document.querySelector("#foods button") !== null');
+    const note = { title: '新消息', bubbleText: '<b>第一条</b>', url: 'https://example.org/' };
+    assert(manager.hasOfficialPetBubbles());
+    assert(!manager.deliverBotMessage(note));
+    await run('document.querySelector("#bot").click()');
+    await until('document.querySelector("#bot").ariaPressed === "true"');
+    assert(!manager.deliverBotMessage({ ...note, silent: true }));
+    await run('document.querySelector("#toggle").click()');
+    await until('document.querySelector("#toggle").ariaLabel === "展开"');
+    assert(manager.deliverBotMessage(note));
+    assert(manager.deliverBotMessage({ title: '第二条' }));
+    await until('document.querySelector("#toggle").ariaLabel === "展开，有未读消息"');
+    assert(await run('document.querySelector("#bubble").hidden'));
+    await run('document.querySelector("#toggle").click()');
+    await until('document.querySelector("#bubble").textContent === "<b>第一条</b>"');
+    assert.equal(await run('document.querySelector("#bubble").children.length'), 0);
+    await run('document.querySelector("#bubble").click()');
+    await until('document.querySelector("#bubble").textContent === "第二条"');
+    await run('document.querySelector("#bubble").click()');
+    await run('document.querySelector("#toggle").click()');
+    await until('document.querySelector("#toggle").ariaLabel === "展开"');
+    await run('document.querySelector("#toggle").click()');
+    await until('document.querySelector("#toggle").ariaLabel === "收起"');
     await run('document.querySelector("#foods button").click()');
     await until('document.getElementById("status").textContent === "Yum"');
     assert.equal(feeds, 1);
@@ -208,6 +231,7 @@ app.whenReady().then(async () => {
     const loaded = new Promise(resolve => wc.once('did-finish-load', resolve));
     wc.reload();
     await loaded;
+    assert(!manager.deliverBotMessage({ title: '刷新后需重新授权' }));
     await until('document.querySelector(".pet-stage img")?.naturalWidth === 16');
     await run('document.getElementById("pet-skins").click()');
     await until('!document.querySelector("#pet-packs fieldset").disabled');
@@ -339,5 +363,17 @@ app.whenReady().then(async () => {
   }
   manager.closeOverlays();
   assert(win.isDestroyed());
+  if (!floating) {
+    assert(!manager.hasOfficialPetBubbles());
+    // Older packages can feed the pet but never declared the message capability.
+    manifest.permissions.scopes = manifest.permissions.scopes.filter(scope => scope !== 'events.bot');
+    await manager.launch({ appId });
+    const legacy = (BrowserWindow.getAllWindows()[0].contentView.children[0] as Electron.WebContentsView).webContents;
+    if (legacy.isLoading()) await new Promise(resolve => legacy.once('did-stop-loading', resolve));
+    assert.equal(manager.getRuntimeSnapshot().apps[0].loading, false);
+    assert(!manager.hasOfficialPetBubbles());
+    assert(!manager.deliverBotMessage({ title: '交给内置桌宠' }));
+    manager.closeOverlays();
+  }
   finish('PASS Electron ' + process.versions.electron + ' ' + appId, 0);
 }).catch(error => finish(String(error.stack), 1));

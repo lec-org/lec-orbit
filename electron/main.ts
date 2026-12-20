@@ -923,7 +923,10 @@ function registerIpcHandlers(): void {
   });
   ipcMain.handle('orbit:pet:pushMessage', (event, raw) => {
     assertPetIpcSender(event, 'main');
-    return windowManager.pushDesktopPetMessage(DesktopPetMessageSchema.parse(raw));
+    const message = DesktopPetMessageSchema.parse(raw);
+    if (!message.silent && !miniAppContainerManager.deliverBotMessage(message)) {
+      windowManager.pushDesktopPetMessage(message);
+    }
   });
   ipcMain.handle('orbit:pet:notifyBubbleIdle', (event) => {
     assertPetIpcSender(event, 'pet');
@@ -1585,6 +1588,7 @@ app.whenReady().then(async () => {
   miniAppContainerManager.registerSdkIpcHandlers();
   miniAppContainerManager.reminders.start();
   miniAppContainerManager.onRuntimeChanged((snapshot) => {
+    windowManager.setOfficialPetActive(miniAppContainerManager.hasOfficialPetBubbles());
     windowManager.setOfficialBallActive(snapshot.apps.some(item =>
       item.appId === 'orbit-floating-ball' && item.mode === 'overlay' && !item.loading && !item.error));
     sendToMainWindow('orbit:hub:runtimeChanged', snapshot);

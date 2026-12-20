@@ -92,6 +92,7 @@ interface ActiveProtocolTarget {
 
 interface RunningMiniAppInstance {
   floating?: OfficialFloating;
+  botMessages?: boolean | symbol;
   pet?: OfficialPet;
   overlayDispatch?: ReturnType<typeof createOverlay>['dispatch'];
   appId: string;
@@ -207,6 +208,23 @@ export class MiniAppContainerManager {
     if (inst?.floating && this.currentUser() && !inst.view.webContents.isDestroyed()) {
       inst.view.webContents.send('orbit:sdk:event:floating', OfficialFloating.summary(state));
     }
+  }
+
+  hasOfficialPetBubbles(): boolean {
+    const inst = this.instances.get('orbit-desktop-pet');
+    return !!inst?.overlayDispatch && !inst.loading && !inst.error &&
+      inst.manifest.permissions.scopes.includes('events.bot');
+  }
+
+  deliverBotMessage(message: import('../../src/shared/pet').DesktopPetMessageEvent): boolean {
+    const inst = this.instances.get('orbit-desktop-pet');
+    if (message.silent || inst?.botMessages !== true || !this.currentUser() || inst.loading || inst.error) return false;
+    const wc = inst.view.webContents;
+    if (wc.isDestroyed() || wc.isCrashed()) return false;
+    const { title, level, mood } = message;
+    const text = message.bubbleText || message.body || title;
+    wc.send('orbit:sdk:event:botMessage', { title, level, mood, bubbleText: Array.from(text).slice(0, 120).join('') });
+    return true;
   }
 
   notifyOfficialPetWalletChanged(): void {
@@ -378,6 +396,26 @@ export class MiniAppContainerManager {
     ipcMain.handle('orbit:sdk:floating:refresh', event => floating(event).refreshState());
     ipcMain.handle('orbit:sdk:floating:punch', (event, action) => floating(event).submitPunch(action));
     ipcMain.handle('orbit:sdk:floating:openMain', event => floating(event).openMain());
+
+    ipcMain.handle('orbit:sdk:events:bot', async (event, raw) => {
+      const inst = officialCaller(event, 'orbit-desktop-pet', 'events.bot');
+      if (typeof inst.botMessages === 'symbol') throw new Error('正在确认消息授权');
+      if (!z.boolean().parse(raw)) {
+        inst.botMessages = false;
+        return false;
+      }
+      if (inst.botMessages) return true;
+      const pending = Symbol();
+      inst.botMessages = pending;
+      try {
+        const confirmed = await this.confirmOverlay(inst, '允许官方桌宠在本次运行期间显示机器人消息摘要？');
+        if (inst.botMessages !== pending) return false;
+        inst.botMessages = confirmed;
+        return inst.botMessages;
+      } finally {
+        if (inst.botMessages === pending) inst.botMessages = false;
+      }
+    });
 
     const pet = (event: Electron.IpcMainInvokeEvent) => {
       const inst = officialCaller(event, 'orbit-desktop-pet', 'pet.feed');
@@ -1731,6 +1769,7 @@ export class MiniAppContainerManager {
     });
 
     wc.on('did-start-loading', () => {
+      instance.botMessages = false;
       instance.loading = true;
       instance.error = undefined;
       this.emitRuntimeChanged();

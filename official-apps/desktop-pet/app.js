@@ -1,4 +1,5 @@
 import { byId, report, sdk, compact } from '../overlay.js';
+import { mountBubbles } from './bubbles.js';
 import { resolveFeedBubbleSpeech } from './petBubbleQueue.ts';
 import { setupPacks } from './packs.js';
 import { CompanionEngine } from './animation/companionEngine.ts';
@@ -40,6 +41,7 @@ document.onpointermove = e => {
 };
 engine.setActive(!document.hidden);
 compact(packs.stage);
+const disposeBubbles = mountBubbles(packs, engine);
 
 const refresh = byId('refresh');
 const foods = byId('foods');
@@ -148,6 +150,7 @@ async function load(silent = false) {
 refresh.onclick = () => load();
 const unsubscribe = sdk.pet.onWalletChanged?.(() => load(true));
 window.onpagehide = () => {
+  disposeBubbles();
   unsubscribe?.();
   reaction?.cancel();
   engine.dispose();

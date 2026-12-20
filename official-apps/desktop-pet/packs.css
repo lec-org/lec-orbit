@@ -1,5 +1,15 @@
 .pet-stage, .pet-stage > * { display:block; width:84px; height:84px; object-fit:contain }
 .compact .pet-stage, .compact .pet-stage > * { width:80px; height:80px }
+#bot { position:absolute; top:65px; left:12px }
+#bubble {
+  position:absolute; inset:48px 6px auto; z-index:1; font-size:13px;
+  padding:8px 12px; max-height:92px; overflow:auto; overflow-wrap:anywhere;
+  background:var(--tint); color:var(--ink); border:1px solid var(--primary);
+}
+.compact.has-message #toggle::after {
+  content:''; position:absolute; right:6px; top:6px; width:12px; height:12px;
+  border-radius:50%; background:var(--focus); border:2px solid var(--paper);
+}
 #pet-skins { position:absolute; top:65px; right:12px }
 #pet-packs {
   width:calc(100% - 44px); border:1px solid var(--tint); border-radius:16px;

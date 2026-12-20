@@ -192,6 +192,14 @@ const orbitSDK = {
       return () => ipcRenderer.removeListener('orbit:sdk:event:reminder', wrapped);
     },
   },
+  events: {
+    enableBotMessages: (enabled: boolean) => ipcRenderer.invoke('orbit:sdk:events:bot', enabled),
+    onBotMessage: (listener: (message: unknown) => void) => {
+      const wrapped = (_: Electron.IpcRendererEvent, message: unknown) => listener(message);
+      ipcRenderer.on('orbit:sdk:event:botMessage', wrapped);
+      return () => ipcRenderer.removeListener('orbit:sdk:event:botMessage', wrapped);
+    },
+  },
   pet: {
     getPetProfile: () => ipcRenderer.invoke('orbit:sdk:pet:profile'),
     feedPet: (food: string, key: string, retry = false) => ipcRenderer.invoke('orbit:sdk:pet:feed', food, key, retry),

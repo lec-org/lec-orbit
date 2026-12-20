@@ -176,6 +176,24 @@ describe('桌宠窗口生命周期、鉴权与跨包导航隔离', () => {
     return { wm, config };
   }
 
+  it('旧包没有气泡能力时保留内置桌宠和消息，支持气泡的包关闭后恢复偏好', () => {
+    const { wm, config } = createManager(() => true);
+    wm.syncDesktopPetVisibility();
+    const builtin = createdWindows[0];
+    builtin.emit('ready-to-show');
+    wm.setOfficialPetActive(false);
+    wm.pushDesktopPetMessage({ id: 'legacy', title: '提醒', body: '内容', createdAt: new Date().toISOString(),
+      level: 'info', mood: 'talking', silent: false });
+    expect(builtin.isVisible()).toBe(true);
+    expect(builtin.webContents.sent.some(event => event.channel === 'orbit:pet:message')).toBe(true);
+    wm.setOfficialPetActive(true);
+    expect(builtin.isDestroyed()).toBe(true);
+    wm.setOfficialPetActive(false);
+    expect(createdWindows).toHaveLength(2);
+    expect(config.desktopPetEnabled).toBe(true);
+    wm.setOfficialPetActive(true);
+  });
+
   it('未登录或登出后不重建桌宠窗口，并清理 screen 监听器与光标轮询定时器', () => {
     let authenticated = false;
     const { wm } = createManager(() => authenticated);
