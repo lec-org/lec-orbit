@@ -9,12 +9,16 @@ export function mountPlay(stage, motion) {
 
   // Keep the 84px avatar between the skin and message buttons, below the header.
   const pet = new PetStagePhysics(42, 7);
-  let frame, last, pointer;
+  let frame, recovery, last, pointer;
   let halfWidth = 0;
   let dragged = false;
-  function reset() {
+  function stop() {
     cancelAnimationFrame(frame);
     frame = undefined;
+    clearTimeout(recovery);
+  }
+  function reset() {
+    stop();
     if (pointer && play.hasPointerCapture(pointer.id)) play.releasePointerCapture(pointer.id);
     pointer = undefined;
     if (document.body.classList.contains('compact') || document.hidden || motion.matches) {
@@ -39,10 +43,19 @@ export function mountPlay(stage, motion) {
     pet.step(Math.max(0, Math.min(.04, (now - last) / 1000)), now);
     last = now;
     paint();
-    if (!['idle', 'sitting'].includes(pet.mode)) frame = requestAnimationFrame(tick);
+    if (pet.mode === 'dizzy') {
+      // The pose stays still until recovery; new input can interrupt the wait.
+      recovery = setTimeout(() => {
+        pet.step(pet.dizzyTimer, performance.now());
+        paint();
+      }, pet.dizzyTimer * 1000);
+    } else if (pet.mode === 'walking' || pet.mode === 'jumping' || pet.mode === 'falling') {
+      frame = requestAnimationFrame(tick);
+    }
   }
   function run() {
     if (frame !== undefined) return;
+    clearTimeout(recovery);
     last = performance.now();
     frame = requestAnimationFrame(tick);
   }
@@ -65,24 +78,31 @@ export function mountPlay(stage, motion) {
     if (pet.mode !== 'dragging') {
       if (Math.hypot(event.clientX - pointer.x, event.clientY - pointer.y) < 4) return;
       dragged = true;
+      stop();
       pet.startDrag(pointer.x, pointer.y);
     }
-    pet.moveDrag(event.clientX, event.clientY, (event.timeStamp - pointer.time) / 1000);
-    pointer.time = event.timeStamp;
+    pet.moveDrag(event.clientX, event.clientY, advanceDrag(event.timeStamp));
     paint();
-    run();
   };
+  // Apply the engine's velocity decay between input samples instead of every frame.
+  function advanceDrag(now) {
+    const dt = Math.max(0, now - pointer.time) / 1000;
+    pointer.time = now;
+    pet.step(dt, now);
+    return dt;
+  }
   play.onpointercancel = () => reset();
   play.onlostpointercapture = event => {
     if (pointer?.id !== event.pointerId) return;
-    pointer = undefined;
     if (pet.mode === 'dragging') {
+      advanceDrag(event.timeStamp);
       pet.endDrag();
       run();
     }
+    pointer = undefined;
   };
   play.onclick = event => {
-    if (play.disabled || (event.detail && dragged)) return;
+    if (play.disabled || pet.mode === 'dragging' || (event.detail && dragged)) return;
     pet.triggerJump(160);
     run();
   };
@@ -94,7 +114,7 @@ export function mountPlay(stage, motion) {
   motion.addEventListener('change', reset);
   reset();
   return () => {
-    cancelAnimationFrame(frame);
+    stop();
     observer.disconnect();
     document.removeEventListener('visibilitychange', reset);
     motion.removeEventListener('change', reset);
