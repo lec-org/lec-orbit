@@ -68,6 +68,7 @@ app.whenReady().then(async () => {
   let balance = 2;
   let lostKey = '';
   let rejectFeed = false;
+  let action = 'nibble';
   globalThis.fetch = async (url, init) => {
     const path = new URL(String(url)).pathname;
     if (path.endsWith('/overlay-release')) return Response.json({ sha256 });
@@ -94,7 +95,7 @@ app.whenReady().then(async () => {
     }
     return Response.json({ profile: { userId: 'test', level: 2, satiety: 12 + feeds }, coinBalance: balance, alreadyProcessed,
       foods: [{ id: 'snack', name: '能量小饼干', costCoins: 1 }, { id: 'bento', name: '便当', costCoins: 5 },
-        { id: 'feast', name: '豪华大餐', costCoins: 10 }], reaction: { speech: 'Yum' } });
+        { id: 'feast', name: '豪华大餐', costCoins: 10 }], reaction: { speech: 'Yum', foodId: 'snack', action } });
   };
   await manager.launch({ appId });
   const win = BrowserWindow.getAllWindows()[0];
@@ -185,6 +186,44 @@ app.whenReady().then(async () => {
     await until('document.querySelector("#status").textContent.includes("乐币不足") && !document.querySelector("#refresh").disabled');
     assert.equal(await run('document.querySelectorAll("#foods button:enabled").length'), 0);
     assert.equal(walletUpdates, 3);
+    rejectFeed = false;
+    lostKey = '';
+    balance = 4;
+    manager.notifyOfficialPetWalletChanged();
+    await until('!!document.querySelector("#foods button:enabled")');
+    wc.debugger.attach();
+    const reduceMotion = async (value: string) => {
+      await wc.debugger.sendCommand('Emulation.setEmulatedMedia', {
+        features: [{ name: 'prefers-reduced-motion', value }],
+      });
+      await until(`matchMedia('(prefers-reduced-motion: ${value})').matches`);
+    };
+    await reduceMotion('no-preference');
+    // Keep real Web Animations alive so slow CI cannot miss a 420 ms reaction.
+    await run(`window.reactions = [];
+      window.originalAnimate = Element.prototype.animate;
+      Element.prototype.animate = function (...args) {
+        const animation = window.originalAnimate.apply(this, args);
+        animation.playbackRate = 0.01;
+        window.reactions.push(animation);
+        return animation;
+      }; void 0`);
+    for (const [name, transform] of [['nibble', 'scale'], ['jump', 'translateY'], ['spin', 'rotate']]) {
+      action = name;
+      await run('document.querySelector("#foods button").click()');
+      await until('document.querySelector("#status").textContent === "Yum"');
+      const frames: string[] = await run('window.reactions.at(-1).effect.getKeyframes().map(f => f.transform)');
+      assert(frames[1].startsWith(transform + '('), `${name}: ${frames}`);
+    }
+    assert.equal(await run('window.reactions.length'), 3);
+    assert.equal(await run('window.reactions.at(-1).playState'), 'running');
+    await reduceMotion('reduce');
+    await until('window.reactions.at(-1).playState === "idle"');
+    await run('document.querySelector("#foods button").click()');
+    await until('document.querySelector("#balance").textContent.includes("余额 0")');
+    assert.equal(await run('window.reactions.length'), 3);
+    await run('Element.prototype.animate = window.originalAnimate; void 0');
+    wc.debugger.detach();
   }
   await run('document.getElementById("toggle").click()');
   await until('document.body.classList.contains("compact")');
