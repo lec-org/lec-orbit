@@ -140,10 +140,23 @@ export class HealthReminderTimer {
     this.loadPersisted();
   }
 
-  /** 启动 1 秒节拍的纯计时循环。 */
   start(): void {
-    if (this.timer) return;
-    this.lastTickMs = this.nowFn().getTime();
+    if (!this.timer) this.schedule();
+  }
+
+  private schedule(): void {
+    if (this.timer) clearTimeout(this.timer);
+    const now = this.nowFn();
+    if (!this.checkedIn) {
+      // 未签到时只需检查本地日期。对齐整分钟，保留午夜刷新并兼顾休眠和时区切换。
+      const delay = 60_000 - now.getSeconds() * 1000 - now.getMilliseconds();
+      this.timer = setTimeout(() => {
+        this.schedule();
+        this.ensureCurrentDate(true);
+      }, delay);
+      return;
+    }
+    this.lastTickMs = now.getTime();
     this.timer = setInterval(() => {
       const nowMs = this.nowFn().getTime();
       const dtSec = Math.max(0, Math.min(30, Math.round((nowMs - this.lastTickMs) / 1000)));
@@ -244,6 +257,7 @@ export class HealthReminderTimer {
     const prevCheckoutActive = this.checkoutAlertActive;
     const wasCheckedIn = this.checkedIn;
     this.checkedIn = checkedIn;
+    if (this.timer && wasCheckedIn !== checkedIn) this.schedule();
     this.sessionElapsedSec = checkedIn ? Math.max(0, Math.floor(elapsedSeconds)) : 0;
 
     if (!checkedIn) {
@@ -264,6 +278,7 @@ export class HealthReminderTimer {
   /** 清除旧身份的会话和待提醒状态，保留当日喝水量与起身统计。 */
   resetPunchSession(): void {
     this.checkedIn = false;
+    if (this.timer) this.schedule();
     this.sessionElapsedSec = 0;
     this.checkoutAlertActive = false;
     this.checkoutAlertDismissed = false;

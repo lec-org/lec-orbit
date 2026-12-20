@@ -1,0 +1,14 @@
+#play {
+  padding: 0;
+  border-radius: 50%;
+  background: transparent;
+  touch-action: none;
+  cursor: grab;
+}
+#play:active { transform: none; cursor: grabbing }
+#play img { pointer-events: none }
+#play:disabled { opacity: 1; cursor: default }
+#play[data-mode="sitting"] { scale: 1 .92; transform-origin: bottom }
+@media (prefers-reduced-motion: reduce) {
+  #play { translate: none; scale: none }
+}

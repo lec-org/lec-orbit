@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, jest, test } from 'bun:test';
 import {
   HealthReminderTimer,
   ML_PER_DRINK,
@@ -7,6 +7,47 @@ import type { HealthReminderDueEvent } from '../src/shared/ipc';
 import { CHECKOUT_URGENT_SECONDS } from '../src/shared/reminders';
 
 describe('HealthReminderTimer', () => {
+  test('未签到时不逐秒轮询，跨日清零，签到和切号时切换节拍', () => {
+    jest.useFakeTimers();
+    try {
+      jest.setSystemTime(new Date(2026, 11, 7, 23, 59, 35));
+      let reads = 0;
+      const changes: number[] = [];
+      const timer = new HealthReminderTimer({}, {
+        now: () => { reads++; return new Date(); },
+        onChange: state => changes.push(state.waterMl),
+      });
+      timer.completeAction('water');
+      timer.start();
+      timer.start();
+      const baseline = reads;
+      jest.advanceTimersByTime(24_000);
+      expect(reads).toBe(baseline);
+      expect(changes.at(-1)).toBeGreaterThan(0);
+      jest.advanceTimersByTime(1_000);
+      expect(changes.at(-1)).toBe(0);
+      timer.updatePunchStatus(true, CHECKOUT_URGENT_SECONDS - 2);
+      jest.advanceTimersByTime(2_000);
+      expect(timer.getSnapshot().checkoutAlertActive).toBe(true);
+      timer.updatePunchStatus(false, 0);
+      const afterCheckout = reads;
+      jest.advanceTimersByTime(10_000);
+      expect(reads).toBe(afterCheckout);
+      timer.updatePunchStatus(true, 0);
+      timer.resetPunchSession();
+      const afterReset = reads;
+      jest.advanceTimersByTime(10_000);
+      expect(reads).toBe(afterReset);
+      timer.stop();
+      timer.updatePunchStatus(true, 0);
+      const afterStop = reads;
+      jest.advanceTimersByTime(65_000);
+      expect(reads).toBe(afterStop);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   test('仅在打卡期间推进喝水与久坐计时，签退后自动暂停并保留当前进度', () => {
     let clock = new Date(2026, 11, 7, 10, 0, 0);
     const dueEvents: HealthReminderDueEvent[] = [];

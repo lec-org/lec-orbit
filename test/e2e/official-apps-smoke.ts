@@ -281,6 +281,43 @@ app.whenReady().then(async () => {
       await until(`matchMedia('(prefers-reduced-motion: ${value})').matches`);
     };
     await reduceMotion('no-preference');
+    await until('!document.querySelector("#play").disabled');
+    await run('document.querySelector("#play").focus()');
+    wc.sendInputEvent({ type: 'keyDown', keyCode: 'Right' });
+    wc.sendInputEvent({ type: 'keyUp', keyCode: 'Right' });
+    await until('document.querySelector("#play").getBoundingClientRect().left > innerWidth / 2 - 30');
+    assert(await run('document.querySelector("#play").getBoundingClientRect().right < document.querySelector("#pet-skins").getBoundingClientRect().left'));
+    await until('document.querySelector("#play").dataset.mode !== "walking"');
+    const center = await run(`(() => {
+      const bounds = document.querySelector('#play').getBoundingClientRect();
+      return { x: Math.round(bounds.x + bounds.width / 2), y: Math.round(bounds.y + bounds.height / 2) };
+    })()`);
+    // Watch the stage only: the face can keep blinking independently.
+    const stageWrites = () => run(`new Promise(resolve => {
+      let writes = 0;
+      const observer = new MutationObserver(rows => { writes += rows.length });
+      observer.observe(document.querySelector('#play'), { attributeFilter: ['style', 'data-mode'] });
+      setTimeout(() => { observer.disconnect(); resolve(writes) }, 500);
+    })`);
+    wc.sendInputEvent({ type: 'mouseDown', ...center, button: 'left', clickCount: 1 });
+    wc.sendInputEvent({ type: 'mouseMove', x: center.x - 40, y: center.y - 6, modifiers: ['leftButtonDown'] });
+    await until('document.querySelector("#play").dataset.mode === "dragging"');
+    const heldX = await run('document.querySelector("#play").getBoundingClientRect().left');
+    const heldWrites = await stageWrites();
+    wc.sendInputEvent({ type: 'mouseUp', x: center.x - 40, y: center.y - 6, button: 'left', clickCount: 1 });
+    await until('document.querySelector("#play").dataset.mode === "idle"');
+    assert(heldX < await run('innerWidth / 2 - 42'));
+    assert(Math.abs(await run('document.querySelector("#play").getBoundingClientRect().left') - heldX) < 1);
+    // A quick flick still has inertia and recovers after a hard landing.
+    wc.sendInputEvent({ type: 'mouseDown', x: center.x - 40, y: center.y, button: 'left', clickCount: 1 });
+    wc.sendInputEvent({ type: 'mouseMove', x: center.x - 4, y: center.y - 6, modifiers: ['leftButtonDown'] });
+    wc.sendInputEvent({ type: 'mouseUp', x: center.x - 4, y: center.y - 6, button: 'left', clickCount: 1 });
+    await until('document.querySelector("#play").dataset.mode === "dizzy"');
+    assert.deepEqual({ heldWrites, dizzyWrites: await stageWrites() }, { heldWrites: 0, dizzyWrites: 0 });
+    await until('document.querySelector("#play").dataset.mode === "idle"');
+    await run('document.querySelector("#play").click()');
+    await until('document.querySelector("#play").dataset.mode === "jumping"');
+    await until('document.querySelector("#play").dataset.mode === "idle"');
     // Keep real Web Animations alive so slow CI cannot miss a 420 ms reaction.
     await run(`window.reactions = [];
       window.originalAnimate = Element.prototype.animate;
@@ -300,6 +337,7 @@ app.whenReady().then(async () => {
     assert.equal(await run('window.reactions.length'), 3);
     assert.equal(await run('window.reactions.at(-1).playState'), 'running');
     await reduceMotion('reduce');
+    await until('document.querySelector("#play").disabled && !document.querySelector("#play").style.translate');
     await until('window.reactions.at(-1).playState === "idle"');
     await run('document.querySelector("#foods button").click()');
     await until('document.querySelector("#balance").textContent.includes("余额 0")');
