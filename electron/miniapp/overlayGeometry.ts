@@ -6,6 +6,7 @@ export const overlayCommand = z.discriminatedUnion('action', [
   z.object({ action: z.literal('startDrag') }),
   z.object({ action: z.literal('endDrag') }),
   z.object({ action: z.literal('snapToEdge') }),
+  z.object({ action: z.literal('setTucked'), tucked: z.boolean() }),
   z.object({ action: z.literal('setClickThrough'), ignore: z.boolean() }),
   z.object({ action: z.literal('resize'), width: size, height: size }),
 ]);
@@ -26,4 +27,20 @@ export function fitOverlay(bounds: Rectangle, area: Rectangle, snap = false) {
     if (edge === 'bottom') y = bottom;
   }
   return { bounds: { x, y, width, height }, edge };
+}
+
+export type DockEdge = ReturnType<typeof fitOverlay>['edge'];
+
+// Resize the native hit area, leaving no invisible surface over other applications.
+export function dockBounds(bounds: Rectangle, area: Rectangle, edge?: DockEdge, tucked = false) {
+  const next = fitOverlay(bounds, area).bounds;
+  if (!edge) return next;
+  const vertical = edge === 'left' || edge === 'right';
+  if (tucked) {
+    if (vertical) next.width = Math.min(24, next.width);
+    else next.height = Math.min(24, next.height);
+  }
+  if (vertical) next.x = edge === 'left' ? area.x : area.x + area.width - next.width;
+  else next.y = edge === 'top' ? area.y : area.y + area.height - next.height;
+  return next;
 }

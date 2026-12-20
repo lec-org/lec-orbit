@@ -216,6 +216,7 @@ const orbitSDK = {
     close: () => ipcRenderer.invoke('orbit:sdk:overlay:close'),
     startDrag: () => ipcRenderer.invoke('orbit:sdk:overlay', { action: 'startDrag' }),
     endDrag: () => ipcRenderer.invoke('orbit:sdk:overlay', { action: 'endDrag' }),
+    setTucked: (tucked: boolean) => ipcRenderer.invoke('orbit:sdk:overlay', { action: 'setTucked', tucked }),
     snapToEdge: () => ipcRenderer.invoke('orbit:sdk:overlay', { action: 'snapToEdge' }),
     setClickThrough: (ignore: boolean) => ipcRenderer.invoke('orbit:sdk:overlay', { action: 'setClickThrough', ignore }),
     resize: (width: number, height: number) => ipcRenderer.invoke('orbit:sdk:overlay', { action: 'resize', width, height }),

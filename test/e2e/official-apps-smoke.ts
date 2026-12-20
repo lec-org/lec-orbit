@@ -273,9 +273,24 @@ app.whenReady().then(async () => {
     await run('document.querySelector("#foods button").click()');
     await until('document.querySelector("#status").textContent === "谢谢饼干"');
   }
+  if (floating) {
+    await run(`document.querySelector('#dock-settings').click();
+      const select = document.querySelector('.dock-options select');
+      select.value = 'dark'; select.dispatchEvent(new Event('change'));
+      document.querySelector('.dock-options').close();
+      document.querySelector('#dock').click();`);
+    await until('document.documentElement.dataset.theme === "dark" && !!document.body.dataset.edge');
+  }
   await run('document.getElementById("toggle").click()');
   await until('document.body.classList.contains("compact")');
   assert.deepEqual(win.getContentSize(), [80, 80]);
+  if (floating) {
+    await run(`document.getElementById('toggle').blur();
+      document.body.dispatchEvent(new PointerEvent('pointerleave'))`);
+    await until('document.body.classList.contains("tucked") && Math.min(innerWidth, innerHeight) === 24');
+    await run('document.body.dispatchEvent(new PointerEvent("pointerenter"))');
+    await until('innerWidth === 80 && innerHeight === 80');
+  }
   await run('document.getElementById("toggle").click()');
   await until('!document.body.classList.contains("compact")');
   assert.deepEqual(win.getContentSize(), [296, 300]);
