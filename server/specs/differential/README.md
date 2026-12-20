@@ -19,6 +19,7 @@ bun run test:diff             # 差分测试
 bun run coverage:check        # 覆盖率门禁（棘轮：只降不升、未覆盖行不新增）
 bun run mutation:check        # 变异测试（所有变异必须被杀死）
 bun run legacy:check          # 校验 legacy 快照与基准 commit 一致（禁止手改）
+bun run filesize:check        # 单文件体积门禁（>500 警告 / >800 阻断，棘轮基线）
 
 # 或在 server 目录
 bun test specs/differential/

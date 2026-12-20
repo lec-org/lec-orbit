@@ -154,6 +154,7 @@ jobs:
           node ../scripts/materialize-legacy.mjs --check
           bun run coverage:check
           bun run mutation:check
+          bun run filesize:check
           bun run build
 
   prepare-doc-seed:

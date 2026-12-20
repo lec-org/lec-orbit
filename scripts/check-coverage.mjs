@@ -24,7 +24,23 @@ const update = process.argv.includes('--update');
 
 const targetFiles = [
   'src/modules/punch/punch-card-engine.ts',
+  'src/modules/punch/cards/applyAction.ts',
+  'src/modules/punch/cards/catalog.ts',
+  'src/modules/punch/cards/constants.ts',
+  'src/modules/punch/cards/conversion.ts',
+  'src/modules/punch/cards/draw.ts',
+  'src/modules/punch/cards/helpers.ts',
+  'src/modules/punch/cards/random.ts',
+  'src/modules/punch/cards/state.ts',
   'src/modules/punch/punch-title-engine.ts',
+  'src/modules/punch/titles/display.ts',
+  'src/modules/punch/titles/evaluate.ts',
+  'src/modules/punch/titles/metrics.ts',
+  'src/modules/punch/titles/progress.ts',
+  'src/modules/punch/titles/receipts.ts',
+  'src/modules/punch/titles/schedule.ts',
+  'src/modules/punch/titles/streak.ts',
+  'src/modules/punch/titles/time.ts',
 ];
 
 function parseCoverageTable(stdout) {

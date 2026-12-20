@@ -15,35 +15,40 @@ const serverDir = path.basename(cwd) === 'server' ? cwd : path.join(cwd, 'server
 const orbitRoot = path.resolve(serverDir, '..');
 const verbose = process.argv.includes('--verbose');
 
-const CARD = 'src/modules/punch/punch-card-engine.ts';
-const TITLE = 'src/modules/punch/punch-title-engine.ts';
+const CARD_CONST = 'src/modules/punch/cards/constants.ts';
+const CARD_HELPERS = 'src/modules/punch/cards/helpers.ts';
+const CARD_CATALOG = 'src/modules/punch/cards/catalog.ts';
+const CARD_DRAW = 'src/modules/punch/cards/random.ts';
+const TITLE_TIME = 'src/modules/punch/titles/time.ts';
+const TITLE_RECEIPTS = 'src/modules/punch/titles/receipts.ts';
+const TITLE_STREAK = 'src/modules/punch/titles/streak.ts';
 
 const mutations = [
   // punch-card-engine
-  { file: CARD, label: 'CARD_PITY_LIMITS.ssr 70→71', find: 'export const CARD_PITY_LIMITS = { sr: 30, ssr: 70 } as const;', replace: 'export const CARD_PITY_LIMITS = { sr: 30, ssr: 71 } as const;' },
-  { file: CARD, label: 'WEEKLY_FREE_DRAWS 2→3', find: 'export const WEEKLY_FREE_DRAWS = 2;', replace: 'export const WEEKLY_FREE_DRAWS = 3;' },
-  { file: CARD, label: 'COIN_COST_PER_DRAW 60→61', find: 'export const COIN_COST_PER_DRAW = 60;', replace: 'export const COIN_COST_PER_DRAW = 61;' },
-  { file: CARD, label: 'WEEKLY_MAX_PAID_DRAWS 20→21', find: 'export const WEEKLY_MAX_PAID_DRAWS = 20;', replace: 'export const WEEKLY_MAX_PAID_DRAWS = 21;' },
-  { file: CARD, label: 'CARD_SSR_SOFT_PITY_START 40→41', find: 'export const CARD_SSR_SOFT_PITY_START = 40;', replace: 'export const CARD_SSR_SOFT_PITY_START = 41;' },
-  { file: CARD, label: 'BATCH_FUSE_MAX_GROUPS 10→9', find: 'export const BATCH_FUSE_MAX_GROUPS = 10;', replace: 'export const BATCH_FUSE_MAX_GROUPS = 9;' },
-  { file: CARD, label: 'resolveConversionBoostTier 返回常量 0', find: 'if (input.boostTier !== undefined) return input.boostTier;', replace: 'if (input.boostTier !== undefined) return 0;' },
-  { file: CARD, label: 'toPublicCardId 边界 >=0→>0', find: "return idx >= 0 ? `card-${String(idx + 1).padStart(2, '0')}` : internalId;", replace: "return idx > 0 ? `card-${String(idx + 1).padStart(2, '0')}` : internalId;" },
-  { file: CARD, label: 'getCardTargetMode r-add 匹配失效', find: "if (id === 'r-add') return 'self-or-other';", replace: "if (id === 'r-add-x') return 'self-or-other';" },
-  { file: CARD, label: 'isCardCopyable 取反', find: 'return !NON_COPYABLE_CARDS.has(internalCardId);', replace: 'return NON_COPYABLE_CARDS.has(internalCardId);' },
-  { file: CARD, label: 'getWeeklyPaidDrawLimitBreakdown 少算 cardBonus', find: 'totalLimit: WEEKLY_MAX_PAID_DRAWS + overtimeBonus + cardBonus,', replace: 'totalLimit: WEEKLY_MAX_PAID_DRAWS + overtimeBonus - cardBonus,' },
-  { file: CARD, label: 'resolveInternalCardId 编号位数 padStart 2→3', find: "`card-${String(idx + 1).padStart(2, '0')}` === trimmed", replace: "`card-${String(idx + 1).padStart(3, '0')}` === trimmed" },
-  { file: CARD, label: 'getEffectiveCardDrawWeights 软保底阈值边界 <→<=', find: 'if (safePity < CARD_SSR_SOFT_PITY_START) {', replace: 'if (safePity <= CARD_SSR_SOFT_PITY_START) {' },
+  { file: CARD_CONST, label: 'CARD_PITY_LIMITS.ssr 70→71', find: 'export const CARD_PITY_LIMITS = { sr: 30, ssr: 70 } as const;', replace: 'export const CARD_PITY_LIMITS = { sr: 30, ssr: 71 } as const;' },
+  { file: CARD_CONST, label: 'WEEKLY_FREE_DRAWS 2→3', find: 'export const WEEKLY_FREE_DRAWS = 2;', replace: 'export const WEEKLY_FREE_DRAWS = 3;' },
+  { file: CARD_CONST, label: 'COIN_COST_PER_DRAW 60→61', find: 'export const COIN_COST_PER_DRAW = 60;', replace: 'export const COIN_COST_PER_DRAW = 61;' },
+  { file: CARD_CONST, label: 'WEEKLY_MAX_PAID_DRAWS 20→21', find: 'export const WEEKLY_MAX_PAID_DRAWS = 20;', replace: 'export const WEEKLY_MAX_PAID_DRAWS = 21;' },
+  { file: CARD_CONST, label: 'CARD_SSR_SOFT_PITY_START 40→41', find: 'export const CARD_SSR_SOFT_PITY_START = 40;', replace: 'export const CARD_SSR_SOFT_PITY_START = 41;' },
+  { file: CARD_CONST, label: 'BATCH_FUSE_MAX_GROUPS 10→9', find: 'export const BATCH_FUSE_MAX_GROUPS = 10;', replace: 'export const BATCH_FUSE_MAX_GROUPS = 9;' },
+  { file: CARD_HELPERS, label: 'resolveConversionBoostTier 返回常量 0', find: 'if (input.boostTier !== undefined) return input.boostTier;', replace: 'if (input.boostTier !== undefined) return 0;' },
+  { file: CARD_HELPERS, label: 'toPublicCardId 边界 >=0→>0', find: "return idx >= 0 ? `card-${String(idx + 1).padStart(2, '0')}` : internalId;", replace: "return idx > 0 ? `card-${String(idx + 1).padStart(2, '0')}` : internalId;" },
+  { file: CARD_HELPERS, label: 'getCardTargetMode r-add 匹配失效', find: "if (id === 'r-add') return 'self-or-other';", replace: "if (id === 'r-add-x') return 'self-or-other';" },
+  { file: CARD_CATALOG, label: 'isCardCopyable 取反', find: 'return !NON_COPYABLE_CARDS.has(internalCardId);', replace: 'return NON_COPYABLE_CARDS.has(internalCardId);' },
+  { file: CARD_HELPERS, label: 'getWeeklyPaidDrawLimitBreakdown 少算 cardBonus', find: 'totalLimit: WEEKLY_MAX_PAID_DRAWS + overtimeBonus + cardBonus,', replace: 'totalLimit: WEEKLY_MAX_PAID_DRAWS + overtimeBonus - cardBonus,' },
+  { file: CARD_HELPERS, label: 'resolveInternalCardId 编号位数 padStart 2→3', find: "`card-${String(idx + 1).padStart(2, '0')}` === trimmed", replace: "`card-${String(idx + 1).padStart(3, '0')}` === trimmed" },
+  { file: CARD_HELPERS, label: 'getEffectiveCardDrawWeights 软保底阈值边界 <→<=', find: 'if (safePity < CARD_SSR_SOFT_PITY_START) {', replace: 'if (safePity <= CARD_SSR_SOFT_PITY_START) {' },
   // punch-title-engine
-  { file: TITLE, label: 'MAX_VALID_SESSION_SECONDS 18000→19000', find: 'const MAX_VALID_SESSION_SECONDS = 18_000;', replace: 'const MAX_VALID_SESSION_SECONDS = 19_000;' },
-  { file: TITLE, label: 'SHANGHAI_OFFSET_MS 8h→9h', find: 'const SHANGHAI_OFFSET_MS = 8 * 3_600_000;', replace: 'const SHANGHAI_OFFSET_MS = 9 * 3_600_000;' },
-  { file: TITLE, label: 'addShanghaiDays 结果偏移 +1 天', find: 'const next = new Date(Date.UTC(y, m - 1, d + delta));', replace: 'const next = new Date(Date.UTC(y, m - 1, d + delta + 1));' },
-  { file: TITLE, label: 'getTitleLookbackStartDate 往回多减 1 天', find: 'return new Date(shanghaiDayStartMs(addShanghaiDays(prevMonthFirstKey, -1)));', replace: 'return new Date(shanghaiDayStartMs(addShanghaiDays(prevMonthFirstKey, -2)));' },
-  { file: TITLE, label: 'shanghaiWeekKeyOfMs 周一计算偏移 1 天', find: 'const mondayUtcMs = Date.UTC(p.year, p.month - 1, p.day - (p.weekday - 1));', replace: 'const mondayUtcMs = Date.UTC(p.year, p.month - 1, p.day - p.weekday);' },
-  { file: TITLE, label: 'extractGambleEventFromReceipt 幸运匹配失效', find: "if (judgement.detail.includes('幸运')) won = true;", replace: "if (judgement.detail.includes('幸运X')) won = true;" },
-  { file: TITLE, label: 'extractCardInteractionsFromReceipt 五谷丰登匹配失效', find: "if (cardName === '五谷丰登' && effect.outcome === 'applied') {", replace: "if (cardName === '五谷丰登X' && effect.outcome === 'applied') {" },
-  { file: TITLE, label: 'extractAngelDevilEventFromReceipt card-12 别名失效', find: "const isAngel = id === 'sr-angel' || id === 'card-12' || name === '天使卡';", replace: "const isAngel = id === 'sr-angel' || id === 'card-99' || name === '天使卡';" },
-  { file: TITLE, label: 'hasSsrPityInReceipt 判断条件放宽', find: "return result.action === 'draw' && result.ssrPity === true;", replace: "return result.action === 'draw' || result.ssrPity === true;" },
-  { file: TITLE, label: 'extractNonOverlappingStreakKeys 轮次条件 === → >', find: 'if (runLen === minLen) {', replace: 'if (runLen > minLen) {' },
+  { file: TITLE_TIME, label: 'MAX_VALID_SESSION_SECONDS 18000→19000', find: 'const MAX_VALID_SESSION_SECONDS = 18_000;', replace: 'const MAX_VALID_SESSION_SECONDS = 19_000;' },
+  { file: TITLE_TIME, label: 'SHANGHAI_OFFSET_MS 8h→9h', find: 'const SHANGHAI_OFFSET_MS = 8 * 3_600_000;', replace: 'const SHANGHAI_OFFSET_MS = 9 * 3_600_000;' },
+  { file: TITLE_TIME, label: 'addShanghaiDays 结果偏移 +1 天', find: 'const next = new Date(Date.UTC(y, m - 1, d + delta));', replace: 'const next = new Date(Date.UTC(y, m - 1, d + delta + 1));' },
+  { file: TITLE_TIME, label: 'getTitleLookbackStartDate 往回多减 1 天', find: 'return new Date(shanghaiDayStartMs(addShanghaiDays(prevMonthFirstKey, -1)));', replace: 'return new Date(shanghaiDayStartMs(addShanghaiDays(prevMonthFirstKey, -2)));' },
+  { file: TITLE_TIME, label: 'shanghaiWeekKeyOfMs 周一计算偏移 1 天', find: 'const mondayUtcMs = Date.UTC(p.year, p.month - 1, p.day - (p.weekday - 1));', replace: 'const mondayUtcMs = Date.UTC(p.year, p.month - 1, p.day - p.weekday);' },
+  { file: TITLE_RECEIPTS, label: 'extractGambleEventFromReceipt 幸运匹配失效', find: "if (judgement.detail.includes('幸运')) won = true;", replace: "if (judgement.detail.includes('幸运X')) won = true;" },
+  { file: TITLE_RECEIPTS, label: 'extractCardInteractionsFromReceipt 五谷丰登匹配失效', find: "if (cardName === '五谷丰登' && effect.outcome === 'applied') {", replace: "if (cardName === '五谷丰登X' && effect.outcome === 'applied') {" },
+  { file: TITLE_RECEIPTS, label: 'extractAngelDevilEventFromReceipt card-12 别名失效', find: "const isAngel = id === 'sr-angel' || id === 'card-12' || name === '天使卡';", replace: "const isAngel = id === 'sr-angel' || id === 'card-99' || name === '天使卡';" },
+  { file: TITLE_RECEIPTS, label: 'hasSsrPityInReceipt 判断条件放宽', find: "return result.action === 'draw' && result.ssrPity === true;", replace: "return result.action === 'draw' || result.ssrPity === true;" },
+  { file: TITLE_STREAK, label: 'extractNonOverlappingStreakKeys 轮次条件 === → >', find: 'if (runLen === minLen) {', replace: 'if (runLen > minLen) {' },
 ];
 
 const cache = new Map();

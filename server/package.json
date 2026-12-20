@@ -23,7 +23,8 @@
     "test:diff": "bun test specs/differential/",
     "coverage:check": "node ../scripts/check-coverage.mjs",
     "mutation:check": "node ../scripts/mutation-check.mjs",
-    "legacy:check": "node ../scripts/materialize-legacy.mjs --check"
+    "legacy:check": "node ../scripts/materialize-legacy.mjs --check",
+    "filesize:check": "node ../scripts/check-file-size.mjs"
   },
   "dependencies": {
     "@nestjs/common": "^12.6.0",

@@ -3,33 +3,115 @@
   "command": "bun test specs/ --coverage",
   "files": {
     "src/modules/punch/punch-card-engine.ts": {
-      "functions": 98.98,
-      "lines": 98.95,
+      "functions": 100,
+      "lines": 100,
+      "uncoveredLines": []
+    },
+    "src/modules/punch/cards/applyAction.ts": {
+      "functions": 100,
+      "lines": 97.9,
       "uncoveredLines": [
-        544,
-        1229,
-        1450,
-        1451,
-        1453,
-        1459,
-        1460,
-        1462,
-        1494,
-        1666,
-        1669,
-        1717,
-        1718
+        209,
+        430,
+        431,
+        433,
+        439,
+        440,
+        442,
+        474,
+        646,
+        649,
+        697,
+        698
       ]
+    },
+    "src/modules/punch/cards/catalog.ts": {
+      "functions": 100,
+      "lines": 100,
+      "uncoveredLines": []
+    },
+    "src/modules/punch/cards/constants.ts": {
+      "functions": 100,
+      "lines": 100,
+      "uncoveredLines": []
+    },
+    "src/modules/punch/cards/conversion.ts": {
+      "functions": 100,
+      "lines": 100,
+      "uncoveredLines": []
+    },
+    "src/modules/punch/cards/draw.ts": {
+      "functions": 100,
+      "lines": 100,
+      "uncoveredLines": []
+    },
+    "src/modules/punch/cards/helpers.ts": {
+      "functions": 100,
+      "lines": 100,
+      "uncoveredLines": []
+    },
+    "src/modules/punch/cards/random.ts": {
+      "functions": 100,
+      "lines": 95.83,
+      "uncoveredLines": [
+        6
+      ]
+    },
+    "src/modules/punch/cards/state.ts": {
+      "functions": 95.24,
+      "lines": 100,
+      "uncoveredLines": []
     },
     "src/modules/punch/punch-title-engine.ts": {
       "functions": 100,
-      "lines": 99.68,
+      "lines": 100,
+      "uncoveredLines": []
+    },
+    "src/modules/punch/titles/display.ts": {
+      "functions": 100,
+      "lines": 100,
+      "uncoveredLines": []
+    },
+    "src/modules/punch/titles/evaluate.ts": {
+      "functions": 100,
+      "lines": 99.65,
       "uncoveredLines": [
-        286,
-        310,
-        1058,
-        1264
+        152,
+        358
       ]
+    },
+    "src/modules/punch/titles/metrics.ts": {
+      "functions": 100,
+      "lines": 100,
+      "uncoveredLines": []
+    },
+    "src/modules/punch/titles/progress.ts": {
+      "functions": 100,
+      "lines": 100,
+      "uncoveredLines": []
+    },
+    "src/modules/punch/titles/receipts.ts": {
+      "functions": 100,
+      "lines": 100,
+      "uncoveredLines": []
+    },
+    "src/modules/punch/titles/schedule.ts": {
+      "functions": 100,
+      "lines": 99.06,
+      "uncoveredLines": [
+        58,
+        82
+      ]
+    },
+    "src/modules/punch/titles/streak.ts": {
+      "functions": 100,
+      "lines": 100,
+      "uncoveredLines": []
+    },
+    "src/modules/punch/titles/time.ts": {
+      "functions": 100,
+      "lines": 100,
+      "uncoveredLines": []
     }
   }
 }
