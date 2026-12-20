@@ -77,7 +77,7 @@ sdk.lifecycle.onResume(() => {
 
 独占模式 `overlay` 仅供工坊管理员提交的 `orbit-desktop-pet` 和 `orbit-floating-ball` 使用。清单同时声明 `window.defaultMode: "overlay"`、`window.supportedModes: ["overlay"]` 和 `permissions.scopes` 中的 `window.overlay`。宽高均为 48 至 640 的整数。
 
-启动时需要联网核对当前已上架的 release 包 SHA-256。开发 URL、本地目录、旧版本及普通窗口切换不能进入此模式。先升级服务端与宿主，再上架应用。旧客户端不支持此模式。
+启动时需要联网核对当前已上架的 release 包 SHA-256。开发 URL、本地目录、旧版本及普通窗口切换不能进入此模式。首次接入 overlay 时，先部署支持此模式的服务端，并使用兼容宿主验收；不支持 overlay 的旧客户端不能启动这两款应用。
 
 通过 `orbitSDK.overlay` 调用 `startDrag()`、`endDrag()`、`snapToEdge()`、`setClickThrough(boolean)` 和 `resize(width, height)`。指针取消时也要结束拖动。应用应提供键盘可用的关闭入口。
 
@@ -90,6 +90,8 @@ sdk.lifecycle.onResume(() => {
 管理员需要回滚时，在工坊将当前版本切回已审核且与宿主兼容的正式版本。设置页按版本和 SHA-256 判断是否需要更新，版本号降低也能切回。新包安装提交前验证实际清单、最低宿主版本和上架摘要。校验失败保留原安装文件，旧版若已下架则无法启动。
 
 ## 从内置版本升级
+
+**发版顺序（管理员）**：先在工坊上架官方桌宠 `orbit-desktop-pet@0.4.0` 与官方悬浮球 `orbit-floating-ball@0.2.2`，用候选客户端和正式账号确认两款应用均可在线安装、启动，再向用户发布移除内置实现的客户端。任一应用未就绪时，暂缓推送客户端更新。
 
 新版已移除内置桌宠、悬浮球及健康提醒计时器。请从工坊安装官方应用。旧版健康偏好只能手动导入，保存偏好不会启动提醒。请在悬浮球中分别设置喝水和活动提醒。取消提醒或卸载应用后没有内置回退。
 
