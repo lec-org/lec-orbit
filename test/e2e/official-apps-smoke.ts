@@ -274,6 +274,13 @@ app.whenReady().then(async () => {
     await until('document.querySelector("#status").textContent === "谢谢饼干"');
   }
   if (floating) {
+    await run(`document.querySelector('#healthToggle').click();
+      document.querySelector('#drink').click(); document.querySelector('#stand').click();`);
+    assert.equal(await run('document.querySelector("#hydration").value'), 250);
+    assert.match(await run('document.querySelector("#healthCount").textContent'), /起身 1 次/);
+    await run('document.querySelector("#undo").click()');
+    assert.match(await run('document.querySelector("#healthCount").textContent'), /起身 0 次/);
+    await run('document.querySelector("#healthToggle").click()');
     await run(`document.querySelector('#dock-settings').click();
       const select = document.querySelector('.dock-options select');
       select.value = 'dark'; select.dispatchEvent(new Event('change'));
@@ -311,6 +318,24 @@ app.whenReady().then(async () => {
     assert.notEqual(next, wc);
     assert.equal(await next.executeJavaScript('typeof window.orbitSDK.floating.getState'), 'function');
     assert(!next.isCrashed());
+    assert.equal(await next.executeJavaScript('document.querySelector("#hydration").value'), 250);
+    // UTC-12 and UTC+14 always have different local dates, regardless of test time.
+    next.debugger.attach();
+    const zone = (timezoneId: string) => next.debugger.sendCommand('Emulation.setTimezoneOverride', { timezoneId });
+    await zone('Etc/GMT+12');
+    const saved = await next.executeJavaScript(`document.querySelector('#healthToggle').click();
+      document.querySelector('#stand').click(); localStorage.getItem('orbit.health.v1')`);
+    await zone('Pacific/Kiritimati');
+    await next.executeJavaScript('document.querySelector("#undo").click()');
+    assert.equal(await next.executeJavaScript('document.querySelector("#status").textContent'), '今天暂无可撤销记录');
+    assert.equal(await next.executeJavaScript('localStorage.getItem("orbit.health.v1")'), saved);
+    await next.executeJavaScript('document.querySelector("#drink").click()');
+    assert.equal(await next.executeJavaScript('document.querySelector("#hydration").value'), 250);
+    await zone('Etc/GMT+12');
+    await next.executeJavaScript('window.dispatchEvent(new Event("focus"))');
+    assert.equal(await next.executeJavaScript('document.querySelector("#hydration").value'), 0);
+    assert(await next.executeJavaScript('document.querySelector("#undo").disabled'));
+    next.debugger.detach();
   }
   manager.closeOverlays();
   assert(win.isDestroyed());
