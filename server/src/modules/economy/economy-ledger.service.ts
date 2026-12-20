@@ -28,14 +28,15 @@ import {
   type InternalSpendInput,
   type WalletSummaryDTO,
 } from './economy.types.js';
+import { economyLedgerService_settleEscrowWagerTx } from './economyLedgerMethods.js';
 
 @Injectable()
 export class EconomyLedgerService {
-  private readonly mergedLegacyPairs = new Set<string>();
+  readonly mergedLegacyPairs = new Set<string>();
 
   constructor(
-    private readonly dataSource: DataSource,
-    @Inject(APP_CONFIG) private readonly cfg: AppConfig,
+    readonly dataSource: DataSource,
+    @Inject(APP_CONFIG) readonly cfg: AppConfig,
   ) {}
 
   /**
@@ -276,9 +277,7 @@ export class EconomyLedgerService {
    * - coin：解冻赢家本金 + 划转输家冻结本金（扣除可选燃烧税）给赢家，写入 +netWin / -amount 流水；
    * - punch_minutes：标记双方冻结单 captured，写入 +amount / -amount 娱乐时长流水（严禁燃烧时长）。
    */
-  async settleEscrowWagerTx(
-    manager: EntityManager,
-    input: {
+  async settleEscrowWagerTx(manager: EntityManager, input: {
       orderId: string;
       appId: string;
       title: string;
@@ -289,129 +288,7 @@ export class EconomyLedgerService {
       loserUserId: string;
       winnerHoldId: string | null;
       loserHoldId: string | null;
-    },
-    now: Date,
-  ): Promise<{ txGroupId: string; winnerNetDelta: number; loserDelta: number; burnAmount: number }> {
-    const { netWin, burnAmount } = computeBurnAndNetPayout(
-      input.asset,
-      input.amount,
-      this.cfg.economy.burnRateBps,
-    );
-
-    const legs = [
-      { userId: input.winnerUserId, delta: netWin },
-      { userId: input.loserUserId, delta: -input.amount },
-    ];
-    // 数学硬校验：确保绝不凭空增发任何币或时长
-    assertZeroSumInvariant(legs, burnAmount);
-
-    // 字典序加锁双方账户，杜绝死锁
-    const accounts = await this.lockAccountsTx(
-      manager,
-      [input.winnerUserId, input.loserUserId],
-      now,
-    );
-
-    // 按 holdId 排序锁定双方冻结单
-    const holdIds = [input.winnerHoldId, input.loserHoldId]
-      .filter((id): id is string => Boolean(id))
-      .sort();
-    const holds = holdIds.length
-      ? await manager
-          .createQueryBuilder(EconomyHoldEntity, 'h')
-          .setLock('pessimistic_write')
-          .where('h.hold_id IN (:...ids)', { ids: holdIds })
-          .orderBy('h.hold_id', 'ASC')
-          .getMany()
-      : [];
-
-    for (const hold of holds) {
-      if (hold.status !== HoldState.Active) {
-        throw new ConflictException('冻结单状态异常，无法重复结算');
-      }
-      hold.status = HoldState.Captured;
-      hold.updatedAt = now;
-      await manager.save(EconomyHoldEntity, hold);
-    }
-
-    if (input.asset === 'coin') {
-      const winnerAcc = accounts.get(input.winnerUserId)!;
-      const loserAcc = accounts.get(input.loserUserId)!;
-      winnerAcc.frozenCoins = Math.max(0, winnerAcc.frozenCoins - input.amount);
-      loserAcc.frozenCoins = Math.max(0, loserAcc.frozenCoins - input.amount);
-      // 赢家拿回自己解冻的本金 + 赢得的净筹码
-      winnerAcc.coinBalance += input.amount + netWin;
-      winnerAcc.updatedAt = now;
-      loserAcc.updatedAt = now;
-      await manager.save(EconomyAccountEntity, [winnerAcc, loserAcc]);
-    }
-
-    const txGroupId = randomUUID();
-    const entries: EconomyLedgerEntryEntity[] = [
-      manager.create(EconomyLedgerEntryEntity, {
-        entryId: randomUUID(),
-        txGroupId,
-        orderId: input.orderId,
-        appId: input.appId,
-        userId: input.winnerUserId,
-        counterpartyUserId: input.loserUserId,
-        asset: input.asset,
-        delta: netWin,
-        countsTowardLifetime: false, // P2P 赌约互赢绝不虚增累计荣誉值
-        weekKey: input.weekKey,
-        reason: 'wager_win',
-        title: input.title,
-        idempotencyKey: `settle:${input.orderId}:${input.winnerUserId}:win`,
-        createdAt: now,
-      }),
-      manager.create(EconomyLedgerEntryEntity, {
-        entryId: randomUUID(),
-        txGroupId,
-        orderId: input.orderId,
-        appId: input.appId,
-        userId: input.loserUserId,
-        counterpartyUserId: input.winnerUserId,
-        asset: input.asset,
-        delta: -input.amount,
-        countsTowardLifetime: false,
-        weekKey: input.weekKey,
-        reason: 'wager_loss',
-        title: input.title,
-        idempotencyKey: `settle:${input.orderId}:${input.loserUserId}:loss`,
-        createdAt: now,
-      }),
-    ];
-
-    if (burnAmount > 0) {
-      entries.push(
-        manager.create(EconomyLedgerEntryEntity, {
-          entryId: randomUUID(),
-          txGroupId,
-          orderId: input.orderId,
-          appId: input.appId,
-          userId: '__burn_sink__',
-          counterpartyUserId: input.winnerUserId,
-          asset: 'coin',
-          delta: burnAmount,
-          countsTowardLifetime: false,
-          weekKey: input.weekKey,
-          reason: 'burn_fee',
-          title: `燃烧税：${input.title}`,
-          idempotencyKey: `settle:${input.orderId}:burn`,
-          createdAt: now,
-        }),
-      );
-    }
-
-    await manager.save(EconomyLedgerEntryEntity, entries);
-
-    return {
-      txGroupId,
-      winnerNetDelta: netWin,
-      loserDelta: -input.amount,
-      burnAmount,
-    };
-  }
+    }, now: Date): Promise<{ txGroupId: string; winnerNetDelta: number; loserDelta: number; burnAmount: number }> { return economyLedgerService_settleEscrowWagerTx.call(this, manager, input, now); }
 
   /** 成员间即时打赏（coin 零和划转，带可选燃烧税）。 */
   async transferCoinTx(
@@ -842,3 +719,4 @@ export class EconomyLedgerService {
     };
   }
 }
+

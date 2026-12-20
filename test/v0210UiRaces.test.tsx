@@ -499,7 +499,10 @@ test('MiniAppFunctionsDialog 切号/登出时重挂载并丢弃上一账号迟�
   }
 
   // 验证 HubPage 在切号/登出时自动清空 fnDialogTarget 关闭云函数弹窗
-  const hubSource = readFileSync(new URL('../src/pages/hub/index.tsx', import.meta.url), 'utf8');
+  const hubSource = [
+    readFileSync(new URL('../src/pages/hub/index.tsx', import.meta.url), 'utf8'),
+    readFileSync(new URL('../src/pages/hub/indexHubWorkspacePart1.tsx', import.meta.url), 'utf8'),
+  ].join('\n');
   expect(hubSource).toMatch(/useLayoutEffect\(\(\)\s*=>\s*\{\s*setFnDialogTarget\(null\);\s*\},\s*\[scope\]\)/);
 });
 

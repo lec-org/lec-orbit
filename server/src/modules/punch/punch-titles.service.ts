@@ -68,6 +68,7 @@ import {
   type TitleEngineSession,
 } from './punch-title-engine.js';
 import { PunchUsersService } from './punch-users.service.js';
+import { punchTitlesService_loadCardTitleDataBundle } from './punchTitlesMethods.js';
 
 export {
   TITLE_BY_ID,
@@ -117,35 +118,35 @@ interface CardTitleDataBundle {
 
 @Injectable()
 export class PunchTitlesService {
-  private readonly logger = new Logger(PunchTitlesService.name);
-  private readonly teamCache = new Map<string, CachedTeamTitles>();
+  readonly logger = new Logger(PunchTitlesService.name);
+  readonly teamCache = new Map<string, CachedTeamTitles>();
   /** 同一团队并发重算去重表（single-flight），避免缓存失效瞬间引发雪崩查询。 */
-  private readonly inFlightSnapshots = new Map<string, Promise<CachedTeamTitles>>();
+  readonly inFlightSnapshots = new Map<string, Promise<CachedTeamTitles>>();
   /** 团队快照代数：每次写操作失效缓存时递增，防止写前启动的旧快照回填污染缓存。 */
-  private readonly snapshotGen = new Map<string, number>();
+  readonly snapshotGen = new Map<string, number>();
 
   constructor(
     @InjectRepository(PunchUserEntity)
-    private readonly userRepo: Repository<PunchUserEntity>,
+    readonly userRepo: Repository<PunchUserEntity>,
     @InjectRepository(PunchAttendanceSessionEntity)
-    private readonly sessionRepo: Repository<PunchAttendanceSessionEntity>,
+    readonly sessionRepo: Repository<PunchAttendanceSessionEntity>,
     @InjectRepository(PunchDurationAdjustmentEntity)
-    private readonly adjRepo: Repository<PunchDurationAdjustmentEntity>,
+    readonly adjRepo: Repository<PunchDurationAdjustmentEntity>,
     @InjectRepository(PunchCardGameEntity)
-    private readonly cardGameRepo: Repository<PunchCardGameEntity>,
+    readonly cardGameRepo: Repository<PunchCardGameEntity>,
     @InjectRepository(PunchCardWeekArchiveEntity)
-    private readonly cardWeekArchiveRepo: Repository<PunchCardWeekArchiveEntity>,
+    readonly cardWeekArchiveRepo: Repository<PunchCardWeekArchiveEntity>,
     @InjectRepository(PunchCardActionArchiveEntity)
-    private readonly cardActionArchiveRepo: Repository<PunchCardActionArchiveEntity>,
+    readonly cardActionArchiveRepo: Repository<PunchCardActionArchiveEntity>,
     @InjectRepository(MemberBusySnapshotEntity)
-    private readonly busySnapshotRepo: Repository<MemberBusySnapshotEntity>,
+    readonly busySnapshotRepo: Repository<MemberBusySnapshotEntity>,
     @InjectRepository(OrbitMemberEntity)
-    private readonly orbitMemberRepo: Repository<OrbitMemberEntity>,
+    readonly orbitMemberRepo: Repository<OrbitMemberEntity>,
     @InjectRepository(PunchTitleAchievementEntity)
-    private readonly achievementRepo: Repository<PunchTitleAchievementEntity>,
-    private readonly usersService: PunchUsersService,
-    private readonly economyLedger: EconomyLedgerService,
-    private readonly githubContributorSync: GitHubContributorSyncService,
+    readonly achievementRepo: Repository<PunchTitleAchievementEntity>,
+    readonly usersService: PunchUsersService,
+    readonly economyLedger: EconomyLedgerService,
+    readonly githubContributorSync: GitHubContributorSyncService,
   ) {}
 
   /** 考勤签退/调时/佩戴称号变更后主动失效团队快照缓存与在途快照。 */
@@ -155,7 +156,7 @@ export class PunchTitlesService {
     this.snapshotGen.set(teamId, (this.snapshotGen.get(teamId) ?? 0) + 1);
   }
 
-  private buildIneligibleResponse(weekKey: string) {
+  buildIneligibleResponse(weekKey: string) {
     return {
       weekKey,
       eligible: false,
@@ -173,7 +174,7 @@ export class PunchTitlesService {
     };
   }
 
-  private buildProjectedResponse(
+  buildProjectedResponse(
     weekKey: string,
     mine: MemberTitleEvaluation,
     equippedTitleId: string | null,
@@ -381,282 +382,10 @@ export class PunchTitlesService {
   }
 
   /** 按需下推条件至 PostgreSQL 聚合卡牌娱乐时长、交易时长、图鉴收集数、本周跨人交互、赌狗卡与 SSR 保底记录。 */
-  private async loadCardTitleDataBundle(
-    teamId: string,
-    members: PunchUserEntity[],
-    weekKeys: string[],
-    currentWeekStartMs: number,
-  ): Promise<CardTitleDataBundle> {
-    const currentWeekStartIso = new Date(currentWeekStartMs).toISOString();
-    // 卡牌成就支持按次或按轮次累计升阶，历史回执由 SQL 按活跃应考成员和卡牌过滤。
-    const activeMemberIds = members.map((m) => m.id);
-    const needSsrPityUserIds = activeMemberIds;
-    const needGambleUserIds = activeMemberIds;
-
-    const [
-      game,
-      archivedWeeks,
-      weekArchivedReceipts,
-      gambleArchivedReceipts,
-      ssrPityRows,
-      angelDevilArchivedReceipts,
-      ...tradeSummaries
-    ] = await Promise.all([
-      this.cardGameRepo.findOne({ where: { teamId } }),
-      this.cardWeekArchiveRepo.find({
-        where: { teamId, weekKey: In(weekKeys) },
-      }),
-      // 1. 仅拉取本周归档回执（用于「吕洞宾」「龙王」跨人交互）
-      this.cardActionArchiveRepo.query(
-        `SELECT receipt_key AS "receiptKey",
-                actor_id AS "actorId",
-                at,
-                result,
-                gift
-         FROM punch_card_action_receipts
-         WHERE team_id = $1 AND at >= $2`,
-        [teamId, currentWeekStartIso],
-      ) as Promise<
-        Array<{
-          receiptKey: string;
-          actorId: string;
-          at: string;
-          result: Record<string, unknown> | null;
-          gift: Record<string, unknown> | null;
-        }>
-      >,
-      // 2. 仅拉取未双双持久化赌狗称号成员的历史赌狗卡回执
-      needGambleUserIds.length > 0
-        ? (this.cardActionArchiveRepo.query(
-            `SELECT receipt_key AS "receiptKey",
-                    actor_id AS "actorId",
-                    at,
-                    result
-             FROM punch_card_action_receipts
-             WHERE team_id = $1
-               AND actor_id = ANY($2::text[])
-               AND result->>'action' = 'use'
-               AND (
-                 result->'actionCard'->>'id' IN ('n-gamble', 'card-03')
-                 OR result->'actionCard'->>'name' = '我赌你的枪里没有子弹'
-               )`,
-            [teamId, needGambleUserIds],
-          ) as Promise<
-            Array<{
-              receiptKey: string;
-              actorId: string;
-              at: string;
-              result: Record<string, unknown> | null;
-            }>
-          >)
-        : Promise.resolve([]),
-      // 3. 仅查询触发过 SSR 大保底的 (actor_id, receipt_key) 轻量键对，不拉取 JSONB 正文，用于按次累计升阶
-      needSsrPityUserIds.length > 0
-        ? (this.cardActionArchiveRepo.query(
-            `SELECT actor_id AS "actorId",
-                    receipt_key AS "receiptKey"
-             FROM punch_card_action_receipts
-             WHERE team_id = $1
-               AND actor_id = ANY($2::text[])
-               AND result->>'action' = 'draw'
-               AND COALESCE((result->>'ssrPity')::boolean, false) = true`,
-            [teamId, needSsrPityUserIds],
-          ) as Promise<Array<{ actorId: string; receiptKey: string }>>)
-        : Promise.resolve([]),
-      // 4. 仅拉取天使卡与万箭穿心的历史使用回执，由纯引擎判定是否有效发动。
-      activeMemberIds.length > 0
-        ? (this.cardActionArchiveRepo.query(
-            `SELECT receipt_key AS "receiptKey",
-                    actor_id AS "actorId",
-                    at,
-                    result
-             FROM punch_card_action_receipts
-             WHERE team_id = $1
-               AND actor_id = ANY($2::text[])
-               AND result->>'action' = 'use'
-               AND (
-                 result->'actionCard'->>'id' IN ('sr-angel', 'card-12', 'ssr-arrows', 'card-21')
-                 OR result->'actionCard'->>'name' IN ('天使卡', '万箭穿心')
-               )`,
-            [teamId, activeMemberIds],
-          ) as Promise<
-            Array<{
-              receiptKey: string;
-              actorId: string;
-              at: string;
-              result: Record<string, unknown> | null;
-            }>
-          >)
-        : Promise.resolve([]),
-      ...weekKeys.map((wk) => this.economyLedger.getWeeklyTradeMinutesSummary(wk)),
-    ]);
-
-    // 1. 娱乐时长 + 交易时长
-    const cardByUserWeek = new Map<string, number>();
-    for (const row of archivedWeeks) {
-      const secs = Number(
-        (row.week as { entertainmentSeconds?: number } | null)?.entertainmentSeconds ?? 0,
-      );
-      if (Number.isFinite(secs)) {
-        cardByUserWeek.set(`${row.userId}:${row.weekKey}`, secs);
-      }
-    }
-
-    const discoveredCardCountByUser = new Map<string, number>();
-    const stateMembers = (game?.state?.members ?? {}) as Record<
-      string,
-      {
-        discovered?: string[];
-        weeks?: Record<string, { entertainmentSeconds?: number }>;
-      }
-    >;
-    for (const [uid, mState] of Object.entries(stateMembers)) {
-      if (Array.isArray(mState?.discovered)) {
-        discoveredCardCountByUser.set(uid, new Set(mState.discovered).size);
-      }
-      for (const wk of weekKeys) {
-        const weekEntry = mState?.weeks?.[wk];
-        if (weekEntry && typeof weekEntry.entertainmentSeconds === 'number') {
-          cardByUserWeek.set(`${uid}:${wk}`, weekEntry.entertainmentSeconds);
-        }
-      }
-    }
-
-    const entertainmentByUserWeek = new Map<string, number>();
-    weekKeys.forEach((wk, idx) => {
-      const summary = tradeSummaries[idx];
-      const tradeMap = new Map(
-        (summary?.items ?? []).map((item) => [item.userId, item.tradeMinutes]),
-      );
-      for (const member of members) {
-        const cardSec = cardByUserWeek.get(`${member.id}:${wk}`) ?? 0;
-        const tradeMin = tradeMap.get(member.logtoUserId || member.id) ?? 0;
-        const totalEnt = cardSec + (summary?.affectsAssessment ? tradeMin * 60 : 0);
-        if (totalEnt !== 0) {
-          entertainmentByUserWeek.set(`${member.id}:${wk}`, totalEnt);
-        }
-      }
-    });
-
-    // 2. 合并按需下推的归档结果与实时 game.receipts（按 receiptKey 分别去重）
-    const currentWeekCardInteractions: TitleEngineCardInteraction[] = [];
-    const gambleEventsByUser = new Map<string, TitleEngineGambleEvent[]>();
-    const angelDevilEventsByUser = new Map<string, TitleEngineAngelDevilEvent[]>();
-    const ssrPityUsers = new Set<string>();
-    const ssrPityKeySetByUser = new Map<string, Set<string>>();
-    const addSsrPityKey = (uid: string, rk: string) => {
-      ssrPityUsers.add(uid);
-      let set = ssrPityKeySetByUser.get(uid);
-      if (!set) {
-        set = new Set<string>();
-        ssrPityKeySetByUser.set(uid, set);
-      }
-      set.add(rk);
-    };
-    for (const row of ssrPityRows) {
-      if (row.actorId) {
-        addSsrPityKey(row.actorId, row.receiptKey || `archive:${row.actorId}`);
-      }
-    }
-    const seenWeekReceiptKeys = new Set<string>();
-    const seenGambleReceiptKeys = new Set<string>();
-    const seenAngelDevilReceiptKeys = new Set<string>();
-    const addAngelDevilEvent = (receipt: Parameters<typeof extractAngelDevilEventFromReceipt>[0]) => {
-      const { actorId, receiptKey } = receipt;
-      if (!actorId || seenAngelDevilReceiptKeys.has(receiptKey)) return;
-      seenAngelDevilReceiptKeys.add(receiptKey);
-      const event = extractAngelDevilEventFromReceipt(receipt);
-      if (!event) return;
-      const list = angelDevilEventsByUser.get(actorId) ?? [];
-      list.push(event);
-      angelDevilEventsByUser.set(actorId, list);
-    };
-
-    for (const row of weekArchivedReceipts) {
-      if (row.receiptKey) seenWeekReceiptKeys.add(row.receiptKey);
-      const atMs = row.at ? Date.parse(row.at) : Number.NaN;
-      if (!Number.isNaN(atMs) && atMs >= currentWeekStartMs) {
-        currentWeekCardInteractions.push(
-          ...extractCardInteractionsFromReceipt({
-            actorId: row.actorId,
-            at: row.at,
-            result: row.result,
-            gift: row.gift,
-          }),
-        );
-      }
-    }
-
-    for (const row of gambleArchivedReceipts) {
-      if (row.receiptKey) seenGambleReceiptKeys.add(row.receiptKey);
-      const gamble = extractGambleEventFromReceipt({
-        actorId: row.actorId,
-        at: row.at,
-        result: row.result,
-      });
-      if (gamble) {
-        const list = gambleEventsByUser.get(gamble.actorId) ?? [];
-        list.push(gamble.event);
-        gambleEventsByUser.set(gamble.actorId, list);
-      }
-    }
-    for (const row of angelDevilArchivedReceipts) {
-      addAngelDevilEvent(row);
-    }
-
-    const receipts = game?.receipts as
-      | Record<
-          string,
-          {
-            actorId?: string;
-            at?: string;
-            result?: Record<string, unknown>;
-            gift?: Record<string, unknown>;
-          }
-        >
-      | undefined;
-    if (receipts && typeof receipts === 'object') {
-      for (const [key, receipt] of Object.entries(receipts)) {
-        if (!receipt) continue;
-        if (!seenWeekReceiptKeys.has(key)) {
-          const atMs = receipt.at ? Date.parse(receipt.at) : Number.NaN;
-          if (!Number.isNaN(atMs) && atMs >= currentWeekStartMs) {
-            currentWeekCardInteractions.push(...extractCardInteractionsFromReceipt(receipt));
-          }
-        }
-        if (!seenGambleReceiptKeys.has(key)) {
-          const gamble = extractGambleEventFromReceipt(receipt);
-          if (gamble) {
-            const list = gambleEventsByUser.get(gamble.actorId) ?? [];
-            list.push(gamble.event);
-            gambleEventsByUser.set(gamble.actorId, list);
-          }
-        }
-        addAngelDevilEvent({ ...receipt, receiptKey: key });
-        if (receipt.actorId && hasSsrPityInReceipt(receipt)) {
-          addSsrPityKey(receipt.actorId, key);
-        }
-      }
-    }
-
-    const ssrPityReceiptKeysByUser = new Map<string, string[]>();
-    for (const [uid, keySet] of ssrPityKeySetByUser.entries()) {
-      ssrPityReceiptKeysByUser.set(uid, [...keySet]);
-    }
-
-    return {
-      currentWeekCardInteractions,
-      gambleEventsByUser,
-      angelDevilEventsByUser,
-      ssrPityUsers,
-      ssrPityReceiptKeysByUser,
-      discoveredCardCountByUser,
-      entertainmentByUserWeek,
-    };
-  }
+  async loadCardTitleDataBundle(teamId: string, members: PunchUserEntity[], weekKeys: string[], currentWeekStartMs: number): Promise<CardTitleDataBundle> { return punchTitlesService_loadCardTitleDataBundle.call(this, teamId, members, weekKeys, currentWeekStartMs); }
 
   /** 单列原子 JSONB 并集持久化新解锁长期称号（按 userId 升序防死锁，绝不覆写 equipped/hidden/avatar 等列）。 */
-  private async persistNewlyUnlockedTitles(
+  async persistNewlyUnlockedTitles(
     teamId: string,
     updates: ReadonlyArray<{ userId: string; newIds: string[] }>,
   ): Promise<void> {
@@ -678,7 +407,7 @@ export class PunchTitlesService {
   }
 
   /** 批量幂等写入新达成的称号成就记录（ON CONFLICT DO NOTHING，绝不产生跨列竞态与重复计数）。 */
-  private async persistNewAchievementRecords(
+  async persistNewAchievementRecords(
     teamId: string,
     records: ReadonlyArray<{ userId: string; titleId: string; occurrenceKey: string }>,
     achievedAt: Date,
@@ -710,7 +439,7 @@ export class PunchTitlesService {
   }
 
   /** 计算（或命中 30 秒缓存 / single-flight 去重）全团队成员的 29 项称号评估快照，并原子持久化新解锁的长期称号。 */
-  private async computeTeamSnapshot(teamId: string, bypassCache: boolean): Promise<CachedTeamTitles> {
+  async computeTeamSnapshot(teamId: string, bypassCache: boolean): Promise<CachedTeamTitles> {
     const now = new Date();
     const weekKey = getShanghaiWeekKey(now);
     const cached = this.teamCache.get(teamId);
@@ -744,7 +473,7 @@ export class PunchTitlesService {
     return task;
   }
 
-  private async computeTeamSnapshotCore(
+  async computeTeamSnapshotCore(
     teamId: string,
     now: Date,
     weekKey: string,
@@ -949,7 +678,7 @@ export class PunchTitlesService {
 @Controller('titles')
 @UseGuards(PunchAuthGuard)
 export class PunchTitlesController {
-  constructor(private readonly service: PunchTitlesService) {}
+  constructor(readonly service: PunchTitlesService) {}
 
   @Get('me')
   getMine(@PunchCurrentUser() user: PunchAuthUser) {
@@ -974,3 +703,4 @@ export class PunchTitlesController {
     return { items };
   }
 }
+

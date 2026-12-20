@@ -1,0 +1,373 @@
+
+
+.workspacePlaceholder {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.placeholderTitle {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--lg-fg);
+}
+
+.placeholderSub {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--lg-fg-muted);
+}
+
+/* Dialogs */
+.dialogBody {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.formStack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.twoCol {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.pickerRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.pickerHint {
+  font-size: 12px;
+  color: var(--lg-fg-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.previewBox {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(10, 132, 255, 0.25);
+  background: rgba(10, 132, 255, 0.06);
+  font-size: 12px;
+  color: var(--lg-fg);
+}
+
+.modeSelectRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.fieldLabel {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--lg-fg);
+}
+
+.checkboxRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--lg-fg);
+  cursor: pointer;
+}
+
+.textarea {
+  width: 100%;
+  padding: 9px 11px;
+  border-radius: 10px;
+  border: 1px solid var(--lg-border);
+  background: var(--lg-surface);
+  color: var(--lg-fg);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  resize: vertical;
+  outline: none;
+}
+
+.textarea:focus {
+  border-color: #0a84ff;
+}
+
+.dialogFooter {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+/* ── 此刻大家在玩什么（实时动态条） ── */
+.presenceStrip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 13px;
+  border: 1px solid rgba(34, 197, 94, 0.25);
+  background: rgba(34, 197, 94, 0.08);
+  flex-wrap: wrap;
+}
+
+.presenceLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 650;
+  color: #15803d;
+  flex-shrink: 0;
+}
+:global([data-theme='dark']) .presenceLabel {
+  color: #86efac;
+}
+
+.presenceList {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.presencePill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px 3px 4px;
+  border-radius: 999px;
+  border: 1px solid var(--lg-border);
+  background: var(--lg-muted);
+  font-size: 11.5px;
+}
+
+.presenceAvatar {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(10, 132, 255, 0.14);
+  font-size: 11px;
+  font-weight: 650;
+  flex-shrink: 0;
+}
+
+.presenceAvatarImg {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.presenceName {
+  overflow-wrap: anywhere;
+  font-weight: 650;
+  color: var(--lg-fg);
+}
+
+.presenceVerb {
+  color: var(--lg-fg-muted);
+}
+
+.presenceApp {
+  font-weight: 600;
+  color: var(--lg-fg);
+}
+
+.presenceJoinBtn {
+  margin-left: 2px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid rgba(10, 132, 255, 0.35);
+  background: rgba(10, 132, 255, 0.12);
+  color: #0a84ff;
+  font-size: 11px;
+  font-weight: 650;
+  cursor: pointer;
+
+  &:hover {
+    background: rgba(10, 132, 255, 0.2);
+  }
+}
+
+/* ── 卡片互动统计条 ── */
+.cardEngagementRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding-top: 2px;
+}
+
+.ratingChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--lg-border);
+  background: var(--lg-surface);
+  color: #b45309;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 120ms ease, background 120ms ease;
+
+  &:hover {
+    border-color: rgba(245, 158, 11, 0.48);
+    background: rgba(245, 158, 11, 0.1);
+  }
+}
+:global([data-theme='dark']) .ratingChip {
+  color: #fcd34d;
+}
+
+.ratingChipReady {
+  border-color: rgba(245, 158, 11, 0.48);
+  background: rgba(245, 158, 11, 0.14);
+}
+
+.rateReadyTag {
+  padding: 0 5px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--lg-warning) 18%, var(--lg-surface));
+  color: var(--lg-fg);
+  flex-shrink: 0;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.playMetaPill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 11px;
+  color: var(--lg-fg-muted);
+}
+
+.liveChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(34, 197, 94, 0.14);
+  color: #15803d;
+  font-size: 11px;
+  font-weight: 650;
+}
+:global([data-theme='dark']) .liveChip {
+  color: #86efac;
+}
+
+.liveDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #22c55e;
+}
+
+.statsLinkBtn {
+  margin-inline-start: auto;
+}
+
+/* ── 工坊双栏布局（左列表 + 右常驻排行榜） ── */
+.hubBoard {
+  display: grid;
+  grid-template-columns: minmax(0, 1.65fr) minmax(290px, 356px);
+  gap: 16px;
+  align-items: start;
+}
+
+.hubCatalogCol {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.hubRightCol {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.hubPresencePanel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 13px 14px;
+  border-radius: 16px;
+  background: var(--lg-surface);
+  border: 1px solid var(--lg-border);
+  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.05);
+}
+
+.presenceTitleIcon {
+  color: #16a34a;
+}
+:global([data-theme='dark']) .presenceTitleIcon {
+  color: #4ade80;
+}
+
+.presenceCountPill {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--lg-muted);
+  border: 1px solid var(--lg-border);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--lg-fg-muted);
+}
+
+.presenceCountActive {
+  background: rgba(34, 197, 94, 0.14);
+  border-color: rgba(34, 197, 94, 0.3);
+  color: #15803d;
+}
+:global([data-theme='dark']) .presenceCountActive {
+  color: #86efac;
+}
+
+.presenceEmpty {
+  padding: 10px 8px;
+  border-radius: 10px;
+  background: var(--lg-muted);
+  border: 1px dashed var(--lg-border);
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--lg-fg-muted);
+  text-align: center;
+}
+
+.presenceCardList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}

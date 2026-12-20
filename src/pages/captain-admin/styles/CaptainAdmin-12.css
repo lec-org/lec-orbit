@@ -1,0 +1,20 @@
+
+.memberCellStack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+}
+.reportTime { display: block; margin-top: 5px; color: var(--lg-fg-muted); font-size: 11px; }
+.splitShell :is(button, a, select, [role="option"], [role="radio"], [role="switch"], [role="combobox"]):not(:disabled, [aria-disabled="true"]) { cursor: pointer; }
+.rowAction, .rowDanger {
+  --row-tint: var(--lg-brand);
+  background: color-mix(in srgb, var(--row-tint) 10%, var(--lg-surface));
+  border-color: color-mix(in srgb, var(--row-tint) 18%, transparent);
+  color: var(--row-tint);
+  box-shadow: none;
+}
+.rowDanger { --row-tint: var(--lg-danger); }
+:is(.rowAction, .rowDanger):hover:not(:disabled) {
+  background: color-mix(in srgb, var(--row-tint) 18%, var(--lg-surface));
+}

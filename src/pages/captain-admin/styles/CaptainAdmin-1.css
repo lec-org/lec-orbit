@@ -1,0 +1,369 @@
+/* 队长管理中枢：一级平铺卡片总览 + 二级导航工作区 + 招新发信面板样式 */
+
+.page {
+  height: 100%;
+  overflow-y: auto;
+  padding: 24px 32px 44px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.headingRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.heading {
+  margin: 0;
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  color: var(--lg-fg);
+}
+
+.subheading {
+  margin: 5px 0 0;
+  font-size: 13.5px;
+  color: var(--lg-fg-muted);
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.sectionHead {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 0 2px;
+}
+
+.sectionTitle {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 650;
+  color: var(--lg-fg);
+}
+
+.sectionCaption {
+  font-size: 12px;
+  color: var(--lg-fg-muted);
+}
+
+/* ── 一级视图：平铺管理入口卡片 ── */
+
+.hubGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  gap: 16px;
+}
+
+.hubCard {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 16px 16px;
+  border-radius: 18px;
+  border: 1px solid var(--lg-border);
+  background: var(--lg-surface);
+  box-shadow: 0 4px 16px color-mix(in srgb, var(--lg-fg) 4%, transparent);
+  cursor: pointer;
+  text-align: left;
+  transition:
+    transform 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 160ms ease,
+    background-color 160ms ease,
+    box-shadow 180ms ease;
+}
+
+.hubCard:hover {
+  transform: translateY(-2px);
+  background: var(--lg-surface-elevated);
+  border-color: color-mix(in srgb, var(--card-accent, var(--lg-brand)) 42%, var(--lg-border));
+  box-shadow: 0 10px 26px color-mix(in srgb, var(--lg-fg) 8%, transparent);
+}
+
+.hubCardTop {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.iconTile {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  color: var(--card-accent, var(--lg-brand));
+  background: color-mix(in srgb, var(--card-accent, var(--lg-brand)) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--card-accent, var(--lg-brand)) 20%, transparent);
+}
+
+.hubCardTitleWrap {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.hubCardTitleRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.hubCardTitle {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 650;
+  color: var(--lg-fg);
+}
+
+.hubCardSub {
+  font-size: 12px;
+  color: var(--lg-fg-muted);
+}
+
+.hubCardDesc {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--lg-fg-muted);
+}
+
+.hubCardMeta {
+  margin-top: auto;
+  padding-top: 8px;
+  border-top: 1px solid var(--lg-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--lg-fg-muted);
+}
+
+.hubArrow {
+  color: var(--lg-fg-muted);
+  flex: none;
+}
+
+.shortcutGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 8px;
+}
+
+.shortcutCard {
+  height: auto;
+  white-space: normal;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px;
+  border-radius: 14px;
+  border: 1px solid var(--lg-border);
+  background: var(--lg-surface);
+  color: var(--lg-fg);
+  cursor: pointer;
+  text-align: left;
+  transition: background 140ms ease, border-color 140ms ease;
+}
+
+.shortcutCard:hover {
+  background: var(--lg-surface-elevated);
+  border-color: color-mix(in srgb, var(--lg-brand) 32%, transparent);
+}
+
+.shortcutIcon {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--lg-fg-muted) 14%, transparent);
+  color: var(--lg-brand);
+}
+
+.shortcutInfo {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.shortcutTitle {
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.shortcutDesc {
+  font-size: 11.5px;
+  color: var(--lg-fg-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ── 二级导航工作区：左侧纵向二级侧栏 + 右侧独立滚动内容区 ── */
+
+.splitShell {
+  display: grid;
+  grid-template-columns: 204px minmax(0, 1fr);
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.splitShellImmersive {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.subSidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  height: 100%;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 16px 10px;
+  border-right: 1px solid var(--lg-border);
+  background: var(--lg-muted);
+  user-select: none;
+}
+
+/* 保留 Button 的交互，去掉默认实体按钮的边框与内外阴影。 */
+.subBackBtn,
+.subNavItem {
+  justify-content: flex-start;
+  gap: 8px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--lg-radius-sm);
+  background: transparent;
+  box-shadow: none;
+  line-height: 18px;
+  text-align: start;
+}
+
+.subBackBtn {
+  align-self: flex-start;
+  height: 30px;
+  font-size: var(--lg-text-caption);
+  color: var(--lg-fg-muted);
+}
+
+.subBackBtn:hover,
+.subNavItem:not(.subNavItemActive):hover {
+  background: color-mix(in srgb, var(--lg-fg) 7%, transparent);
+  color: var(--lg-fg);
+}
+
+.subBackBtn:focus-visible,
+.subNavItem:focus-visible {
+  outline: var(--lg-ring-width) solid var(--lg-brand);
+  outline-offset: -2px;
+}
+
+.subGroup {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.subGroupTitle {
+  padding: 0 10px 4px;
+  font-size: var(--lg-text-micro);
+  font-weight: 600;
+  line-height: 16px;
+  letter-spacing: var(--lg-tracking-micro);
+  color: var(--lg-fg-muted);
+}
+
+.subNavItem {
+  width: 100%;
+  height: 34px;
+  font-size: var(--lg-text-ui);
+  color: color-mix(in srgb, var(--lg-fg) 80%, var(--lg-fg-muted));
+}
+
+.subNavItemActive {
+  background: color-mix(in srgb, var(--lg-brand) 12%, transparent);
+  color: var(--orbit-action-ink);
+  font-weight: 600;
+}
+
+.subNavItemActive:hover {
+  background: color-mix(in srgb, var(--lg-brand) 16%, transparent);
+}
+
+.subNavItemIcon {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+}
+
+.subBackBtn > svg,
+.subNavItemIcon > svg {
+  width: 14px;
+  height: 14px;
+}
+
+.subNavItem .hubArrow {
+  width: 12px;
+  height: 12px;
+}
+
+.subNavItemLabel {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.subNavDividerLine {
+  flex: none;
+  height: 1px;
+  margin-inline: 10px;
+  background: var(--lg-border);
+}
+
+.subNavDividerLine + .subGroup .subNavItem {
+  height: 32px;
+  font-size: var(--lg-text-caption);
+}
+
+.subContent {
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 24px 28px 40px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}

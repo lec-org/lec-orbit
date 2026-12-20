@@ -86,6 +86,9 @@ import {
 import { addShanghaiDays, shanghaiDayStartMs } from './punch-title-engine.js';
 import { PunchTitlesService } from './punch-titles.service.js';
 import { PunchUsersService } from './punch-users.service.js';
+import { punchCardsService_buildView, punchCardsService_loadEvents, punchCardsService_buildContext, punchCardsService_refreshTeamState } from './punchCardsMethods.js';
+import { punchCardsService_performActionWithView } from './punchCardsMethods2.js';
+import { punchCardsService_getTeamWeekEntertainment, punchCardsService_getTeamWeekBaseSeconds } from './punchCardsMethods3.js';
 
 export { CARD_CATALOG, type CardDefinition, type CardRarity };
 
@@ -358,59 +361,33 @@ function futureIso(timestamp: number | undefined, now: number): string | null {
 @Injectable()
 export class PunchCardsService {
   constructor(
-    private readonly dataSource: DataSource,
+    readonly dataSource: DataSource,
     @InjectRepository(PunchCardGameEntity)
-    private readonly gameRepo: Repository<PunchCardGameEntity>,
+    readonly gameRepo: Repository<PunchCardGameEntity>,
     @InjectRepository(PunchCardActionArchiveEntity)
-    private readonly receiptRepo: Repository<PunchCardActionArchiveEntity>,
+    readonly receiptRepo: Repository<PunchCardActionArchiveEntity>,
     @InjectRepository(PunchCardWeekArchiveEntity)
-    private readonly weekArchiveRepo: Repository<PunchCardWeekArchiveEntity>,
+    readonly weekArchiveRepo: Repository<PunchCardWeekArchiveEntity>,
     @InjectRepository(PunchAttendanceSessionEntity)
-    private readonly sessionRepo: Repository<PunchAttendanceSessionEntity>,
+    readonly sessionRepo: Repository<PunchAttendanceSessionEntity>,
     @InjectRepository(PunchDurationAdjustmentEntity)
-    private readonly adjRepo: Repository<PunchDurationAdjustmentEntity>,
+    readonly adjRepo: Repository<PunchDurationAdjustmentEntity>,
     @InjectRepository(PunchAssessmentWeekEntity)
-    private readonly assessWeekRepo: Repository<PunchAssessmentWeekEntity>,
+    readonly assessWeekRepo: Repository<PunchAssessmentWeekEntity>,
     @InjectRepository(PunchUserEntity)
-    private readonly userRepo: Repository<PunchUserEntity>,
-    private readonly usersService: PunchUsersService,
-    private readonly economyLedger: EconomyLedgerService,
-    private readonly titlesService: PunchTitlesService,
-    private readonly s3Storage: S3StorageService,
-    @Inject(APP_CONFIG) private readonly cfg: AppConfig,
+    readonly userRepo: Repository<PunchUserEntity>,
+    readonly usersService: PunchUsersService,
+    readonly economyLedger: EconomyLedgerService,
+    readonly titlesService: PunchTitlesService,
+    readonly s3Storage: S3StorageService,
+    @Inject(APP_CONFIG) readonly cfg: AppConfig,
   ) {}
 
   /** 计算指定周团队内所有成员的基础秒数（有效打卡秒数 + 管理员手动调时秒数）。 */
-  private async getTeamWeekBaseSeconds(teamId: string, weekKey: string): Promise<Record<string, number>> {
-    const [recRows, adjRows] = await Promise.all([
-      this.sessionRepo.query(
-        `SELECT user_id AS "userId", COALESCE(SUM(duration_seconds), 0)::int AS secs
-         FROM punch_attendance_sessions
-         WHERE team_id = $1 AND week_key = $2 AND status = 'completed' AND duration_seconds > 0 AND duration_seconds < 18000
-         GROUP BY user_id`,
-        [teamId, weekKey],
-      ) as Promise<Array<{ userId: string; secs: number }>>,
-      this.adjRepo.query(
-        `SELECT user_id AS "userId", COALESCE(SUM(signed_duration_seconds), 0)::int AS secs
-         FROM punch_attendance_duration_adjustments
-         WHERE team_id = $1 AND week_key = $2
-         GROUP BY user_id`,
-        [teamId, weekKey],
-      ) as Promise<Array<{ userId: string; secs: number }>>,
-    ]);
-
-    const result: Record<string, number> = {};
-    for (const row of recRows) {
-      result[row.userId] = (result[row.userId] ?? 0) + Number(row.secs ?? 0);
-    }
-    for (const row of adjRows) {
-      result[row.userId] = (result[row.userId] ?? 0) + Number(row.secs ?? 0);
-    }
-    return result;
-  }
+  async getTeamWeekBaseSeconds(teamId: string, weekKey: string): Promise<Record<string, number>> { return punchCardsService_getTeamWeekBaseSeconds.call(this, teamId, weekKey); }
 
   /** 读取团队当前应考年级（合并历史已持久化的高水位年级，防止成员移除导致回退）。 */
-  private async resolveAssessmentYears(
+  async resolveAssessmentYears(
     teamId: string,
     allMembers: Array<{ enrollYear: number }>,
     weekKey: string,
@@ -435,117 +412,12 @@ export class PunchCardsService {
   }
 
   /** 构建卡牌引擎执行所需的实时上下文。 */
-  private async buildContext(
-    teamId: string,
-    state: GameState,
-    random: () => number = () => {
+  async buildContext(teamId: string, state: GameState, random: () => number = () => {
       throw new Error('Randomness requires an action');
-    },
-    actorCoinBalance?: number,
-    randomIntFn?: (maxExclusive: number) => number,
-  ): Promise<GameContext> {
-    const now = Date.now();
-    const week = getShanghaiWeekKey(new Date(now));
-    const sessionWeeks = new Set([week]);
-    for (const member of Object.values(state.members)) {
-      for (const [key, value] of Object.entries(member.weeks ?? {})) {
-        if (key <= week && value.accelerationAt !== undefined) sessionWeeks.add(key);
-      }
-    }
-    for (const aura of state.teamAuras ?? []) {
-      if (!aura.settled && aura.week <= week) sessionWeeks.add(aura.week);
-    }
-
-    const weekStartIso = new Date(shanghaiDayStartMs(week, 0)).toISOString();
-    const [activeMembers, allMembers, baseSeconds, rawSessions, weekUseReceipts] = await Promise.all([
-      this.userRepo.find({ where: { teamId, status: PunchMemberState.Active } }),
-      // 排除测试账号，避免测试号年份污染卡牌必考届别集合
-      this.userRepo.find({
-        where: { teamId, status: Not('test') },
-        select: { id: true, enrollYear: true },
-      }),
-      this.getTeamWeekBaseSeconds(teamId, week),
-      this.sessionRepo.find({
-        where: {
-          teamId,
-          weekKey: In([...sessionWeeks]),
-          status: AttendanceState.Completed,
-        },
-        select: {
-          id: true,
-          userId: true,
-          weekKey: true,
-          checkOutAt: true,
-          durationSeconds: true,
-        },
-      }),
-      this.receiptRepo.find({
-        where: { teamId, at: MoreThanOrEqual(weekStartIso) },
-        select: { result: true },
-      }),
-    ]);
-
-    const assessmentYears = await this.resolveAssessmentYears(teamId, allMembers, week);
-
-    const validSessions = rawSessions
-      .filter(
-        (s) =>
-          s.checkOutAt &&
-          typeof s.durationSeconds === 'number' &&
-          s.durationSeconds > 0 &&
-          s.durationSeconds < 18_000,
-      )
-      .map((s) => ({
-        id: s.id,
-        userId: s.userId,
-        weekKey: s.weekKey,
-        checkOutAt: s.checkOutAt!.getTime(),
-        durationSeconds: s.durationSeconds!,
-      }));
-
-    // 按周统计各成员纯真实有效打卡秒数（供本周与跨周补结算「团队光环」达标校验）
-    const recordedSecondsByWeek: Record<string, Record<string, number>> = {};
-    for (const s of validSessions) {
-      const weekMap = (recordedSecondsByWeek[s.weekKey] ??= {});
-      weekMap[s.userId] = (weekMap[s.userId] ?? 0) + s.durationSeconds;
-    }
-    const recordedSeconds: Record<string, number> = recordedSecondsByWeek[week] ?? {};
-
-    // 汇总本周已结算且可被「复制卡」复刻的主动卡内部 ID
-    const copyableSet = new Set<string>();
-    for (const row of weekUseReceipts) {
-      const r = row.result as { action?: string; actionCard?: { id?: string } } | null;
-      if (r?.action !== 'use' || !r.actionCard?.id) continue;
-      const internal = resolveInternalCardId(r.actionCard.id);
-      if (internal && isCardCopyable(internal)) {
-        copyableSet.add(internal);
-      }
-    }
-
-    return {
-      now,
-      week,
-      random,
-      ...(randomIntFn ? { randomInt: randomIntFn } : {}),
-      actorCoinBalance,
-      assessmentYears,
-      players: activeMembers.map((m) => ({
-        id: m.id,
-        username: m.username,
-        // 统一优先展示真实姓名，去除 LecPunch 历史昵称
-        name: m.realName?.trim() || m.displayName,
-        enrollYear: m.enrollYear,
-      })),
-      baseSeconds,
-      recordedSeconds,
-      recordedSecondsByWeek,
-      copyableCardIds: [...copyableSet],
-      sessions: validSessions,
-    };
-  }
+    }, actorCoinBalance?: number, randomIntFn?: (maxExclusive: number) => number): Promise<GameContext> { return punchCardsService_buildContext.call(this, teamId, state, random, actorCoinBalance, randomIntFn); }
 
   /** 将已结束超过 5 小时且无待生效加速的周数据归档至 punch_card_week_archives。 */
-  private extractArchivableWeeks(
+  extractArchivableWeeks(
     state: GameState,
     now: number,
   ): Array<{ userId: string; weekKey: string; week: PlayerWeek }> {
@@ -567,7 +439,7 @@ export class PunchCardsService {
     return archived;
   }
 
-  private async persistArchivedWeeksTx(
+  async persistArchivedWeeksTx(
     manager: EntityManager,
     teamId: string,
     weeks: Array<{ userId: string; weekKey: string; week: PlayerWeek }>,
@@ -591,174 +463,12 @@ export class PunchCardsService {
   }
 
   /** 刷新团队卡牌状态（触发加速卡签退结算、延续跨周结界并归档已结束历史周）。 */
-  private async refreshTeamState(teamId: string): Promise<{ game: PunchCardGameEntity; state: GameState; ctx: GameContext }> {
-    const now = new Date();
-    const weekKey = getShanghaiWeekKey(now);
-
-    let existing = await this.gameRepo.findOne({ where: { teamId } });
-    if (!existing) {
-      existing = await this.gameRepo.save(
-        this.gameRepo.create({
-          id: newObjectIdHex(),
-          teamId,
-          revision: 0,
-          startWeek: weekKey,
-          state: createGameState() as unknown as Record<string, unknown>,
-          receipts: {},
-          pendingWrite: null,
-          createdAt: now,
-          updatedAt: now,
-        }),
-      );
-    }
-
-    const initialState = normalizeGameState(existing.state);
-    const ctx = await this.buildContext(teamId, initialState);
-    const nextState = structuredClone(initialState);
-    advanceGameState(nextState, ctx);
-    const archivable = this.extractArchivableWeeks(nextState, ctx.now);
-
-    if (archivable.length === 0 && JSON.stringify(nextState) === JSON.stringify(initialState)) {
-      return { game: existing, state: initialState, ctx };
-    }
-
-    const updated = await this.dataSource.transaction(async (manager) => {
-      const locked = await manager
-        .createQueryBuilder(PunchCardGameEntity, 'g')
-        .setLock('pessimistic_write')
-        .where('g.team_id = :teamId', { teamId })
-        .getOne();
-      if (!locked) return existing;
-      const lockedState = normalizeGameState(locked.state);
-      advanceGameState(lockedState, ctx);
-      const toArchive = this.extractArchivableWeeks(lockedState, ctx.now);
-      if (toArchive.length > 0) {
-        await this.persistArchivedWeeksTx(manager, teamId, toArchive);
-      }
-      locked.state = lockedState as unknown as Record<string, unknown>;
-      locked.revision += 1;
-      locked.updatedAt = new Date();
-      return manager.save(PunchCardGameEntity, locked);
-    });
-
-    return { game: updated, state: normalizeGameState(updated.state), ctx };
-  }
+  async refreshTeamState(teamId: string): Promise<{ game: PunchCardGameEntity; state: GameState; ctx: GameContext }> { return punchCardsService_refreshTeamState.call(this, teamId); }
 
   /** 加载当前成员最近 20 条卡牌动态（合并已归档回执与 legacy receipts）。 */
-  private async loadEvents(game: PunchCardGameEntity, actorId: string): Promise<CardActivity[]> {
-    const rows = await this.receiptRepo
-      .createQueryBuilder('r')
-      .where('r.team_id = :teamId', { teamId: game.teamId })
-      .andWhere(
-        `(r.actor_id = :uid
-          OR r.gift->>'recipientId' = :uid
-          OR EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(r.defenses) = 'array' THEN r.defenses ELSE '[]'::jsonb END) d WHERE d->>'recipientId' = :uid)
-          OR EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(r.interactions) = 'array' THEN r.interactions ELSE '[]'::jsonb END) i WHERE i->>'recipientId' = :uid))`,
-        { uid: actorId },
-      )
-      .orderBy('r.at', 'DESC')
-      .addOrderBy('r.receipt_key', 'ASC')
-      .take(40)
-      .getMany();
+  async loadEvents(game: PunchCardGameEntity, actorId: string): Promise<CardActivity[]> { return punchCardsService_loadEvents.call(this, game, actorId); }
 
-    const combined = new Map<
-      string,
-      {
-        receiptKey: string;
-        actorId: string;
-        at: string;
-        result: CardEventResult;
-        gift?: CardReceiptGift | null;
-        defenses?: CardReceiptDefense[] | null;
-        interactions?: CardReceiptInteraction[] | null;
-      }
-    >();
-
-    for (const r of rows) {
-      combined.set(r.receiptKey, {
-        receiptKey: r.receiptKey,
-        actorId: r.actorId,
-        at: r.at,
-        result: r.result ?? {},
-        gift: (r.gift ?? null) as CardReceiptGift | null,
-        defenses: (r.defenses ?? null) as CardReceiptDefense[] | null,
-        interactions: (r.interactions ?? null) as CardReceiptInteraction[] | null,
-      });
-    }
-
-    const legacyReceipts = (game.receipts ?? {}) as Record<
-      string,
-      {
-        actorId?: string;
-        at?: string;
-        result?: CardEventResult;
-        gift?: CardReceiptGift;
-        defenses?: CardReceiptDefense[];
-        interactions?: CardReceiptInteraction[];
-      }
-    >;
-    for (const [key, r] of Object.entries(legacyReceipts)) {
-      if (!r?.at) continue;
-      const related =
-        r.actorId === actorId ||
-        r.gift?.recipientId === actorId ||
-        r.defenses?.some((d) => d.recipientId === actorId) ||
-        r.interactions?.some((i) => i.recipientId === actorId);
-      if (related && !combined.has(key)) {
-        combined.set(key, {
-          receiptKey: key,
-          actorId: r.actorId ?? '',
-          at: r.at,
-          result: r.result ?? {},
-          gift: r.gift ?? null,
-          defenses: r.defenses ?? null,
-          interactions: r.interactions ?? null,
-        });
-      }
-    }
-
-    return [...combined.values()]
-      .sort((a, b) => b.at.localeCompare(a.at) || a.receiptKey.localeCompare(b.receiptKey))
-      .slice(0, 20)
-      .map((row) => {
-        const event = { id: row.receiptKey, at: row.at };
-        const parts: CardEventPart[] = [];
-        // 接收者只看发给自己的通知，不透出群体操作的其他目标或发起者的完整回执。
-        const defended = row.defenses?.find((item) => item.recipientId === actorId);
-        for (const defense of defended?.notice.events ?? []) {
-          if (parts.length) parts.push('；');
-          parts.push(mention(defense.attacker), '使用', { card: defense.attackCard }, '；已自动消耗',
-            { card: defense.defenseCard }, defense.outcome === 'reflected' ? '反弹攻击' : '成功防御');
-        }
-        if (parts.length) return { ...event, kind: 'defense', ...describeEvent(parts) };
-
-        for (const { recipientId, notice } of row.interactions ?? []) {
-          if (recipientId !== actorId) continue;
-          if (parts.length) parts.push('；');
-          parts.push(mention(notice.sender), '对你使用', { card: notice.card });
-          appendEffects(parts, notice.effects);
-        }
-        if (parts.length) return { ...event, kind: 'interaction', ...describeEvent(parts) };
-        if (row.gift?.recipientId === actorId) {
-          const { sender, card } = row.gift.notice;
-          return { ...event, kind: 'gift', ...describeEvent(['收到 ', mention(sender), ' 赠送的', { card }]) };
-        }
-        if (row.actorId !== actorId) return { ...event, message: '卡牌操作完成' };
-
-        const { action: kind, message, actionCard, copiedCard, effects } = row.result;
-        if ((kind === 'gift' || kind === 'use') && actionCard && Array.isArray(effects) && effects.length &&
-            effects.every((effect) => effect?.target?.username)) {
-          parts.push(kind === 'gift' ? '已赠送' : '已使用', { card: actionCard });
-          if (copiedCard) parts.push('复制', { card: copiedCard });
-          appendEffects(parts, effects);
-          return { ...event, kind, ...describeEvent(parts) };
-        }
-        return { ...event, kind, message: message || '卡牌操作完成',
-          ...(kind === 'draw' ? describeDraw(row.result) : undefined) };
-      });
-  }
-
-  private async loadIncomingGifts(teamId: string, recipientId: string) {
+  async loadIncomingGifts(teamId: string, recipientId: string) {
     const rows = await this.receiptRepo
       .createQueryBuilder('r')
       .where('r.team_id = :teamId', { teamId })
@@ -774,7 +484,7 @@ export class PunchCardsService {
       .map((r) => ({ id: r.receiptKey, ...(r.gift as unknown as CardReceiptGift).notice }));
   }
 
-  private async loadIncomingDefenses(teamId: string, recipientId: string) {
+  async loadIncomingDefenses(teamId: string, recipientId: string) {
     const rows = await this.receiptRepo
       .createQueryBuilder('r')
       .where('r.team_id = :teamId', { teamId })
@@ -801,7 +511,7 @@ export class PunchCardsService {
     });
   }
 
-  private async loadIncomingInteractions(teamId: string, recipientId: string) {
+  async loadIncomingInteractions(teamId: string, recipientId: string) {
     const rows = await this.receiptRepo
       .createQueryBuilder('r')
       .where('r.team_id = :teamId', { teamId })
@@ -829,147 +539,7 @@ export class PunchCardsService {
   }
 
   /** 构建完整 CardGameView（对接新版统一 coin 账本与完整互动回执）。 */
-  private async buildView(
-    game: PunchCardGameEntity,
-    state: GameState,
-    user: PunchAuthUser,
-    ctx: GameContext,
-  ) {
-    const week = getPlayerWeek(state, user.userId, ctx.week);
-    const player = state.members[user.userId];
-    const economyUserId = user.ssoSub || user.userId;
-
-    const [wallet, weeklyCoinFlow, events, incomingGifts, incomingDefenses, incomingInteractions] =
-      await Promise.all([
-        this.economyLedger.getWalletSummary(economyUserId),
-        this.economyLedger.getWeeklyCoinFlow(economyUserId, ctx.week),
-        this.loadEvents(game, user.userId),
-        this.loadIncomingGifts(user.teamId, user.userId),
-        this.loadIncomingDefenses(user.teamId, user.userId),
-        this.loadIncomingInteractions(user.teamId, user.userId),
-      ]);
-
-    const discoveredSet = new Set(player.discovered ?? []);
-    const freeRemaining = Math.max(0, WEEKLY_FREE_DRAWS - (week.freeUsed ?? 0));
-    const giftDraws = week.bonusDraws ?? 0;
-    const baseSec = ctx.baseSeconds[user.userId] ?? 0;
-    const comprehensiveSeconds = comprehensiveDurationSeconds(
-      0,
-      baseSec,
-      week.entertainmentSeconds ?? 0,
-    );
-
-    const collection = CARD_CATALOG.map((card) => {
-      const unlocked = discoveredSet.has(card.id);
-      const resolveCollection = () => {
-        if (unlocked) {
-          return {
-            name: card.name,
-            type: card.type,
-            stat: card.stat,
-            summary: card.summary,
-            effect: card.effect,
-            detail: card.detail,
-            targetMode: getCardTargetMode(card.id),
-            targetScope: (ASSESSMENT_TARGET_CARDS as readonly string[]).includes(card.id)
-              ? ('assessment' as const)
-              : ('same-grade' as const),
-            usable: !['n-shield', 'r-blade', 'sr-reflect'].includes(card.id),
-            ...(card.id === 'sr-copy' ? { requiresCopyCard: true } : {}),
-          };
-        }
-        return {};
-      };
-      return {
-        id: toPublicCardId(card.id),
-        rarity: card.rarity,
-        unlocked,
-        quantity: player.inventory?.[card.id] ?? 0,
-        ...resolveCollection(),
-      };
-    });
-
-    const paidLimit = getWeeklyPaidDrawLimitBreakdown(state, ctx, user.userId);
-
-    return {
-      capacityLimited: false,
-      week: ctx.week,
-      entertainmentSeconds: week.entertainmentSeconds ?? 0,
-      // 完整兼容旧前端 game.points.{balance,earned,spent,bonus,comprehensiveSeconds}，数值源为新版统一 coin 账本
-      points: {
-        rule: 'unified-coin-v2' as const,
-        comprehensiveSeconds,
-        earned: weeklyCoinFlow.earnedCoins,
-        bonus: 0,
-        spent: weeklyCoinFlow.spentCoins,
-        balance: wallet.coinBalance,
-      },
-      freeRemaining,
-      giftDraws,
-      freeDrawsRemaining: freeRemaining,
-      bonusDrawsRemaining: giftDraws,
-      weeklyPaidDrawsUsed: week.paidDrawsUsed ?? 0,
-      weeklyPaidDrawsLimit: paidLimit.totalLimit,
-      weeklyPaidDrawsBaseLimit: paidLimit.baseLimit,
-      weeklyPaidDrawsOvertimeBonus: paidLimit.overtimeBonus,
-      weeklyPaidDrawsCardBonus: paidLimit.cardBonus,
-      coinCostPerDraw: COIN_COST_PER_DRAW,
-      conversionRules: CARD_CONVERSION_RULES,
-      batchFuseMaxGroups: BATCH_FUSE_MAX_GROUPS,
-      conversionViewer: { subject: user.ssoSub, scope: cardConversionScope(user) },
-      pity: {
-        sinceSR: player.pitySR,
-        sinceSSR: player.pitySSR,
-        srRemaining: Math.max(1, CARD_PITY_LIMITS.sr - player.pitySR),
-        ssrRemaining: Math.max(1, CARD_PITY_LIMITS.ssr - player.pitySSR),
-        limits: { sr: CARD_PITY_LIMITS.sr, ssr: CARD_PITY_LIMITS.ssr },
-        ssrSoftPityStart: CARD_SSR_SOFT_PITY_START,
-        currentSsrRateBps: getEffectiveCardDrawWeights(player.pitySSR).SSR,
-      },
-      collection,
-      viewerPlayerId: user.userId,
-      players: ctx.players.map((member) => ({
-        id: member.id,
-        username: member.username,
-        displayName: member.name,
-        enrollYear: member.enrollYear,
-      })),
-      requiredEnrollYears: ctx.assessmentYears ?? [],
-      statuses: {
-        acceleration: week.accelerationAt !== undefined,
-        immuneUntil: futureIso(week.immuneUntil, ctx.now),
-        lockedUntil: futureIso(week.lockedUntil, ctx.now),
-        starvedUntil: futureIso(week.starvedUntil, ctx.now),
-        capsuleStored: Boolean(week.capsuleStored),
-        pendingCapsuleSeconds: player.pendingCapsules?.[addShanghaiDays(ctx.week, 7)] ?? 0,
-        teamAuraActive: (state.teamAuras ?? []).some(
-          (a) =>
-            a.week === ctx.week &&
-            a.enrollYear === ctx.players.find((p) => p.id === user.userId)?.enrollYear,
-        ),
-        teamAuraSettled: (state.teamAuras ?? []).some(
-          (a) =>
-            a.week === ctx.week &&
-            a.enrollYear === ctx.players.find((p) => p.id === user.userId)?.enrollYear &&
-            a.settled,
-        ),
-      },
-      copyableCards: (ctx.copyableCardIds ?? [])
-        .map((internalId) => CARD_CATALOG.find((c) => c.id === internalId))
-        .filter((c): c is CardDefinition => Boolean(c))
-        .map((c) => ({
-          id: toPublicCardId(c.id),
-          name: c.name,
-          rarity: c.rarity,
-          effect: c.effect,
-          targetMode: getCardTargetMode(c.id),
-        })),
-      events,
-      incomingGifts,
-      incomingDefenses,
-      incomingInteractions,
-    };
-  }
+  async buildView(game: PunchCardGameEntity, state: GameState, user: PunchAuthUser, ctx: GameContext) { return punchCardsService_buildView.call(this, game, state, user, ctx); }
 
   async getMe(user: PunchAuthUser) {
     const { game, state, ctx } = await this.refreshTeamState(user.teamId);
@@ -1003,38 +573,7 @@ export class PunchCardsService {
   }
 
   /** 供统计/周考核/称号读取指定周团队全员卡牌娱乐秒数（含自动结算待触发加速 + 合并历史归档）。 */
-  async getTeamWeekEntertainment(teamId: string, weekKey: string): Promise<Record<string, number>> {
-    let game = await this.gameRepo.findOne({ where: { teamId } });
-    if (!game) return {};
-    const state = normalizeGameState(game.state);
-    const currentWeek = getShanghaiWeekKey(new Date());
-    if (
-      weekKey === currentWeek ||
-      Object.values(state.members).some((m) =>
-        m.weeks?.[weekKey]?.accelerationAt !== undefined || (m.pendingCapsules?.[weekKey] ?? 0) > 0
-      ) ||
-      (state.teamAuras ?? []).some((a) => !a.settled && a.week === weekKey)
-    ) {
-      game = (await this.refreshTeamState(teamId)).game;
-    }
-
-    const archived = await this.weekArchiveRepo.find({ where: { teamId, weekKey } });
-    const values: Record<string, number> = {};
-    for (const row of archived) {
-      const secs = Number((row.week as { entertainmentSeconds?: number } | null)?.entertainmentSeconds ?? 0);
-      if (Number.isFinite(secs)) values[row.userId] = secs;
-    }
-
-    const latestState = normalizeGameState(game.state);
-    for (const [uid, member] of Object.entries(latestState.members)) {
-      if (member.weeks?.[weekKey]) {
-        values[uid] = Number(member.weeks[weekKey].entertainmentSeconds ?? 0);
-      } else {
-        values[uid] ??= 0;
-      }
-    }
-    return values;
-  }
+  async getTeamWeekEntertainment(teamId: string, weekKey: string): Promise<Record<string, number>> { return punchCardsService_getTeamWeekEntertainment.call(this, teamId, weekKey); }
 
   /** 供个人历史周统计读取成员全部历史周卡牌娱乐秒数（合并归档表 + 实时 state）。 */
   async getMemberEntertainmentHistory(
@@ -1058,468 +597,7 @@ export class PunchCardsService {
   }
 
   /** 执行卡牌操作，在同一事务内结算背包、乐币和回执。 */
-  async performActionWithView(user: PunchAuthUser, input: z.infer<typeof CardActionSchema>) {
-    if (input.conversionScope !== undefined && input.conversionScope !== cardConversionScope(user)) {
-      throw new ConflictException('当前账号或团队已变更，请刷新卡牌工坊');
-    }
-    const reqKey = input.requestKey?.trim() || randomUUID();
-    const receiptKey = sha256Hex(`${user.userId}:${reqKey}`);
-    const single = input.action === 'fuse-batch' ? undefined : input;
-    const internalCardId = single?.cardId ? resolveInternalCardId(single.cardId) : undefined;
-    if (single?.cardId && !internalCardId) {
-      throw new BadRequestException('卡片不存在');
-    }
-    const internalSecondCardId = single?.secondCardId ? resolveInternalCardId(single.secondCardId) : undefined;
-    if (single?.secondCardId && !internalSecondCardId) {
-      throw new BadRequestException('第二张材料卡不存在');
-    }
-    if (single?.copyCardId !== undefined && (input.action !== 'use' || internalCardId !== 'sr-copy')) {
-      throw new BadRequestException('只有使用复制卡时才能指定要复制的卡片');
-    }
-    const internalCopyCardId = single?.copyCardId
-      ? resolveInternalCardId(single.copyCardId)
-      : undefined;
-    if (single?.copyCardId !== undefined && !internalCopyCardId) {
-      throw new BadRequestException('要复制的目标卡片不存在');
-    }
-    if (
-      input.action === 'draw' &&
-      (input.cardId || input.targetId || input.secondTargetId)
-    ) {
-      throw new BadRequestException('抽卡不能指定卡片或目标');
-    }
-
-    const rawTarget = single?.targetId?.trim() || single?.targetMemberKey?.trim();
-    const resolvedTargetId = rawTarget
-      ? (this.usersService.resolveMemberKey(rawTarget) ?? rawTarget)
-      : undefined;
-    const rawSecondTarget = single?.secondTargetId?.trim();
-    const resolvedSecondTargetId = rawSecondTarget
-      ? (this.usersService.resolveMemberKey(rawSecondTarget) ?? rawSecondTarget)
-      : undefined;
-
-    const resolveSingleConversionLabel = () => {
-      if (input.action === 'fuse') {
-        return '融卡';
-      }
-      if (input.action === 'split') {
-        return '拆卡';
-      }
-      return undefined;
-    };
-    const singleConversionLabel = resolveSingleConversionLabel();
-    const conversionLabel = input.action === 'fuse-batch' ? '批量融卡' : singleConversionLabel;
-    const resolveLedgerAction = () => {
-      if (input.action === 'fuse-batch') {
-        return 'fuse-batch';
-      }
-      if (singleConversionLabel) {
-        return 'conversion';
-      }
-      return 'draw';
-    };
-    const ledgerAction = resolveLedgerAction();
-    const conversionBoostTier = resolveConversionBoostTier(input);
-    const hashInput = {
-      action: input.action,
-      cardId: single?.cardId,
-      secondCardId: single?.secondCardId,
-      boost: single?.boost,
-      boostTier: input.boostTier,
-      targetId: resolvedTargetId,
-      secondTargetId: resolvedSecondTargetId,
-      copyCardId: single?.copyCardId,
-      count: single?.count,
-    };
-    const engineAction = input.action === 'fuse-batch' ? {
-      action: input.action,
-      rarity: input.rarity,
-      pairs: input.pairs.map(({ cardId, secondCardId }) => ({
-        cardId: resolveInternalCardId(cardId) ?? cardId,
-        secondCardId: resolveInternalCardId(secondCardId) ?? secondCardId,
-      })),
-      boostTier: input.boostTier,
-    } : {
-      ...hashInput,
-      action: input.action,
-      cardId: internalCardId,
-      secondCardId: internalSecondCardId,
-      copyCardId: internalCopyCardId,
-    };
-    // 以公开编号统一融拆材料的两种写法，同时保留已归档的公开编号摘要。
-    const resolveReqHash = () => {
-      if (engineAction.action === 'fuse-batch') {
-        return cardActionHash({
-          ...engineAction,
-          pairs: engineAction.pairs.map(({ cardId, secondCardId }) => ({
-            cardId: toPublicCardId(cardId),
-            secondCardId: toPublicCardId(secondCardId),
-          })),
-        });
-      }
-      return cardActionHash(singleConversionLabel ? {
-        ...hashInput,
-        cardId: internalCardId && toPublicCardId(internalCardId),
-        secondCardId: internalSecondCardId && toPublicCardId(internalSecondCardId),
-      } : hashInput);
-    };
-    const reqHash = resolveReqHash();
-
-    const economyUserId = user.ssoSub || user.userId;
-    const drawBalance = input.action === 'draw'
-      ? (await this.economyLedger.getWalletSummary(economyUserId)).coinBalance
-      : undefined;
-    // 全量统一使用操作系统 CSPRNG 无偏整数随机（拒绝采样），幂等重放由事务锁 + receiptKey 回执保障。
-    const csprngRandomInt = (maxExclusive: number) => randomInt(maxExclusive);
-    const random = () => randomInt(0x1_0000_0000) / 0x1_0000_0000;
-
-    const settled = await this.dataSource.transaction(
-      async (manager) => {
-        const now = new Date();
-        const weekKey = getShanghaiWeekKey(now);
-
-        let game = await manager
-          .createQueryBuilder(PunchCardGameEntity, 'g')
-          .setLock('pessimistic_write')
-          .where('g.team_id = :teamId', { teamId: user.teamId })
-          .getOne();
-
-        // 在工坊状态锁内检查回执，同编号的并发请求会读到首次提交的结果。
-        const receipt = await manager.findOne(PunchCardActionArchiveEntity, {
-          where: { teamId: user.teamId, receiptKey },
-        });
-        if (receipt) {
-          if (receipt.hash !== reqHash && (!singleConversionLabel || receipt.hash !== cardActionHash(hashInput))) {
-            throw new ConflictException('同一操作编号不能用于不同请求');
-          }
-          return { receipt };
-        }
-
-        if (!game) {
-          game = manager.create(PunchCardGameEntity, {
-            id: newObjectIdHex(),
-            teamId: user.teamId,
-            revision: 0,
-            startWeek: weekKey,
-            state: createGameState() as unknown as Record<string, unknown>,
-            receipts: {},
-            pendingWrite: null,
-            createdAt: now,
-            updatedAt: now,
-          });
-        }
-
-        const state = normalizeGameState(game.state);
-        const context = await this.buildContext(
-          user.teamId,
-          state,
-          random,
-          drawBalance,
-          csprngRandomInt,
-        );
-        if (!context.players.some((p) => p.id === user.userId)) {
-          throw new ForbiddenException('当前账号不可参与卡牌活动');
-        }
-
-        let engineRes;
-        try {
-          engineRes = applyGameAction(state, user.userId, engineAction, context);
-        } catch (err) {
-          throw new BadRequestException(err instanceof Error ? err.message : '卡牌操作失败');
-        }
-
-        const spentCoins = engineRes.spentCoins ?? 0;
-        if (spentCoins > 0) {
-          const resolveTitle = () => {
-            if (conversionLabel) {
-              return `卡牌工坊${conversionLabel}（${conversionBoostTier}档加成）`;
-            }
-            return `卡牌工坊${single?.count === 10 ? '十连抽' : '单抽'}（付费 ${engineRes.paidDraws} 抽）`;
-          };
-          await this.economyLedger.spendCoinsTx(
-            manager,
-            {
-              userId: economyUserId,
-              amount: spentCoins,
-              reason: conversionLabel ? 'card_conversion' : 'card_draw',
-              title: resolveTitle(),
-              idempotencyKey: `punch:card-${ledgerAction}:${user.teamId}:${receiptKey}`,
-              appId: 'lec-punch-cards',
-            },
-            now,
-          );
-        }
-
-        const person = (id: string): CardNoticePerson => {
-          const member = context.players.find((p) => p.id === id);
-          if (!member) throw new BadRequestException('结算对象不在当前团队');
-          return { id, username: member.username, displayName: member.name || member.username };
-        };
-
-        const historicalSourceIds = [
-          ...new Set(
-            (engineRes.effects ?? []).flatMap((e) =>
-              e.sourceId && !context.players.some((p) => p.id === e.sourceId) ? [e.sourceId] : [],
-            ),
-          ),
-        ];
-        const historicalSources =
-          historicalSourceIds.length > 0
-            ? await this.userRepo.find({
-                where: { teamId: user.teamId, id: In(historicalSourceIds) },
-              })
-            : [];
-
-        const sourcePerson = (id: string): CardNoticePerson => {
-          if (context.players.some((p) => p.id === id)) return person(id);
-          const m = historicalSources.find((item) => item.id === id);
-          return {
-            id,
-            username: m?.username ?? `历史成员 ID: ${id}`,
-            displayName: m?.displayName || m?.username || '原连环施卡者',
-          };
-        };
-
-        const noticeCard = (id: string): CardNoticeCard => {
-          const entry = CARD_CATALOG.find((item) => item.id === id)!;
-          return { id: toPublicCardId(id), name: entry.name, rarity: entry.rarity };
-        };
-
-        const effects = engineRes.effects?.map(
-          ({ targetId, actualTargetId, sourceId, sourceCardId, ...rest }) => {
-            const sourceCard = sourceCardId
-              ? CARD_CATALOG.find((item) => item.id === sourceCardId)
-              : undefined;
-            return {
-              ...rest,
-              target: person(targetId),
-              ...(actualTargetId ? { actualTarget: sourcePerson(actualTargetId) } : {}),
-              ...(sourceId && sourceCard
-                ? {
-                    source: {
-                      user: sourcePerson(sourceId),
-                      card: {
-                        id: toPublicCardId(sourceCard.id),
-                        name: sourceCard.name,
-                        rarity: sourceCard.rarity,
-                      },
-                    },
-                  }
-                : {}),
-            };
-          },
-        );
-
-        const card = internalCardId
-          ? CARD_CATALOG.find((item) => item.id === internalCardId)
-          : undefined;
-        const actionCard = card
-          ? { id: toPublicCardId(card.id), name: card.name, rarity: card.rarity }
-          : undefined;
-
-        const descriptions = effects?.map((effect) => {
-          const name = `${effect.target.displayName}（${effect.target.username}）`;
-          if (effect.outcome === 'blocked') return `${name}：被防御或免疫抵消`;
-          if (effect.outcome === 'no-effect') return `${name}：${effect.detail ?? '未产生时长变化'}`;
-          const resolveOutcome = () => {
-            if (effect.kind === CardActionKind.Time) {
-              return `${(effect.deltaSeconds ?? 0) < 0 ? '扣除' : '增加'} ${Math.abs(effect.deltaSeconds ?? 0) / 60} 分钟`;
-            }
-            return effect.detail;
-          };
-          const outcome = resolveOutcome();
-          return `${name}：${effect.outcome === 'reflected' ? `反弹至 ${effect.actualTarget!.displayName}（${effect.actualTarget!.username}），` : ''}${outcome}`;
-        });
-
-        const resolveSettled = () => {
-          if (engineRes.batchConversion) {
-            return {
-              batchConversion: {
-                ...engineRes.batchConversion,
-                groups: engineRes.batchConversion.groups.map(({
-                  success, successRate, gainedCardId, consumedCardIds, retainedCardId,
-                }) => ({
-                  success,
-                  successRate,
-                  ...(gainedCardId ? { gainedCard: noticeCard(gainedCardId) } : {}),
-                  consumedCards: consumedCardIds.map(noticeCard),
-                  ...(retainedCardId ? { retainedCard: noticeCard(retainedCardId) } : {}),
-                })),
-              },
-            };
-          }
-          return {};
-        };
-        const resolveMessage = () => {
-          if (actionCard && !conversionLabel) {
-            return `${input.action === 'gift' ? '已赠送' : '已使用'}「${actionCard.name}」。${descriptions?.join('；') ?? ''}`;
-          }
-          return engineRes.message;
-        };
-        const result = {
-          action: input.action,
-          message: resolveMessage(),
-          ...(actionCard ? { actionCard } : {}),
-          ...(internalCopyCardId ? { copiedCard: noticeCard(internalCopyCardId) } : {}),
-          ...(effects ? { effects } : {}),
-          ...(engineRes.gainedCardId ? { gainedCardId: toPublicCardId(engineRes.gainedCardId) } : {}),
-          ...(engineRes.gainedCardIds
-            ? { gainedCardIds: engineRes.gainedCardIds.map(toPublicCardId) }
-            : {}),
-          ...(input.action === 'draw' && engineRes.gainedCardIds
-            ? { drawCards: engineRes.gainedCardIds.map(noticeCard) }
-            : {}),
-          ...(engineRes.drawAnimation ? { drawAnimation: engineRes.drawAnimation } : {}),
-          ...(engineRes.ssrPity !== undefined ? { ssrPity: engineRes.ssrPity } : {}),
-          ...(engineRes.drawCount
-            ? { drawCount: engineRes.drawCount, radianceCount: engineRes.radianceCount }
-            : {}),
-          ...(engineRes.paidDraws !== undefined
-            ? { paidDraws: engineRes.paidDraws }
-            : {}),
-          ...(engineRes.spentCoins !== undefined ? { spentCoins } : {}),
-          ...(engineRes.conversion
-            ? {
-                conversion: {
-                  success: engineRes.conversion.success,
-                  successRate: engineRes.conversion.successRate,
-                  consumedCards: engineRes.conversion.consumedCardIds.map(noticeCard),
-                },
-              }
-            : {}),
-          ...resolveSettled(),
-        };
-
-        const at = new Date(context.now).toISOString();
-        const defenseByRecipient = new Map<string, CardReceiptDefense>();
-        for (const defense of engineRes.defenses ?? []) {
-          const delivery = defenseByRecipient.get(defense.userId) ?? {
-            recipientId: defense.userId,
-            notice: { at, events: [] },
-          };
-          delivery.notice.events.push({
-            attacker: sourcePerson(defense.attackerId),
-            attackCard: noticeCard(defense.attackCardId),
-            defenseCard: noticeCard(defense.defenseCardId),
-            outcome: defense.outcome,
-          });
-          defenseByRecipient.set(defense.userId, delivery);
-        }
-
-        const interactions: CardReceiptInteraction[] = [];
-        if (input.action === 'use' && actionCard) {
-          const recipients = new Set(
-            (effects ?? [])
-              .flatMap((e) => [e.target.id, e.actualTarget?.id])
-              .filter((id): id is string => Boolean(id && id !== user.userId)),
-          );
-          for (const recipientId of new Set([...recipients, ...defenseByRecipient.keys()])) {
-            const ownEffects =
-              effects?.filter(
-                (e) => e.target.id === recipientId || e.actualTarget?.id === recipientId,
-              ) ?? [];
-            const selection = ownEffects.some(
-              (e) => e.target.id === recipientId && e.randomTarget,
-            )
-              ? { randomlySelected: true }
-              : {};
-            const defended = defenseByRecipient.get(recipientId);
-            if (defended) {
-              Object.assign(defended.notice, selection, { effects: ownEffects });
-            } else {
-              const source = ownEffects[0]?.source;
-              const sameSource =
-                source &&
-                ownEffects.every(
-                  (e) =>
-                    e.source?.user.id === source.user.id && e.source.card.id === source.card.id,
-                );
-              interactions.push({
-                recipientId,
-                notice: {
-                  at,
-                  sender: sameSource ? source.user : person(user.userId),
-                  card: sameSource ? source.card : actionCard,
-                  ...selection,
-                  effects: ownEffects,
-                },
-              });
-            }
-          }
-        }
-
-        const giftPayload: CardReceiptGift | null =
-          input.action === 'gift' && actionCard && resolvedTargetId
-            ? {
-                recipientId: resolvedTargetId,
-                notice: { at, sender: person(user.userId), card: actionCard },
-              }
-            : null;
-        const defensesPayload = defenseByRecipient.size > 0 ? [...defenseByRecipient.values()] : null;
-        const interactionsPayload = interactions.length > 0 ? interactions : null;
-
-        const archivable = this.extractArchivableWeeks(state, context.now);
-        if (archivable.length > 0) {
-          await this.persistArchivedWeeksTx(manager, user.teamId, archivable);
-        }
-
-        game.state = state as unknown as Record<string, unknown>;
-        game.revision += 1;
-        game.updatedAt = now;
-        const persistedGame = await manager.save(PunchCardGameEntity, game);
-
-        const archive = manager.create(PunchCardActionArchiveEntity, {
-          id: newObjectIdHex(),
-          teamId: user.teamId,
-          receiptKey,
-          contentHash: stableDigest({
-            actorId: user.userId,
-            requestKey: reqKey,
-            hash: reqHash,
-            at,
-            result,
-            ...(giftPayload ? { gift: giftPayload } : {}),
-            ...(defensesPayload ? { defenses: defensesPayload } : {}),
-            ...(interactionsPayload ? { interactions: interactionsPayload } : {}),
-          }),
-          actorId: user.userId,
-          requestKey: reqKey,
-          hash: reqHash,
-          at,
-          result: result as Record<string, unknown>,
-          gift: giftPayload as unknown as Record<string, unknown> | null,
-          giftReadAt: null,
-          defenses: defensesPayload as unknown[] | null,
-          defenseReadBy: null,
-          interactions: interactionsPayload as unknown[] | null,
-          interactionReadBy: null,
-        });
-        await manager.save(PunchCardActionArchiveEntity, archive);
-
-        return { resultView: result, savedGame: persistedGame, savedState: state, ctx: context };
-      },
-    );
-
-    if (settled.receipt) {
-      return { result: settled.receipt.result, state: await this.getMe(user) };
-    }
-    const { resultView, savedGame, savedState, ctx } = settled;
-
-    // 失效称号缓存（实时更新吕洞宾、相思了等称号）
-    this.titlesService.invalidateTeamCache(user.teamId);
-
-    // 若本次成功发动了可复制的主动卡，立刻并入返回视图的 copyableCardIds，避免前端需手动刷新才能复制
-    if (input.action === 'use' && internalCardId && isCardCopyable(internalCardId)) {
-      const nextCopyable = new Set(ctx.copyableCardIds ?? []);
-      nextCopyable.add(internalCardId);
-      ctx.copyableCardIds = [...nextCopyable];
-    }
-
-    return {
-      result: resultView,
-      state: await this.buildView(savedGame, savedState, user, ctx),
-    };
-  }
+  async performActionWithView(user: PunchAuthUser, input: z.infer<typeof CardActionSchema>) { return punchCardsService_performActionWithView.call(this, user, input); }
 
   async getActionStatus(user: PunchAuthUser, requestKey: string, conversionScope?: string) {
     if (conversionScope !== undefined && conversionScope !== cardConversionScope(user)) {
@@ -1611,8 +689,8 @@ export class PunchCardsService {
 @UseGuards(PunchAuthGuard)
 export class PunchCardsController {
   constructor(
-    private readonly cardsService: PunchCardsService,
-    private readonly usersService: PunchUsersService,
+    readonly cardsService: PunchCardsService,
+    readonly usersService: PunchUsersService,
   ) {}
 
   @Get('cards/me')
@@ -1682,3 +760,6 @@ export class PunchCardsController {
     };
   }
 }
+
+
+

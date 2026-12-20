@@ -1,0 +1,367 @@
+
+
+.widgetHeaderRow {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.widgetTitle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--lg-fg);
+  min-width: 0;
+}
+
+.countPill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 19px;
+  height: 19px;
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 650;
+  color: var(--lg-brand);
+  background: color-mix(in srgb, var(--lg-brand) 12%, transparent);
+  font-variant-numeric: tabular-nums;
+}
+
+.widgetSubHint {
+  margin: 0;
+  font-size: 12px;
+  color: var(--lg-fg-muted);
+  line-height: 1.45;
+}
+
+.widgetLinkBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: none;
+  background: transparent;
+  color: var(--lg-fg-muted);
+  font-size: 12px;
+  cursor: pointer;
+  padding: 4px 4px;
+  border-radius: 8px;
+  transition: color 120ms ease, background 120ms ease;
+}
+
+.widgetLinkBtn:hover:not(:disabled) {
+  color: var(--lg-brand);
+  background: color-mix(in srgb, var(--lg-brand) 8%, transparent);
+}
+
+.widgetScrollArea {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.accentIcon {
+  color: var(--lg-brand);
+}
+
+.mutedIcon {
+  color: var(--lg-fg-muted);
+}
+
+/* ───────────────────────────────────────────────────────────────────────────
+ * 1. 专注打卡主组件
+ * ─────────────────────────────────────────────────────────────────────────── */
+
+.punchWidget {
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.emberBackground {
+  position: absolute;
+  inset: -14px -16px;
+  border-radius: inherit;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.emberBackground > canvas {
+  opacity: 0.67;
+}
+
+:global([data-theme='dark']) .emberBackground > canvas {
+  opacity: 0.72;
+}
+
+.punchWidget :is(.heroTop, .clockDisplay, .heroFooter) {
+  position: relative;
+  z-index: 1;
+}
+
+.heroTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.punchBadges {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.todayHint {
+  font-size: 12px;
+  color: var(--lg-fg-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.clockDisplay {
+  font-family: var(--lg-font-mono);
+  font-size: clamp(32px, 3.6vw, 48px);
+  font-weight: 650;
+  letter-spacing: -0.03em;
+  line-height: 1.05;
+  font-variant-numeric: tabular-nums;
+  margin: auto 0;
+}
+
+.clockCompact {
+  font-size: clamp(26px, 2.8vw, 36px);
+}
+
+.clockSpacious {
+  font-size: clamp(44px, 4.5vw, 60px);
+}
+
+.focusAction {
+  color: var(--lg-brand-fg);
+  background-color: var(--lg-brand);
+}
+
+.focusAction[data-checkout] {
+  background-color: var(--lg-danger);
+}
+
+/* 签退使用危险色实底，保留与红底搭配的白字。 */
+.heroFooter > button[data-checkout] { color: white; }
+
+.heroFooter > button { min-width: 8.5em; }
+
+.heroFooter button[aria-busy="true"] {
+  opacity: 1;
+  cursor: progress;
+}
+
+.progressTrack { height: 5px; }
+
+.heroFooter {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.envHint {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--lg-fg-muted);
+  line-height: 1.38;
+  max-width: 340px;
+  min-width: 0;
+}
+
+.envHintText {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  word-break: break-word;
+}
+
+/* ───────────────────────────────────────────────────────────────────────────
+ * 2. 本周值日生（方案 B：双轨轮换 Liquid Glass 看板） / 考核 / 积分 / 提醒
+ * ─────────────────────────────────────────────────────────────────────────── */
+
+.dutyCardRoot {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+}
+
+.dutyCardSingleRow {
+  gap: 4px;
+  justify-content: space-between;
+}
+
+.dutyHeaderRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: nowrap;
+  flex-shrink: 0;
+  min-width: 0;
+}
+
+.dutyTitleGroup {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.dutyInlineBadge {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 650;
+  line-height: 1.45;
+  white-space: nowrap;
+  color: var(--lg-brand);
+  background: color-mix(in srgb, var(--lg-brand) 13%, transparent);
+  border: 1px solid color-mix(in srgb, var(--lg-brand) 28%, transparent);
+}
+
+.dutyMinePill {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 650;
+  line-height: 1.45;
+  white-space: nowrap;
+  color: var(--lg-success);
+  background: color-mix(in srgb, var(--lg-success) 16%, transparent);
+}
+
+.dutyEmptyBox {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  flex: 1;
+  min-height: 0;
+}
+
+.dutySingleRowBody {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex: 1;
+  min-height: 30px;
+  min-width: 0;
+}
+
+.dutyMembersStrip {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  padding-block: 4px;
+}
+
+.dutyMembersStrip .dutyMemberChip,
+.dutyAllInlineMembers .dutyMemberChip {
+  flex-shrink: 0;
+}
+
+.dutyDualBody {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.dutyGroupBadgeCard {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  border-radius: 16px;
+  background: var(--lg-well);
+  border: 1px solid var(--lg-border);
+  flex-shrink: 0;
+}
+
+.dutyGroupNumber {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: 34px;
+  height: 34px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--lg-brand) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--lg-brand) 30%, transparent);
+  color: var(--lg-brand);
+  line-height: 1;
+}
+
+.dutyGroupPrefix {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  opacity: 0.78;
+}
+
+.dutyGroupDigits {
+  font-size: 13px;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+
+.dutyGroupInfo {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.dutyGroupTitle {
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--lg-fg);
+  white-space: nowrap;
+}
+
+.dutyMembersWrap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+}
+
+.dutyMemberChip, .rankRow {
+  font: inherit;
+  text-align: start;
+  color: inherit;
+}

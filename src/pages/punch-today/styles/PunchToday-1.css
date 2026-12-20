@@ -1,0 +1,375 @@
+/* ───────────────────────────────────────────────────────────────────────────
+ * 今日专注 · 单屏自适应小组件看板样式
+ * 外层锁死视口高度，杜绝无意义的离屏滚动；列表类小组件内部采用轻量化滚动。
+ * ─────────────────────────────────────────────────────────────────────────── */
+
+.page {
+  font-variant-numeric: tabular-nums;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 20px 24px 20px;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+.header {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  min-height: 36px;
+}
+
+.headerLeft {
+  min-width: 0;
+}
+
+.headingRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.heading {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 680;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+.datePill {
+  font-size: 12px;
+  color: var(--lg-fg-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.headerActions {
+  flex-shrink: 0;
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  max-width: 100%;
+}
+
+.editToolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 5px;
+  max-width: 100%;
+  height: auto;
+}
+
+.editGroup {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding-left: 6px;
+  border-left: 1px solid var(--lg-border);
+}
+
+.gridSpecBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-inline: 6px 2px;
+  color: var(--lg-fg-muted);
+  font-size: 12px;
+}
+
+.statusTrigger {
+  display: inline-flex;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  transition: opacity 140ms ease, transform 140ms ease;
+}
+
+.statusTrigger:hover:not(:disabled) {
+  opacity: 0.88;
+  transform: translateY(-0.5px);
+}
+
+.statusTrigger:disabled {
+  cursor: wait;
+  opacity: 0.75;
+}
+
+.spinIcon {
+  animation: orbitSpin 0.9s linear infinite;
+}
+
+@keyframes orbitSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ───────────────────────────────────────────────────────────────────────────
+ * 动态网格画布
+ * ─────────────────────────────────────────────────────────────────────────── */
+
+.boardViewport {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding-right: 4px;
+  padding-bottom: 8px;
+}
+
+.boardGrid {
+  position: relative;
+  display: grid;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.gridBackdrop {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.gridSlotCell {
+  border-radius: 20px;
+  border: 1.5px dashed color-mix(in srgb, var(--lg-brand) 28%, transparent);
+  background: color-mix(in srgb, var(--lg-fg-muted) 5%, transparent);
+}
+
+.dropPreview {
+  position: relative;
+  z-index: 5;
+  border-radius: 20px;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 90ms ease;
+}
+
+.dropPreviewValid {
+  border: 2px dashed color-mix(in srgb, var(--lg-brand) 75%, transparent);
+  background: color-mix(in srgb, var(--lg-brand) 12%, transparent);
+}
+
+.dropPreviewInvalid {
+  border: 2px dashed color-mix(in srgb, var(--lg-danger) 80%, transparent);
+  background: color-mix(in srgb, var(--lg-danger) 12%, transparent);
+}
+
+.dropPreviewLabel {
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--lg-brand-fg);
+  background: color-mix(in srgb, var(--lg-fg) 78%, transparent);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ───────────────────────────────────────────────────────────────────────────
+ * 小组件玻璃卡片容器 & 编辑态交互
+ * ─────────────────────────────────────────────────────────────────────────── */
+
+.widgetCard {
+  position: relative;
+  z-index: 2;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border-radius: 20px;
+  background: var(--lg-surface);
+  border: 1px solid var(--lg-border);
+  box-shadow:
+    0 6px 22px color-mix(in srgb, var(--lg-fg) 5%, transparent),
+    inset 0 1px 0 color-mix(in srgb, var(--lg-brand-fg) 32%, transparent);
+  overflow: hidden;
+  isolation: isolate;
+  transition:
+    box-shadow 160ms ease,
+    border-color 160ms ease;
+}
+
+.widgetCardEditable {
+  cursor: grab;
+  user-select: none;
+  border-color: color-mix(in srgb, var(--lg-brand) 34%, transparent);
+  box-shadow:
+    0 8px 24px color-mix(in srgb, var(--lg-brand) 9%, transparent),
+    inset 0 1px 0 color-mix(in srgb, var(--lg-brand-fg) 36%, transparent);
+}
+
+.widgetCardEditable:hover {
+  border-color: color-mix(in srgb, var(--lg-brand) 56%, transparent);
+}
+
+.widgetCardDragging {
+  z-index: 40;
+  cursor: grabbing;
+  opacity: 0.92;
+  box-shadow:
+    0 22px 46px color-mix(in srgb, var(--lg-fg) 22%, transparent),
+    0 0 0 2px color-mix(in srgb, var(--lg-brand) 55%, transparent);
+  transition: none;
+}
+
+.widgetEditBar {
+  flex-shrink: 0;
+  position: relative;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 10px;
+  background: var(--lg-surface-elevated);
+  border-bottom: 1px solid var(--lg-border);
+}
+
+.widgetEditLeft {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.dragGripIcon {
+  flex-shrink: 0;
+  color: var(--lg-fg-muted);
+}
+
+.widgetEditName {
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--lg-fg);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.requiredLockBadge {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--lg-brand);
+  background: color-mix(in srgb, var(--lg-brand) 14%, transparent);
+}
+
+.widgetEditRight {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.sizePresetGroup {
+  --lg-seg-px: 7px;
+  background: var(--lg-well);
+  font-variant-numeric: tabular-nums;
+}
+
+.widgetRemoveBtn {
+  width: 26px;
+  height: 26px;
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+  border-radius: 9px;
+  border: 1px solid var(--lg-border);
+  color: var(--lg-fg-muted);
+  background: var(--lg-surface);
+  cursor: pointer;
+}
+
+.widgetRemoveBtn:hover {
+  color: var(--lg-danger);
+  border-color: color-mix(in srgb, var(--lg-danger) 35%, transparent);
+  background: color-mix(in srgb, var(--lg-danger) 12%, var(--lg-surface));
+}
+
+.widgetInner {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 16px 16px;
+  overflow: hidden;
+}
+
+.widgetInnerEditing {
+  padding: 6px 16px 8px;
+  /* 缩放柄占用右缘独立一栏，窄卡的底部日期也不会被覆盖。 */
+  padding-right: 26px;
+}
+
+.widgetInnerEditing :is(.widgetTitle, .miniTileHead),
+.widgetInnerEditing .widgetHeaderRow:has(> .widgetTitle:only-child) {
+  display: none;
+}
+
+.widgetInnerEditing .widgetFill { gap: 6px; }
+
+.resizeHandle {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  z-index: 8;
+  width: 18px;
+  height: 18px;
+  cursor: nwse-resize;
+  border-radius: 8px;
+}
+
+.resizeHandle::after {
+  content: '';
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  width: 9px;
+  height: 9px;
+  border-right: 2.5px solid color-mix(in srgb, var(--lg-brand) 72%, transparent);
+  border-bottom: 2.5px solid color-mix(in srgb, var(--lg-brand) 72%, transparent);
+  border-bottom-right-radius: 3px;
+}
+
+.resizeHandle:hover::after {
+  border-color: var(--lg-brand);
+}
+
+/* ───────────────────────────────────────────────────────────────────────────
+ * 通用小组件内部骨架
+ * ─────────────────────────────────────────────────────────────────────────── */
+
+.widgetFill {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}

@@ -1,0 +1,286 @@
+
+
+.sectorSit .sectorIcon {
+  color: var(--ring-sit);
+}
+
+.sectorDetail .sectorIcon {
+  color: var(--orb-fg-muted);
+  transition: color 160ms ease;
+}
+
+.sectorDetail:hover .sectorIcon {
+  color: var(--orb-fg);
+}
+
+.sectorDue.sectorWater .sectorShape {
+  fill: color-mix(in srgb, var(--ring-water) 24%, transparent);
+}
+
+.sectorDue.sectorWater:hover .sectorShape {
+  fill: color-mix(in srgb, var(--ring-water) 34%, transparent);
+}
+
+.sectorDue.sectorSit .sectorShape {
+  fill: color-mix(in srgb, var(--ring-sit) 24%, transparent);
+}
+
+.sectorDue.sectorSit:hover .sectorShape {
+  fill: color-mix(in srgb, var(--ring-sit) 34%, transparent);
+}
+
+/* 正中心：签到 / 签退主按钮 */
+.btnToggle {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  border: 0;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  z-index: 3;
+  background: var(--btn-primary-bg);
+  color: var(--btn-primary-fg);
+  transition:
+    transform 160ms var(--ease),
+    background-color 200ms ease,
+    color 200ms ease,
+    opacity 150ms ease;
+}
+
+.ball[data-running='true'] .btnToggle {
+  background: var(--btn-pause-bg);
+  color: var(--btn-pause-fg);
+}
+
+.btnToggle:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.btnToggle:not(:disabled):hover {
+  transform: translate(-50%, -50%) scale(1.06);
+}
+
+.btnToggle:not(:disabled):active {
+  transform: translate(-50%, -50%) scale(0.94);
+}
+
+/* 底部小圆按钮（收起 / 返回） */
+.btnRoundBottom {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 0;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  background: var(--btn-soft-bg);
+  color: var(--orb-fg-muted);
+  transition: background-color 160ms ease, color 160ms ease, transform 160ms var(--ease);
+}
+
+.expMain .btnRoundBottom {
+  position: absolute;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  z-index: 3;
+}
+
+.expMain .btnRoundBottom:hover {
+  background: var(--btn-soft-hover);
+  color: var(--orb-fg);
+  transform: translateX(-50%) scale(1.08);
+}
+
+.expMain .btnRoundBottom:active {
+  transform: translateX(-50%) scale(0.92);
+}
+
+.expDetail .btnRoundBottom:hover {
+  background: var(--btn-soft-hover);
+  color: var(--orb-fg);
+  transform: scale(1.08);
+}
+
+.expDetail .btnRoundBottom:active {
+  transform: scale(0.92);
+}
+
+/* 展开详情视图 */
+.detailTabs {
+  position: relative;
+  display: inline-grid;
+  grid-template-columns: repeat(2, 1fr);
+  align-items: center;
+  padding: 2px;
+  border-radius: 999px;
+  background: var(--btn-soft-bg);
+}
+
+.detailTabSlider {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  left: 2px;
+  width: calc(50% - 2px);
+  border-radius: 999px;
+  background: var(--btn-primary-bg);
+  pointer-events: none;
+  transition: transform 220ms var(--ease);
+}
+
+.detailTabs[data-tab='sit'] .detailTabSlider {
+  transform: translateX(100%);
+}
+
+.detailTab {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  height: 22px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 0;
+  background: transparent;
+  color: var(--orb-fg-muted);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: color 180ms ease;
+}
+
+.detailTab[aria-selected='true'] {
+  color: var(--btn-primary-fg);
+}
+
+.detailSingleTitle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 26px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: var(--btn-soft-bg);
+  color: var(--orb-fg);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.detailStage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+}
+
+.detailPanel {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 200ms var(--ease), transform 240ms var(--ease);
+}
+
+.detailPanelWater {
+  transform: translateX(-14px);
+}
+
+.detailPanelSit {
+  transform: translateX(14px);
+}
+
+.detailStage[data-tab='water'] .detailPanelWater,
+.detailStage[data-tab='sit'] .detailPanelSit {
+  opacity: 1;
+  transform: translateX(0);
+}
+
+.detailWaterHead {
+  display: inline-flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 6px;
+}
+
+.detailMainStat {
+  font-size: 23px;
+  font-weight: 720;
+  letter-spacing: -0.02em;
+  line-height: 1.05;
+}
+
+.detailMainStat small {
+  font-size: 12px;
+  font-weight: 560;
+  color: var(--orb-fg-muted);
+  margin-left: 1px;
+}
+
+.detailPct {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--orb-fg-muted);
+  line-height: 1;
+}
+
+.cupsRow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4.5px;
+}
+
+.cupPip {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--btn-soft-bg);
+  transition: background-color 200ms ease, transform 200ms var(--ease);
+}
+
+.cupPipFilled {
+  background: var(--ring-water);
+  transform: scale(1.05);
+}
+
+.detailSub {
+  font-size: 11px;
+  color: var(--orb-fg-muted);
+  line-height: 1.25;
+}
+
+.detailSubWater {
+  color: var(--ring-water);
+  font-weight: 560;
+}
+
+.detailSubSit {
+  color: var(--ring-sit);
+  font-weight: 560;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ball .dockDot { animation: none !important; }
+  .root *,
+  .root *::before,
+  .root *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
