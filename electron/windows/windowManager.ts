@@ -1708,11 +1708,6 @@ export class WindowManager {
     this.petIgnoreMouse = ignore;
   }
 
-  // Legacy IPC callers must never move the transparent stage.
-  startPetDrag(_cursor: FloatingPoint): void {}
-  movePetDrag(_cursor: FloatingPoint): void {}
-  endPetDrag(): void {}
-
   openMainToTab(tab: 'inbox' | 'settings'): void {
     this.showMainWindow();
     const win = this.mainWindow;

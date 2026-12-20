@@ -6,7 +6,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { petAssetResponse } from './pet/petProtocol';
 import { DesktopPetMessageSchema, OrbitPetPackManifestSchema } from '../src/shared/pet';
-import { FloatingPositionSchema } from '../src/shared/ipc';
 import { z } from 'zod';
 import { CapsuleUpdateHintSchema } from '../src/shared/capsule';
 import { parseBlogUrl } from '../src/shared/blogUrl';
@@ -944,18 +943,6 @@ function registerIpcHandlers(): void {
   ipcMain.handle('orbit:pet:saveAnchorX', (event, raw) => {
     assertPetIpcSender(event, 'pet');
     return windowManager.savePetAnchorX(z.number().finite().parse(raw));
-  });
-  ipcMain.handle('orbit:pet:startDrag', (event, raw) => {
-    assertPetIpcSender(event, 'pet');
-    return windowManager.startPetDrag(FloatingPositionSchema.parse(raw));
-  });
-  ipcMain.handle('orbit:pet:dragMove', (event, raw) => {
-    assertPetIpcSender(event, 'pet');
-    return windowManager.movePetDrag(FloatingPositionSchema.parse(raw));
-  });
-  ipcMain.handle('orbit:pet:endDrag', (event) => {
-    assertPetIpcSender(event, 'pet');
-    return windowManager.endPetDrag();
   });
   ipcMain.handle('orbit:pet:openInbox', (event) => {
     assertPetIpcSender(event, 'pet');
