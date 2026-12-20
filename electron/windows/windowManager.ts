@@ -18,10 +18,8 @@ import type {
   DocBounds,
   DocPageContext,
   DocViewState,
-  FloatingBallState,
   ThemePreference,
 } from '../../src/shared/ipc';
-import { FloatingBallController } from './floatingBallController';
 import { ORBIT_SHARED_PARTITION } from '../auth/authService';
 import { buildDocThemeSyncScript, docPageSlug } from '../doc/docRoute';
 import type { LocalDocHost } from '../doc/localDocHost';
@@ -43,7 +41,6 @@ interface WindowManagerDocAuthOptions {
 
 export class WindowManager {
   readonly blog: BlogBrowserView;
-  readonly floatingBall: FloatingBallController;
   private mainWindow: BrowserWindow | null = null;
   private mainWindowReady = false;
   private manageOverlayReady = false;
@@ -101,16 +98,9 @@ export class WindowManager {
     private readonly rendererEntry: { devUrl?: string; htmlPath: string; iconPath?: string },
     private readonly approveInternalDocSignIn?: (challengeId: string) => Promise<boolean>,
     private readonly docAuthOptions?: WindowManagerDocAuthOptions,
-    healthStorageDir?: string,
     private readonly capsules?: CapsuleManager,
     private readonly capsuleHealth?: CapsuleHealth,
-    onFloatingState?: (state: FloatingBallState) => void,
   ) {
-    this.floatingBall = new FloatingBallController(
-      configStore, preloadPath, rendererEntry,
-      () => this.getMainWindow(), () => this.mainWindowReady, () => this.currentTheme,
-      healthStorageDir, onFloatingState,
-    );
     this.docLastUrl = getOrbitEndpoints().docWebUrl;
     if (capsules) {
       this.syncCapsuleState();
@@ -286,14 +276,13 @@ export class WindowManager {
     }
   }
 
-  /** 将 Orbit 的浅色 / 深色 / 跟随系统偏好同步给 Electron nativeTheme、Windows 标题栏三键、内嵌 LecDoc 及悬浮球。 */
+  /** 将主题偏好同步给 Electron nativeTheme、Windows 标题栏三键及内嵌 LecDoc。 */
   syncTheme(theme: ThemePreference): void {
     this.currentTheme = theme;
     nativeTheme.themeSource = theme;
     this.localDocHost.setTheme(theme);
     this.applyTitleBarOverlay();
     this.applyThemeToDocView();
-    this.floatingBall.emitFloatingState();
   }
 
   private applyTitleBarOverlay(): void {
@@ -340,7 +329,6 @@ export class WindowManager {
 
   markQuitting(): void {
     this.isQuitting = true;
-    this.floatingBall.markQuitting();
   }
 
   onDocStateChanged(listener: (state: DocViewState) => void): () => void {
@@ -450,11 +438,8 @@ export class WindowManager {
       win.show();
       app.focus({ steal: true });
       win.focus();
-      this.floatingBall.syncFloatingBallVisibility();
     });
 
-    const syncFloating = () => this.floatingBall.syncFloatingBallVisibility();
-    win.on('focus', syncFloating);
     win.on('focus', () => {
       if (this.docActive) this.capsules?.onFocus();
     });
@@ -465,10 +450,6 @@ export class WindowManager {
     win.on('show', resumeDoc);
     win.on('restore', resumeDoc);
     win.on('blur', () => this.setShortcutRecording(false));
-    win.on('minimize', syncFloating);
-    win.on('restore', syncFloating);
-    win.on('show', syncFloating);
-    win.on('hide', syncFloating);
 
     const scheduleSaveBounds = () => {
       if (this.boundsSaveTimer) clearTimeout(this.boundsSaveTimer);
@@ -501,7 +482,6 @@ export class WindowManager {
     const onNativeThemeUpdated = () => {
       this.applyTitleBarOverlay();
       this.applyThemeToDocView();
-      this.floatingBall.emitFloatingState();
     };
     nativeTheme.on('updated', onNativeThemeUpdated);
 
@@ -516,7 +496,6 @@ export class WindowManager {
       this.setShortcutRecording(false);
       this.destroyDocView(false);
       this.blog.destroy();
-      this.floatingBall.syncFloatingBallVisibility();
     });
 
     // 主渲染层刷新（如 Shift+F5 / Cmd+R）或重载前，必须主动收起原生 WebContentsView，
@@ -1398,10 +1377,10 @@ export class WindowManager {
     }
   }
 
-  openMainToTab(tab: 'inbox' | 'settings'): void {
+  openInbox(): void {
     this.showMainWindow();
     const win = this.mainWindow;
-    const navigate = () => safeSendToWindow(win, 'orbit:pet:navigateMain', tab);
+    const navigate = () => safeSendToWindow(win, 'orbit:system:openInbox');
     if (this.mainWindowReady) navigate();
     else win?.once('ready-to-show', navigate);
   }

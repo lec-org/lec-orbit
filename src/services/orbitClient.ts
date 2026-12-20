@@ -15,17 +15,6 @@ import {
   SWPU_CHENGDU_DEFAULT_SLOTS,
 } from '@shared/schedule';
 
-import { BUILTIN_DEFAULT_PET_PACK, type DesktopPetWindowState } from '../shared/pet';
-
-async function browserPetState(): Promise<DesktopPetWindowState> {
-  return {
-    enabled: fallbackConfig.desktopPetEnabled, visible: false, pack: BUILTIN_DEFAULT_PET_PACK,
-    scale: fallbackConfig.desktopPetScale, petTheme: fallbackConfig.desktopPetTheme,
-    roamEnabled: fallbackConfig.desktopPetRoamEnabled, anchorX: fallbackConfig.desktopPetAnchorX,
-    displayMode: fallbackConfig.desktopPetDisplayMode, theme: fallbackConfig.theme,
-  };
-}
-
 let fallbackConfig: OrbitConfig = OrbitConfigSchema.parse({});
 
 const fallbackAuth: AuthState = {
@@ -163,7 +152,7 @@ const browserFallback: OrbitBridge = {
     onCommandPaletteRequested: () => () => undefined,
     onQuickPunchRequested: () => () => undefined,
     reportQuickPunchResult: () => undefined,
-    onHealthReminderDue: () => () => undefined,
+    onOpenInbox: () => () => undefined,
   },
   approve: {
     getChallenge: async () => {
@@ -177,68 +166,9 @@ const browserFallback: OrbitBridge = {
     promptBiometric: async () => true,
   },
   pet: {
-    getState: browserPetState,
-    listPacks: async () => [BUILTIN_DEFAULT_PET_PACK],
-    importPack: async () => ({ ok: false, message: '请在 Orbit 桌面端管理桌宠包。' }),
-    removePack: async () => ({ ok: false, message: '请在 Orbit 桌面端管理桌宠包。' }),
-    selectPack: browserPetState,
     pushMessage: async () => undefined,
-    notifyBubbleIdle: async () => undefined,
     notifyWalletChanged: async () => undefined,
-    setIgnoreMouseEvents: async () => undefined,
-    saveAnchorX: async () => undefined,
-    onCursor: () => () => undefined,
-    openInbox: async () => undefined,
-    openSettings: async () => undefined,
-    openExternalUrl: async () => undefined,
-    onStateChanged: () => () => undefined,
-    onMessage: () => () => undefined,
     onWalletChanged: () => () => undefined,
-    onNavigateMain: () => () => undefined,
-  },
-  floating: {
-    getState: async () => ({
-      checkedIn: false,
-      elapsedSeconds: 0,
-      weekTargetSeconds: 28 * 3600,
-      statusLabel: '未打卡',
-      expanded: false,
-      theme: 'system',
-      visual: 'companion',
-      ballTheme: 'auto',
-      health: {
-        dateKey: '',
-        waterEnabled: true,
-        waterIntervalSec: 45 * 60,
-        waterElapsedSec: 0,
-        waterDismissed: false,
-        waterMl: 0,
-        waterGoalMl: 2000,
-        waterCupMl: 250,
-        lastDrinkText: null,
-        sitEnabled: true,
-        sitIntervalSec: 60 * 60,
-        sitElapsedSec: 0,
-        sitDismissed: false,
-        standCount: 0,
-        lastStandText: null,
-        checkoutAlertActive: false,
-        checkoutAlertDismissed: false,
-      },
-    }),
-    setExpanded: async () => undefined,
-    setIgnoreMouseEvents: async () => undefined,
-    startDrag: async () => undefined,
-    dragMove: async () => undefined,
-    endDrag: async () => undefined,
-    moveTo: async () => undefined,
-    snapToEdge: async () => undefined,
-    submitPunch: async () => ({ ok: false, message: '请在 Orbit 桌面端使用悬浮球打卡。' }),
-    openMain: async () => undefined,
-    completeHealthAction: async () => undefined,
-    dismissAlert: async () => undefined,
-    onStateChanged: () => () => undefined,
-    onCursorGaze: () => () => undefined,
   },
   hub: {
     listBuiltins: async () => [],

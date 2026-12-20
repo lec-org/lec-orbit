@@ -27,7 +27,8 @@ test('游客只看到个人设置，切换分组保留更新请求、禁用状�
     expect(visible().textContent).not.toContain('v0.1.0');
     await act(async () => { update().click(); });
     await select('桌宠与推送 Bot');
-    expect(visible().textContent).toContain('导入形象包');
+    expect(visible().textContent).toContain('桌宠成长档案');
+    expect(visible().textContent).not.toContain('导入形象包');
     expect(visible().textContent).toContain('登录 LecSSO');
     await select('快捷键与存储');
     expect(update().disabled).toBe(true);

@@ -465,8 +465,10 @@ export function PunchTodayPage(): JSX.Element {
   const subject = auth.profile?.subject ?? null;
   useEffect(() => {
     if (!auth.authenticated) return;
-    void getOrbitClient().system.updateTrayPunch(summary, subject);
-  }, [summary, auth.authenticated, subject]);
+    void getOrbitClient().system.updateTrayPunch({
+      ...summary, authenticated: true, networkAllowed: networkStatus?.allowed ?? true,
+    }, subject);
+  }, [summary, auth.authenticated, subject, networkStatus?.allowed]);
 
   const handleRecheckEnvironment = async () => {
     if (!auth.authenticated || recheckingEnv) return;

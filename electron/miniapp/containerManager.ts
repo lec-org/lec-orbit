@@ -1,12 +1,12 @@
 import { MiniAppInstallStage, MiniAppKind } from '../../src/shared/business-enums';
-import { OfficialFloating } from '../officialFloating';
-import type { FloatingBallState, QuickPunchRequest, FloatingPunchResult } from '../../src/shared/ipc';
-import { readLegacyPet } from '../legacyPet';
-import { readLegacyHealth } from '../legacyHealth';
-import { OfficialPet } from '../officialPet';
+import type { OfficialFloating } from '../officialFloating';
+import type { TrayPunchSummary, QuickPunchRequest, FloatingPunchResult } from '../../src/shared/ipc';
+import type { snapshotPetScript } from '../pet/petPackManager';
+import { scriptAssetResponse, isAllowedPetFrameNavigation } from '../pet/petProtocol';
+import type { OfficialPet } from '../officialPet';
 import { checkOverlayVersion, verifyOfficialOverlay } from '../officialOverlay';
 import { MiniAppReminderScheduler } from '../reminders/miniAppReminderScheduler';
-import { createOverlay } from './overlay';
+import type { createOverlay } from './overlay';
 import { WorkspaceDisplayMode } from '../../src/shared/business-enums';
 /**
  * Orbit 工坊三态无损容器管理器（MiniAppContainerManager）：
@@ -94,6 +94,9 @@ interface ActiveProtocolTarget {
 
 interface RunningMiniAppInstance {
   floating?: OfficialFloating;
+  scriptPack?: Awaited<ReturnType<typeof snapshotPetScript>>;
+  scriptPending?: symbol;
+  overlayOwner?: { subject: string; session: number };
   botMessages?: boolean | symbol;
   pet?: OfficialPet;
   overlayDispatch?: ReturnType<typeof createOverlay>['dispatch'];
@@ -123,7 +126,7 @@ export interface ContainerManagerDeps {
   packageManager: MiniAppPackageManager;
   localDb: LocalDB;
   getScopeKey: () => string;
-  getFloatingState: () => FloatingBallState;
+  getFloatingState: () => TrayPunchSummary;
   submitPunch: (action: QuickPunchRequest['action']) => Promise<FloatingPunchResult> | FloatingPunchResult;
   getAuthState: () => AuthState;
   getOrbitApiToken: () => Promise<string | null>;
@@ -181,10 +184,15 @@ export class MiniAppContainerManager {
     return auth.authenticated ? auth.profile?.subject ?? null : null;
   };
 
+  private ownsOverlay(inst: RunningMiniAppInstance): boolean {
+    return inst.overlayOwner?.session === this.overlaySession &&
+      inst.overlayOwner.subject === this.currentUser() && this.instances.get(inst.appId) === inst;
+  }
+
   readonly reminders = new MiniAppReminderScheduler(app.getPath('userData'), this.currentUser, (appId, reminder) => {
     const inst = this.instances.get(appId);
     const win = inst?.standaloneWindow;
-    if (inst?.overlayDispatch && inst.manifest.permissions.scopes.includes('reminders.schedule') &&
+    if (inst?.overlayDispatch && this.ownsOverlay(inst) && inst.manifest.permissions.scopes.includes('reminders.schedule') &&
         win && !win.isDestroyed() && win.isVisible() && !win.isMinimized() && win.getBounds().width > 80 &&
         !inst.loading && !inst.error && !inst.view.webContents.isDestroyed() && !inst.view.webContents.isCrashed()) {
       inst.view.webContents.send('orbit:sdk:event:reminder', reminder);
@@ -206,22 +214,16 @@ export class MiniAppContainerManager {
     return result.response === 1 && !win.isDestroyed() && this.instances.get(inst.appId) === inst;
   }
 
-  broadcastFloatingState(state: FloatingBallState): void {
+  broadcastFloatingState(state: TrayPunchSummary): void {
     const inst = this.instances.get('orbit-floating-ball');
-    if (inst?.floating && this.currentUser() && !inst.view.webContents.isDestroyed()) {
-      inst.view.webContents.send('orbit:sdk:event:floating', OfficialFloating.summary(state));
+    if (inst?.floating && this.ownsOverlay(inst) && !inst.view.webContents.isDestroyed()) {
+      inst.view.webContents.send('orbit:sdk:event:floating', inst.floating.summarize(state));
     }
-  }
-
-  hasOfficialPetBubbles(): boolean {
-    const inst = this.instances.get('orbit-desktop-pet');
-    return !!inst?.overlayDispatch && !inst.loading && !inst.error &&
-      inst.manifest.permissions.scopes.includes('events.bot');
   }
 
   deliverBotMessage(message: import('../../src/shared/pet').DesktopPetMessageEvent): boolean {
     const inst = this.instances.get('orbit-desktop-pet');
-    if (message.silent || inst?.botMessages !== true || !this.currentUser() || inst.loading || inst.error) return false;
+    if (message.silent || inst?.botMessages !== true || !this.ownsOverlay(inst) || inst.loading || inst.error) return false;
     const wc = inst.view.webContents;
     if (wc.isDestroyed() || wc.isCrashed()) return false;
     const { title, level, mood } = message;
@@ -232,7 +234,7 @@ export class MiniAppContainerManager {
 
   notifyOfficialPetWalletChanged(): void {
     const inst = this.instances.get('orbit-desktop-pet');
-    if (!inst?.overlayDispatch || !inst.manifest.permissions.scopes.includes('pet.feed')) return;
+    if (!inst?.overlayDispatch || !this.ownsOverlay(inst) || !inst.manifest.permissions.scopes.includes('pet.feed')) return;
     const wc = inst.view.webContents;
     if (!wc.isDestroyed() && !wc.isCrashed()) wc.send('orbit:sdk:event:petWalletChanged');
   }
@@ -371,7 +373,7 @@ export class MiniAppContainerManager {
         throw new Error('未授权的容器调用来源');
       }
       const inst = this.instances.get(appId);
-      if (!inst) {
+      if (!inst || (inst.overlayOwner && !this.ownsOverlay(inst))) {
         throw new Error('容器实例已销毁');
       }
       return inst;
@@ -385,10 +387,13 @@ export class MiniAppContainerManager {
       return inst;
     };
 
-    const floating = (event: Electron.IpcMainInvokeEvent) => {
+    const floating = async (event: Electron.IpcMainInvokeEvent) => {
       const inst = officialCaller(event, 'orbit-floating-ball', 'attendance.punch');
+      if (inst.floating) return inst.floating;
+      const { OfficialFloating } = await import('../officialFloating');
+      officialCaller(event, inst.appId, 'attendance.punch');
       return inst.floating ??= new OfficialFloating({
-        getUserId: () => this.instances.get(inst.appId) === inst ? this.currentUser() : null,
+        getUserId: () => this.ownsOverlay(inst) ? this.currentUser() : null,
         getFloatingState: this.deps.getFloatingState,
         submitPunch: this.deps.submitPunch,
         showMainWindow: this.deps.showMainWindow,
@@ -398,29 +403,84 @@ export class MiniAppContainerManager {
     ipcMain.handle('orbit:sdk:floating:legacy', async event => {
       const inst = officialCaller(event, 'orbit-floating-ball', 'reminders.schedule');
       if (!await this.confirmOverlay(inst, '预览这台设备的内置饮水和活动偏好？不导入历史计数，也不会开启提醒。')) return null;
+      const { readLegacyHealth } = await import('../legacyHealth');
       officialCaller(event, inst.appId, 'reminders.schedule');
       return readLegacyHealth(app.getPath('userData'), this.deps.getLegacyConfig(), this.currentUser()!);
     });
+    ipcMain.handle('orbit:sdk:pet:scriptOff', event => {
+      const inst = officialCaller(event, 'orbit-desktop-pet', 'pet.feed');
+      inst.scriptPack = undefined;
+      inst.scriptPending = undefined;
+    });
+    ipcMain.handle('orbit:sdk:pet:script', async (event, id) => {
+      const inst = officialCaller(event, 'orbit-desktop-pet', 'pet.feed');
+      if (inst.scriptPending || typeof id !== 'string') return null;
+      const pending = Symbol();
+      inst.scriptPending = pending;
+      try {
+        const { snapshotPetScript } = await import('../pet/petPackManager');
+        if (inst.scriptPending !== pending) return null;
+        let pack;
+        try {
+          pack = await snapshotPetScript(app.getPath('userData'), id);
+        } catch {
+          throw new Error('旧版交互包不可用');
+        }
+        if (inst.scriptPending !== pending || !this.ownsOverlay(inst)) return null;
+        if (!await this.confirmOverlay(inst, `仅本次运行「${pack.name}」（${id}）的本地脚本？请只启用可信皮肤。`)) return null;
+        if (inst.scriptPending !== pending) return null;
+        officialCaller(event, inst.appId, 'pet.feed');
+        inst.scriptPack = pack;
+        return { id, name: pack.name, entryUrl: pack.entryUrl };
+      } finally {
+        if (inst.scriptPending === pending) inst.scriptPending = undefined;
+      }
+    });
     ipcMain.handle('orbit:sdk:pet:legacy', async event => {
       const inst = officialCaller(event, 'orbit-desktop-pet', 'pet.feed');
-      const session = this.overlaySession;
-      const owner = this.currentUser();
+      const { readLegacyPet, listLegacyPets } = await import('../legacyPet');
+      const root = app.getPath('userData');
+      const packs = await listLegacyPets(root);
       const check = () => {
-        if (this.overlaySession !== session || this.currentUser() !== owner ||
-            officialCaller(event, inst.appId, 'pet.feed') !== inst) throw new Error('桌宠会话已更改');
+        if (officialCaller(event, inst.appId, 'pet.feed') !== inst || !inst.standaloneWindow ||
+            inst.standaloneWindow.isDestroyed()) throw new Error('桌宠窗口已关闭');
+        return inst.standaloneWindow;
       };
-      if (!await this.confirmOverlay(inst, '将本机内置桌宠当前选中的图片皮肤复制到当前账号？旧文件会保留。')) {
+      check();
+      if (!packs.length) throw new Error('未找到可导入的旧版皮肤');
+      const config = this.deps.getLegacyConfig();
+      let index = Math.max(0, packs.findIndex(pack => pack.id === config.desktopPetPackId));
+      if (packs.length > 1) {
+        let offset = 0;
+        while (true) {
+          const page = packs.slice(offset, offset + 4);
+          const buttons = ['取消', ...page.map(pack => `${pack.name} (${pack.id})`)];
+          if (packs.length > 4) buttons.push(offset + 4 < packs.length ? '下一页' : '回到首页');
+          const { response } = await dialog.showMessageBox(check(), {
+            title: 'Orbit', message: '选择要复制的旧版皮肤', buttons, cancelId: 0, defaultId: 0,
+          });
+          if (response <= 0) throw new Error('已取消导入');
+          if (response <= page.length) {
+            index = offset + response - 1;
+            break;
+          }
+          offset = offset + 4 < packs.length ? offset + 4 : 0;
+        }
+      }
+      check();
+      const { name, id } = packs[index];
+      if (!await this.confirmOverlay(inst, `将「${name}」（${id}）复制到当前账号？保留原文件，不运行脚本。`)) {
         throw new Error('已取消导入');
       }
       check();
-      const result = await readLegacyPet(app.getPath('userData'), this.deps.getLegacyConfig());
+      const result = await readLegacyPet(root, { ...config, desktopPetPackId: id });
       check();
       return result;
     });
-    ipcMain.handle('orbit:sdk:floating:state', event => floating(event).getState());
-    ipcMain.handle('orbit:sdk:floating:refresh', event => floating(event).refreshState());
-    ipcMain.handle('orbit:sdk:floating:punch', (event, action) => floating(event).submitPunch(action));
-    ipcMain.handle('orbit:sdk:floating:openMain', event => floating(event).openMain());
+    ipcMain.handle('orbit:sdk:floating:state', async event => (await floating(event)).getState());
+    ipcMain.handle('orbit:sdk:floating:refresh', async event => (await floating(event)).refreshState());
+    ipcMain.handle('orbit:sdk:floating:punch', async (event, action) => (await floating(event)).submitPunch(action));
+    ipcMain.handle('orbit:sdk:floating:openMain', async event => (await floating(event)).openMain());
 
     ipcMain.handle('orbit:sdk:events:bot', async (event, raw) => {
       const inst = officialCaller(event, 'orbit-desktop-pet', 'events.bot');
@@ -442,10 +502,13 @@ export class MiniAppContainerManager {
       }
     });
 
-    const pet = (event: Electron.IpcMainInvokeEvent) => {
+    const pet = async (event: Electron.IpcMainInvokeEvent) => {
       const inst = officialCaller(event, 'orbit-desktop-pet', 'pet.feed');
+      if (inst.pet) return inst.pet;
+      const { OfficialPet } = await import('../officialPet');
+      officialCaller(event, inst.appId, 'pet.feed');
       return inst.pet ??= new OfficialPet({
-        getUserId: () => this.instances.get(inst.appId) === inst ? this.currentUser() : null,
+        getUserId: () => this.ownsOverlay(inst) ? this.currentUser() : null,
         getOrbitApiToken: this.deps.getOrbitApiToken,
         confirm: message => this.confirmOverlay(inst, message),
         onWalletChanged: (userId) => {
@@ -456,9 +519,9 @@ export class MiniAppContainerManager {
         },
       });
     };
-    ipcMain.handle('orbit:sdk:pet:profile', event => pet(event).getPetProfile());
-    ipcMain.handle('orbit:sdk:pet:feed', (event, food, key, retry) =>
-      pet(event).feedPet(food, key, retry === true));
+    ipcMain.handle('orbit:sdk:pet:profile', async event => (await pet(event)).getPetProfile());
+    ipcMain.handle('orbit:sdk:pet:feed', async (event, food, key, retry) =>
+      (await pet(event)).feedPet(food, key, retry === true));
     ipcMain.handle('orbit:sdk:overlay:close', event => {
       const inst = resolveCaller(event.sender.id);
       if (!inst.overlayDispatch || event.senderFrame !== event.sender.mainFrame || event.sender !== inst.view.webContents) {
@@ -1425,6 +1488,17 @@ export class MiniAppContainerManager {
         callback(allowed);
       });
 
+      if (appId === 'orbit-desktop-pet' && partition.startsWith('persist:orbit-overlay-')) {
+        ses.protocol.handle('orbit-pet', request => {
+          const inst = this.instances.get(appId);
+          const pack = inst?.scriptPack;
+          if (!pack || !inst?.overlayDispatch || inst.view.webContents.session !== ses ||
+              !this.ownsOverlay(inst)) {
+            return new Response(null, { status: 403 });
+          }
+          return scriptAssetResponse(request, pack);
+        });
+      }
       ses.protocol.handle(MINIAPP_PROTOCOL_SCHEME, async (request) => {
         try {
           const url = new URL(request.url);
@@ -1444,6 +1518,9 @@ export class MiniAppContainerManager {
           const isDocument = assetHeaders.contentType.startsWith('text/html');
           const securityHeaders = buildContainerSecurityHeaders(target.manifest, { isDocument });
           const headers = new Headers(securityHeaders);
+          if (isDocument && appId === 'orbit-desktop-pet' && partition.startsWith('persist:orbit-overlay-')) {
+            headers.set('Content-Security-Policy', securityHeaders['Content-Security-Policy'] + '; frame-src orbit-pet://pack');
+          }
           headers.set('Content-Type', assetHeaders.contentType);
           if (assetHeaders.contentEncoding) {
             headers.set('Content-Encoding', assetHeaders.contentEncoding);
@@ -1530,6 +1607,7 @@ export class MiniAppContainerManager {
       );
     } finally {
       if (this.overlayInstalls.get(appId) === install) this.overlayInstalls.delete(appId);
+      if (appId === 'orbit-floating-ball') this.reminders.refresh();
     }
   }
 
@@ -1617,8 +1695,8 @@ export class MiniAppContainerManager {
     if (!installed) {
       throw new Error(`未找到已安装的应用：${input.appId}`);
     }
-    const verifiedOverlay = installed.manifest.window.supportedModes.includes(WorkspaceDisplayMode.Overlay);
-    if (verifiedOverlay) {
+    let verifiedOverlay: typeof createOverlay | undefined;
+    if (installed.manifest.window.supportedModes.includes(WorkspaceDisplayMode.Overlay)) {
       checkOverlayVersion(app.getVersion(), installed.manifest.runtime.minOrbitVersion);
       if (input.appId !== installed.manifest.id) throw new Error('悬浮应用 ID 不匹配');
       if (overlaySession !== this.overlaySession || scope !== this.deps.getScopeKey()) {
@@ -1629,11 +1707,12 @@ export class MiniAppContainerManager {
       this.overlayChecks.set(input.appId, check);
       try {
         await verifyOfficialOverlay(input.appId, installed.sha256.toLowerCase(), await this.deps.getOrbitApiToken(), check.signal);
+        verifiedOverlay = (await import('./overlay')).createOverlay;
         check.signal.throwIfAborted();
       } finally {
         if (this.overlayChecks.get(input.appId) === check) this.overlayChecks.delete(input.appId);
       }
-      if (scope !== this.deps.getScopeKey() || this.deps.packageManager.getInstalled(input.appId)?.installDir !== installed.installDir) {
+      if (!this.currentUser() || overlaySession !== this.overlaySession || scope !== this.deps.getScopeKey() || this.deps.packageManager.getInstalled(input.appId)?.installDir !== installed.installDir) {
         throw new Error('账号或应用已变更，请重新打开');
       }
     }
@@ -1694,7 +1773,7 @@ export class MiniAppContainerManager {
   }
 
   private mountBundle(params: {
-    verifiedOverlay?: boolean;
+    verifiedOverlay?: typeof createOverlay;
     manifest: OrbitAppManifest;
     rootDir?: string;
     devUrl?: string;
@@ -1746,6 +1825,7 @@ export class MiniAppContainerManager {
     const sidepanelWidth = pref.sidepanelWidth ?? manifest.window.sidepanelWidth ?? 400;
 
     const instance: RunningMiniAppInstance = {
+      overlayOwner: overlay ? { subject: this.currentUser()!, session: this.overlaySession } : undefined,
       appId,
       manifest,
       source: params.source,
@@ -1789,6 +1869,7 @@ export class MiniAppContainerManager {
       : `${MINIAPP_PROTOCOL_SCHEME}://${appId}`;
 
     wc.setWindowOpenHandler(({ url }) => {
+      if (instance.scriptPack) return { action: 'deny' };
       if (url.startsWith('https://') || url.startsWith('http://')) {
         void shell.openExternal(url);
       }
@@ -1803,14 +1884,32 @@ export class MiniAppContainerManager {
       }
     });
 
-    wc.on('did-start-loading', () => {
+    const startLoading = () => {
       instance.botMessages = false;
       instance.loading = true;
       instance.error = undefined;
       this.emitRuntimeChanged();
-    });
+    };
+    const petOverlay = overlay && appId === 'orbit-desktop-pet';
+    if (petOverlay) {
+      wc.on('will-frame-navigate', event => {
+        if (!event.isMainFrame && !isAllowedPetFrameNavigation(event.url, instance.scriptPack?.id ?? '')) {
+          event.preventDefault();
+        }
+      });
+      wc.on('did-start-navigation', event => {
+        if (!event.isMainFrame || event.isSameDocument) return;
+        instance.scriptPack = undefined;
+        instance.scriptPending = undefined;
+        startLoading();
+      });
+    } else {
+      wc.on('did-start-loading', startLoading);
+    }
 
     wc.on('did-stop-loading', () => {
+      // 子帧也会收到 did-stop-loading，只有主文档导航需要同步壳层。
+      if (petOverlay && !instance.loading) return;
       instance.loading = false;
       if (!wc.isDestroyed()) {
         wc.send('orbit:sdk:event:themeChanged', this.resolveEffectiveTheme());
@@ -1822,7 +1921,8 @@ export class MiniAppContainerManager {
       this.emitRuntimeChanged();
     });
 
-    wc.on('did-fail-load', (_e, errorCode, errorDesc) => {
+    wc.on('did-fail-load', (_e, errorCode, errorDesc, _url, mainFrame) => {
+      if (mainFrame === false) return;
       if (errorCode === -3) return; // 忽略主动取消
       instance.loading = false;
       instance.error = `加载失败 (${errorCode}): ${errorDesc}`;
@@ -1835,7 +1935,7 @@ export class MiniAppContainerManager {
 
     if (overlay) {
       try {
-        const { win, dispatch } = createOverlay(view, manifest.window.width, manifest.window.height);
+        const { win, dispatch } = params.verifiedOverlay!(view, manifest.window.width, manifest.window.height);
         instance.standaloneWindow = win;
         instance.overlayDispatch = dispatch;
         wc.once('render-process-gone', () => {

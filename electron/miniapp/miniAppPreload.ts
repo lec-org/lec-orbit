@@ -201,6 +201,8 @@ const orbitSDK = {
     },
   },
   pet: {
+    enableLegacyScript: (id: string) => ipcRenderer.invoke('orbit:sdk:pet:script', id),
+    disableLegacyScript: () => ipcRenderer.invoke('orbit:sdk:pet:scriptOff'),
     readLegacyPet: () => ipcRenderer.invoke('orbit:sdk:pet:legacy'),
     getPetProfile: () => ipcRenderer.invoke('orbit:sdk:pet:profile'),
     feedPet: (food: string, key: string, retry = false) => ipcRenderer.invoke('orbit:sdk:pet:feed', food, key, retry),
@@ -385,4 +387,4 @@ const orbitSDK = {
   },
 };
 
-contextBridge.exposeInMainWorld('orbitSDK', orbitSDK);
+if (process.isMainFrame !== false) contextBridge.exposeInMainWorld('orbitSDK', orbitSDK);

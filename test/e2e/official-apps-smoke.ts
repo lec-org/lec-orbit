@@ -6,7 +6,6 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { overlayPartition, MiniAppContainerManager, registerMiniAppProtocolScheme } from '../../electron/miniapp/containerManager';
 import { OrbitAppManifestSchema } from '../../src/shared/miniapp';
-import { checkFloatingHandoff } from './floating-handoff';
 
 const dir = process.env.ORBIT_OVERLAY_TEST_DIR;
 if (!dir || !process.env.ORBIT_TEST_ROOT || !process.env.ORBIT_TEST_PRELOAD) throw new Error('Missing isolated test paths');
@@ -19,11 +18,9 @@ const finish = (message: string, code: number) => {
   app.exit(code);
 };
 setTimeout(() => finish('Timeout', 1), 12000);
-const handoff = process.env.ORBIT_TEST_APP === 'floating-handoff';
-// Only the standalone app tests deliberately close every window between launches.
-if (!handoff) app.on('window-all-closed', () => {});
+app.on('window-all-closed', () => {});
 app.whenReady().then(async () => {
-  const floating = handoff || process.env.ORBIT_TEST_APP === 'floating-ball';
+  const floating = process.env.ORBIT_TEST_APP === 'floating-ball';
   const appId = floating ? 'orbit-floating-ball' : 'orbit-desktop-pet';
   const installDir = join(dist, appId.slice(6));
   const manifest = OrbitAppManifestSchema.parse(JSON.parse(readFileSync(join(installDir, 'orbit.manifest.json'), 'utf8')));
@@ -34,9 +31,10 @@ app.whenReady().then(async () => {
   let studioNetwork = true;
   let refreshes = 0;
   let walletUpdates = 0;
+  let subject = 'test';
   const manager = new MiniAppContainerManager({
     getLegacyConfig: () => ({
-      desktopPetPackId: 'legacy', hydrationDailyGoalMl: 2200, hydrationCupMl: 250,
+      desktopPetPackId: 'orbit-default', hydrationDailyGoalMl: 2200, hydrationCupMl: 250,
       hydrationReminderMinutes: 45, sedentaryReminderMinutes: 60,
     }),
     notifyPetWalletChanged: () => { walletUpdates++; },
@@ -53,7 +51,7 @@ app.whenReady().then(async () => {
       return { ok: true, message: checkedIn ? 'OK' : '已按最后有效时间结算' };
     },
     getMainWindow: () => null,
-    getAuthState: () => ({ authenticated: true, profile: { subject: 'test' } }),
+    getAuthState: () => ({ authenticated: true, profile: { subject } }),
     getScopeKey: () => 'test',
     getOrbitApiToken: async () => 'mock-token',
     packageManager: {
@@ -69,7 +67,14 @@ app.whenReady().then(async () => {
     { urls: ['http://*/*', 'https://*/*'] }, (_, cb) => cb({ cancel: true }));
   let confirmation = '';
   dialog.showMessageBox = async (...args) => {
-    confirmation = (args.at(-1) as Electron.MessageBoxOptions).message;
+    const options = args.at(-1) as Electron.MessageBoxOptions;
+    confirmation = options.message;
+    if (confirmation === '选择要复制的旧版皮肤') {
+      assert(options.buttons?.some(item => item.includes('(another)')));
+      const response = options.buttons!.findIndex(item => item.includes('(legacy)'));
+      assert(response > 0);
+      return { response, checkboxChecked: false };
+    }
     return { response: 1, checkboxChecked: false };
   };
   let feeds = 0;
@@ -105,11 +110,6 @@ app.whenReady().then(async () => {
       foods: [{ id: 'snack', name: '能量小饼干', costCoins: 1 }, { id: 'bento', name: '便当', costCoins: 5 },
         { id: 'feast', name: '豪华大餐', costCoins: 10 }], reaction: { speech: 'Yum', foodId: 'snack', action } });
   };
-  if (handoff) {
-    app.once('before-quit', () => finish('Orbit quit during floating handoff', 1));
-    await checkFloatingHandoff(manager, dir);
-    return finish('PASS Electron ' + process.versions.electron + ' floating handoff', 0);
-  }
   await manager.launch({ appId });
   const win = BrowserWindow.getAllWindows()[0];
   const wc = (win.contentView.children[0] as Electron.WebContentsView).webContents;
@@ -128,6 +128,12 @@ app.whenReady().then(async () => {
   await until('document.readyState === "complete"');
   assert.equal(await run('window.orbitSDK.sdkVersion'), '1.4.0');
   assert.equal(await run(forbidden + '.then(() => false, () => true)'), true);
+  // 身份已替换但主进程尚未发出登录完成事件时，旧实例不能访问新账号。
+  subject = 'other';
+  const ownRead = floating ? 'window.orbitSDK.floating.getState()' : 'window.orbitSDK.pet.getPetProfile()';
+  assert(await run(ownRead + '.then(() => false, () => true)'));
+  if (floating) assert(await run('window.orbitSDK.reminders.cancel("water").then(() => false, () => true)'));
+  subject = 'test';
   if (floating) {
     await until('!document.getElementById("primary").disabled');
     assert.equal(await run('document.getElementById("water").textContent'), '喝水 45 分钟');
@@ -175,7 +181,6 @@ app.whenReady().then(async () => {
     await until('document.getElementById("left").getAttribute("d") && document.getElementById("right").getAttribute("d")');
     await until('document.querySelector("#foods button") !== null');
     const note = { title: '新消息', bubbleText: '<b>第一条</b>', url: 'https://example.org/' };
-    assert(manager.hasOfficialPetBubbles());
     assert(!manager.deliverBotMessage(note));
     await run('document.querySelector("#bot").click()');
     await until('document.querySelector("#bot").ariaPressed === "true"');
@@ -225,17 +230,50 @@ app.whenReady().then(async () => {
     await until('document.querySelector("#status").textContent.includes("乐币不足") && !document.querySelector("#refresh").disabled');
     assert.equal(await run('document.querySelectorAll("#foods button:enabled").length'), 0);
     assert.equal(walletUpdates, 3);
+    const other = join(dir, 'pet-packs', 'another');
+    mkdirSync(other, { recursive: true });
+    writeFileSync(join(other, 'pet.json'), JSON.stringify({
+      manifestVersion: 1, id: 'another', name: '另一个', states: { idle: 'idle.png' },
+    }));
     const folder = join(dir, 'pet-packs', 'legacy');
     mkdirSync(folder, { recursive: true });
     writeFileSync(join(folder, 'pet.json'), JSON.stringify({
-      manifestVersion: 1, id: 'legacy', name: '旧版', states: { idle: 'idle.png' },
+      manifestVersion: 1, id: 'legacy', name: '旧版', type: 'sandbox', entry: 'pet.html', states: { idle: 'idle.png' },
     }));
     const png = await run('document.createElement("canvas").toDataURL().split(",")[1]');
+    writeFileSync(join(folder, 'pet.html'), '<script src="motion.js"></script>');
+    writeFileSync(join(folder, 'motion.js'), `addEventListener('message', e => {
+      if (e.data.type === 'orbit:pet:frame' && !window.orbitSDK && !window.require && self.origin === 'null') {
+        parent.postMessage('isolated-animation', '*');
+        parent.postMessage({ gazeX: e.data.gazeX, speaking: e.data.speaking }, '*');
+      }
+    });`);
+    writeFileSync(join(other, 'idle.png'), Buffer.from(png, 'base64'));
     writeFileSync(join(folder, 'idle.png'), Buffer.from(png, 'base64'));
     await run('document.getElementById("pet-skins").click()');
     await until('!document.querySelector("#pet-packs fieldset").disabled');
     await run('document.querySelector("#legacy").click()');
     await until('document.querySelector("#pet-packs select").value === "legacy"');
+    let runtimeChanges = 0;
+    const unsubscribeRuntime = manager.onRuntimeChanged(() => { runtimeChanges++; });
+    await run(`window.addEventListener('message', e => {
+      if (e.source === document.querySelector('#pet-script-frame')?.contentWindow && e.data === 'isolated-animation') window.isolated = true;
+    });document.querySelector('#pet-script').click()`);
+    await until('window.isolated === true');
+    await run(`window.addEventListener('message', e => {
+      if (e.source === document.querySelector('#pet-script-frame')?.contentWindow && typeof e.data.speaking === 'boolean') window.frameState = e.data;
+    });
+    document.dispatchEvent(new PointerEvent('pointermove', {clientX: 290, clientY: 10}));`);
+    await until('window.frameState?.gazeX > 0');
+    unsubscribeRuntime();
+    assert.equal(runtimeChanges, 0, '脚本子帧加载不应触发宿主窗口重新同步');
+    assert(manager.deliverBotMessage({ title: '脚本运行期间仍可接收消息' }));
+    await until('!document.querySelector("#bubble").hidden');
+    await until('window.frameState?.speaking === true');
+    await run('document.querySelector("#bubble").click()');
+    await until('window.frameState?.speaking === false');
+    await run('document.querySelector("#pet-script").click()');
+    await until('!document.querySelector("#pet-script-frame")');
     await run('document.querySelector("#legacy").click()');
     await until('document.querySelector("#pet-packs output").textContent.includes("未覆盖")');
     await run('document.querySelector("#remove").click(); document.querySelector("#remove").click()');
@@ -439,15 +477,13 @@ app.whenReady().then(async () => {
   manager.closeOverlays();
   assert(win.isDestroyed());
   if (!floating) {
-    assert(!manager.hasOfficialPetBubbles());
     // Older packages can feed the pet but never declared the message capability.
     manifest.permissions.scopes = manifest.permissions.scopes.filter(scope => scope !== 'events.bot');
     await manager.launch({ appId });
     const legacy = (BrowserWindow.getAllWindows()[0].contentView.children[0] as Electron.WebContentsView).webContents;
     if (legacy.isLoading()) await new Promise(resolve => legacy.once('did-stop-loading', resolve));
     assert.equal(manager.getRuntimeSnapshot().apps[0].loading, false);
-    assert(!manager.hasOfficialPetBubbles());
-    assert(!manager.deliverBotMessage({ title: '交给内置桌宠' }));
+    assert(!manager.deliverBotMessage({ title: '桌宠未订阅' }));
     manager.closeOverlays();
   }
   finish('PASS Electron ' + process.versions.electron + ' ' + appId, 0);

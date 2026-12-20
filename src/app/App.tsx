@@ -61,8 +61,6 @@ const CaptainAdminPage = lazy(() =>
   import('@/pages/captain-admin').then((m) => ({ default: m.CaptainAdminPage })),
 );
 import { DocWorkspacePage } from '@/pages/doc-workspace';
-const DesktopPetPage = lazy(() => import('@/pages/desktop-pet').then(m => ({ default: m.DesktopPetPage })));
-const FloatingBallPage = lazy(() => import('@/pages/floating-ball').then(m => ({ default: m.FloatingBallPage })));
 import { HubPage } from '@/pages/hub';
 import { MiniAppSidepanelHost } from '@/pages/hub/MiniAppSidepanelHost';
 import { MiniAppStandaloneShell } from '@/pages/hub/MiniAppStandaloneShell';
@@ -174,13 +172,11 @@ function OrbitDock({ children, count, nativeTooltip, live, preferredSize, magnif
 }
 
 export function App(): JSX.Element {
-  const isFloatingBall = window.location.hash === '#floating-ball';
   const approveMatch = window.location.hash.match(/^#approve\/([^/?#]+)/);
   const approveChallengeId = approveMatch ? decodeURIComponent(approveMatch[1]!) : null;
   const miniAppWinMatch = window.location.hash.match(/^#miniapp-window\/([^/?#]+)/);
   const standaloneMiniAppId = miniAppWinMatch ? decodeURIComponent(miniAppWinMatch[1]!) : null;
-  const isDesktopPet = window.location.hash === '#desktop-pet';
-  const isAuxiliaryWindow = isDesktopPet || isFloatingBall || Boolean(approveChallengeId) || Boolean(standaloneMiniAppId);
+  const isAuxiliaryWindow = Boolean(approveChallengeId) || Boolean(standaloneMiniAppId);
 
   const ready = useOrbitStore((s) => s.ready);
   const activeTab = useOrbitStore((s) => s.activeTab);
@@ -342,19 +338,6 @@ export function App(): JSX.Element {
           });
         });
     });
-    const offHealthReminder = orbit.system.onHealthReminderDue((event) => {
-      notifyToast({
-        tone: 'info',
-        title: event.title,
-        description: event.body,
-        action: {
-          label: event.kind === 'water' ? '已喝水' : '已起身',
-          onClick: () => {
-            void getOrbitClient().floating.completeHealthAction(event.kind);
-          },
-        },
-      });
-    });
     return () => {
       offAuth();
       offDoc();
@@ -365,7 +348,6 @@ export function App(): JSX.Element {
       offScheduleImport();
       offUpdate();
       offQuickPunch();
-      offHealthReminder();
     };
   }, [
     isAuxiliaryWindow,
@@ -471,7 +453,9 @@ export function App(): JSX.Element {
   // 专注提醒真实定时引擎：4h15m / 4h45m 防超 5 小时上限签退、周末考核冲刺提醒
   useEffect(() => {
     if (isAuxiliaryWindow || !auth.authenticated || !config.remindersEnabled) return;
-    const STORAGE_KEY = 'orbit:sent-reminders:v1';
+    const subject = auth.profile?.subject;
+    if (!subject) return;
+    const STORAGE_KEY = 'orbit:sent-reminders:v2:' + subject;
     const readSentKeys = (): Set<string> => {
       try {
         const raw = window.localStorage.getItem(STORAGE_KEY);
@@ -492,7 +476,7 @@ export function App(): JSX.Element {
 
     const tick = () => {
       const state = useOrbitStore.getState();
-      if (!state.auth.authenticated || !state.config.remindersEnabled) return;
+      if (!state.auth.authenticated || state.auth.profile?.subject !== subject || !state.config.remindersEnabled) return;
       const att = state.attendance;
       const isCheckedIn = Boolean(att?.isCheckedIn);
       let elapsedSeconds = att?.currentSessionSeconds ?? 0;
@@ -537,7 +521,7 @@ export function App(): JSX.Element {
       window.clearTimeout(initialTimer);
       window.clearInterval(interval);
     };
-  }, [isAuxiliaryWindow, auth.authenticated, config.remindersEnabled, setActiveTab]);
+  }, [isAuxiliaryWindow, auth.authenticated, auth.profile?.subject, config.remindersEnabled, setActiveTab]);
 
   // 课前提醒心跳：独立于打卡状态运行，只要当前激活课表开启了上课提醒即按分钟评估
   useEffect(() => {
@@ -918,8 +902,8 @@ export function App(): JSX.Element {
 
   useEffect(() => {
     if (isAuxiliaryWindow) return;
-    const { pet } = getOrbitClient();
-    const offNav = pet.onNavigateMain(tab => setActiveTab(tab, tab === OrbitNavKey.Settings ? 'pet' : undefined));
+    const { pet, system } = getOrbitClient();
+    const offNav = system.onOpenInbox(() => setActiveTab(OrbitNavKey.Inbox));
     const offWallet = pet.onWalletChanged(() => {
       window.dispatchEvent(new Event('orbit:wallet-changed'));
       const store = useOrbitStore.getState();
@@ -927,16 +911,6 @@ export function App(): JSX.Element {
     });
     return () => { offNav(); offWallet(); };
   }, [isAuxiliaryWindow, setActiveTab]);
-
-  if (isDesktopPet) return <Suspense fallback={null}><DesktopPetPage /></Suspense>;
-
-  if (isFloatingBall) {
-    return (
-      <OrbitUIProvider colorScheme={config.theme}>
-        <Suspense fallback={null}><FloatingBallPage /></Suspense>
-      </OrbitUIProvider>
-    );
-  }
 
   if (standaloneMiniAppId) {
     return (

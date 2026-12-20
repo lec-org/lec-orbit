@@ -253,7 +253,9 @@ export interface OrbitSDK {
     onBotMessage(listener: (message: { title: string; bubbleText: string; level?: string; mood?: string }) => void): () => void;
   };
   pet?: {
-    readLegacyPet?(): Promise<{ id: string; name: string; dialogues?: unknown; states: Record<string, Uint8Array> }>;
+    enableLegacyScript?(id: string): Promise<{ id: string; name: string; entryUrl: string } | null>;
+    disableLegacyScript?(): Promise<void>;
+    readLegacyPet?(): Promise<{ imageOnly?: boolean; id: string; name: string; dialogues?: unknown; states: Record<string, Uint8Array> }>;
     getPetProfile(): Promise<{ profile: { userId: string; level: number; satiety: number }; coinBalance: number;
       foods: Array<{ id: string; name: string; costCoins: number }> }>;
     onWalletChanged(listener: () => void): () => void;

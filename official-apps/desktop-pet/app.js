@@ -41,7 +41,7 @@ document.onpointermove = e => {
   engine.setCursorDelta(e.clientX - bounds.x - bounds.width / 2, e.clientY - bounds.y - bounds.height / 2);
 };
 engine.setActive(!document.hidden);
-const stopPlay = mountPlay(packs.stage, motion);
+const stopPlay = mountPlay(packs.stage, motion, packs.setPhysics);
 compact(packs.stage);
 const disposeBubbles = mountBubbles(packs, engine);
 
@@ -111,7 +111,7 @@ async function feed(food) {
       return;
     }
     report(packs.pack ? resolveFeedBubbleSpeech(packs.pack, receipt.reaction) : receipt.reaction.speech);
-    packs.react(receipt.reaction.mood);
+    packs.react(receipt.reaction.mood, receipt.reaction.action);
     animatePet(receipt.reaction.action);
   } catch {
     // If IPC itself fails it cannot tell us whether the host submitted the request.

@@ -64,7 +64,7 @@ app.whenReady().then(async () => {
   const wm = new WindowManager({ get: () => ({ docHibernateMinutes: 15 }) },
     { recordDocVisit(_scope, url, title) { recents.set(url, title); } }, () => 'fixture', () => false,
     '', path.join(out, 'doc/docPreload.js'), host, { htmlPath: '' }, undefined,
-    { getSharedSession: () => isolated, canAutoBridgeDocSignIn: () => false }, undefined, manager, health);
+    { getSharedSession: () => isolated, canAutoBridgeDocSignIn: () => false }, manager, health);
   wm.mainWindow = win;
   wm.onDocStateChanged(state => { if (state.capsuleRecovery) console.error(state); });
   const ready = once(ipcMain, 'orbit:doc-bridge:ready', { signal: AbortSignal.timeout(23000) });

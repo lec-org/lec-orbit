@@ -36,6 +36,7 @@ function render(next) {
   revision++;
   state = next;
   receivedAt = Date.now();
+  document.querySelector('main').dataset.checkedIn = String(Boolean(next.checkedIn));
   week.hidden = next.weekSeconds == null;
   week.max = next.weekTargetSeconds || 1;
   syncClock();

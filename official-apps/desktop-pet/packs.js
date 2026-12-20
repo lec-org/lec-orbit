@@ -1,3 +1,4 @@
+import { mountScript, scriptURL } from './petScript.js';
 import { Unzip, UnzipInflate } from 'fflate';
 import { OrbitPetPackManifestSchema, BUILTIN_DEFAULT_PET_PACK_ID } from '../../src/shared/pet.ts';
 
@@ -176,7 +177,8 @@ export function setupPacks(face, setBuiltin) {
       <button id="remove">删除</button>
       <button id="pick">导入图片或 ZIP</button>
       <button id="folder">导入文件夹</button>
-      <button id="legacy">复制旧版当前皮肤</button>
+      <button id="legacy">选择旧版皮肤</button>
+      <button hidden id="pet-script">本次启用旧版交互脚本</button>
       <input hidden type="file" accept=".png,.jpg,.jpeg,.gif,.webp,.zip">
       <input hidden type="file" webkitdirectory multiple>
     </fieldset>
@@ -192,7 +194,73 @@ export function setupPacks(face, setBuiltin) {
   let timer;
   let url;
 
-  function display(mood) {
+  const script = dialog.querySelector('#pet-script');
+  const motion = matchMedia('(prefers-reduced-motion: reduce)');
+  const frame = { pet: {}, mood: 'idle', action: 'none' };
+  let granted;
+  let dispose;
+  let closed = false;
+
+  function revokeScript() {
+    if (granted) void window.orbitSDK.pet.disableLegacyScript().catch(() => {
+      status.textContent = '请关闭桌宠以结束授权';
+    });
+    granted = null;
+  }
+
+  function syncScript() {
+    const enabled = granted && !document.hidden && !motion.matches && !document.body.classList.contains('compact');
+    if (!enabled) {
+      dispose?.();
+      dispose = undefined;
+    } else if (!dispose) {
+      dispose = mountScript(stage, granted, current.name, () => frame, () => {
+        revokeScript();
+        syncScript();
+        status.textContent = '无法加载交互脚本，已恢复图片';
+      });
+    }
+    img.hidden = Boolean(dispose);
+    script.hidden = !current?.legacyScript || !window.orbitSDK?.pet?.enableLegacyScript;
+    script.textContent = granted ? '停用旧版交互脚本' : '本次启用旧版交互脚本';
+  }
+
+  const observer = new MutationObserver(syncScript);
+  observer.observe(document.body, { attributes: true, attributeFilter: ['class'] });
+  document.addEventListener('visibilitychange', syncScript);
+  motion.addEventListener('change', syncScript);
+  script.onclick = async () => {
+    if (granted) {
+      revokeScript();
+      syncScript();
+      status.textContent = '已恢复图片';
+      return;
+    }
+    if (motion.matches) {
+      status.textContent = '减少动态效果已开启，继续使用图片';
+      return;
+    }
+    controls.disabled = true;
+    const selected = current;
+    try {
+      const grant = await window.orbitSDK.pet.enableLegacyScript(selected.id);
+      if (closed || current !== selected || !dialog.open) {
+        if (grant) await window.orbitSDK.pet.disableLegacyScript();
+        return;
+      }
+      granted = scriptURL(grant, selected.id);
+      syncScript();
+      status.textContent = granted ? '本次使用旧版交互脚本，重启后恢复图片' : '未启用，继续使用图片';
+    } catch {
+      status.textContent = '无法启用，请检查本机旧版皮肤文件';
+    } finally {
+      controls.disabled = false;
+    }
+  };
+
+  function display(mood, action = 'none') {
+    frame.mood = mood;
+    frame.action = action;
     URL.revokeObjectURL(url);
     if (current) {
       setBuiltin(false);
@@ -200,7 +268,9 @@ export function setupPacks(face, setBuiltin) {
       img.src = url;
       img.alt = current.name;
     }
-    stage.replaceChildren(current ? img : face);
+    const visual = current ? img : face;
+    if (stage.firstChild !== visual) stage.replaceChildren(visual);
+    syncScript();
     if (!current) setBuiltin(true);
   }
 
@@ -228,7 +298,7 @@ export function setupPacks(face, setBuiltin) {
           for (const [mood, bytes] of Object.entries(next.states)) {
             states[mood] = await image(new Blob([bytes]));
           }
-          next = { ...next, states };
+          next = { ...next, states, legacyScript: next.imageOnly === true };
         } else {
           next = await readPack(files);
         }
@@ -252,6 +322,7 @@ export function setupPacks(face, setBuiltin) {
       }
       await update(db, id, files && next, nextNames, deleting && current.id);
       names = nextNames;
+      revokeScript();
       current = next;
       clearTimeout(timer);
       display('idle');
@@ -300,16 +371,22 @@ export function setupPacks(face, setBuiltin) {
   window.addEventListener('pagehide', () => {
     clearTimeout(timer);
     URL.revokeObjectURL(url);
+    closed = true;
+    observer.disconnect();
+    document.removeEventListener('visibilitychange', syncScript);
+    motion.removeEventListener('change', syncScript);
+    dispose?.();
     db?.close();
   });
   return {
     stage,
     get pack() { return current; },
     get custom() { return Boolean(current); },
-    react(mood) {
+    setPhysics(pet) { frame.pet = pet; },
+    react(mood, action) {
       if (!current) return;
       clearTimeout(timer);
-      display(current.states[mood] ? mood : 'eating');
+      display(granted || current.states[mood] ? mood : 'eating', action);
       timer = setTimeout(() => display('idle'), 2400);
     },
   };
