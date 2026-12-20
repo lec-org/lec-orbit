@@ -23,6 +23,8 @@ const orbitRoot = path.resolve(serverDir, '..');
 const baselinePath = path.join(orbitRoot, 'scripts', 'coverage-baseline.json');
 const update = process.argv.includes('--update');
 
+// 最后一批拆分的 91 个 TS/TSX 文件中，90 个已纳入覆盖率目标；
+// src/pages/schedule/scheduleRightRailTypes.ts 仅为纯类型声明，不产生可执行覆盖率。
 const targetFiles = [
   'src/modules/punch/punch-card-engine.ts',
   'src/modules/punch/cards/applyAction.ts',
@@ -190,6 +192,57 @@ const targetFiles = [
   'src/services/orbitServerRealtime.ts',
   'src/services/punchApi.ts',
   'src/services/punchApiHelpers.ts',
+  'electron/doc/localDocHost.ts',
+  'electron/doc/localDocHostMethods.ts',
+  'electron/updater/releaseUpdater.ts',
+  'electron/updater/releaseUpdaterMethods.ts',
+  'src/app/App.tsx',
+  'src/app/AppAppPart1.tsx',
+  'src/app/AppAppPart2.tsx',
+  'src/pages/captain-admin/MailComposeView.tsx',
+  'src/pages/captain-admin/MailFormattingToolbar.tsx',
+  'src/pages/captain-admin/MailRichEditor.tsx',
+  'src/pages/captain-admin/MailRichEditorHelpers.tsx',
+  'src/pages/captain-admin/MailSubjectChipEditor.tsx',
+  'src/pages/captain-admin/MailVariableField.tsx',
+  'src/pages/floating-ball/index.tsx',
+  'src/pages/floating-ball/indexFloatingBallPagePart1.tsx',
+  'src/pages/floating-ball/indexFloatingBallPagePart2.tsx',
+  'src/pages/hub/index.tsx',
+  'src/pages/hub/indexHubWorkspacePart1.tsx',
+  'src/pages/hub/indexHubWorkspacePart2.tsx',
+  'src/pages/hub/indexHubWorkspacePart3.tsx',
+  'src/pages/hub/indexHubWorkspacePart4.tsx',
+  'src/pages/inbox/inboxChannels.tsx',
+  'src/pages/inbox/index.tsx',
+  'src/pages/inbox/indexInboxContentPart1.tsx',
+  'src/pages/inbox/indexInboxContentPart2.tsx',
+  'src/pages/punch-cards/index.tsx',
+  'src/pages/punch-cards/indexPunchCardsPagePart1.tsx',
+  'src/pages/punch-today/GlyphEmber.tsx',
+  'src/pages/punch-today/HomeWidgetCards.tsx',
+  'src/pages/punch-today/glyphEmberController.ts',
+  'src/pages/punch-today/glyphEmberMath.ts',
+  'src/pages/punch-today/index.tsx',
+  'src/pages/punch-today/indexPunchTodayPagePart1.tsx',
+  'src/pages/punch-today/indexPunchTodayPagePart2.tsx',
+  'src/pages/punch-today/widgets/DutyRosterWidget.tsx',
+  'src/pages/punch-today/widgets/FocusReminderWidget.tsx',
+  'src/pages/schedule/CalendarItemDialogs.tsx',
+  'src/pages/schedule/CalendarItemDialogsEventTaskEditorDialogPart1.tsx',
+  'src/pages/schedule/CalendarItemDialogsEventTaskEditorDialogPart2.tsx',
+  'src/pages/schedule/CalendarItemDialogsEventTaskEditorDialogPart3.tsx',
+  'src/pages/schedule/CalendarItemDialogsEventTaskEditorDialogPart4.tsx',
+  'src/pages/schedule/ScheduleManageDialogs.tsx',
+  'src/pages/schedule/ScheduleRightRail.tsx',
+  'src/pages/schedule/calendarCategoryDialog.tsx',
+  'src/pages/schedule/index.tsx',
+  'src/pages/schedule/indexSchedulePagePart1.tsx',
+  'src/pages/schedule/indexSchedulePagePart2.tsx',
+  'src/pages/schedule/indexSchedulePagePart3.tsx',
+  'src/pages/schedule/indexSchedulePagePart4.tsx',
+  'src/pages/schedule/manageDialogs/CourseListDialog.tsx',
+  'src/pages/schedule/manageDialogs/TimetableEditorDialog.tsx',
 ];
 
 function normalizeCoveragePath(file, cwd) {
@@ -269,7 +322,7 @@ function addLineHashes(entry, relPath) {
 
 const coverageGroups = [
   { cwd: serverDir, args: ['test', 'specs/', '--coverage'] },
-  { cwd: orbitRoot, args: ['test', '--isolate', 'test/differential/', '--coverage'] },
+  { cwd: orbitRoot, args: ['test', '--isolate', 'test/', '--coverage'] },
 ];
 
 const actualAll = new Map();
@@ -289,7 +342,7 @@ for (const file of targetFiles) {
 if (update) {
   const baseline = {
     note: '由 node scripts/check-coverage.mjs --update 生成；目标文件覆盖率只降不升，未覆盖行集合不得新增（棘轮门禁）。',
-    command: 'bun test specs/ --coverage',
+    command: 'bun test specs/ --coverage && bun test --isolate test/ --coverage',
     files: Object.fromEntries(
       targetFiles.map((file) => [file, addLineHashes(actual[file], file)]),
     ),

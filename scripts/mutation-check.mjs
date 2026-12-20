@@ -254,6 +254,8 @@ process.on('uncaughtException', (error) => {
   process.exit(1);
 });
 process.on('exit', restoreActiveMutation);
+// spawnSync 阻塞事件循环；每步之间让出事件循环，保证 SIGINT/SIGTERM 处理器能及时执行。
+const yieldToEventLoop = () => new Promise((resolve) => setImmediate(resolve));
 
 function runTestCommand(mutation) {
   const runCwd = mutation.runner === 'root' ? orbitRoot : serverDir;
@@ -328,6 +330,7 @@ for (const mutation of mutations) {
     seenBaselineKeys.add(key);
     assertBaselineGreen(mutation);
     console.log(`✅ 未变异基线通过：${key}`);
+    await yieldToEventLoop();
   }
 }
 
@@ -363,6 +366,7 @@ for (const mutation of mutations) {
   } finally {
     restoreActiveMutation();
   }
+  await yieldToEventLoop();
   const killed = result.status === 'killed';
   results.push({
     file: mutation.file,
