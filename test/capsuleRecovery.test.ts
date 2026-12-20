@@ -290,7 +290,7 @@ test('原生恢复页显示下载进度、重试、升级与显式远端入口�
     expect(browser).toHaveBeenCalledTimes(1);
     await update({ capsuleUpgrade: true, capsuleRemoteAllowed: false });
     expect(page.el.textContent).not.toContain('在浏览器中打开');
-    await click('检查更新 Orbit');
+    await click('检查 Orbit 更新');
     expect(upgrade).toHaveBeenCalledTimes(1);
   } finally {
     await page.unmount();

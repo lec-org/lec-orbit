@@ -390,7 +390,7 @@ export class AnnouncementsService {
       await this.notifications.createAndPush({
         sourceApp: 'orbit',
         eventType: NotificationKind.AnnouncementRemind,
-        title: '队长提醒查阅公告',
+        title: '公告阅读提醒',
         body: `${user.displayName} 提醒你阅读公告《${ann.title}》`,
         payload: { announcementId: id, title: ann.title },
         targetUserId: row.userId,

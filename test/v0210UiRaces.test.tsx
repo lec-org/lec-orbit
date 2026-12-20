@@ -310,7 +310,8 @@ test('InboxPage 切号立即隔离私密通知详情，并防御公告回执乱�
       });
       await flush();
     });
-    expect(document.body.textContent).toContain('2 人已读，1 人未读');
+    const receiptTabs = [...document.querySelectorAll('[role="dialog"] [role="tab"]')];
+    expect(receiptTabs.map((tab) => tab.textContent?.trim())).toEqual(['已读 (2)', '未读 (1)']);
     expect(document.body.textContent).not.toContain('未读成员甲');
 
     const remindBtn = [...document.body.querySelectorAll('button')].find((b) =>
