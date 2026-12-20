@@ -552,7 +552,7 @@ const appMock = Object.assign(appEmitter, {
     world.trace.push(['app.getPath', name]);
     return name === 'userData' ? world.userDataDir : '/tmp';
   },
-  getAppPath: () => process.cwd(),
+  getAppPath: () => path.resolve(import.meta.dir, '../..'),
   getVersion: () => '0.2.11-test',
   requestSingleInstanceLock: () => {
     world.trace.push(['app.requestSingleInstanceLock']);
