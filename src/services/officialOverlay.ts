@@ -17,47 +17,31 @@ export function officialRelease(appId: OfficialOverlayId, detail: MiniAppDetail)
   return target.data;
 }
 
-async function lookup(appId: OfficialOverlayId) {
-  const { auth, authEpoch } = useOrbitStore.getState();
-  if (!auth.authenticated) throw new Error('请先登录 Orbit');
-  const hub = getOrbitClient().hub;
-  const [installed, runtime, detail] = await Promise.all([
-    hub.listInstalled(), hub.getRuntimeSnapshot(),
-    orbitServerApi.getMiniApp(appId).then(value => ({ value }), (error: unknown) => ({
-      reason: error instanceof OrbitHttpError && error.status === 404 ? '官方版本暂未上架' : '无法检查版本，请联网重试',
-    })),
-  ]);
-  if (authEpoch !== useOrbitStore.getState().authEpoch) throw new Error('账号已切换');
-  const local = installed.find(a => a.appId === appId);
-  const instance = runtime.apps.find(a => a.appId === appId);
-  const status: {
-    installedVersion?: string; running: boolean; needsUpdate: boolean; availableVersion?: string; reason?: string;
-  } = {
-    installedVersion: local?.version, running: instance?.mode === 'overlay', needsUpdate: false,
-  };
-  if (instance && !status.running) status.reason = '请先关闭同名调试应用';
-  else if ('reason' in detail) status.reason = detail.reason;
-  else {
-    try {
-      const target = officialRelease(appId, detail.value);
-      const release = target.remoteBundle!;
-      status.availableVersion = release.version;
-      status.needsUpdate = !!local && (release.version !== local.version ||
-        release.bundleSha256.toLowerCase() !== local.sha256.toLowerCase());
-      return { status, target };
-    } catch (error) {
-      status.reason = error instanceof Error ? error.message : '版本信息无效';
-    }
-  }
-  return { status, target: undefined };
+export async function getOfficialRelease(appId: OfficialOverlayId) {
+  const detail = await orbitServerApi.getMiniApp(appId).catch((error: unknown) => {
+    const status = error instanceof OrbitHttpError ? error.status : undefined;
+    if (status === 401) throw new Error('登录已失效，请重新登录');
+    if (status === 403) throw new Error('当前账号无权访问该应用，请联系管理员');
+    if (status === 404) throw new Error('官方版本暂未上架');
+    if (status && status >= 500) throw new Error('服务暂不可用，请稍后重试');
+    if (status) throw new Error('无法检查版本，请稍后重试');
+    throw new Error('无法连接服务器，请检查网络后重试');
+  });
+  return officialRelease(appId, detail);
 }
 
 export async function getOfficialStatus(appId: OfficialOverlayId) {
-  return (await lookup(appId)).status;
+  const hub = getOrbitClient().hub;
+  const [installed, runtime] = await Promise.all([hub.listInstalled(), hub.getRuntimeSnapshot()]);
+  const local = installed.find(a => a.appId === appId);
+  const instance = runtime.apps.find(a => a.appId === appId);
+  const phase = !instance ? 'stopped' : instance.mode !== 'overlay' ? 'blocked'
+    : instance.error ? 'failed' : instance.loading ? 'loading' : 'running';
+  return { installedVersion: local?.version, installedSha256: local?.sha256, phase } as const;
 }
 
 const pending = new Set<OfficialOverlayId>();
-async function change(appId: OfficialOverlayId, operation: 'start' | 'stop' | 'uninstall') {
+async function change(appId: OfficialOverlayId, operation: 'start' | 'stop' | 'reload' | 'uninstall') {
   if (pending.has(appId)) throw new Error('正在处理，请稍候');
   const { authEpoch, auth } = useOrbitStore.getState();
   if (!auth.authenticated) throw new Error('请先登录 Orbit');
@@ -65,10 +49,10 @@ async function change(appId: OfficialOverlayId, operation: 'start' | 'stop' | 'u
   try {
     const hub = getOrbitClient().hub;
     if (operation === 'start') {
-      const { target, status } = await lookup(appId);
-      if (!target) throw new Error(status.reason);
+      const [target, status] = await Promise.all([getOfficialRelease(appId), getOfficialStatus(appId)]);
       if (authEpoch !== useOrbitStore.getState().authEpoch) throw new Error('账号已切换');
-      if (status.running) throw new Error('请先停止运行中的应用');
+      if (status.phase === 'blocked') throw new Error('请先关闭同名调试应用');
+      if (status.phase !== 'stopped') throw new Error('请先停止运行中的应用');
       await hub.launch(target);
     } else {
       const runtime = await hub.getRuntimeSnapshot();
@@ -77,7 +61,9 @@ async function change(appId: OfficialOverlayId, operation: 'start' | 'stop' | 'u
       if (instance && instance.mode !== 'overlay') throw new Error('请先关闭同名调试应用');
       if (operation === 'uninstall' && instance) throw new Error('应用正在运行，请先停止再卸载');
       if (operation === 'uninstall') await hub.uninstall(appId);
-      else if (instance) await hub.close(appId);
+      else if (operation === 'reload') {
+        if (instance?.error) await hub.reload(appId);
+      } else if (instance) await hub.close(appId);
     }
     if (authEpoch === useOrbitStore.getState().authEpoch) await useOrbitStore.getState().refreshHubLocal();
   } finally {
@@ -87,4 +73,5 @@ async function change(appId: OfficialOverlayId, operation: 'start' | 'stop' | 'u
 
 export const startOfficial = (id: OfficialOverlayId) => change(id, 'start');
 export const stopOfficial = (id: OfficialOverlayId) => change(id, 'stop');
+export const reloadOfficial = (id: OfficialOverlayId) => change(id, 'reload');
 export const uninstallOfficial = (id: OfficialOverlayId) => change(id, 'uninstall');

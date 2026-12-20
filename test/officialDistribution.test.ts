@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:test';
 import { setupDom } from './helpers/queryDom';
 import { member } from './helpers/orbitQueries';
-import { getOfficialStatus, officialRelease, startOfficial, stopOfficial, uninstallOfficial } from '@/services/officialOverlay';
+import { getOfficialRelease, getOfficialStatus, officialRelease, startOfficial, stopOfficial, uninstallOfficial } from '@/services/officialOverlay';
+import { OrbitHttpError } from '@/services/dutySync';
 import { orbitServerApi } from '@/services/orbitServerApi';
 import { useOrbitStore } from '@/stores/useOrbitStore';
 import type { MiniAppDetail } from '@shared/miniapp';
@@ -43,7 +44,7 @@ test('拒绝预览、未审核和同名错误清单', () => {
 
 test('管理员回滚后按当前已上架摘要启动，保留更高版本号不会阻挡回滚', async () => {
   spyOn(orbitServerApi, 'getMiniApp').mockResolvedValue(detail);
-  expect((await getOfficialStatus(id)).needsUpdate).toBe(true);
+  expect((await getOfficialStatus(id)).installedVersion).toBe('0.4.0');
   await startOfficial(id);
   expect(launch).toHaveBeenCalledWith(expect.objectContaining({ appId: id, mode: 'overlay',
     remoteBundle: expect.objectContaining({ version: '0.3.1', bundleSha256: release.bundleSha256 }) }));
@@ -62,11 +63,21 @@ test('检查期间切号和重复操作不会触发安装', async () => {
 
 test('服务离线时能停止和卸载本地应用', async () => {
   running = true;
-  spyOn(orbitServerApi, 'getMiniApp').mockRejectedValue(new Error('offline'));
-  expect((await getOfficialStatus(id)).running).toBe(true);
+  const lookup = spyOn(orbitServerApi, 'getMiniApp').mockRejectedValue(new Error('offline'));
+  expect((await getOfficialStatus(id)).phase).toBe('running');
   await stopOfficial(id);
   expect(close).toHaveBeenCalledWith(id);
   running = false;
   await uninstallOfficial(id);
   expect(uninstall).toHaveBeenCalledWith(id);
+  expect(lookup).not.toHaveBeenCalled();
+});
+
+test('版本检查区分登录、访问权限、未上架、服务异常和断网', async () => {
+  const lookup = spyOn(orbitServerApi, 'getMiniApp');
+  for (const [code, message] of [[401, '重新登录'], [403, '无权访问'], [404, '暂未上架'],
+    [503, '服务暂不可用'], [undefined, '检查网络']] as const) {
+    lookup.mockRejectedValueOnce(new OrbitHttpError('request failed', code));
+    await expect(getOfficialRelease(id)).rejects.toThrow(message);
+  }
 });
