@@ -22,7 +22,7 @@ jobs:
           node-version: 22
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: latest
+          bun-version: 1.4.4
       - name: 安装根依赖
         run: bun install --frozen-lockfile
       - name: 类型检查（渲染层 / 共享类型）
@@ -66,7 +66,7 @@ jobs:
           node-version: 22
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: latest
+          bun-version: 1.4.4
       - name: 安装根与服务端依赖
         run: |
           bun install --frozen-lockfile
@@ -105,7 +105,7 @@ jobs:
           node-version: 22
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: latest
+          bun-version: 1.4.4
       - name: 仅使用 server 锁文件独立安装并类型检查
         working-directory: server
         run: |

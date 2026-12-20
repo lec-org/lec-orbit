@@ -49,7 +49,7 @@ class PackFiles {
     this.files.set(name, data);
   }
 
-  describe(revision = String(Date.now())): InstalledPetPackSummary {
+  describe(revision = nextRevision()): InstalledPetPackSummary {
     const json = this.files.get('pet.json');
     if (!json) throw new Error('未找到 pet.json');
     const manifest = OrbitPetPackManifestSchema.parse(JSON.parse(json.toString('utf8')));
@@ -75,6 +75,13 @@ class PackFiles {
       compatibilityNote: type === 'sandbox' && !sandboxEntryUrl ? '缺少 HTML 入口，使用静态图片。' : undefined,
     };
   }
+}
+
+let lastRevisionMs = 0;
+function nextRevision(): string {
+  const now = Date.now();
+  lastRevisionMs = Math.max(now, lastRevisionMs + 1);
+  return String(lastRevisionMs);
 }
 
 const IGNORED_DIRECTORY_ENTRIES = new Set(['.DS_Store', 'Thumbs.db', '__MACOSX']);

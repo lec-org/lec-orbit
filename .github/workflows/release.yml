@@ -126,7 +126,7 @@ jobs:
           node-version: 22
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: latest
+          bun-version: 1.4.4
       - name: 安装依赖并校验 TypeScript 与单元测试
         working-directory: apps/lec-orbit
         run: |
@@ -226,7 +226,7 @@ jobs:
       - name: 安装 Bun
         uses: oven-sh/setup-bun@v2
         with:
-          bun-version: latest
+          bun-version: 1.4.4
       - name: 安装依赖
         working-directory: apps/lec-orbit
         run: bun install --frozen-lockfile
