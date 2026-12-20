@@ -316,6 +316,23 @@ app.whenReady().then(async () => {
     assert.equal(await next.executeJavaScript('typeof window.orbitSDK.floating.getState'), 'function');
     assert(!next.isCrashed());
     assert.equal(await next.executeJavaScript('document.querySelector("#hydration").value'), 250);
+    // UTC-12 and UTC+14 always have different local dates, regardless of test time.
+    next.debugger.attach();
+    const zone = (timezoneId: string) => next.debugger.sendCommand('Emulation.setTimezoneOverride', { timezoneId });
+    await zone('Etc/GMT+12');
+    const saved = await next.executeJavaScript(`document.querySelector('#healthToggle').click();
+      document.querySelector('#stand').click(); localStorage.getItem('orbit.health.v1')`);
+    await zone('Pacific/Kiritimati');
+    await next.executeJavaScript('document.querySelector("#undo").click()');
+    assert.equal(await next.executeJavaScript('document.querySelector("#status").textContent'), '今天暂无可撤销记录');
+    assert.equal(await next.executeJavaScript('localStorage.getItem("orbit.health.v1")'), saved);
+    await next.executeJavaScript('document.querySelector("#drink").click()');
+    assert.equal(await next.executeJavaScript('document.querySelector("#hydration").value'), 250);
+    await zone('Etc/GMT+12');
+    await next.executeJavaScript('window.dispatchEvent(new Event("focus"))');
+    assert.equal(await next.executeJavaScript('document.querySelector("#hydration").value'), 0);
+    assert(await next.executeJavaScript('document.querySelector("#undo").disabled'));
+    next.debugger.detach();
   }
   manager.closeOverlays();
   assert(win.isDestroyed());
