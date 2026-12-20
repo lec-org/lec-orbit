@@ -3357,6 +3357,143 @@
         277,
         278
       ]
+    },
+    "src/stores/useOrbitStore.ts": {
+      "functions": 100,
+      "lines": 100,
+      "uncoveredLines": []
+    },
+    "src/stores/useOrbitStore/auth.ts": {
+      "functions": 100,
+      "lines": 97.52,
+      "uncoveredLines": [
+        44,
+        45,
+        46
+      ]
+    },
+    "src/stores/useOrbitStore/blog.ts": {
+      "functions": 72.22,
+      "lines": 100,
+      "uncoveredLines": []
+    },
+    "src/stores/useOrbitStore/hub.ts": {
+      "functions": 80,
+      "lines": 98.04,
+      "uncoveredLines": [
+        32
+      ]
+    },
+    "src/stores/useOrbitStore/nav.ts": {
+      "functions": 100,
+      "lines": 100,
+      "uncoveredLines": []
+    },
+    "src/stores/useOrbitStore/punch.ts": {
+      "functions": 95.24,
+      "lines": 96.03,
+      "uncoveredLines": [
+        83,
+        274,
+        275,
+        276,
+        278,
+        279,
+        280,
+        281,
+        282,
+        298,
+        299
+      ]
+    },
+    "src/stores/useOrbitStore/realtime.ts": {
+      "functions": 76.47,
+      "lines": 98.99,
+      "uncoveredLines": [
+        290,
+        296,
+        309
+      ]
+    },
+    "src/stores/useOrbitStore/runtime.ts": {
+      "functions": 94.44,
+      "lines": 92.47,
+      "uncoveredLines": [
+        74,
+        75,
+        81,
+        82,
+        83,
+        84,
+        154,
+        155,
+        156,
+        191,
+        192
+      ]
+    },
+    "src/stores/useOrbitStore/sessionNav.ts": {
+      "functions": 100,
+      "lines": 97.62,
+      "uncoveredLines": [
+        69
+      ]
+    },
+    "src/stores/useOrbitStore/startup.ts": {
+      "functions": 66.67,
+      "lines": 85.19,
+      "uncoveredLines": [
+        58,
+        61,
+        76,
+        77,
+        78,
+        79,
+        80,
+        81,
+        82,
+        83,
+        84,
+        85
+      ]
+    },
+    "src/stores/useOrbitStore/store.ts": {
+      "functions": 100,
+      "lines": 100,
+      "uncoveredLines": []
+    },
+    "src/stores/useOrbitStore/sync.ts": {
+      "functions": 100,
+      "lines": 91.3,
+      "uncoveredLines": [
+        22,
+        71,
+        125,
+        126,
+        127,
+        128,
+        129,
+        130,
+        134,
+        135,
+        136,
+        137,
+        138,
+        139
+      ]
+    },
+    "src/stores/useOrbitStore/titles.ts": {
+      "functions": 100,
+      "lines": 100,
+      "uncoveredLines": []
+    },
+    "src/stores/useOrbitStore/ui.ts": {
+      "functions": 100,
+      "lines": 97.44,
+      "uncoveredLines": [
+        61,
+        62
+      ]
     }
   }
 }

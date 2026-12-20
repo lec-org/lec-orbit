@@ -50,7 +50,6 @@
     "src/shared/homeWidgets.ts": 834,
     "src/shared/mailTemplates.ts": 1406,
     "src/shared/punch.ts": 1150,
-    "src/shared/schedule.ts": 1029,
-    "src/stores/useOrbitStore.ts": 1949
+    "src/shared/schedule.ts": 1029
   }
 }

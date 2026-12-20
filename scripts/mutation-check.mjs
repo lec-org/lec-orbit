@@ -46,6 +46,18 @@ const MAIN_STATE = 'electron/main/state.ts';
 const MAIN_QUICK_PUNCH = 'electron/main/quickPunch.ts';
 const MAIN_DOC_IPC = 'electron/main/docIpc.ts';
 const MAIN_SYSTEM_IPC = 'electron/main/systemIpc.ts';
+const ORBIT_STORE_RUNTIME = 'src/stores/useOrbitStore/runtime.ts';
+const ORBIT_STORE_SESSION_NAV = 'src/stores/useOrbitStore/sessionNav.ts';
+const ORBIT_STORE_STARTUP = 'src/stores/useOrbitStore/startup.ts';
+const ORBIT_STORE_NAV = 'src/stores/useOrbitStore/nav.ts';
+const ORBIT_STORE_AUTH = 'src/stores/useOrbitStore/auth.ts';
+const ORBIT_STORE_BLOG = 'src/stores/useOrbitStore/blog.ts';
+const ORBIT_STORE_HUB = 'src/stores/useOrbitStore/hub.ts';
+const ORBIT_STORE_UI = 'src/stores/useOrbitStore/ui.ts';
+const ORBIT_STORE_PUNCH = 'src/stores/useOrbitStore/punch.ts';
+const ORBIT_STORE_SYNC = 'src/stores/useOrbitStore/sync.ts';
+const ORBIT_STORE_REALTIME = 'src/stores/useOrbitStore/realtime.ts';
+const ORBIT_STORE_TITLES = 'src/stores/useOrbitStore/titles.ts';
 
 const mutations = [
   // punch-card-engine
@@ -100,6 +112,18 @@ const mutations = [
   { runner: 'root', testFile: 'test/differential/main.diff.test.ts', file: MAIN_QUICK_PUNCH, label: '未登录快捷打卡提示被改写', find: "return { ok: false, message: '请先在主窗口登录。' };", replace: "return { ok: false, message: 'wrong' };" },
   { runner: 'root', testFile: 'test/differential/main.diff.test.ts', file: MAIN_DOC_IPC, label: 'doc deactivate 误调 activateDoc', find: "handle('deactivate', () => state.windowManager.deactivateDoc());", replace: "handle('deactivate', () => state.windowManager.activateDoc());" },
   { runner: 'root', testFile: 'test/differential/main.diff.test.ts', file: MAIN_SYSTEM_IPC, label: 'storage:setCache 误清空 scope', find: 'state.localDb.setCache(currentScopeKey(), payload.key, payload.value);', replace: 'state.localDb.clearScope(currentScopeKey());' },
+  { runner: 'root', testFile: 'test/differential/useOrbitStore.diff.test.ts', file: ORBIT_STORE_RUNTIME, label: 'selectAccountScope 代际偏移', find: 'return accountScope(state.auth, state.authEpoch);', replace: 'return accountScope(state.auth, state.authEpoch + 1);' },
+  { runner: 'root', testFile: 'test/differential/useOrbitStore.diff.test.ts', file: ORBIT_STORE_SESSION_NAV, label: 'readSessionNavState 默认页错误', find: 'activeTab: OrbitNavKey.PunchToday,', replace: 'activeTab: OrbitNavKey.Doc,' },
+  { runner: 'root', testFile: 'test/differential/useOrbitStore.diff.test.ts', file: ORBIT_STORE_STARTUP, label: 'bootstrap 未登录不弹登录框', find: 'loginModalOpen: !auth.authenticated,', replace: 'loginModalOpen: false,' },
+  { runner: 'root', testFile: 'test/differential/useOrbitStore.diff.test.ts', file: ORBIT_STORE_NAV, label: 'setActiveTab 切页不生效', find: 'set({ activeTab: tab, settingsCategory });', replace: 'set({ activeTab: OrbitNavKey.PunchToday, settingsCategory });' },
+  { runner: 'root', testFile: 'test/differential/useOrbitStore.diff.test.ts', file: ORBIT_STORE_AUTH, label: 'setAuthState 已登录仍显示登录框', find: 'set({ auth: syncPermissions(auth, epoch), permissionsRetryNeeded: false, authEpoch: epoch, loginModalOpen: !auth.authenticated });', replace: 'set({ auth: syncPermissions(auth, epoch), permissionsRetryNeeded: false, authEpoch: epoch, loginModalOpen: true });' },
+  { runner: 'root', testFile: 'test/differential/useOrbitStore.diff.test.ts', file: ORBIT_STORE_BLOG, label: 'setMyBlog 忽略代际校验', find: 'if (expectedEpoch === undefined || expectedEpoch === get().authEpoch) set({ myBlog });', replace: 'if (true) set({ myBlog });' },
+  { runner: 'root', testFile: 'test/differential/useOrbitStore.diff.test.ts', file: ORBIT_STORE_HUB, label: 'refreshHubData 丢弃在线排行', find: 'if (request === runtime.hubOverviewRequest && stillOnHub()) set({ hubLeaderboard: board.items });', replace: 'if (request === runtime.hubOverviewRequest && stillOnHub()) set({ hubLeaderboard: [] });' },
+  { runner: 'root', testFile: 'test/differential/useOrbitStore.diff.test.ts', file: ORBIT_STORE_UI, label: 'dismissUpdateBanner 不隐藏横幅', find: 'dismissUpdateBanner: () => set({ updateBannerDismissed: true }),', replace: 'dismissUpdateBanner: () => set({ updateBannerDismissed: false }),' },
+  { runner: 'root', testFile: 'test/differential/useOrbitStore.diff.test.ts', file: ORBIT_STORE_PUNCH, label: 'submitFloatingPunch 方向判断取反', find: "const checkedIn = action === 'checkIn';", replace: "const checkedIn = action === 'checkOut';" },
+  { runner: 'root', testFile: 'test/differential/useOrbitStore.diff.test.ts', file: ORBIT_STORE_SYNC, label: '心跳环境未命中不累计', find: 'runtime.consecutiveEnvMisses += 1;', replace: 'runtime.consecutiveEnvMisses = 0;' },
+  { runner: 'root', testFile: 'test/differential/useOrbitStore.diff.test.ts', file: ORBIT_STORE_REALTIME, label: 'denyHubRoomInvite 状态写错', find: '? { ...n, actionStatus: ApprovalState.Denied, isRead: true } : n,', replace: '? { ...n, actionStatus: ApprovalState.Approved, isRead: true } : n,' },
+  { runner: 'root', testFile: 'test/differential/useOrbitStore.diff.test.ts', file: ORBIT_STORE_TITLES, label: 'ackNotification Toast 标题被改写', find: "notifyToast({ tone: 'success', title: '已标记为已读' });", replace: "notifyToast({ tone: 'success', title: '已读' });" },
 ];
 
 const cache = new Map();

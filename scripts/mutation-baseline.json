@@ -1,7 +1,7 @@
 {
   "note": "由 node scripts/mutation-check.mjs 生成的变异测试基线；所有变异必须被差分测试杀死。",
-  "total": 49,
-  "killed": 49,
+  "total": 61,
+  "killed": 61,
   "survived": [],
   "results": [
     {
@@ -247,6 +247,66 @@
     {
       "file": "electron/main/systemIpc.ts",
       "label": "storage:setCache 误清空 scope",
+      "killed": true
+    },
+    {
+      "file": "src/stores/useOrbitStore/runtime.ts",
+      "label": "selectAccountScope 代际偏移",
+      "killed": true
+    },
+    {
+      "file": "src/stores/useOrbitStore/sessionNav.ts",
+      "label": "readSessionNavState 默认页错误",
+      "killed": true
+    },
+    {
+      "file": "src/stores/useOrbitStore/startup.ts",
+      "label": "bootstrap 未登录不弹登录框",
+      "killed": true
+    },
+    {
+      "file": "src/stores/useOrbitStore/nav.ts",
+      "label": "setActiveTab 切页不生效",
+      "killed": true
+    },
+    {
+      "file": "src/stores/useOrbitStore/auth.ts",
+      "label": "setAuthState 已登录仍显示登录框",
+      "killed": true
+    },
+    {
+      "file": "src/stores/useOrbitStore/blog.ts",
+      "label": "setMyBlog 忽略代际校验",
+      "killed": true
+    },
+    {
+      "file": "src/stores/useOrbitStore/hub.ts",
+      "label": "refreshHubData 丢弃在线排行",
+      "killed": true
+    },
+    {
+      "file": "src/stores/useOrbitStore/ui.ts",
+      "label": "dismissUpdateBanner 不隐藏横幅",
+      "killed": true
+    },
+    {
+      "file": "src/stores/useOrbitStore/punch.ts",
+      "label": "submitFloatingPunch 方向判断取反",
+      "killed": true
+    },
+    {
+      "file": "src/stores/useOrbitStore/sync.ts",
+      "label": "心跳环境未命中不累计",
+      "killed": true
+    },
+    {
+      "file": "src/stores/useOrbitStore/realtime.ts",
+      "label": "denyHubRoomInvite 状态写错",
+      "killed": true
+    },
+    {
+      "file": "src/stores/useOrbitStore/titles.ts",
+      "label": "ackNotification Toast 标题被改写",
       "killed": true
     }
   ]

@@ -95,6 +95,20 @@ const targetFiles = [
   'electron/main/startup.ts',
   'electron/main/state.ts',
   'electron/main/systemIpc.ts',
+  'src/stores/useOrbitStore.ts',
+  'src/stores/useOrbitStore/auth.ts',
+  'src/stores/useOrbitStore/blog.ts',
+  'src/stores/useOrbitStore/hub.ts',
+  'src/stores/useOrbitStore/nav.ts',
+  'src/stores/useOrbitStore/punch.ts',
+  'src/stores/useOrbitStore/realtime.ts',
+  'src/stores/useOrbitStore/runtime.ts',
+  'src/stores/useOrbitStore/sessionNav.ts',
+  'src/stores/useOrbitStore/startup.ts',
+  'src/stores/useOrbitStore/store.ts',
+  'src/stores/useOrbitStore/sync.ts',
+  'src/stores/useOrbitStore/titles.ts',
+  'src/stores/useOrbitStore/ui.ts',
 ];
 
 function parseCoverageTable(stdout) {
