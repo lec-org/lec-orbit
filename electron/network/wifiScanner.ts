@@ -339,7 +339,7 @@ export function interpretMacScanPayload(
     if (parsed.reason === 'wifi_powered_off') {
       return {
         samples: [],
-        error: 'Mac 的 Wi-Fi 开关当前已关闭，请开启 Wi-Fi 后重试。',
+        error: 'Mac 的 Wi-Fi 已关闭，请开启后重试。',
       };
     }
     return {
@@ -416,7 +416,7 @@ export function formatWifiExecError(platformLabel: string, err: unknown): string
   const rawMessage = err instanceof Error ? err.message : String(err ?? '');
 
   if (e.killed || e.signal === 'SIGTERM' || e.signal === 'SIGKILL' || e.code === 'ETIMEDOUT') {
-    return `${platformLabel} Wi-Fi 环境检测超时，请稍后重试或确认 Wi-Fi 开关已开启。`;
+    return `${platformLabel} Wi-Fi 检测超时，请确认 Wi-Fi 已开启后重试。`;
   }
 
   if (e.code === 'ENOENT') {
@@ -487,7 +487,7 @@ async function scanWindowsNetshOnce(): Promise<SinglePassResult> {
     if (/no wireless interface|没有无线接口|powered down|已关闭/i.test(combined)) {
       return {
         samples: [],
-        error: '未检测到开启状态的 Wi-Fi 网卡，请打开本机 Wi-Fi 开关（无需连接任何热点）后重试。',
+        error: '未检测到已开启的 Wi-Fi 网卡。请打开 Wi-Fi 后重试，无需连接热点。',
       };
     }
     return {
@@ -630,7 +630,7 @@ async function scanLinuxOnce(force: boolean): Promise<SinglePassResult> {
     if (samples.length === 0) {
       return {
         samples: [],
-        error: '未通过 nmcli 扫描到周边 Wi-Fi 信号，请确认无线网卡已开启。',
+        error: '未检测到附近的 Wi-Fi 信号，请确认无线网卡已开启。',
       };
     }
     return { samples };

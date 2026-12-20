@@ -1071,8 +1071,8 @@ export const useOrbitStore = create<OrbitStoreState>((set, get) => ({
         if (authExpiredErr) {
           notifyToast({
             tone: 'error',
-            title: 'LecPunch 鉴权失败（401）',
-            description: authExpiredErr.message || '请重新登录以同步考勤数据与网络策略。',
+            title: '无法验证考勤登录状态',
+            description: authExpiredErr.message || '请重新登录后再同步考勤数据。',
             action: {
               label: '重新登录',
               onClick: () => get().setLoginModalOpen(true),
@@ -1082,7 +1082,7 @@ export const useOrbitStore = create<OrbitStoreState>((set, get) => ({
           const firstErr = rejected[0]?.reason;
           notifyToast({
             tone: 'error',
-            title: '同步 LecPunch 数据失败',
+            title: '同步考勤数据失败',
             description: firstErr instanceof Error ? firstErr.message : '请检查校园网络连接后重试。',
           });
         }
@@ -1138,12 +1138,12 @@ export const useOrbitStore = create<OrbitStoreState>((set, get) => ({
         return isCurrent() && attendance.status === 'fulfilled' && networkStatus.status === 'fulfilled';
       } catch (err) {
         if (!isCurrent()) return false;
-        const msg = err instanceof Error ? err.message : '拉取 LecPunch 数据失败。';
+        const msg = err instanceof Error ? err.message : '无法加载考勤数据。';
         set({ punchLoading: false, punchError: msg });
         notifyToast({
           tone: 'error',
-          title: '拉取 LecPunch 数据失败',
-          description: msg,
+          title: '无法加载考勤数据',
+          description: err instanceof Error ? err.message : undefined,
         });
         return false;
       }
@@ -1467,7 +1467,6 @@ export const useOrbitStore = create<OrbitStoreState>((set, get) => ({
                     notifyToast({
                       tone: 'info',
                       title: '当前已签退',
-                      description: '无需重复签退。',
                     });
                     return;
                   }
@@ -1476,7 +1475,6 @@ export const useOrbitStore = create<OrbitStoreState>((set, get) => ({
                       notifyToast({
                         tone: 'info',
                         title: '当前已签退',
-                        description: result.message,
                       });
                       return;
                     }
@@ -1892,7 +1890,7 @@ export const useOrbitStore = create<OrbitStoreState>((set, get) => ({
       notifyToast({
         tone: 'success',
         title: titleId ? `已佩戴「${activeName ?? '新称号'}」` : '已恢复自动佩戴',
-        description: '你的工作室在岗卡片与团队周榜已同步更新。',
+        description: '此设置适用于工作室在岗卡片和团队周榜。',
       });
       void get().refreshPunchData({ afterWrite: true });
     } catch (err) {
@@ -1914,15 +1912,15 @@ export const useOrbitStore = create<OrbitStoreState>((set, get) => ({
       const targetName = updated.catalog.find((t) => t.id === titleId)?.name ?? '称号';
       notifyToast({
         tone: 'success',
-        title: hidden ? `已关闭「${targetName}」展示` : `已开启「${targetName}」展示`,
-        description: '你的工作室在岗卡片与团队周榜已同步更新。',
+        title: hidden ? `已隐藏「${targetName}」` : `已显示「${targetName}」`,
+        description: '此设置适用于工作室在岗卡片和团队周榜。',
       });
       void get().refreshPunchData({ afterWrite: true });
     } catch (err) {
       if (epoch !== get().authEpoch) return;
       notifyToast({
         tone: 'error',
-        title: '更新称号开关失败',
+        title: '修改称号显示设置失败',
         description: err instanceof Error ? err.message : '请稍后重试。',
       });
     }

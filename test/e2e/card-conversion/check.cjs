@@ -190,7 +190,7 @@ app.whenReady().then(async () => {
   // 已选二档后余额回落至不足时禁用提交并提示，恢复余额后正常携带 boostTier=2 提交
   await js('cardConversion.setWorkshopBalance(3)');
   await wait("workshopButton('确认拆卡 · 4 乐币')?.disabled === true");
-  assert.equal(await js("document.querySelector('[role=dialog][data-open]').textContent.includes('可用乐币 3，二档加成需要 4 乐币')"), true);
+  assert.equal(await js("document.querySelector('[role=dialog][data-open]').textContent.includes('二档加成需要 4 乐币，当前可用 3 乐币')"), true);
   assert.equal(await js("tierRadio('二档').disabled"), false);
   await js('cardConversion.setWorkshopBalance(4)');
   await wait("!workshopButton('确认拆卡 · 4 乐币')?.disabled");

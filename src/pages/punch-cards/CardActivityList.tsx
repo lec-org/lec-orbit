@@ -125,7 +125,7 @@ export function CardActivityList({ events, collection }: Pick<CardGameView, 'eve
   return (
     <Card className={styles.eventsCard}>
       {events.length === 0 ? (
-        <Empty title="暂无卡牌动态" description="抽卡、赠送或使用卡牌后，记录会出现在这里。" />
+        <Empty title="暂无卡牌动态" />
       ) : (
         <ol className={styles.eventList} aria-label="近期卡牌动态">
           {events.map((ev) => {

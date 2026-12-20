@@ -216,7 +216,7 @@ SSID 1 : Lab-502
     expect(ok.samples).toEqual([{ bssid: 'aa:bb:cc:dd:ee:01', ssid: 'LEC-5G', rssi: -52 }]);
 
     const off = interpretMacScanPayload({ ok: false, reason: 'wifi_powered_off' }, true);
-    expect(off.error).toContain('Wi-Fi 开关当前已关闭');
+    expect(off.error).toBe('Mac 的 Wi-Fi 已关闭，请开启后重试。');
 
     const notDet = interpretMacScanPayload(
       {

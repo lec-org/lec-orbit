@@ -96,8 +96,8 @@ function WalletView({ onClose }: { onClose: () => void }) {
         <Statistic size="sm" label="冻结乐币" value={info.frozenCoins} suffix="乐币" />
         <Statistic size="sm" label="累计获得" value={info.lifetimeEarnedCoins} suffix="乐币" />
         <Statistic size="sm" label="本周打卡交易" value={info.weeklyTradeMinutes} suffix="分钟" />
-        <Statistic size="sm" label="本周剩余转入" value={info.quotas.weeklyPunchGainRemaining} suffix="分钟" />
-        <Statistic size="sm" label="本周剩余转出" value={info.quotas.weeklyPunchLossRemaining} suffix="分钟" />
+        <Statistic size="sm" label="本周还可转入" value={info.quotas.weeklyPunchGainRemaining} suffix="分钟" />
+        <Statistic size="sm" label="本周还可转出" value={info.quotas.weeklyPunchLossRemaining} suffix="分钟" />
         <Statistic size="sm" label="今日剩余乐币额度" value={info.quotas.dailyCoinRemaining} suffix="乐币" />
       </div>}</WalletQueryState>
       <SegmentedControl options={sections} value={section} onValueChange={setSection} />

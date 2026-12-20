@@ -122,10 +122,10 @@ app.whenReady().then(async () => {
       assert.match(offline, /成员名片/);
       assert.match(offline, /暂未打卡/, '@guqing 不能借用同名 @another.gu 的在岗状态');
       assert.match(offline, /暂无记录/, '@guqing 不能借用同名 @another.gu 的周榜记录');
-      assert.doesNotMatch(offline, /工作室专注中|本周第/);
+      assert.doesNotMatch(offline, /已签到|本周第/);
       await capture(`profile-${theme}-${width}`);
       await js('window.setActivityAttendance(true)');
-      await wait(`document.querySelector('[role=dialog][data-open]')?.innerText.includes('工作室专注中')`);
+      await wait(`document.querySelector('[role=dialog][data-open]')?.innerText.includes('已签到')`);
       const online = await js(`document.querySelector('[role=dialog]').innerText`);
       assert.match(online, /@guqing/);
       assert.match(online, /已专注 12 分钟/);

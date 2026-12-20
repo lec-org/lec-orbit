@@ -206,7 +206,7 @@ export function parseNativeWlanJson(stdout: string): NativeWlanParseResult {
       return {
         ok: false,
         samples: [],
-        error: '未检测到开启状态的 Wi-Fi 网卡，请打开本机 Wi-Fi 开关（无需连接任何热点）后重试。',
+        error: '未检测到已开启的 Wi-Fi 网卡。请打开 Wi-Fi 后重试，无需连接热点。',
       };
     }
     return { ok: false, samples: [], shouldFallback: true };
