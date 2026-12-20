@@ -1,7 +1,7 @@
 {
   "note": "由 node scripts/mutation-check.mjs 生成的变异测试基线；所有变异必须被差分测试杀死。",
-  "total": 75,
-  "killed": 75,
+  "total": 80,
+  "killed": 80,
   "survived": [],
   "results": [
     {
@@ -377,6 +377,31 @@
     {
       "file": "src/shared/homeWidgets/edit.ts",
       "label": "必选组件可被删除",
+      "killed": true
+    },
+    {
+      "file": "src/pages/punch-growth/index.tsx",
+      "label": "周报草稿防抖时间被拉长",
+      "killed": true
+    },
+    {
+      "file": "src/pages/punch-growth/GrowthDrawerParts.tsx",
+      "label": "历史周下钻标题错误",
+      "killed": true
+    },
+    {
+      "file": "src/pages/punch-growth/GrowthDrawerParts.tsx",
+      "label": "看全部误关闭侧栏",
+      "killed": true
+    },
+    {
+      "file": "src/pages/punch-growth/GrowthTitleCollection.tsx",
+      "label": "升阶规则无法折叠",
+      "killed": true
+    },
+    {
+      "file": "src/pages/punch-growth/GrowthTitleCollection.tsx",
+      "label": "隐藏称号按钮文案颠倒",
       "killed": true
     }
   ]

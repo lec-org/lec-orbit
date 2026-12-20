@@ -54,6 +54,7 @@ node scripts/materialize-legacy.mjs --check    # 只校验不写入
 | `test/differential/useOrbitStore.diff.test.ts`（根目录） | Zustand `useOrbitStore` 旧实现 vs 新实现：mock window.orbit/外部 API/toast/launchHubApp，覆盖 session nav、bootstrap 与账号切换、导航/弹窗/文档/博客/工坊/系统设置、考勤刷新与签到签退/浮窗提交/心跳、称号通知、Orbit 实时事件与房间邀请、权限补齐/恢复登录/登出；对比每步结果、Store 快照与外部调用轨迹 |
 | `test/differential/settingsPage.diff.test.tsx`（根目录） | 设置页 `SettingsPage` 旧实现 vs 新实现：happy-dom 中挂载真实页面与子组件，mock window.orbit/toast，覆盖账号/外观/提醒/桌宠/存储分组切换、桌面偏好的保存与恢复默认、更新检查与下载、头像/改密弹窗校验、未登录入口及 Windows 自启同步；对比每步 DOM、Store 快照与外部调用轨迹 |
 | `test/differential/homeWidgets.diff.test.ts`（根目录） | 首页自由小组件看板引擎 `homeWidgets` 旧实现 vs 新实现：覆盖全部导出 API、预设布局投影、恶意/损坏存档清洗、拖拽缩放添加删除边界，以及固定种子随机编辑序列；对比逐项输出 |
+| `test/differential/punchGrowthPage.diff.test.tsx`（根目录） | 成长与记录页 `PunchGrowthPage` 旧实现 vs 新实现：happy-dom 挂载页面，覆盖打卡明细/称号图鉴/历史考核侧栏、规则折叠、佩戴/显隐/恢复自动、周报防抖保存与提交、成长分段外部跳转；对比 DOM、Store、草稿与调用轨迹 |
 
 覆盖率现状（`bun test specs/ --coverage`）：
 

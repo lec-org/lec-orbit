@@ -71,6 +71,9 @@ const HOME_PRESETS = 'src/shared/homeWidgets/presets.ts';
 const HOME_GEOMETRY = 'src/shared/homeWidgets/geometry.ts';
 const HOME_LAYOUT = 'src/shared/homeWidgets/layout.ts';
 const HOME_EDIT = 'src/shared/homeWidgets/edit.ts';
+const GROWTH_INDEX = 'src/pages/punch-growth/index.tsx';
+const GROWTH_DRAWER = 'src/pages/punch-growth/GrowthDrawerParts.tsx';
+const GROWTH_TITLES = 'src/pages/punch-growth/GrowthTitleCollection.tsx';
 
 const mutations = [
   // punch-card-engine
@@ -151,6 +154,11 @@ const mutations = [
   { runner: 'root', testFile: 'test/differential/homeWidgets.diff.test.ts', file: HOME_GEOMETRY, label: '行高宽高比偏移', find: 'const CELL_ASPECT_RATIO = 0.86;', replace: 'const CELL_ASPECT_RATIO = 0.87;' },
   { runner: 'root', testFile: 'test/differential/homeWidgets.diff.test.ts', file: HOME_LAYOUT, label: '同基准列数快速路径被移除', find: 'if (cols === doc.baseCols) {', replace: 'if (false) {' },
   { runner: 'root', testFile: 'test/differential/homeWidgets.diff.test.ts', file: HOME_EDIT, label: '必选组件可被删除', find: 'if (def?.required) {', replace: 'if (false) {' },
+  { runner: 'root', testFile: 'test/differential/punchGrowthPage.diff.test.tsx', file: GROWTH_INDEX, label: '周报草稿防抖时间被拉长', find: '    }, 600);', replace: '    }, 6000);' },
+  { runner: 'root', testFile: 'test/differential/punchGrowthPage.diff.test.tsx', file: GROWTH_DRAWER, label: '历史周下钻标题错误', find: 'return `${recordWeek} 当周打卡`;', replace: 'return `${recordWeek} 打卡`;' },
+  { runner: 'root', testFile: 'test/differential/punchGrowthPage.diff.test.tsx', file: GROWTH_DRAWER, label: '看全部误关闭侧栏', find: 'onClick={() => onClearFilter()}', replace: 'onClick={() => onClose()}' },
+  { runner: 'root', testFile: 'test/differential/punchGrowthPage.diff.test.tsx', file: GROWTH_TITLES, label: '升阶规则无法折叠', find: 'onClick={() => setTierRulesOpen((v) => !v)}', replace: 'onClick={() => setTierRulesOpen((v) => v)}' },
+  { runner: 'root', testFile: 'test/differential/punchGrowthPage.diff.test.tsx', file: GROWTH_TITLES, label: '隐藏称号按钮文案颠倒', find: "{item.hidden ? '开启展示' : '关闭展示'}", replace: "{item.hidden ? '关闭展示' : '开启展示'}" },
 ];
 
 const cache = new Map();

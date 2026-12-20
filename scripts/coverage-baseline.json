@@ -3703,6 +3703,86 @@
       "functions": 100,
       "lines": 100,
       "uncoveredLines": []
+    },
+    "src/pages/punch-growth/index.tsx": {
+      "functions": 86.21,
+      "lines": 90.34,
+      "uncoveredLines": [
+        112,
+        113,
+        121,
+        148,
+        149,
+        154,
+        155,
+        191,
+        201,
+        202,
+        212,
+        213,
+        214,
+        215,
+        233,
+        234,
+        235,
+        236,
+        237,
+        238,
+        250,
+        260,
+        273,
+        274,
+        275,
+        276,
+        277,
+        293,
+        295,
+        300,
+        304,
+        401,
+        402,
+        403,
+        420,
+        421,
+        422
+      ]
+    },
+    "src/pages/punch-growth/GrowthDrawerParts.tsx": {
+      "functions": 100,
+      "lines": 95.03,
+      "uncoveredLines": [
+        25,
+        26,
+        34,
+        53,
+        54,
+        55,
+        56,
+        139
+      ]
+    },
+    "src/pages/punch-growth/GrowthTitleCollection.tsx": {
+      "functions": 90,
+      "lines": 91.41,
+      "uncoveredLines": [
+        50,
+        51,
+        52,
+        54,
+        55,
+        57,
+        59,
+        60,
+        61,
+        62,
+        70,
+        147,
+        181,
+        199,
+        203,
+        205,
+        212
+      ]
     }
   }
 }

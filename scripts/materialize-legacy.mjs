@@ -66,6 +66,11 @@ const MAPPINGS = [
     out: 'test/differential/legacy/homeWidgets.legacy.ts',
     isolateDeps: true,
   },
+  {
+    src: 'src/pages/punch-growth/index.tsx',
+    out: 'test/differential/legacy/punchGrowthPage.legacy.tsx',
+    isolateDeps: true,
+  },
 ];
 
 const legacyBasenames = new Map(

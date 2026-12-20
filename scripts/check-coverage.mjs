@@ -123,6 +123,9 @@ const targetFiles = [
   'src/shared/homeWidgets/geometry.ts',
   'src/shared/homeWidgets/layout.ts',
   'src/shared/homeWidgets/presets.ts',
+  'src/pages/punch-growth/index.tsx',
+  'src/pages/punch-growth/GrowthDrawerParts.tsx',
+  'src/pages/punch-growth/GrowthTitleCollection.tsx',
 ];
 
 function parseCoverageTable(stdout) {
