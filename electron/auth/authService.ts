@@ -406,6 +406,15 @@ export class AuthService {
     return Boolean(this.deviceStore && !this.secureAvailable);
   }
 
+  // 在切换令牌之前同步撤销旧窗口，不能等待新账号资料请求完成。
+  onSessionInvalidated?: () => void;
+
+  private advanceSession(): number {
+    const epoch = ++this.authEpoch;
+    this.onSessionInvalidated?.();
+    return epoch;
+  }
+
   onStateChanged(listener: (state: AuthState) => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
@@ -1162,7 +1171,7 @@ export class AuthService {
       if (this.pendingEnrollment === enrollment) this.pendingEnrollment = null;
     }
 
-    const nextEpoch = ++this.authEpoch;
+    const nextEpoch = this.advanceSession();
     this.pendingExternalCancel = null;
     this.cleanupPendingFlow();
     this.tokenCache.clear();
@@ -1463,7 +1472,7 @@ export class AuthService {
           }
           return null;
         }
-        const endedEpoch = ++this.authEpoch;
+        const endedEpoch = this.advanceSession();
         this.tokenCache.clear();
         this.sessionPermissions = null;
         this.profile = null;
@@ -2169,7 +2178,7 @@ export class AuthService {
   }
 
   async signOut(): Promise<AuthState> {
-    const epoch = ++this.authEpoch;
+    const epoch = this.advanceSession();
     this.signInAttempt += 1;
     const cancel = this.pendingExternalCancel;
     this.pendingExternalCancel = null;

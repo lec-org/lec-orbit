@@ -96,6 +96,7 @@ interface RunningMiniAppInstance {
   floating?: OfficialFloating;
   scriptPack?: ReturnType<typeof snapshotPetScript>;
   scriptPending?: symbol;
+  overlayOwner?: { subject: string; session: number };
   botMessages?: boolean | symbol;
   pet?: OfficialPet;
   overlayDispatch?: ReturnType<typeof createOverlay>['dispatch'];
@@ -183,10 +184,15 @@ export class MiniAppContainerManager {
     return auth.authenticated ? auth.profile?.subject ?? null : null;
   };
 
+  private ownsOverlay(inst: RunningMiniAppInstance): boolean {
+    return inst.overlayOwner?.session === this.overlaySession &&
+      inst.overlayOwner.subject === this.currentUser() && this.instances.get(inst.appId) === inst;
+  }
+
   readonly reminders = new MiniAppReminderScheduler(app.getPath('userData'), this.currentUser, (appId, reminder) => {
     const inst = this.instances.get(appId);
     const win = inst?.standaloneWindow;
-    if (inst?.overlayDispatch && inst.manifest.permissions.scopes.includes('reminders.schedule') &&
+    if (inst?.overlayDispatch && this.ownsOverlay(inst) && inst.manifest.permissions.scopes.includes('reminders.schedule') &&
         win && !win.isDestroyed() && win.isVisible() && !win.isMinimized() && win.getBounds().width > 80 &&
         !inst.loading && !inst.error && !inst.view.webContents.isDestroyed() && !inst.view.webContents.isCrashed()) {
       inst.view.webContents.send('orbit:sdk:event:reminder', reminder);
@@ -210,14 +216,14 @@ export class MiniAppContainerManager {
 
   broadcastFloatingState(state: TrayPunchSummary): void {
     const inst = this.instances.get('orbit-floating-ball');
-    if (inst?.floating && this.currentUser() && !inst.view.webContents.isDestroyed()) {
+    if (inst?.floating && this.ownsOverlay(inst) && !inst.view.webContents.isDestroyed()) {
       inst.view.webContents.send('orbit:sdk:event:floating', inst.floating.summarize(state));
     }
   }
 
   deliverBotMessage(message: import('../../src/shared/pet').DesktopPetMessageEvent): boolean {
     const inst = this.instances.get('orbit-desktop-pet');
-    if (message.silent || inst?.botMessages !== true || !this.currentUser() || inst.loading || inst.error) return false;
+    if (message.silent || inst?.botMessages !== true || !this.ownsOverlay(inst) || inst.loading || inst.error) return false;
     const wc = inst.view.webContents;
     if (wc.isDestroyed() || wc.isCrashed()) return false;
     const { title, level, mood } = message;
@@ -228,7 +234,7 @@ export class MiniAppContainerManager {
 
   notifyOfficialPetWalletChanged(): void {
     const inst = this.instances.get('orbit-desktop-pet');
-    if (!inst?.overlayDispatch || !inst.manifest.permissions.scopes.includes('pet.feed')) return;
+    if (!inst?.overlayDispatch || !this.ownsOverlay(inst) || !inst.manifest.permissions.scopes.includes('pet.feed')) return;
     const wc = inst.view.webContents;
     if (!wc.isDestroyed() && !wc.isCrashed()) wc.send('orbit:sdk:event:petWalletChanged');
   }
@@ -367,7 +373,7 @@ export class MiniAppContainerManager {
         throw new Error('未授权的容器调用来源');
       }
       const inst = this.instances.get(appId);
-      if (!inst) {
+      if (!inst || (inst.overlayOwner && !this.ownsOverlay(inst))) {
         throw new Error('容器实例已销毁');
       }
       return inst;
@@ -387,7 +393,7 @@ export class MiniAppContainerManager {
       const { OfficialFloating } = await import('../officialFloating');
       officialCaller(event, inst.appId, 'attendance.punch');
       return inst.floating ??= new OfficialFloating({
-        getUserId: () => this.instances.get(inst.appId) === inst ? this.currentUser() : null,
+        getUserId: () => this.ownsOverlay(inst) ? this.currentUser() : null,
         getFloatingState: this.deps.getFloatingState,
         submitPunch: this.deps.submitPunch,
         showMainWindow: this.deps.showMainWindow,
@@ -469,7 +475,7 @@ export class MiniAppContainerManager {
       const { OfficialPet } = await import('../officialPet');
       officialCaller(event, inst.appId, 'pet.feed');
       return inst.pet ??= new OfficialPet({
-        getUserId: () => this.instances.get(inst.appId) === inst ? this.currentUser() : null,
+        getUserId: () => this.ownsOverlay(inst) ? this.currentUser() : null,
         getOrbitApiToken: this.deps.getOrbitApiToken,
         confirm: message => this.confirmOverlay(inst, message),
         onWalletChanged: (userId) => {
@@ -1454,7 +1460,7 @@ export class MiniAppContainerManager {
           const inst = this.instances.get(appId);
           const pack = inst?.scriptPack;
           if (!pack || !inst?.overlayDispatch || inst.view.webContents.session !== ses ||
-              pack.id !== this.deps.getLegacyConfig().desktopPetPackId || !this.currentUser()) {
+              pack.id !== this.deps.getLegacyConfig().desktopPetPackId || !this.ownsOverlay(inst)) {
             return new Response(null, { status: 403 });
           }
           return scriptAssetResponse(request, pack);
@@ -1673,7 +1679,7 @@ export class MiniAppContainerManager {
       } finally {
         if (this.overlayChecks.get(input.appId) === check) this.overlayChecks.delete(input.appId);
       }
-      if (scope !== this.deps.getScopeKey() || this.deps.packageManager.getInstalled(input.appId)?.installDir !== installed.installDir) {
+      if (!this.currentUser() || overlaySession !== this.overlaySession || scope !== this.deps.getScopeKey() || this.deps.packageManager.getInstalled(input.appId)?.installDir !== installed.installDir) {
         throw new Error('账号或应用已变更，请重新打开');
       }
     }
@@ -1786,6 +1792,7 @@ export class MiniAppContainerManager {
     const sidepanelWidth = pref.sidepanelWidth ?? manifest.window.sidepanelWidth ?? 400;
 
     const instance: RunningMiniAppInstance = {
+      overlayOwner: overlay ? { subject: this.currentUser()!, session: this.overlaySession } : undefined,
       appId,
       manifest,
       source: params.source,

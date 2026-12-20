@@ -31,6 +31,7 @@ app.whenReady().then(async () => {
   let studioNetwork = true;
   let refreshes = 0;
   let walletUpdates = 0;
+  let subject = 'test';
   const manager = new MiniAppContainerManager({
     getLegacyConfig: () => ({
       desktopPetPackId: 'legacy', hydrationDailyGoalMl: 2200, hydrationCupMl: 250,
@@ -50,7 +51,7 @@ app.whenReady().then(async () => {
       return { ok: true, message: checkedIn ? 'OK' : '已按最后有效时间结算' };
     },
     getMainWindow: () => null,
-    getAuthState: () => ({ authenticated: true, profile: { subject: 'test' } }),
+    getAuthState: () => ({ authenticated: true, profile: { subject } }),
     getScopeKey: () => 'test',
     getOrbitApiToken: async () => 'mock-token',
     packageManager: {
@@ -120,6 +121,12 @@ app.whenReady().then(async () => {
   await until('document.readyState === "complete"');
   assert.equal(await run('window.orbitSDK.sdkVersion'), '1.4.0');
   assert.equal(await run(forbidden + '.then(() => false, () => true)'), true);
+  // 身份已替换但主进程尚未发出登录完成事件时，旧实例不能访问新账号。
+  subject = 'other';
+  const ownRead = floating ? 'window.orbitSDK.floating.getState()' : 'window.orbitSDK.pet.getPetProfile()';
+  assert(await run(ownRead + '.then(() => false, () => true)'));
+  if (floating) assert(await run('window.orbitSDK.reminders.cancel("water").then(() => false, () => true)'));
+  subject = 'test';
   if (floating) {
     await until('!document.getElementById("primary").disabled');
     assert.equal(await run('document.getElementById("water").textContent'), '喝水 45 分钟');

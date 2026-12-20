@@ -1438,6 +1438,10 @@ app.whenReady().then(async () => {
 
   registerIpcHandlers();
 
+  authService.onSessionInvalidated = () => {
+    miniAppContainerManager.closeOverlays();
+    clearAllPendingQuickPunch('登录状态已变更，请确认当前账号。');
+  };
   let lastAuth = authService.getState();
   authService.onStateChanged((state) => {
     const identityChanged = lastAuth.authenticated !== state.authenticated ||
