@@ -5,7 +5,7 @@ export function report(text) {
 }
 
 window.addEventListener('keydown', event => {
-  if (event.key === 'Escape') void sdk.overlay.close();
+  if (event.key === 'Escape' && !event.defaultPrevented && !document.querySelector('dialog[open]')) void sdk.overlay.close();
 });
 
 const drag = byId('drag');

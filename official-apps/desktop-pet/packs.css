@@ -1,0 +1,12 @@
+.pet-stage, .pet-stage > * { display:block; width:84px; height:84px; object-fit:contain }
+.compact .pet-stage, .compact .pet-stage > * { width:80px; height:80px }
+#pet-skins { position:absolute; top:65px; right:12px }
+#pet-packs {
+  width:calc(100% - 44px); border:1px solid var(--tint); border-radius:16px;
+  background:var(--paper); color:var(--ink); padding:12px;
+}
+#pet-packs form { display:flex; justify-content:space-between; align-items:center }
+#pet-packs fieldset { margin:8px 0; padding:0; border:none; display:grid; grid-template-columns:1fr auto; gap:6px }
+#pet-packs select { min-width:0; width:100% }
+#pet-packs :focus-visible { outline:2px solid var(--focus); outline-offset:1px }
+#pet-packs::backdrop { background:color-mix(in srgb, var(--ink) 28%, transparent) }

@@ -1,4 +1,5 @@
 import { byId, report, sdk, compact } from '../overlay.js';
+import { setupPacks } from './packs.js';
 import { CompanionEngine } from './animation/companionEngine.ts';
 
 const motion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -12,6 +13,7 @@ const engine = new CompanionEngine({
     }
   },
 });
+const packs = setupPacks(face, active => engine.setActive(active && !document.hidden));
 let reaction;
 function animatePet(action) {
   reaction?.cancel();
@@ -21,20 +23,20 @@ function animatePet(action) {
     : action === 'nibble'
       ? ['scale(1)', 'scale(.93,1.06)', 'scale(1)', 'scale(.93,1.06)', 'scale(1)']
       : ['translateY(0)', 'translateY(-7px)', 'translateY(0)'];
-  reaction = face.animate(frames.map(transform => ({ transform })), { duration: 420, easing: 'ease-in-out' });
+  reaction = packs.stage.animate(frames.map(transform => ({ transform })), { duration: 420, easing: 'ease-in-out' });
 }
 motion.onchange = () => {
   if (motion.matches) reaction?.cancel();
   engine.setReducedMotion(motion.matches);
 };
 document.onpointerleave = () => engine.resetGaze();
-document.onvisibilitychange = () => engine.setActive(!document.hidden);
+document.onvisibilitychange = () => engine.setActive(!document.hidden && !packs.custom);
 document.onpointermove = e => {
   const bounds = face.getBoundingClientRect();
   engine.setCursorDelta(e.clientX - bounds.x - bounds.width / 2, e.clientY - bounds.y - bounds.height / 2);
 };
 engine.setActive(!document.hidden);
-compact(face);
+compact(packs.stage);
 
 const refresh = byId('refresh');
 const foods = byId('foods');
@@ -102,6 +104,7 @@ async function feed(food) {
       return;
     }
     report(receipt.reaction.speech);
+    packs.react(receipt.reaction.mood);
     animatePet(receipt.reaction.action);
   } catch {
     // If IPC itself fails it cannot tell us whether the host submitted the request.
