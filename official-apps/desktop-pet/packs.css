@@ -20,4 +20,6 @@
 #pet-packs select { min-width:0; width:100% }
 #pet-packs :focus-visible { outline:2px solid var(--focus); outline-offset:1px }
 #pet-packs::backdrop { background:color-mix(in srgb, var(--ink) 28%, transparent) }
-#pet-packs #legacy { grid-column:1 / -1 }
+#pet-packs #legacy, #pet-script { grid-column:1 / -1 }
+.pet-stage img[hidden], #pet-packs [hidden] { display:none }
+#pet-script-frame { border:0; pointer-events:none }

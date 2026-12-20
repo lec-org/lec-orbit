@@ -2,6 +2,8 @@ import { afterEach, beforeEach, expect, test } from 'bun:test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { snapshotPetScript } from '../electron/pet/petPackManager';
+import { scriptAssetResponse } from '../electron/pet/petProtocol';
 import { readLegacyPet } from '../electron/legacyPet';
 import { OrbitConfigSchema } from '../src/shared/ipc';
 
@@ -48,4 +50,17 @@ test('rejects non-image data and oversized files without exposing host paths', (
     fs.writeFileSync(path.join(pack, 'images/a.png'), data);
     expect(() => readLegacyPet(dir, config)).toThrow('旧版图片无效、缺失或超过 3 MB');
   }
+});
+
+test('脚本授权绑定确认前快照，拒绝其他包，静态导入不携带代码', async () => {
+  write({ type: 'sandbox', entry: 'pet.html' });
+  const source = path.join(pack, 'pet.html');
+  fs.writeFileSync(source, '<p>old</p>');
+  expect(readLegacyPet(dir, config).imageOnly).toBe(true);
+  const snapshot = snapshotPetScript(dir, 'momo');
+  fs.writeFileSync(source, '<p>changed</p>');
+  const response = scriptAssetResponse(new Request(snapshot.entryUrl), snapshot);
+  expect(await response.text()).toBe('<p>old</p>');
+  expect(response.headers.get('content-security-policy')).toContain('sandbox allow-scripts');
+  expect(scriptAssetResponse(new Request('orbit-pet://pack/other/pet.html'), snapshot).status).toBe(403);
 });

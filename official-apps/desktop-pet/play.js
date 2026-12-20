@@ -1,6 +1,6 @@
 import { PetStagePhysics } from './animation/petStagePhysics.ts';
 
-export function mountPlay(stage, motion) {
+export function mountPlay(stage, motion, onPhysics) {
   const play = document.createElement('button');
   play.id = 'play';
   play.ariaLabel = play.title = '点击跳跃，拖动或按左右键移动桌宠';
@@ -9,6 +9,7 @@ export function mountPlay(stage, motion) {
 
   // Keep the 84px avatar between the skin and message buttons, below the header.
   const pet = new PetStagePhysics(42, 7);
+  onPhysics?.(pet);
   let frame, recovery, last, pointer;
   let halfWidth = 0;
   let dragged = false;

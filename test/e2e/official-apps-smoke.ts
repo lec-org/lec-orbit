@@ -228,14 +228,26 @@ app.whenReady().then(async () => {
     const folder = join(dir, 'pet-packs', 'legacy');
     mkdirSync(folder, { recursive: true });
     writeFileSync(join(folder, 'pet.json'), JSON.stringify({
-      manifestVersion: 1, id: 'legacy', name: '旧版', states: { idle: 'idle.png' },
+      manifestVersion: 1, id: 'legacy', name: '旧版', type: 'sandbox', entry: 'pet.html', states: { idle: 'idle.png' },
     }));
     const png = await run('document.createElement("canvas").toDataURL().split(",")[1]');
+    writeFileSync(join(folder, 'pet.html'), '<script src="motion.js"></script>');
+    writeFileSync(join(folder, 'motion.js'), `addEventListener('message', e => {
+      if (e.data.type === 'orbit:pet:frame' && !window.orbitSDK && !window.require && self.origin === 'null') {
+        parent.postMessage('isolated-animation', '*');
+      }
+    });`);
     writeFileSync(join(folder, 'idle.png'), Buffer.from(png, 'base64'));
     await run('document.getElementById("pet-skins").click()');
     await until('!document.querySelector("#pet-packs fieldset").disabled');
     await run('document.querySelector("#legacy").click()');
     await until('document.querySelector("#pet-packs select").value === "legacy"');
+    await run(`window.addEventListener('message', e => {
+      if (e.source === document.querySelector('#pet-script-frame')?.contentWindow && e.data === 'isolated-animation') window.isolated = true;
+    });document.querySelector('#pet-script').click()`);
+    await until('window.isolated === true');
+    await run('document.querySelector("#pet-script").click()');
+    await until('!document.querySelector("#pet-script-frame")');
     await run('document.querySelector("#legacy").click()');
     await until('document.querySelector("#pet-packs output").textContent.includes("未覆盖")');
     await run('document.querySelector("#remove").click(); document.querySelector("#remove").click()');

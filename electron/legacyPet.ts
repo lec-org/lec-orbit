@@ -4,6 +4,7 @@ import type { OrbitConfig } from '../src/shared/ipc';
 import { BUILTIN_DEFAULT_PET_PACK_ID, OrbitPetPackManifestSchema, type OrbitPetPackManifest } from '../src/shared/pet';
 
 export interface LegacyPet {
+  imageOnly?: boolean;
   id: string;
   name: string;
   dialogues?: OrbitPetPackManifest['dialogues'];
@@ -35,7 +36,8 @@ export function readLegacyPet(userDataDir: string, config: OrbitConfig): LegacyP
   } catch {
     throw Error('旧版皮肤不存在或清单无效');
   }
-  if (manifest.id !== id || manifest.type !== 'sprite' || manifest.entry !== undefined) {
+  const script = manifest.type === 'sandbox' && !!manifest.entry && /\.html$/i.test(manifest.entry);
+  if (manifest.id !== id || (!script && (manifest.type !== 'sprite' || manifest.entry !== undefined))) {
     throw Error('仅支持与旧版选择一致的图片包');
   }
   const states: LegacyPet['states'] = {};
@@ -51,5 +53,5 @@ export function readLegacyPet(userDataDir: string, config: OrbitConfig): LegacyP
     // Avoid exposing host paths to the MiniApp through filesystem errors.
     throw Error('旧版图片无效、缺失或超过 3 MB');
   }
-  return { id, name: manifest.name, dialogues: manifest.dialogues, states };
+  return { ...(script && { imageOnly: true }), id, name: manifest.name, dialogues: manifest.dialogues, states };
 }

@@ -54,6 +54,22 @@ export function buildPetPackCsp(packId: string): string {
   ].join('; ') + ';';
 }
 
+export function scriptAssetResponse(request: Request, pack: { id: string; files: Map<string, Buffer> }): Response {
+  if (!isAllowedPetFrameNavigation(request.url, pack.id)) return new Response(null, { status: 403 });
+  try {
+    const file = decodeURIComponent(new URL(request.url).pathname.slice(pack.id.length + 2));
+    const bytes = pack.files.get(file);
+    const type = mime[path.extname(file).toLowerCase()];
+    if (!bytes || !type) return new Response(null, { status: 404 });
+    return new Response(new Uint8Array(bytes), { headers: {
+      'Content-Type': type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff',
+      'Content-Security-Policy': buildPetPackCsp(pack.id), 'Access-Control-Allow-Origin': 'null',
+    } });
+  } catch {
+    return new Response(null, { status: 400 });
+  }
+}
+
 export type PetProtocolHost = Pick<LegacyPetWindow, 'resolvePetPackAsset' | 'getActivePetPackId'>;
 
 export async function petAssetResponse(

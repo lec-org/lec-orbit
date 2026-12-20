@@ -88,12 +88,28 @@ function readDirectory(root: string): PackFiles {
       const file = path.join(dir, entry.name);
       const name = safeName(prefix + entry.name);
       if (entry.isDirectory()) visit(file, name + '/');
-      else if (entry.isFile()) pack.add(name, fs.statSync(file).size, () => fs.readFileSync(file));
+      else if (entry.isFile()) {
+        const stat = fs.statSync(file);
+        if (stat.nlink !== 1) throw Error('不支持硬链接');
+        pack.add(name, stat.size, () => fs.readFileSync(file));
+      }
       else throw new Error('禁止符号链接或特殊文件：' + name);
     }
   }
   visit(root, '');
   return pack;
+}
+
+// Freeze the selected pack before confirmation. Never serve subsequent disk changes under an existing grant.
+export function snapshotPetScript(userDataDir: string, id: string) {
+  OrbitPetPackManifestSchema.shape.id.parse(id);
+  const root = path.join(userDataDir, 'pet-packs');
+  const dir = path.join(root, id);
+  if (!fs.lstatSync(root).isDirectory() || !fs.lstatSync(dir).isDirectory()) throw Error('皮肤目录不可用');
+  const pack = readDirectory(dir);
+  const info = pack.describe('session');
+  if (info.id !== id || !info.sandboxEntryUrl) throw Error('未找到可用的交互脚本');
+  return { id, name: info.name, entryUrl: info.sandboxEntryUrl, files: pack.files };
 }
 
 export class PetPackManager {

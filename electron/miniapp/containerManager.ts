@@ -1,6 +1,8 @@
 import { MiniAppInstallStage, MiniAppKind } from '../../src/shared/business-enums';
 import { OfficialFloating } from '../officialFloating';
 import type { FloatingBallState, QuickPunchRequest, FloatingPunchResult } from '../../src/shared/ipc';
+import { snapshotPetScript } from '../pet/petPackManager';
+import { scriptAssetResponse, isAllowedPetFrameNavigation } from '../pet/petProtocol';
 import { readLegacyPet } from '../legacyPet';
 import { readLegacyHealth } from '../legacyHealth';
 import { OfficialPet } from '../officialPet';
@@ -94,6 +96,8 @@ interface ActiveProtocolTarget {
 
 interface RunningMiniAppInstance {
   floating?: OfficialFloating;
+  scriptPack?: ReturnType<typeof snapshotPetScript>;
+  scriptPending?: symbol;
   botMessages?: boolean | symbol;
   pet?: OfficialPet;
   overlayDispatch?: ReturnType<typeof createOverlay>['dispatch'];
@@ -402,6 +406,32 @@ export class MiniAppContainerManager {
       if (!await this.confirmOverlay(inst, '预览这台设备的内置饮水和活动偏好？不导入历史计数，也不会开启提醒。')) return null;
       officialCaller(event, inst.appId, 'reminders.schedule');
       return readLegacyHealth(app.getPath('userData'), this.deps.getLegacyConfig(), this.currentUser()!);
+    });
+    ipcMain.handle('orbit:sdk:pet:scriptOff', event => {
+      const inst = officialCaller(event, 'orbit-desktop-pet', 'pet.feed');
+      inst.scriptPack = undefined;
+      inst.scriptPending = undefined;
+    });
+    ipcMain.handle('orbit:sdk:pet:script', async (event, id) => {
+      const inst = officialCaller(event, 'orbit-desktop-pet', 'pet.feed');
+      if (inst.scriptPending || id !== this.deps.getLegacyConfig().desktopPetPackId) return null;
+      let pack;
+      try {
+        pack = snapshotPetScript(app.getPath('userData'), id);
+      } catch {
+        throw new Error('旧版交互包不可用');
+      }
+      const pending = Symbol();
+      inst.scriptPending = pending;
+      try {
+        if (!await this.confirmOverlay(inst, `仅本次运行「${pack.name}」的本地脚本？请只启用可信皮肤。`)) return null;
+        if (inst.scriptPending !== pending || this.deps.getLegacyConfig().desktopPetPackId !== id) return null;
+        officialCaller(event, inst.appId, 'pet.feed');
+        inst.scriptPack = pack;
+        return { id, name: pack.name, entryUrl: pack.entryUrl };
+      } finally {
+        if (inst.scriptPending === pending) inst.scriptPending = undefined;
+      }
     });
     ipcMain.handle('orbit:sdk:pet:legacy', async event => {
       const inst = officialCaller(event, 'orbit-desktop-pet', 'pet.feed');
@@ -1419,6 +1449,17 @@ export class MiniAppContainerManager {
         callback(allowed);
       });
 
+      if (appId === 'orbit-desktop-pet' && partition.startsWith('persist:orbit-overlay-')) {
+        ses.protocol.handle('orbit-pet', request => {
+          const inst = this.instances.get(appId);
+          const pack = inst?.scriptPack;
+          if (!pack || !inst?.overlayDispatch || inst.view.webContents.session !== ses ||
+              pack.id !== this.deps.getLegacyConfig().desktopPetPackId || !this.currentUser()) {
+            return new Response(null, { status: 403 });
+          }
+          return scriptAssetResponse(request, pack);
+        });
+      }
       ses.protocol.handle(MINIAPP_PROTOCOL_SCHEME, async (request) => {
         try {
           const url = new URL(request.url);
@@ -1438,6 +1479,9 @@ export class MiniAppContainerManager {
           const isDocument = assetHeaders.contentType.startsWith('text/html');
           const securityHeaders = buildContainerSecurityHeaders(target.manifest, { isDocument });
           const headers = new Headers(securityHeaders);
+          if (isDocument && appId === 'orbit-desktop-pet' && partition.startsWith('persist:orbit-overlay-')) {
+            headers.set('Content-Security-Policy', securityHeaders['Content-Security-Policy'] + '; frame-src orbit-pet://pack');
+          }
           headers.set('Content-Type', assetHeaders.contentType);
           if (assetHeaders.contentEncoding) {
             headers.set('Content-Encoding', assetHeaders.contentEncoding);
@@ -1783,6 +1827,7 @@ export class MiniAppContainerManager {
       : `${MINIAPP_PROTOCOL_SCHEME}://${appId}`;
 
     wc.setWindowOpenHandler(({ url }) => {
+      if (instance.scriptPack) return { action: 'deny' };
       if (url.startsWith('https://') || url.startsWith('http://')) {
         void shell.openExternal(url);
       }
@@ -1797,7 +1842,21 @@ export class MiniAppContainerManager {
       }
     });
 
+    if (overlay && appId === 'orbit-desktop-pet') {
+      wc.on('will-frame-navigate', event => {
+        if (!event.isMainFrame && !isAllowedPetFrameNavigation(event.url, instance.scriptPack?.id ?? '')) {
+          event.preventDefault();
+        }
+      });
+      wc.on('did-start-navigation', event => {
+        if (!event.isMainFrame || event.isSameDocument) return;
+        instance.scriptPack = undefined;
+        instance.scriptPending = undefined;
+        instance.botMessages = false;
+      });
+    }
     wc.on('did-start-loading', () => {
+      if (instance.scriptPack) return;
       instance.botMessages = false;
       instance.loading = true;
       instance.error = undefined;
@@ -1816,7 +1875,8 @@ export class MiniAppContainerManager {
       this.emitRuntimeChanged();
     });
 
-    wc.on('did-fail-load', (_e, errorCode, errorDesc) => {
+    wc.on('did-fail-load', (_e, errorCode, errorDesc, _url, mainFrame) => {
+      if (mainFrame === false) return;
       if (errorCode === -3) return; // 忽略主动取消
       instance.loading = false;
       instance.error = `加载失败 (${errorCode}): ${errorDesc}`;
