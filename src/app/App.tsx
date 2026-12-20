@@ -914,13 +914,14 @@ export function App(): JSX.Element {
   useEffect(() => {
     if (isAuxiliaryWindow) return;
     const { pet } = getOrbitClient();
+    const offManage = getOrbitClient().hub.onManageOverlay?.(section => setActiveTab(OrbitNavKey.Settings, section));
     const offNav = pet.onNavigateMain(tab => setActiveTab(tab, tab === OrbitNavKey.Settings ? 'pet' : undefined));
     const offWallet = pet.onWalletChanged(() => {
       window.dispatchEvent(new Event('orbit:wallet-changed'));
       const store = useOrbitStore.getState();
       if (store.auth.authenticated) void store.refreshCardGame({ silent: true, afterWrite: true });
     });
-    return () => { offNav(); offWallet(); };
+    return () => { offManage?.(); offNav(); offWallet(); };
   }, [isAuxiliaryWindow, setActiveTab]);
 
   if (isDesktopPet) return <Suspense fallback={null}><DesktopPetPage /></Suspense>;

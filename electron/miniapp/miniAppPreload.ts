@@ -201,6 +201,7 @@ const orbitSDK = {
     },
   },
   pet: {
+    readLegacyPet: () => ipcRenderer.invoke('orbit:sdk:pet:legacy'),
     getPetProfile: () => ipcRenderer.invoke('orbit:sdk:pet:profile'),
     feedPet: (food: string, key: string, retry = false) => ipcRenderer.invoke('orbit:sdk:pet:feed', food, key, retry),
     onWalletChanged: (listener: () => void) => {
@@ -210,6 +211,7 @@ const orbitSDK = {
     },
   },
   floating: {
+    readLegacyHealth: () => ipcRenderer.invoke('orbit:sdk:floating:legacy'),
     getState: () => ipcRenderer.invoke('orbit:sdk:floating:state'),
     refreshState: () => ipcRenderer.invoke('orbit:sdk:floating:refresh'),
     submitPunch: (action: string) => ipcRenderer.invoke('orbit:sdk:floating:punch', action),

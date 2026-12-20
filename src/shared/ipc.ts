@@ -684,6 +684,7 @@ export interface OrbitBridge {
     onCursorGaze: (listener: (delta: FloatingCursorGaze) => void) => () => void;
   };
   hub: {
+    onManageOverlay?: (listener: (section: 'pet' | 'reminders') => void) => () => void;
     listBuiltins: () => Promise<MiniAppBuiltinItem[]>;
     listInstalled: () => Promise<InstalledMiniAppRecord[]>;
     getRuntimeSnapshot: () => Promise<MiniAppRuntimeSnapshot>;

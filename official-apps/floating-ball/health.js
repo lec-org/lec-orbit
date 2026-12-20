@@ -73,15 +73,22 @@ export function mountHealth(sdk, report) {
         <label>喝水 分钟<input type="number" name="water" required></label>
         <label>活动 分钟<input type="number" name="sit" required></label>
         <button>保存</button><button type="button" id="discardHealth">取消</button>
+        <button type="button" id="importHealth" hidden>读取本机旧版目标与间隔</button>
       </form>
     </div>`);
   el('healthBar').prepend(primary);
   const panel = el('healthPanel');
   const form = el('healthSettings');
   const toggle = el('healthToggle');
+  const importButton = el('importHealth');
+  let settingsRevision = 0;
+  let canImport = false;
+  let importedDraft = false;
   let state = healthForDay(null);
   try {
-    state = healthForDay(JSON.parse(localStorage.getItem(key)));
+    const saved = localStorage.getItem(key);
+    state = healthForDay(JSON.parse(saved));
+    canImport = saved === null && Boolean(sdk.floating?.readLegacyHealth);
   } catch {
     report('读取健康记录失败，请检查本地存储');
   }
@@ -98,11 +105,16 @@ export function mountHealth(sdk, report) {
 
   function save(next) {
     try {
+      if (importedDraft && localStorage.getItem(key) !== null) {
+        report('已有新记录，未导入。请重新打开悬浮球');
+        return false;
+      }
       localStorage.setItem(key, JSON.stringify(next));
     } catch {
       report('未保存，请检查本地存储后重试');
       return false;
     }
+    canImport = false;
     state = next;
     render();
     return true;
@@ -117,6 +129,9 @@ export function mountHealth(sdk, report) {
   }
 
   function editing(active) {
+    settingsRevision++;
+    importedDraft = false;
+    importButton.hidden = !canImport;
     form.hidden = !active;
     el('healthToday').hidden = active;
   }
@@ -136,6 +151,28 @@ export function mountHealth(sdk, report) {
     editing(true);
     form.elements.namedItem('goal').focus();
     report('改间隔后请点下方提醒按钮重新设置');
+  };
+  form.oninput = () => {
+    settingsRevision++;
+    importButton.hidden = true;
+  };
+  importButton.onclick = async () => {
+    if (importButton.disabled) return;
+    const revision = ++settingsRevision;
+    importButton.disabled = true;
+    try {
+      const legacy = await sdk.floating.readLegacyHealth();
+      if (!legacy || revision !== settingsRevision || localStorage.getItem(key) !== null) return;
+      importedDraft = true;
+      const draft = healthForDay(legacy);
+      for (const name of Object.keys(fields)) form.elements.namedItem(name).value = draft[name];
+      report('请核对后保存。不会导入记录或开启提醒');
+      form.elements.namedItem('goal').focus();
+    } catch {
+      if (revision === settingsRevision) report('读取失败，请重试或手动设置');
+    } finally {
+      importButton.disabled = false;
+    }
   };
   el('discardHealth').onclick = () => {
     editing(false);

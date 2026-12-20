@@ -37,6 +37,7 @@ import { getOrbitClient } from '@/services/orbitClient';
 import { notifyToast } from '@/services/orbitToast';
 import { useOrbitStore } from '@/stores/useOrbitStore';
 import { backdropPresets, resolveBackdropPreset, type BackdropTheme } from '@/components/ui/backdropPresets';
+import { OfficialOverlayControl } from './OfficialOverlayControl';
 import { PushBotPetCard } from './PushBotPetCard';
 import { SocialBindingsCard } from './SocialBindingsCard';
 import { SettingsNavigation, SettingsPanel } from './SettingsNavigation';
@@ -621,11 +622,12 @@ export function SettingsPage({ theme }: { theme: BackdropTheme }): JSX.Element {
       <SettingsPanel id="reminders" current={category}>
         <section aria-labelledby="reminders-title">
           <h2 className={styles.groupTitle} id="reminders-title">悬浮球与提醒</h2>
+          <OfficialOverlayControl appId="orbit-floating-ball" active={category === 'reminders'} />
           <div className={styles.settingGrid}>
             <div className={styles.floatingBlock} role="group" aria-labelledby="floating-prefs-title">
               <div className={styles.floatingBlockHeader}>
                 <div className={styles.settingTileInfo}>
-                  <div id="floating-prefs-title" className={styles.settingTitle}>桌面打卡悬浮球</div>
+                  <div id="floating-prefs-title" className={styles.settingTitle}>内置打卡悬浮球</div>
                   <div className={styles.settingDesc}>窗口最小化或隐藏到托盘时显示，返回主窗口时收起。</div>
                 </div>
                 <GlassSwitch
@@ -771,6 +773,7 @@ export function SettingsPage({ theme }: { theme: BackdropTheme }): JSX.Element {
       </SettingsPanel>
 
       <SettingsPanel id="pet" current={category} key={`pet:${identity}`}>
+        <OfficialOverlayControl appId="orbit-desktop-pet" active={category === 'pet'} />
         <PushBotPetCard active={category === 'pet'} />
       </SettingsPanel>
 

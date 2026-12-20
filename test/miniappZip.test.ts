@@ -65,6 +65,17 @@ describe('miniapp zipExtractor & LocalDB v2', () => {
       expect(fs.readdirSync(path.dirname(record.installDir))).toEqual([path.basename(record.installDir)]);
 
       download.mockImplementationOnce(async () => new Response(new Uint8Array(zip)));
+      await expect(manager.ensureRemoteInstalled({
+        ...request,
+        version: '1.0.1',
+        verifyOverlay: async (_manifest, digest) => {
+          expect(digest).toBe(request.bundleSha256);
+          throw new Error('版本未上架');
+        },
+      })).rejects.toThrow('版本未上架');
+      expect(manager.getInstalled(request.appId)?.installDir).toBe(record.installDir);
+      expect(fs.existsSync(path.join(record.installDir, 'index.html'))).toBe(true);
+      download.mockImplementationOnce(async () => new Response(new Uint8Array(zip)));
       const failureProgress: MiniAppInstallProgress[] = [];
       await expect(manager.ensureRemoteInstalled(
         { ...request, bundleSha256: '0'.repeat(64) },

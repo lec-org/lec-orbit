@@ -2,7 +2,7 @@
 import { app, BrowserWindow, dialog, nativeTheme, session } from 'electron';
 import { strict as assert } from 'node:assert';
 import { join } from 'node:path';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { overlayPartition, MiniAppContainerManager, registerMiniAppProtocolScheme } from '../../electron/miniapp/containerManager';
 import { OrbitAppManifestSchema } from '../../src/shared/miniapp';
@@ -32,6 +32,10 @@ app.whenReady().then(async () => {
   let refreshes = 0;
   let walletUpdates = 0;
   const manager = new MiniAppContainerManager({
+    getLegacyConfig: () => ({
+      desktopPetPackId: 'legacy', hydrationDailyGoalMl: 2200, hydrationCupMl: 250,
+      hydrationReminderMinutes: 45, sedentaryReminderMinutes: 60,
+    }),
     notifyPetWalletChanged: () => { walletUpdates++; },
     getFloatingState: () => ({ checkedIn, elapsedSeconds: 120, weekSeconds: 120, weekTargetSeconds: 3600,
       authenticated: true, networkAllowed, statusLabel: checkedIn ? '专注中' : '未打卡' }),
@@ -213,6 +217,23 @@ app.whenReady().then(async () => {
     await until('document.querySelector("#status").textContent.includes("乐币不足") && !document.querySelector("#refresh").disabled');
     assert.equal(await run('document.querySelectorAll("#foods button:enabled").length'), 0);
     assert.equal(walletUpdates, 3);
+    const folder = join(dir, 'pet-packs', 'legacy');
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, 'pet.json'), JSON.stringify({
+      manifestVersion: 1, id: 'legacy', name: '旧版', states: { idle: 'idle.png' },
+    }));
+    const png = await run('document.createElement("canvas").toDataURL().split(",")[1]');
+    writeFileSync(join(folder, 'idle.png'), Buffer.from(png, 'base64'));
+    await run('document.getElementById("pet-skins").click()');
+    await until('!document.querySelector("#pet-packs fieldset").disabled');
+    await run('document.querySelector("#legacy").click()');
+    await until('document.querySelector("#pet-packs select").value === "legacy"');
+    await run('document.querySelector("#legacy").click()');
+    await until('document.querySelector("#pet-packs output").textContent.includes("未覆盖")');
+    await run('document.querySelector("#remove").click(); document.querySelector("#remove").click()');
+    await until('document.querySelector("#pet-packs select").length === 1');
+    assert.deepEqual(readFileSync(join(folder, 'idle.png')), Buffer.from(png, 'base64'));
+    await run('document.querySelector("#pet-packs").close()');
     await run('document.getElementById("pet-skins").click()');
     await until('!document.querySelector("#pet-packs fieldset").disabled');
     await run(`(() => {
@@ -299,7 +320,12 @@ app.whenReady().then(async () => {
   }
   if (floating) {
     await run(`document.querySelector('#healthToggle').click();
-      document.querySelector('#drink').click(); document.querySelector('#stand').click();`);
+      document.querySelector('#editHealth').click(); document.querySelector('#importHealth').click();`);
+    await until('document.querySelector("input[name=goal]").value === "2200"');
+    assert.equal(await run('localStorage.getItem("orbit.health.v1")'), null);
+    await run('document.querySelector("#healthSettings").requestSubmit()');
+    assert.equal(await run('document.querySelector("#hydration").max'), 2200);
+    await run(`document.querySelector('#drink').click(); document.querySelector('#stand').click();`);
     assert.equal(await run('document.querySelector("#hydration").value'), 250);
     assert.match(await run('document.querySelector("#healthCount").textContent'), /起身 1 次/);
     await run('document.querySelector("#undo").click()');

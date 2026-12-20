@@ -148,6 +148,7 @@ export function setupPacks(face, setBuiltin) {
       <button id="remove">删除</button>
       <button id="pick">导入图片或 ZIP</button>
       <button id="folder">导入文件夹</button>
+      <button id="legacy">复制旧版当前皮肤</button>
       <input hidden type="file" accept=".png,.jpg,.jpeg,.gif,.webp,.zip">
       <input hidden type="file" webkitdirectory multiple>
     </fieldset>
@@ -189,7 +190,20 @@ export function setupPacks(face, setBuiltin) {
       const nextNames = new Map(names);
       let next;
       if (files) {
-        next = await readPack(files);
+        if (files === 'legacy') {
+          next = await window.orbitSDK.pet.readLegacyPet();
+          if (names.has(next.id)) {
+            status.textContent = '已有同 ID 的皮肤，未覆盖';
+            return;
+          }
+          const states = {};
+          for (const [mood, bytes] of Object.entries(next.states)) {
+            states[mood] = await image(new Blob([bytes]));
+          }
+          next = { ...next, states };
+        } else {
+          next = await readPack(files);
+        }
         id = next.id;
         if (names.has(id)) throw Error('已有同 ID 的皮肤，请先删除旧版');
         for (const asset of Object.values(next.states)) {
@@ -230,6 +244,9 @@ export function setupPacks(face, setBuiltin) {
     else remove.textContent = '确认删除';
   };
   const inputs = dialog.querySelectorAll('input');
+  const legacy = dialog.querySelector('#legacy');
+  legacy.hidden = !window.orbitSDK?.pet?.readLegacyPet;
+  legacy.onclick = () => change('', 'legacy');
   dialog.querySelector('#pick').onclick = () => inputs[0].click();
   dialog.querySelector('#folder').onclick = () => inputs[1].click();
   for (const input of inputs) input.onchange = () => {

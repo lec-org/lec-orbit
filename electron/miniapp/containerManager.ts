@@ -1,8 +1,10 @@
 import { MiniAppInstallStage, MiniAppKind } from '../../src/shared/business-enums';
 import { OfficialFloating } from '../officialFloating';
 import type { FloatingBallState, QuickPunchRequest, FloatingPunchResult } from '../../src/shared/ipc';
+import { readLegacyPet } from '../legacyPet';
+import { readLegacyHealth } from '../legacyHealth';
 import { OfficialPet } from '../officialPet';
-import { verifyOfficialOverlay } from '../officialOverlay';
+import { checkOverlayVersion, verifyOfficialOverlay } from '../officialOverlay';
 import { MiniAppReminderScheduler } from '../reminders/miniAppReminderScheduler';
 import { createOverlay } from './overlay';
 import { WorkspaceDisplayMode } from '../../src/shared/business-enums';
@@ -129,6 +131,7 @@ export interface ContainerManagerDeps {
   showMainWindow: () => void;
   mainPreloadPath: string;
   miniAppPreloadPath: string;
+  getLegacyConfig: () => import('../../src/shared/ipc').OrbitConfig;
   notifyPetWalletChanged: () => void;
   rendererEntry: { devUrl?: string; htmlPath: string; iconPath?: string };
   onToastRequested: (payload: {
@@ -392,6 +395,20 @@ export class MiniAppContainerManager {
         confirm: message => this.confirmOverlay(inst, message),
       });
     };
+    ipcMain.handle('orbit:sdk:floating:legacy', async event => {
+      const inst = officialCaller(event, 'orbit-floating-ball', 'reminders.schedule');
+      if (!await this.confirmOverlay(inst, '预览这台设备的内置饮水和活动偏好？不导入历史计数，也不会开启提醒。')) return null;
+      officialCaller(event, inst.appId, 'reminders.schedule');
+      return readLegacyHealth(app.getPath('userData'), this.deps.getLegacyConfig(), this.currentUser()!);
+    });
+    ipcMain.handle('orbit:sdk:pet:legacy', async event => {
+      const inst = officialCaller(event, 'orbit-desktop-pet', 'pet.feed');
+      if (!await this.confirmOverlay(inst, '将本机内置桌宠当前选中的图片皮肤复制到当前账号？旧文件会保留。')) {
+        throw new Error('已取消导入');
+      }
+      officialCaller(event, inst.appId, 'pet.feed');
+      return readLegacyPet(app.getPath('userData'), this.deps.getLegacyConfig());
+    });
     ipcMain.handle('orbit:sdk:floating:state', event => floating(event).getState());
     ipcMain.handle('orbit:sdk:floating:refresh', event => floating(event).refreshState());
     ipcMain.handle('orbit:sdk:floating:punch', (event, action) => floating(event).submitPunch(action));
@@ -1479,7 +1496,9 @@ export class MiniAppContainerManager {
     const { appId, remoteBundle } = input;
     if (!remoteBundle) return null;
     const install = Symbol(appId);
-    if (remoteBundle.manifest?.window.defaultMode === WorkspaceDisplayMode.Overlay) {
+    const official = appId === 'orbit-desktop-pet' || appId === 'orbit-floating-ball';
+    if (official) {
+      checkOverlayVersion(app.getVersion(), remoteBundle.manifest?.runtime?.minOrbitVersion);
       this.overlayInstalls.set(appId, install);
     }
     try {
@@ -1491,6 +1510,13 @@ export class MiniAppContainerManager {
           bundleUrl: remoteBundle.bundleUrl,
           mirrorBundleUrl: remoteBundle.mirrorBundleUrl,
           bundleSha256: remoteBundle.bundleSha256,
+          verifyOverlay: official ? async (manifest, digest, signal) => {
+            if (manifest.window.defaultMode !== 'overlay' || manifest.version !== remoteBundle.version) {
+              throw new Error('官方应用清单与上架版本不一致');
+            }
+            checkOverlayVersion(app.getVersion(), manifest.runtime.minOrbitVersion);
+            await verifyOfficialOverlay(appId, digest, await this.deps.getOrbitApiToken(), signal);
+          } : undefined,
         },
         (progress) => this.reportInstallProgress(progress),
       );
@@ -1585,6 +1611,7 @@ export class MiniAppContainerManager {
     }
     const verifiedOverlay = installed.manifest.window.supportedModes.includes(WorkspaceDisplayMode.Overlay);
     if (verifiedOverlay) {
+      checkOverlayVersion(app.getVersion(), installed.manifest.runtime.minOrbitVersion);
       if (input.appId !== installed.manifest.id) throw new Error('悬浮应用 ID 不匹配');
       if (overlaySession !== this.overlaySession || scope !== this.deps.getScopeKey()) {
         throw new Error(MINIAPP_INSTALL_CANCELLED_MESSAGE);

@@ -1550,6 +1550,10 @@ app.whenReady().then(async () => {
   trayManager = new TrayManager({
     onShowMain: () => windowManager.showMainWindow(),
     onQuickPunch: () => sendToMainWindow('orbit:system:quickPunch'),
+    onManageOverlay: section => {
+      windowManager.showMainWindow();
+      sendToMainWindow('orbit:hub:manageOverlay', section);
+    },
     onToggleFloatingBall: () => {
       const next = configStore.update({
         floatingBallEnabled: !configStore.get().floatingBallEnabled,
@@ -1575,6 +1579,7 @@ app.whenReady().then(async () => {
     showMainWindow: () => windowManager.showMainWindow(),
     mainPreloadPath: preloadPath,
     miniAppPreloadPath,
+    getLegacyConfig: () => configStore.get(),
     notifyPetWalletChanged: () => windowManager.notifyPetWalletChanged(),
     rendererEntry: {
       devUrl: app.isPackaged ? undefined : process.env.ELECTRON_RENDERER_URL,
