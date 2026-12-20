@@ -255,7 +255,7 @@ test('账本日期倒置时零读取，恢复有效日期及记账、作废、�
     await input('[aria-label="开始日期"]', '2026-12-03');
     expect(probe).toHaveBeenCalledTimes(2);
     await input('[aria-label="结束日期"]', '2026-12-01');
-    expect(page.el.textContent).toContain('结束日期须晚于或等于开始日期');
+    expect(page.el.textContent).toContain('结束日期不能早于开始日期');
     expect(probe).toHaveBeenCalledTimes(2);
     await input('[aria-label="结束日期"]', '2026-12-04');
     expect(probe).toHaveBeenCalledTimes(3);

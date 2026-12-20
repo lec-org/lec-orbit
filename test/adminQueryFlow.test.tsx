@@ -31,10 +31,10 @@ beforeEach(() => {
 afterEach(() => mock.restore());
 
 test('队长首页依次进入考勤、周报、值日和招新发信，状态和模板独立读取', async () => {
-  const status = spyOn(orbitServerApi, 'getMailStatus').mockResolvedValue({ provider: 'smtp', counts: { total: 2, pending: 0, dead: 0 } } as never);
+  const status = spyOn(orbitServerApi, 'getMailStatus').mockResolvedValue({ provider: 'smtp', configured: true, counts: { total: 2, pending: 0, dead: 0 } } as never);
   const templates = spyOn(orbitServerApi, 'listMailTemplates').mockResolvedValue([]);
   const page = await mount(<CaptainAdminPage />);
-  expect(page.el.textContent).toContain('已连通');
+  expect(page.el.textContent).toContain('正式发信');
   for (const section of ['attendance', 'weekly-reports', 'duty', 'mail'] as const) {
     await act(async () => { useOrbitStore.getState().setCaptainAdminSection(section); await flush(); });
   }
@@ -42,6 +42,20 @@ test('队长首页依次进入考勤、周报、值日和招新发信，状态�
   expect(templates).toHaveBeenCalledTimes(1);
   expect(page.el.textContent).toContain('阿里云 DirectMail SMTP');
   await page.unmount();
+});
+
+test('管理中心不把尚未配置的邮件通道标为正式发信', async () => {
+  spyOn(orbitServerApi, 'getMailStatus').mockResolvedValue({
+    provider: 'smtp', configured: false, sentLast24Hours: 0, counts: { total: 0, pending: 0, dead: 0 },
+  } as never);
+  const page = await mount(<CaptainAdminPage />);
+  try {
+    expect(page.el.textContent).toContain('近 24 小时已发 0 封');
+    expect(page.el.textContent).not.toContain('正式发信');
+    expect(page.el.textContent).not.toContain('预演模式');
+  } finally {
+    await page.unmount();
+  }
 });
 
 test('邮件状态拒绝访问展示权限提示，卸载前的迟到结果不回填', async () => {
@@ -155,8 +169,9 @@ test('换账号或撤销队长权限立即清掉旧通道状态，迟到读取�
   const page = await mount(<CaptainAdminPage />);
   await act(async () => { useOrbitStore.getState().setAuthState(member('乙', true)); await flush(); });
   expect(page.el.textContent).toContain('预演模式');
-  await act(async () => { gate.resolve({provider:'smtp', counts:{}} as never); await flush(); });
-  expect(page.el.textContent).not.toContain('已连通');
+  await act(async () => { gate.resolve({provider:'smtp', configured:true, counts:{}} as never); await flush(); });
+  expect(page.el.textContent).toContain('预演模式');
+  expect(page.el.textContent).not.toContain('正式发信');
   await act(async () => { useOrbitStore.getState().setAuthState(member('乙', false)); await flush(); });
   expect(page.el.textContent).toContain('暂无管理权限');
   expect(status).toHaveBeenCalledTimes(2);
@@ -233,7 +248,7 @@ test('发信成功发生在工作区卸载后，仍更新首页计数且不再�
   await act(async () => { useOrbitStore.getState().setCaptainAdminSection(null); });
   read.mockResolvedValue({provider:'smtp',counts:{total:2},sentLast24Hours:2} as never);
   await act(async () => { sent(); await flush(); });
-  expect(page.el.textContent).toContain('24h 已发 2 封');
+  expect(page.el.textContent).toContain('近 24 小时已发 2 封');
   expect(templates).toHaveBeenCalledTimes(1);
   await page.unmount();
 });

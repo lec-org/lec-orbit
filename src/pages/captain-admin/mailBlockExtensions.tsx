@@ -106,7 +106,7 @@ function createInfoRowNodeView(bridge: MailVariableBridge) {
                 type="button"
                 className={styles.ttVarChip}
                 onClick={() => setPickerOpen((o) => !o)}
-                title="点击切换绑定的变量或改用固定文字（发信时若变量留空则自动隐藏整行）"
+                title="更换绑定的变量或改用固定文字。发信时，变量留空会自动隐藏整行。"
               >
                 <span className={styles.ttVarDot} />
                 <span>{boundVar?.label ?? varKey}</span>
@@ -129,7 +129,7 @@ function createInfoRowNodeView(bridge: MailVariableBridge) {
               <input
                 type="text"
                 className={styles.ttInfoStaticInput}
-                placeholder="输入固定文案，或右侧绑定变量"
+                placeholder="输入固定文字或绑定变量"
                 value={staticText}
                 onChange={(e) => updateAttributes({ staticText: e.target.value })}
               />
@@ -182,7 +182,7 @@ function createInfoRowNodeView(bridge: MailVariableBridge) {
                   setPickerOpen(false);
                 }}
               >
-                改为自定义固定文案
+                改用固定文字
               </button>
             </div>
           )}
@@ -283,7 +283,7 @@ function createButtonNodeView(bridge: MailVariableBridge) {
       if (href) {
         return href;
       }
-      return '未绑链接';
+      return '未设置链接';
     };
     const resolveJustifyContent = () => {
       if (align === 'center') {

@@ -92,7 +92,7 @@ function ReportDetails({ item, reporterName, processorName, onClose, onSaved }: 
       <p className={styles.adminLongText}>{item.description}</p>
       {item.processedAt && <div className={surfaceStyles.adminHint}>处理人 {processorName} · {formatAdminTime(item.processedAt)}</div>}
       {item.processingNote && <p className={styles.adminLongText}>上次处理备注：{item.processingNote}</p>}
-      {expired ? <Callout tone="info">图片已过期清理</Callout> : item.images.length > 0 && <div className={surfaceStyles.phase2Images}>
+      {expired ? <Callout tone="info">过期图片已清理</Callout> : item.images.length > 0 && <div className={surfaceStyles.phase2Images}>
         {item.images.map((image) => <ReportThumbnail key={image.id} reportId={item.id} image={image} onPreview={setPreview} />)}
       </div>}
       {preview && <div className={surfaceStyles.adminStack}>
@@ -123,7 +123,7 @@ function ReportThumbnail({ reportId, image, onPreview }: {
     }, (reason: unknown) => {
       const resolveReportThumbnail = () => {
         if (reason instanceof PunchApiError && reason.status === 404) {
-          return '图片已过期清理';
+          return '过期图片已清理';
         }
         if (reason instanceof Error) {
           return reason.message;

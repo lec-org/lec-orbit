@@ -307,7 +307,7 @@ export const MailSubjectChipEditor = forwardRef<MailEditorHandle, MailSubjectChi
           underline: false,
         }),
         Placeholder.configure({
-          placeholder: '输入邮件主题，敲 { 或 / 可插入变量芯片…',
+          placeholder: '输入邮件主题，键入 { 或 / 插入变量',
         }),
         varExt,
       ],
@@ -582,7 +582,7 @@ export const MailBodyRichEditor = forwardRef<MailEditorHandle, MailBodyRichEdito
           },
         }),
         Placeholder.configure({
-          placeholder: '直接输入邮件正文，Enter 自然分段，输入 { 或 / 快速插入变量芯片…',
+          placeholder: '输入邮件正文，按 Enter 分段，键入 { 或 / 插入变量',
         }),
         varExt,
         infoRowExt,
@@ -1139,7 +1139,7 @@ export function MailFormattingToolbar({
               })
               .run();
           }}
-          label="在正文当前位置插入【关键信息】块组件（可拖动排序，空值自动隐藏）"
+          label="在光标处插入信息行。可拖动排序，内容为空时自动隐藏。"
         >
           <Rows3 size={12} />
           <span>信息行</span>
@@ -1164,7 +1164,7 @@ export function MailFormattingToolbar({
               })
               .run();
           }}
-          label="在正文当前位置插入行动按钮块组件"
+          label="在光标处插入链接按钮"
         >
           <MousePointerClick size={12} />
           <span>按钮</span>

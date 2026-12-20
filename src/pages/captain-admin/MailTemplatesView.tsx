@@ -173,27 +173,27 @@ const isEditorOpen = !readOnly && (creatingNew || Boolean(activeEditingTemplate)
     }
 
     if (!trimmedName || trimmedName.length > 80) {
-      notifyToast({ tone: 'error', title: '模板名称须在 1~80 字符之间' });
+      notifyToast({ tone: 'error', title: '模板名称须为 1 至 80 个字符' });
       return;
     }
     if (creatingNew && targetCode && !/^[a-z0-9][a-z0-9_-]{1,63}$/.test(targetCode)) {
       notifyToast({
         tone: 'error',
         title: '模板编码格式无效',
-        description: '须为 2~64 位小写字母、数字、短横线或下划线，且以字母或数字开头',
+        description: '请输入 2 至 64 个字符，只能使用小写英文字母、数字、短横线或下划线，首位须为字母或数字。',
       });
       return;
     }
     if (!trimmedSubject || trimmedSubject.length > 200) {
-      notifyToast({ tone: 'error', title: '邮件主题须在 1~200 字符之间' });
+      notifyToast({ tone: 'error', title: '邮件主题须为 1 至 200 个字符' });
       return;
     }
     if (!trimmedBody || trimmedBody.length > 10000) {
-      notifyToast({ tone: 'error', title: '邮件正文须在 1~10000 字符之间' });
+      notifyToast({ tone: 'error', title: '邮件正文须为 1 至 10000 个字符' });
       return;
     }
     if (trimmedSubtitle.length > 80 || trimmedSlogan.length > 120 || trimmedSignature.length > 80) {
-      notifyToast({ tone: 'error', title: '顶部小标、横幅标语或落款署名超出长度上限' });
+      notifyToast({ tone: 'error', title: '顶部小标和署名各不能超过 80 个字符，横幅标语不能超过 120 个字符' });
       return;
     }
 
@@ -217,11 +217,11 @@ const isEditorOpen = !readOnly && (creatingNew || Boolean(activeEditingTemplate)
       });
       setSelectedListCode(saved.code);
       notifyToast({
-        tone: 'success',
-        title: creatingNew ? `已创建模板「${saved.name}」` : `已保存模板「${saved.name}」`,
-        description: isLocalFallback
-          ? '已暂存在本地草稿，待服务端升级后可同步至云端。'
-          : '在「发信」工作台可直接选用最新模板。',
+        tone: isLocalFallback ? 'info' : 'success',
+        title: isLocalFallback
+          ? `模板「${saved.name}」尚未同步到云端`
+          : creatingNew ? `已创建模板「${saved.name}」` : `已保存模板「${saved.name}」`,
+        description: isLocalFallback ? '连接云端模板库后可同步本地草稿。' : undefined,
       });
       closeEditor();
     } catch (err) {
@@ -241,17 +241,19 @@ const isEditorOpen = !readOnly && (creatingNew || Boolean(activeEditingTemplate)
     setDeleting(true);
     try {
       await onDeleteOrResetTemplate(deleteTarget.code);
-      notifyToast({
-        tone: 'success',
-        title: deleteTarget.isSystem
-          ? `已将「${deleteTarget.name}」恢复为官方默认`
-          : `已删除模板「${deleteTarget.name}」`,
-      });
+      if (!isLocalFallback) {
+        notifyToast({
+          tone: 'success',
+          title: deleteTarget.isSystem
+            ? `已将「${deleteTarget.name}」恢复为官方默认`
+            : `已删除模板「${deleteTarget.name}」`,
+        });
+      }
       setDeleteTarget(null);
     } catch (err) {
       notifyToast({
         tone: 'error',
-        title: '操作失败',
+        title: deleteTarget.isSystem ? '恢复默认模板失败' : '删除邮件模板失败',
         description: err instanceof Error ? err.message : '请稍后重试',
       });
     } finally {
@@ -287,7 +289,6 @@ const isEditorOpen = !readOnly && (creatingNew || Boolean(activeEditingTemplate)
           <div className={styles.templateLibHeader}>
             <div>
               <h2 className={styles.sectionTitle}>邮件模板库</h2>
-              <p className={styles.fieldHint}>点选左侧模板即刻在右侧查看真实成稿效果</p>
             </div>
             <Button
               variant="primary"
@@ -416,7 +417,7 @@ const isEditorOpen = !readOnly && (creatingNew || Boolean(activeEditingTemplate)
             </div>
 
             <MailPreviewPane
-              title="成稿预览"
+              title="示例预览"
               preview={selectedListPreview}
               recipientLabel="陈同学 <student@qq.com>"
             />
