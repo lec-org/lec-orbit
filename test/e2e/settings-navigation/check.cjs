@@ -112,7 +112,7 @@ app.whenReady().then(async () => {
     ['account', '账号与安全', ['更换头像', '修改密码', '第三方账号绑定', '账户安全中心']],
     ['appearance', '外观与桌面', ['界面主题', '跟随系统', '窗口底板', '底板流动效果', '程序坞（Dock）', '图标大小', '悬停放大', '狂热打卡符文火焰', '开机自动启动', '最小化到托盘']],
     ['reminders', '悬浮球与提醒', ['官方悬浮球小程序', '专注日程提醒']],
-    ['pet', '桌宠与推送 Bot', ['官方桌宠小程序', '桌宠成长档案', '投喂小饼干（2 乐币）', '新建 Bot', '推送 Bot']],
+    ['pet', '桌宠与推送 Bot', ['官方桌宠小程序', '桌宠成长档案', '小饼干暂不可用', '新建 Bot', '推送 Bot']],
     ['storage', '快捷键与存储', ['全局快捷键', '清理缓存', '更新日志', '检查更新']],
   ];
   await wait(`shown('account') && !!btn('账户安全中心')`);
@@ -132,6 +132,7 @@ app.whenReady().then(async () => {
     for (const [id, label, labels] of groups) {
       await js(`choose('${id}')`);
       await wait(`shown('${id}') && ${JSON.stringify(labels)}.every(text => panel().innerText.includes(text))`);
+      if (id === 'pet') assert.equal(await js(`btn('小饼干暂不可用').disabled`), true);
       assert.equal(await js(`tabs().filter(t => t.tabIndex === 0 && t.ariaSelected === 'true' &&
         t.getAttribute('aria-controls') === panel().id && panel().getAttribute('aria-labelledby') === t.id).length`), 1);
       assert.equal(await js(`document.querySelectorAll('main [role="tabpanel"]:not([hidden])').length`), 1);
@@ -177,6 +178,31 @@ app.whenReady().then(async () => {
   await wait(`fixture.recording.at(-1) === true`);
   await js(`fixture.navigate('pet')`);
   await wait(`shown('pet') && fixture.recording.at(-1) === false`);
+  await js(`(async () => {
+    const { orbitServerApi: api } = await import('/src/services/orbitServerApi.ts');
+    const { OrbitHttpError } = await import('/src/services/dutySync.ts');
+    const profile = await api.getPetProfile();
+    fixture.feeds = [];
+    fixture.price = 121;
+    api.getPetProfile = async () => ({ ...profile, foods: [{ id: 'snack', costCoins: fixture.price }] });
+    api.feedPet = async (...args) => {
+      fixture.feeds.push(args);
+      if (args[2] !== fixture.price) throw new OrbitHttpError('price changed', 412);
+      return { reaction: { mood: 'happy', speech: '谢谢' } };
+    };
+    window.dispatchEvent(new Event('orbit:wallet-changed'));
+  })()`);
+  await wait(`btn('投喂小饼干（121 乐币）')?.disabled`);
+  await js(`fixture.price = 7; window.dispatchEvent(new Event('orbit:wallet-changed'))`);
+  await wait(`btn('投喂小饼干（7 乐币）')?.disabled === false`);
+  await js(`fixture.price = 9; btn('投喂小饼干（7 乐币）').click()`);
+  await wait(`btn('投喂小饼干（9 乐币）')?.disabled === false`);
+  assert.equal(await js('fixture.feeds.length'), 1);
+  await js(`btn('投喂小饼干（9 乐币）').click()`);
+  await wait('fixture.feeds.length === 2');
+  const feeds = await js('fixture.feeds');
+  assert.deepEqual(feeds.map(([food, , price]) => [food, price]), [['snack', 7], ['snack', 9]]);
+  assert.notEqual(feeds[0][1], feeds[1][1]);
   await js(`fill(bot(), '待完成的助手'); choose('appearance')`);
   await wait(`shown('appearance')`);
   await js(`fixture.navigate('pet')`);

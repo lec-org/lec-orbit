@@ -9,6 +9,8 @@ import { OrbitAlertDialog, OrbitModalDialog } from '@/components/ui';
 import { getOrbitEndpoints } from '@shared/env';
 import type { UserBotTokenItemDTO } from '@shared/pet';
 import { getOrbitClient } from '@/services/orbitClient';
+import { OrbitHttpError } from '@/services/dutySync';
+import { notifyToast } from '@/services/orbitToast';
 import { isBotApiUnavailable, usePetFeed } from '@/services/petFeed';
 import { orbitServerApi } from '@/services/orbitServerApi';
 import { useOrbitStore } from '@/stores/useOrbitStore';
@@ -67,6 +69,8 @@ export function PushBotPetCard({ active }: { active: boolean }) {
   const feedPet = usePetFeed();
   const unavailable = tokens.data === null || profile.data === null;
   const stats = profile.data?.profile;
+  const cost = profile.data?.foods?.find(food => food.id === 'snack')?.costCoins;
+  const snackPrice = cost !== undefined && Number.isSafeInteger(cost) && cost > 0 ? cost : undefined;
   useEffect(() => {
     const refresh = profile.reload;
     window.addEventListener('orbit:wallet-changed', refresh);
@@ -74,8 +78,20 @@ export function PushBotPetCard({ active }: { active: boolean }) {
   }, [profile.reload]);
 
   async function snack() {
-    const { reaction } = await feedPet('snack');
+    if (snackPrice === undefined || epoch !== useOrbitStore.getState().authEpoch) return;
+    let result;
+    try {
+      result = await feedPet('snack', snackPrice);
+    } catch (error) {
+      if (epoch !== useOrbitStore.getState().authEpoch) return;
+      if (!(error instanceof OrbitHttpError && error.status === 412)) throw error;
+      profile.reload();
+      notifyToast({ tone: 'error', title: '小饼干价格已变，请确认新价格后再投喂。' });
+      return;
+    }
     if (epoch !== useOrbitStore.getState().authEpoch) return;
+    const { reaction } = result;
+    notifyToast({ tone: 'success', title: '已投喂小饼干' });
     await pet.notifyWalletChanged();
     if (epoch !== useOrbitStore.getState().authEpoch) return;
     await pet.pushMessage({
@@ -119,9 +135,9 @@ export function PushBotPetCard({ active }: { active: boolean }) {
               <strong className={styles.metricValue}>{profile.data.coinBalance}</strong>
             </div>
           </div>
-          <Button size="sm" disabled={busy || profile.data.coinBalance < 2}
-            onClick={() => void run(snack, '投喂未确认，请检查钱包余额', '已投喂小饼干')}>
-            投喂小饼干（2 乐币）
+          <Button size="sm" disabled={busy || snackPrice === undefined || profile.data.coinBalance < snackPrice}
+            onClick={() => void run(snack, '投喂未确认，请检查钱包余额')}>
+            {snackPrice === undefined ? '小饼干暂不可用' : `投喂小饼干（${snackPrice} 乐币）`}
           </Button>
         </div>
       )}

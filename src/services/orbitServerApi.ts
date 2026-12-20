@@ -440,8 +440,10 @@ export const orbitServerApi = {
   async getPetProfile() {
     return (await client.get<PetProfileResponseDTO>('/api/v1/bot/pet/profile')).data;
   },
-  async feedPet(foodId: PetFoodId, requestKey: string) {
-    return (await client.post<PetFeedResponseDTO>('/api/v1/bot/pet/feed', { foodId, requestKey })).data;
+  async feedPet(foodId: PetFoodId, requestKey: string, expectedCostCoins: number) {
+    return (await client.post<PetFeedResponseDTO>('/api/v1/bot/pet/feed/confirmed', {
+      foodId, requestKey, expectedCostCoins,
+    })).data;
   },
   async listEconomyCredentials() {
     const { data } = await client.get<{ items: EconomyCredential[] }>('/api/v1/admin/economy/credentials');
