@@ -11,7 +11,7 @@ if (await build.exited !== 0) throw new Error('官方应用打包失败');
 const dir = await mkdtemp(join(tmpdir(), 'orbit-official-'));
 try {
   const bundle = await Bun.build({
-    entrypoints: ['test/e2e/official-apps-smoke.ts', 'electron/miniapp/miniAppPreload.ts'],
+    entrypoints: ['./test/e2e/official-apps-smoke.ts', './electron/miniapp/miniAppPreload.ts'],
     external: ['electron'], target: 'node', format: 'cjs', outdir: dir, naming: '[name].cjs',
   });
   if (!bundle.success) throw new AggregateError(bundle.logs, 'Electron 测试编译失败');

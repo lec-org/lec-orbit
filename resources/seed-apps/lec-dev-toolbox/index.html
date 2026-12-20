@@ -152,17 +152,17 @@
     <section class="banner">
       <div class="row">
         <strong style="font-size: 14px">乐程研发工具箱</strong>
-        <span id="modeBadge" class="pill">形态：检测中</span>
+        <span id="modeBadge" class="pill">正在检测窗口模式…</span>
       </div>
       <div class="row">
         <span id="userLabel" class="sub">成员：读取中…</span>
-        <span id="uptimeBadge" class="pill pillOk">存活 0s（切换形态不刷新）</span>
+        <span id="uptimeBadge" class="pill pillOk">已运行 0 秒</span>
       </div>
     </section>
 
     <div class="tabs">
       <button class="tab active" data-tab="json">JSON 工具</button>
-      <button class="tab" data-tab="jwt">JWT / 时间</button>
+      <button class="tab" data-tab="jwt">JWT / 时间戳</button>
       <button class="tab" data-tab="note">云存档便签</button>
     </div>
 
@@ -177,23 +177,23 @@
     </section>
 
     <section id="panel-jwt" class="card" style="display: none">
-      <input id="tsInput" placeholder="输入 Unix 秒/毫秒时间戳（留空取当前）" />
+      <input id="tsInput" placeholder="输入 Unix 时间戳（秒或毫秒）" />
       <div class="btns">
         <button class="btn primary" id="btnNow">当前时间戳</button>
         <button class="btn" id="btnParseTs">转本地时间</button>
       </div>
       <pre id="tsOutput">等待转换…</pre>
-      <textarea id="jwtInput" rows="3" placeholder="粘贴 JWT Token 解析 Payload（纯本地解析，不联网）"></textarea>
+      <textarea id="jwtInput" rows="3" placeholder="粘贴 JWT（仅在本地解析，不联网）"></textarea>
       <button class="btn" id="btnDecodeJwt">解码 JWT Payload</button>
       <pre id="jwtOutput">等待输入…</pre>
     </section>
 
     <section id="panel-note" class="card" style="display: none">
-      <div class="sub">通过 window.orbitSDK.storage 自动持久化，切出再打开或换设备同步保留：</div>
+      <div class="sub">保存后，重新打开工具箱或换台设备也能看到这条便签。</div>
       <textarea id="noteInput" rows="7" placeholder="随手记一条待办、命令或接口地址…"></textarea>
       <div class="btns">
-        <button class="btn primary" id="btnSaveNote">保存到 Orbit 存储</button>
-        <button class="btn" id="btnPopout">请求弹出独立窗口</button>
+        <button class="btn primary" id="btnSaveNote">保存便签</button>
+        <button class="btn" id="btnPopout">在独立窗口打开</button>
       </div>
       <div id="noteStatus" class="sub">尚未保存</div>
     </section>
@@ -209,13 +209,13 @@
       let aliveSec = 0;
       setInterval(() => {
         aliveSec += 1;
-        document.getElementById('uptimeBadge').textContent = `存活 ${aliveSec}s（零重载）`;
+        document.getElementById('uptimeBadge').textContent = `已运行 ${aliveSec} 秒`;
       }, 1000);
 
       async function boot() {
         if (!sdk) {
-          document.getElementById('userLabel').textContent = '非 Orbit 环境（浏览器预览）';
-          document.getElementById('modeBadge').textContent = '形态：浏览器';
+          document.getElementById('userLabel').textContent = '';
+          document.getElementById('modeBadge').textContent = '浏览器预览';
           return;
         }
         const [info, user, savedNote] = await Promise.all([
@@ -224,17 +224,17 @@
           sdk.storage.get('quick-note').catch(() => null),
         ]);
         applyTheme(info.theme);
-        document.getElementById('modeBadge').textContent = `形态：${modeNames[info.mode] || info.mode}`;
+        document.getElementById('modeBadge').textContent = modeNames[info.mode] || info.mode;
         document.getElementById('userLabel').textContent = user
           ? `成员：${user.displayName}`
           : '成员：未登录';
         if (typeof savedNote === 'string') {
           document.getElementById('noteInput').value = savedNote;
-          document.getElementById('noteStatus').textContent = '已从 Orbit 存储恢复上次内容';
+          document.getElementById('noteStatus').textContent = '已载入上次保存的便签';
         }
         sdk.env.onThemeChange(applyTheme);
         sdk.env.onModeChange((mode) => {
-          document.getElementById('modeBadge').textContent = `形态：${modeNames[mode] || mode}`;
+          document.getElementById('modeBadge').textContent = modeNames[mode] || mode;
         });
       }
       void boot();
@@ -288,7 +288,7 @@
         const raw = document.getElementById('tsInput').value.trim();
         const num = Number(raw);
         if (!raw || Number.isNaN(num)) {
-          document.getElementById('tsOutput').textContent = '请输入有效数字时间戳';
+          document.getElementById('tsOutput').textContent = '请输入有效的数字时间戳';
           return;
         }
         const ms = raw.length <= 10 ? num * 1000 : num;
@@ -298,7 +298,7 @@
       document.getElementById('btnDecodeJwt').addEventListener('click', () => {
         try {
           const parts = document.getElementById('jwtInput').value.trim().split('.');
-          if (parts.length < 2) throw new Error('无效 JWT 结构');
+          if (parts.length < 2) throw new Error('JWT 格式无效');
           const b64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
           const decoded = decodeURIComponent(escape(atob(b64)));
           document.getElementById('jwtOutput').textContent = JSON.stringify(JSON.parse(decoded), null, 2);

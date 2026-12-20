@@ -634,7 +634,7 @@ export function FloatingBallPage(): JSX.Element {
       lastPunchAtRef.current = 0;
     }
     if (coolTimerRef.current === null) setPunchCooling(false);
-    flashSubToast(result.ok ? 'success' : 'error', result.message ?? (result.ok ? '考勤操作完成' : '考勤操作失败'));
+    flashSubToast(result.ok ? 'success' : 'error', result.message ?? (result.ok ? '打卡成功' : '打卡失败'));
   };
 
   /** 超时提醒打开大圆，饮水与久坐提醒确认后记录并显示回执。 */
@@ -710,7 +710,7 @@ export function FloatingBallPage(): JSX.Element {
         >
           <span className={styles.metricChip}>
             <span className={`${styles.metricDot} ${styles.dotCheckout}`} />
-            <span>即将超时 · 请尽快下卡</span>
+            <span>即将超时 · 请尽快签退</span>
           </span>
         </div>
       );
@@ -784,7 +784,7 @@ export function FloatingBallPage(): JSX.Element {
     const filledPips = Math.min(8, Math.round(ratio * 8));
     const remainWaterMin = Math.ceil(Math.max(0, health.waterIntervalSec - health.waterElapsedSec) / 60);
 
-    let remindWaterText = `${remainWaterMin}m 后提醒`;
+    let remindWaterText = `${remainWaterMin} 分钟后提醒`;
     if (waterGoalReached) {
       remindWaterText = '今日饮水量已达标';
     } else if (!health.waterEnabled) {
@@ -792,21 +792,21 @@ export function FloatingBallPage(): JSX.Element {
     } else if (waterDue) {
       remindWaterText = '已到喝水时间';
     } else if (!state.checkedIn) {
-      remindWaterText = `已暂停 · 剩 ${remainWaterMin}m`;
+      remindWaterText = `已暂停 · 剩 ${remainWaterMin} 分钟`;
     }
 
     const remainSitMin = Math.ceil(Math.max(0, health.sitIntervalSec - health.sitElapsedSec) / 60);
-    let remindSitText = `${remainSitMin}m 后提醒`;
+    let remindSitText = `${remainSitMin} 分钟后提醒`;
     if (!health.sitEnabled) {
       remindSitText = '久坐提醒已关闭';
     } else if (sitDue) {
-      remindSitText = '已久坐超时';
+      remindSitText = '该起身了';
     } else if (!state.checkedIn) {
-      remindSitText = `已暂停 · 剩 ${remainSitMin}m`;
+      remindSitText = `已暂停 · 剩 ${remainSitMin} 分钟`;
     }
 
     const sitElapsedMin = Math.floor(Math.max(0, health.sitElapsedSec) / 60);
-    const sitElapsedLabel = `已经${sitElapsedMin}m没有起身`;
+    const sitElapsedLabel = `已坐了 ${sitElapsedMin} 分钟`;
 
     return (
       <div className={styles.detailStage} data-tab={effectiveDetailTab}>
