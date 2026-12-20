@@ -5,7 +5,15 @@ const MB = 1024 * 1024;
 const raster = /\.(png|jpe?g|webp|gif)$/i;
 const sandboxAsset = /\.(html|m?js|css|json|svg)$/i;
 const isManifest = name => /(^|\/)pet\.json$/.test(name);
-const systemMetadata = /(^|\/)(\.DS_Store|Thumbs\.db)$/i;
+const ignoredFile = /(^|\/)(\.DS_Store|Thumbs\.db|(?:README|LICENSE)(?:\.md|\.txt)?)$/i;
+
+function assetKind(name) {
+  if (ignoredFile.test(name)) return 'ignore';
+  if (raster.test(name)) return 'image';
+  if (isManifest(name)) return 'manifest';
+  if (sandboxAsset.test(name)) return 'sandbox';
+  throw Error('仅支持宠物包和图片文件');
+}
 
 function safePath(name) {
   const path = name.replaceAll('\\', '/').replace(/^\.\//, '');
@@ -24,17 +32,17 @@ async function unpack(file) {
     if (entry.name.endsWith('/')) return;
     const name = safePath(entry.name);
     if (++count > 120 || files.has(name)) throw Error('重复文件或文件超过 120 个');
-    if (systemMetadata.test(name)) {
+    const kind = assetKind(name);
+    if (kind === 'ignore') {
       skipped++;
       return;
     }
-    if (!raster.test(name) && !isManifest(name)) {
-      if (!sandboxAsset.test(name)) throw Error('仅支持宠物包和图片文件');
+    if (kind === 'sandbox') {
       // Keep only the path for manifest checks. Never inflate HTML, scripts or SVG.
       files.set(name, null);
       return;
     }
-    const limit = raster.test(name) ? 3 * MB : MB;
+    const limit = kind === 'image' ? 3 * MB : MB;
     const chunks = [];
     let size = 0;
     entry.ondata = (error, chunk, final) => {
@@ -78,19 +86,23 @@ export async function readPack(files) {
     return { id: crypto.randomUUID(), name: first.name.slice(0, 32), states: { idle: await image(first) } };
   }
   let assets;
-  if (files.length === 1 && /\.zip$/i.test(first.name)) {
+  if (files.length === 1 && /\.zip$/i.test(first.name) && !first.webkitRelativePath) {
     assets = await unpack(first);
   } else {
     if (files.length > 120) throw Error('文件超过 120 个');
     assets = new Map();
+    // The browser includes the selected directory itself in webkitRelativePath.
+    const prefix = first?.webkitRelativePath?.match(/^[^/]+\//)?.[0];
+    const offset = prefix && Array.from(files).every(file => file.webkitRelativePath?.startsWith(prefix)) ? prefix.length : 0;
     for (const file of files) {
-      const path = safePath(file.webkitRelativePath || file.name);
-      if (systemMetadata.test(path)) continue;
+      const path = safePath(file.webkitRelativePath || file.name).slice(offset);
+      const kind = assetKind(path);
+      if (kind === 'ignore') continue;
       if (assets.has(path)) throw Error('重复文件');
-      assets.set(path, file);
+      assets.set(path, kind === 'sandbox' ? null : file);
     }
   }
-  const roots = [...assets.keys()].filter(name => /^(?:[^/]+\/)?pet\.json$/.test(name));
+  const roots = assets.has('pet.json') ? ['pet.json'] : [...assets.keys()].filter(name => /^[^/]+\/pet\.json$/.test(name));
   if (roots.length > 1) throw Error('请选择一个宠物包');
   const [root] = roots;
   if (!root || assets.get(root).size > MB) throw Error('缺少 pet.json 或超过 1 MB');

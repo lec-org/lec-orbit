@@ -43,6 +43,46 @@ test('ZIP and directory imports tolerate system metadata and preserve feed dialo
   await expect(readPack([extra])).rejects.toThrow('仅支持');
 });
 
+function sources(entries: Parameters<typeof buildTestZip>[0]) {
+  const folder = entries.map(({ name, content }) => {
+    const file = new File([content], name.split('/').at(-1)!);
+    Object.defineProperty(file, 'webkitRelativePath', { value: `selected/${name}` });
+    return file;
+  });
+  return [[new File([buildTestZip(entries)], 'cat.zip')], folder];
+}
+
+test('优先读取根清单，资源中的同名文件不影响直接或单层包装导入', async () => {
+  for (const prefix of ['', 'cat/']) {
+    for (const files of sources([
+      { name: `${prefix}img/pet.json`, content: '{}' },
+      { name: `${prefix}pet.json`, content: JSON.stringify(manifest) },
+      { name: `${prefix}img/a.png`, content: png },
+    ])) expect((await readPack(files)).id).toBe('momo');
+  }
+});
+
+test('ZIP 和文件夹都拒绝多个并列宠物包', async () => {
+  for (const files of sources(['cat', 'dog'].map(dir => ({
+    name: `${dir}/pet.json`, content: JSON.stringify(manifest),
+  })))) await expect(readPack(files)).rejects.toThrow('请选择一个宠物包');
+});
+
+test('ZIP 和文件夹统一忽略说明文件，并拒绝图片包中的脚本和额外 JSON', async () => {
+  const entries = [
+    { name: 'pet.json', content: JSON.stringify(manifest) },
+    { name: 'img/a.png', content: png },
+  ];
+  for (const files of sources([...entries, { name: 'README.md', content: '桃桃' }, { name: 'LICENSE', content: '' }])) {
+    expect((await readPack(files)).id).toBe('momo');
+  }
+  for (const name of ['main.js', 'info.json', 'other.db']) {
+    for (const files of sources([...entries, { name, content: '' }])) {
+      await expect(readPack(files)).rejects.toThrow('仅支持');
+    }
+  }
+});
+
 test('reject missing sandbox entry, reserved IDs, traversal, external and mislabeled assets', async () => {
   for (const zip of [
     archive({ type: 'sandbox', entry: 'index.html' }),
@@ -59,6 +99,7 @@ test('deflate stream with understated size is bounded by actual output', async (
 
 test('脚本包的 ZIP 和文件夹仅保留状态图片与台词，不保留脚本入口或代码', async () => {
   const scripts = [
+    { name: 'cat/README.md', content: '使用说明' },
     { name: 'cat/index.html', content: '<script src="pet.js"></script>' },
     { name: 'cat/pet.js', content: 'window.petScriptExecuted = true', deflate: true },
     { name: 'cat/pet.svg', content: '<svg/>' },
