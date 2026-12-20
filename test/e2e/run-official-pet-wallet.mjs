@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const electron = process.env.ORBIT_ELECTRON_PATH || (await import('electron')).default;
-const python = Bun.which('python3') || Bun.which('python');
+const python = process.platform === 'win32' ? Bun.which('python') : Bun.which('python3') || Bun.which('python');
 if (!python) throw new Error('需要 Python 3 来构建官方桌宠包');
 const packageBuild = Bun.spawn([python, 'official-apps/build.py', 'desktop-pet'], { stdout: 'inherit', stderr: 'inherit' });
 if (await packageBuild.exited !== 0) throw new Error('官方桌宠打包失败');

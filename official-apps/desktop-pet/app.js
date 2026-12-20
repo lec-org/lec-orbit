@@ -1,4 +1,6 @@
 import { byId, report, sdk, compact } from '../overlay.js';
+import { mountBubbles } from './bubbles.js';
+import { resolveFeedBubbleSpeech } from './petBubbleQueue.ts';
 import { setupPacks } from './packs.js';
 import { CompanionEngine } from './animation/companionEngine.ts';
 
@@ -32,11 +34,13 @@ motion.onchange = () => {
 document.onpointerleave = () => engine.resetGaze();
 document.onvisibilitychange = () => engine.setActive(!document.hidden && !packs.custom);
 document.onpointermove = e => {
+  if (packs.custom) return;
   const bounds = face.getBoundingClientRect();
   engine.setCursorDelta(e.clientX - bounds.x - bounds.width / 2, e.clientY - bounds.y - bounds.height / 2);
 };
 engine.setActive(!document.hidden);
 compact(packs.stage);
+const disposeBubbles = mountBubbles(packs, engine);
 
 const refresh = byId('refresh');
 const foods = byId('foods');
@@ -103,7 +107,7 @@ async function feed(food) {
       report('上次投喂已成功，未重复扣款');
       return;
     }
-    report(receipt.reaction.speech);
+    report(packs.pack ? resolveFeedBubbleSpeech(packs.pack, receipt.reaction) : receipt.reaction.speech);
     packs.react(receipt.reaction.mood);
     animatePet(receipt.reaction.action);
   } catch {
@@ -145,6 +149,7 @@ async function load(silent = false) {
 refresh.onclick = () => load();
 const unsubscribe = sdk.pet.onWalletChanged?.(() => load(true));
 window.onpagehide = () => {
+  disposeBubbles();
   unsubscribe?.();
   reaction?.cancel();
   engine.dispose();

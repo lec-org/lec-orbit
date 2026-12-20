@@ -110,6 +110,7 @@ app.whenReady().then(async () => {
     }
     throw new Error(condition + ' failed: ' + await run('document.body?.innerText'));
   }
+  if (floating) assert(await run('window.orbitSDK.events.enableBotMessages(true).then(() => false, () => true)'));
   const forbidden = floating ? 'window.orbitSDK.pet.getPetProfile()' : 'window.orbitSDK.floating.getState()';
   await until('document.readyState === "complete"');
   assert.equal(await run('window.orbitSDK.sdkVersion'), '1.4.0');
@@ -158,6 +159,18 @@ app.whenReady().then(async () => {
   } else {
     await until('document.getElementById("left").getAttribute("d") && document.getElementById("right").getAttribute("d")');
     await until('document.querySelector("#foods button") !== null');
+    const note = { title: '新消息', bubbleText: '<b>第一条</b>', url: 'https://example.org/' };
+    assert(!manager.deliverBotMessage(note));
+    await run('document.querySelector("#bot").click()');
+    await until('document.querySelector("#bot").ariaPressed === "true"');
+    assert(!manager.deliverBotMessage({ ...note, silent: true }));
+    assert(manager.deliverBotMessage(note));
+    assert(manager.deliverBotMessage({ title: '第二条' }));
+    await until('document.querySelector("#bubble").textContent === "<b>第一条</b>"');
+    assert.equal(await run('document.querySelector("#bubble").children.length'), 0);
+    await run('document.querySelector("#bubble").click()');
+    await until('document.querySelector("#bubble").textContent === "第二条"');
+    await run('document.querySelector("#bubble").click()');
     await run('document.querySelector("#foods button").click()');
     await until('document.getElementById("status").textContent === "Yum"');
     assert.equal(feeds, 1);
@@ -203,6 +216,7 @@ app.whenReady().then(async () => {
     const loaded = new Promise(resolve => wc.once('did-finish-load', resolve));
     wc.reload();
     await loaded;
+    assert(!manager.deliverBotMessage({ title: '刷新后需重新授权' }));
     await until('document.querySelector(".pet-stage img")?.naturalWidth === 16');
   }
   if (floating) {

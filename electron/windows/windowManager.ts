@@ -1656,9 +1656,17 @@ export class WindowManager {
     getAliveWindow(this.petWindow)?.destroy();
   }
 
+  private officialPetActive = false;
+
+  setOfficialPetActive(active: boolean): void {
+    if (this.officialPetActive === active) return;
+    this.officialPetActive = active;
+    this.syncDesktopPetVisibility();
+  }
+
   syncDesktopPetVisibility(): void {
     const cfg = this.configStore.get();
-    if (this.isQuitting || !this.isAuthenticated() || !cfg.desktopPetEnabled) return this.destroyPetWindow();
+    if (this.officialPetActive || this.isQuitting || !this.isAuthenticated() || !cfg.desktopPetEnabled) return this.destroyPetWindow();
     if (cfg.desktopPetDisplayMode === 'always') this.petPeekVisible = false;
     else if (!this.petPeekVisible) {
       this.petWindow?.hide();
@@ -1671,7 +1679,7 @@ export class WindowManager {
 
   pushDesktopPetMessage(message: DesktopPetMessageEvent): void {
     const cfg = this.configStore.get();
-    if (this.isQuitting || !this.isAuthenticated() || !cfg.desktopPetEnabled) return;
+    if (this.officialPetActive || this.isQuitting || !this.isAuthenticated() || !cfg.desktopPetEnabled) return;
     if (cfg.desktopPetDisplayMode === 'on_push') this.petPeekVisible = true;
     const wasVisible = this.petWindow?.isVisible();
     if (!wasVisible) this.syncDesktopPetVisibility();

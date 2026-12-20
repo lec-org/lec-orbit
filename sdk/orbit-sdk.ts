@@ -248,6 +248,10 @@ export interface OrbitSDK {
     cancel(id: string): Promise<void>;
     onDue(listener: (input: OrbitReminder) => void): () => void;
   };
+  events?: {
+    enableBotMessages(enabled: boolean): Promise<boolean>;
+    onBotMessage(listener: (message: { title: string; bubbleText: string; level?: string; mood?: string }) => void): () => void;
+  };
   pet?: {
     getPetProfile(): Promise<{ profile: { userId: string; level: number; satiety: number }; coinBalance: number;
       foods: Array<{ id: string; name: string; costCoins: number }> }>;
@@ -352,6 +356,10 @@ function createBrowserFallbackSDK(): OrbitSDK {
       schedule: async () => { throw new Error('定时提醒需要 Orbit 桌面端'); },
       cancel: async () => {},
       onDue: () => () => {},
+    },
+    events: {
+      enableBotMessages: async () => false,
+      onBotMessage: () => () => {},
     },
     pet: {
       onWalletChanged: () => () => {},

@@ -107,6 +107,7 @@ it('隔离桌宠和悬浮球的专属权限', () => {
     permissions: { scopes: ['window.overlay', ...scopes], networkDomains: [] },
   });
   expect(candidate('orbit-floating-ball', ['attendance.punch', 'reminders.schedule']).window.height).toBe(300);
+  expect(() => candidate('orbit-floating-ball', ['events.bot'])).toThrow();
   expect(() => candidate('orbit-floating-ball', ['pet.feed'])).toThrow();
   expect(() => candidate('orbit-desktop-pet', ['attendance.punch'])).toThrow();
   expect(() => candidate('orbit-desktop-pet', ['reminders.schedule'])).toThrow();

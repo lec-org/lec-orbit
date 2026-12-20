@@ -250,6 +250,7 @@ export function setupPacks(face, setBuiltin) {
   });
   return {
     stage,
+    get pack() { return current; },
     get custom() { return Boolean(current); },
     react(mood) {
       if (!current) return;
