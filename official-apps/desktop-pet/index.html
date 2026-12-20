@@ -6,14 +6,24 @@
 <link rel="stylesheet" href="overlay.css">
 <link rel="stylesheet" href="packs.css">
 <link rel="stylesheet" href="play.css">
-<main>
+<main class="pet-app">
   <header>
-    <button id="drag" title="按住拖动">⠿ 我的桌宠</button>
+    <button id="drag" title="按住拖动">⠿ Orbit 桌宠</button>
     <button id="dock">贴边</button>
     <button id="refresh">刷新</button>
   </header>
   <svg role="img" aria-label="Orbit 精灵" viewBox="0 0 200 200">
-    <circle cx="100" cy="100" r="100"/><path id="left"/><path id="right"/>
+    <defs>
+      <radialGradient id="orbit-orb-grad" cx="34%" cy="26%" r="72%">
+        <stop offset="0%" stop-color="#343b4e"/>
+        <stop offset="56%" stop-color="#171b24"/>
+        <stop offset="100%" stop-color="#0b0d13"/>
+      </radialGradient>
+    </defs>
+    <circle cx="100" cy="100" r="97" fill="url(#orbit-orb-grad)"/>
+    <circle cx="100" cy="100" r="96" fill="none" stroke="rgba(255,255,255,0.18)" stroke-width="2.5"/>
+    <path id="left"/>
+    <path id="right"/>
   </svg>
   <button id="bot" aria-pressed="false" title="本次运行接收机器人消息">气泡</button>
   <button id="bubble" hidden aria-live="polite" title="点击关闭消息"></button>

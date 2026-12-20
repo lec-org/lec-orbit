@@ -6,7 +6,7 @@
 <link rel="stylesheet" href="overlay.css">
 <link rel="stylesheet" href="dock.css">
 <link rel="stylesheet" href="health.css">
-<main>
+<main class="ball-app">
   <header>
     <button id="drag" title="按住拖动">⠿ 考勤</button>
     <button id="dock">贴边</button>
@@ -16,8 +16,9 @@
   <progress id="week" aria-label="本周进度"></progress>
   <span id="summary"></span>
   <button id="primary" disabled>打卡</button>
-  <section>
-    <select id="action" aria-label="提醒操作"><option value="schedule">设置</option><option value="cancel">取消</option></select><button id="water">喝水 45 分钟</button>
+  <section class="reminder-dock">
+    <select id="action" aria-label="提醒操作"><option value="schedule">设置</option><option value="cancel">取消</option></select>
+    <button id="water">喝水 45 分钟</button>
     <button id="sit">活动 60 分钟</button>
   </section>
   <output id="due" aria-live="polite" aria-atomic="true" hidden></output>
