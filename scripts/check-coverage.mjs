@@ -340,12 +340,19 @@ for (const file of targetFiles) {
 }
 
 if (update) {
+  const existingBaseline = existsSync(baselinePath) ? JSON.parse(readFileSync(baselinePath, 'utf8')) : {};
+  const updatedFiles = Object.fromEntries(
+    targetFiles.map((file) => [file, addLineHashes(actual[file], file)]),
+  );
+  const platforms = { ...(existingBaseline.platforms ?? {}) };
+  if (process.platform !== 'darwin') {
+    platforms[process.platform] = updatedFiles;
+  }
   const baseline = {
-    note: '由 node scripts/check-coverage.mjs --update 生成；目标文件覆盖率只降不升，未覆盖行集合不得新增（棘轮门禁）。',
+    note: '由 node scripts/check-coverage.mjs --update 生成；目标文件覆盖率只降不升，未覆盖行集合不得新增（棘轮门禁）；platforms 保存不同平台函数覆盖率差异。',
     command: 'bun test specs/ --coverage && bun test --isolate test/ --coverage',
-    files: Object.fromEntries(
-      targetFiles.map((file) => [file, addLineHashes(actual[file], file)]),
-    ),
+    files: updatedFiles,
+    ...(Object.keys(platforms).length > 0 ? { platforms } : {}),
   };
   writeFileSync(baselinePath, JSON.stringify(baseline, null, 2) + '\n', 'utf8');
   console.log(`✅ 已更新覆盖率基线：${path.relative(orbitRoot, baselinePath)}`);
