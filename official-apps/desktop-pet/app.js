@@ -1,15 +1,17 @@
 import { byId, report, sdk, compact } from '../overlay.js';
+import { resolveFeedBubbleSpeech } from './petBubbleQueue.ts';
 import { setupPacks } from './packs.js';
 import { CompanionEngine } from './animation/companionEngine.ts';
 
 const motion = matchMedia('(prefers-reduced-motion: reduce)');
 const face = document.querySelector('svg');
+const eyes = { left: byId('left'), right: byId('right') };
 const engine = new CompanionEngine({
   reducedMotion: motion.matches,
   onRender(frame) {
     for (const side of ['left', 'right']) {
-      if (frame[side + 'Path']) byId(side).setAttribute('d', frame[side + 'Path']);
-      byId(side).setAttribute('transform', frame[side + 'Transform']);
+      if (frame[side + 'Path']) eyes[side].setAttribute('d', frame[side + 'Path']);
+      eyes[side].setAttribute('transform', frame[side + 'Transform']);
     }
   },
 });
@@ -32,6 +34,7 @@ motion.onchange = () => {
 document.onpointerleave = () => engine.resetGaze();
 document.onvisibilitychange = () => engine.setActive(!document.hidden && !packs.custom);
 document.onpointermove = e => {
+  if (packs.custom) return;
   const bounds = face.getBoundingClientRect();
   engine.setCursorDelta(e.clientX - bounds.x - bounds.width / 2, e.clientY - bounds.y - bounds.height / 2);
 };
@@ -103,7 +106,7 @@ async function feed(food) {
       report('上次投喂已成功，未重复扣款');
       return;
     }
-    report(receipt.reaction.speech);
+    report(packs.pack ? resolveFeedBubbleSpeech(packs.pack, receipt.reaction) : receipt.reaction.speech);
     packs.react(receipt.reaction.mood);
     animatePet(receipt.reaction.action);
   } catch {

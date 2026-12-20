@@ -1,4 +1,4 @@
-import { pickPetDialogue, type DesktopPetMessageEvent, type InstalledPetPackSummary, type PetFeedResponseDTO, type PetMood } from '../../shared/pet';
+import { pickPetDialogue, type DesktopPetMessageEvent, type InstalledPetPackSummary, type PetFeedResponseDTO, type PetMood } from '../../src/shared/pet';
 
 export interface PetBubbleItem extends DesktopPetMessageEvent {
   action?: PetFeedResponseDTO['reaction']['action'] | 'wave' | 'pet' | 'dizzy';
