@@ -153,7 +153,7 @@
         pillText.textContent = `最新版本 ${version}${published ? ` · 发布于 ${published}` : ''}`;
       }
       if (versionLine) {
-        versionLine.textContent = `当前最新正式版 ${version}${published ? `（${published}）` : ''} · 由 GitHub Actions 自动构建发布`;
+        versionLine.textContent = `最新正式版 ${version}${published ? `（${published}）` : ''}`;
       }
 
       const bindCard = (key, asset) => {
@@ -180,11 +180,11 @@
             ? `下载 Windows 版 (${version})`
             : `下载 macOS Apple Silicon (${version})`;
       } else if (primaryLabel) {
-        primaryLabel.textContent = `前往 Releases 下载 ${version}`;
+        primaryLabel.textContent = `前往 GitHub 下载 ${version}`;
       }
     } catch {
       if (versionLine) {
-        versionLine.textContent = '安装包托管于 GitHub Releases，点击下方按钮前往下载页。';
+        versionLine.textContent = '请前往 GitHub Releases 下载安装包。';
       }
     }
   }

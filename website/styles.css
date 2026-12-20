@@ -737,21 +737,6 @@ button {
   color: var(--muted);
 }
 
-.mock-chip-row {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.chip {
-  font-size: 12px;
-  padding: 4px 10px;
-  border-radius: 999px;
-  background: var(--code-bg);
-  color: var(--fg);
-  font-weight: 550;
-}
-
 .mock-cards-row {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
