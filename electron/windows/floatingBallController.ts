@@ -3,6 +3,7 @@ import type {
   FloatingAlertKind, FloatingBallDockEdge, FloatingBallState, FloatingHealthKind,
   HealthReminderDueEvent, ThemePreference, TrayPunchSummary,
 } from '../../src/shared/ipc';
+import type { RunningMiniAppState } from '../../src/shared/miniapp';
 import { DEFAULT_WEEK_TARGET_SECONDS } from '../../src/shared/punch';
 import { HealthReminderTimer } from '../reminders/healthReminderTimer';
 import type { ConfigStore } from '../storage/configStore';
@@ -289,7 +290,11 @@ export class FloatingBallController {
 
   private officialBallActive = false;
 
-  setOfficialBallActive(active: boolean): void {
+  syncOfficialBall(apps: readonly Pick<RunningMiniAppState, 'appId' | 'mode' | 'loading' | 'error'>[]): void {
+    const ball = apps.find(item => item.appId === 'orbit-floating-ball' && item.mode === 'overlay');
+    // 首次启动成功后才接管；重载时沿用现状，失败或关闭时才交回。
+    if (ball?.loading && !ball.error) return;
+    const active = !!ball && !ball.error;
     if (this.officialBallActive === active) return;
     this.officialBallActive = active;
     if (!this.isQuitting) this.syncFloatingBallVisibility();

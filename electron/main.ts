@@ -1496,8 +1496,7 @@ app.whenReady().then(async () => {
   miniAppContainerManager.reminders.start();
   miniAppContainerManager.onRuntimeChanged((snapshot) => {
     legacyPet.setOfficialPetActive(miniAppContainerManager.hasOfficialPetBubbles());
-    windowManager.floatingBall.setOfficialBallActive(snapshot.apps.some(item =>
-      item.appId === 'orbit-floating-ball' && item.mode === 'overlay' && !item.loading && !item.error));
+    windowManager.floatingBall.syncOfficialBall(snapshot.apps);
     sendToMainWindow('orbit:hub:runtimeChanged', snapshot);
   });
 

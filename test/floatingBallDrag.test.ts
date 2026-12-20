@@ -1286,15 +1286,38 @@ describe('createFloatingDragController 渲染层行为回归', () => {
     expect(win.getBounds().y).toBe(draggedBounds.y);
   });
 
+  const official = { appId: 'orbit-floating-ball', mode: 'overlay', loading: false } as const;
+
+  it('首次加载保留内置球，接管后重载不重建，加载失败才恢复', () => {
+    const { wm, win } = createFloatingWindowManager();
+    const loading = { ...official, loading: true };
+    wm.syncOfficialBall([loading]);
+    expect(win.destroyed).toBe(false);
+    wm.syncOfficialBall([official]);
+    expect(win.destroyed).toBe(true);
+    wm.syncOfficialBall([loading]);
+    expect(latestFloatingWin).toBe(win);
+    wm.syncOfficialBall([{ ...official, error: '加载失败' }]);
+    const restored = latestFloatingWin!;
+    expect(restored).not.toBe(win);
+    wm.syncOfficialBall([loading]);
+    expect(restored.destroyed).toBe(false);
+    wm.syncOfficialBall([official]);
+    expect(restored.destroyed).toBe(true);
+    wm.markQuitting();
+    wm.syncOfficialBall([]);
+    expect(latestFloatingWin).toBe(restored);
+  });
+
   it('官方悬浮球退出后仅按原设置恢复内置球', () => {
     const { wm, win, config } = createFloatingWindowManager();
     wm.syncFloatingBallVisibility();
     expect(win.visible).toBe(true);
-    wm.setOfficialBallActive(true);
+    wm.syncOfficialBall([official]);
     expect(win.destroyed).toBe(true);
     wm.syncFloatingBallVisibility();
     expect(latestFloatingWin).toBe(win);
-    wm.setOfficialBallActive(false);
+    wm.syncOfficialBall([]);
     const restored = latestFloatingWin!;
     expect(restored).not.toBe(win);
     win.visible = false;
@@ -1303,10 +1326,10 @@ describe('createFloatingDragController 渲染层行为回归', () => {
     restored.emit('ready-to-show');
     expect(restored.visible).toBe(true);
     win.emit('closed');
-    wm.setOfficialBallActive(true);
+    wm.syncOfficialBall([official]);
     expect(restored.destroyed).toBe(true);
     config.floatingBallEnabled = false;
-    wm.setOfficialBallActive(false);
+    wm.syncOfficialBall([]);
     expect(latestFloatingWin).toBe(restored);
   });
 
