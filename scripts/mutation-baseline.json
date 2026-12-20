@@ -1,7 +1,7 @@
 {
   "note": "由 node scripts/mutation-check.mjs 生成的变异测试基线；所有变异必须被差分测试杀死。",
-  "total": 61,
-  "killed": 61,
+  "total": 69,
+  "killed": 69,
   "survived": [],
   "results": [
     {
@@ -307,6 +307,46 @@
     {
       "file": "src/stores/useOrbitStore/titles.ts",
       "label": "ackNotification Toast 标题被改写",
+      "killed": true
+    },
+    {
+      "file": "src/pages/settings/index.tsx",
+      "label": "Windows 自启平台判断错误",
+      "killed": true
+    },
+    {
+      "file": "src/pages/settings/index.tsx",
+      "label": "改密最小长度校验放宽",
+      "killed": true
+    },
+    {
+      "file": "src/pages/settings/SettingsHeader.tsx",
+      "label": "管理中心按钮文案被改写",
+      "killed": true
+    },
+    {
+      "file": "src/pages/settings/AccountSettingsPanel.tsx",
+      "label": "修改密码按钮误开头像弹窗",
+      "killed": true
+    },
+    {
+      "file": "src/pages/settings/AppearanceSettingsPanel.tsx",
+      "label": "底板流动开关取反",
+      "killed": true
+    },
+    {
+      "file": "src/pages/settings/RemindersSettingsPanel.tsx",
+      "label": "悬浮球开关取反",
+      "killed": true
+    },
+    {
+      "file": "src/pages/settings/StorageSettingsPanel.tsx",
+      "label": "更新日志按钮误开清缓存",
+      "killed": true
+    },
+    {
+      "file": "src/pages/settings/AccountDialogs.tsx",
+      "label": "改密弹窗提交被阻断",
       "killed": true
     }
   ]

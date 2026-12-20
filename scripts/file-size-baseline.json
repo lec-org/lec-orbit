@@ -43,7 +43,6 @@
     "src/pages/schedule/Schedule.module.css": 3650,
     "src/pages/schedule/ScheduleManageDialogs.tsx": 965,
     "src/pages/schedule/ScheduleRightRail.tsx": 850,
-    "src/pages/settings/index.tsx": 978,
     "src/pages/settings/Settings.module.css": 887,
     "src/services/orbitServerApi.ts": 1113,
     "src/services/punchApi.ts": 1165,

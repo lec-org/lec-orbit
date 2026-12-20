@@ -1,45 +1,24 @@
-import { DesktopUpdateStage } from '../../shared/business-enums';
-import { canAccessAdminWorkspace, orbitRoleLabel } from '@shared/permissions';
-import { OrbitNavKey } from '../../shared/business-enums';
-import { GlassButton } from '@lec-space/ui/button';
-import { GlassSlider } from '@lec-space/ui/slider';
-import { PasswordInput } from '@lec-space/ui/password-input';
-import { Tag } from '@lec-space/ui/tag';
-import { GlassSwitch } from '@lec-space/ui/switch';
-import { SegmentedControl } from '@lec-space/ui/segmented-control';
-import { Callout } from '@lec-space/ui/callout';
-import { Input } from '@lec-space/ui/input';
-import { OrbitAlertDialog, OrbitModalDialog } from '@/components/ui';
-import { Card } from '@lec-space/ui/plain-card';
+import { DesktopUpdateStage, OrbitNavKey } from '../../shared/business-enums';
+import { orbitRoleLabel } from '@shared/permissions';
 import { Button } from '@lec-space/ui/plain-button';
-import { Avatar } from '@lec-space/ui/avatar';
+import { OrbitAlertDialog } from '@/components/ui';
 /** 偏好设置页：账号与身份管理（复用 Logto Account API 换头像与改密码）、外观主题、托盘、快捷键与缓存更新。 */
-import { SubmitReportDialog } from '@/components/SubmitReportDialog';
-import { GlobalShortcutSettings } from '@/pages/settings/GlobalShortcutSettings';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type JSX } from 'react';
-
-import {
-  Download,
-  LogOut,
-  RefreshCw,
-  Trash2,
-  Upload,
-} from '@lec-space/icons';
-import { Check, Camera, KeyRound, ShieldCheck, Sparkles } from 'lucide-react';
+import { Download, RefreshCw } from '@lec-space/icons';
 import { getOrbitEndpoints } from '@shared/env';
-import type {
-  FloatingBallTheme,
-  FloatingBallVisual,
-  ThemePreference,
-} from '@shared/ipc';
 import { UpdateChangelogDialog } from '@/components/UpdateChangelogDialog';
 import { getOrbitClient } from '@/services/orbitClient';
 import { notifyToast } from '@/services/orbitToast';
 import { useOrbitStore } from '@/stores/useOrbitStore';
-import { backdropPresets, resolveBackdropPreset, type BackdropTheme } from '@/components/ui/backdropPresets';
+import type { BackdropTheme } from '@/components/ui/backdropPresets';
 import { PushBotPetCard } from './PushBotPetCard';
-import { SocialBindingsCard } from './SocialBindingsCard';
 import { SettingsNavigation, SettingsPanel } from './SettingsNavigation';
+import { SettingsHeader } from './SettingsHeader';
+import { AccountSettingsPanel } from './AccountSettingsPanel';
+import { AppearanceSettingsPanel } from './AppearanceSettingsPanel';
+import { RemindersSettingsPanel } from './RemindersSettingsPanel';
+import { StorageSettingsPanel } from './StorageSettingsPanel';
+import { AvatarSettingsDialog, PasswordSettingsDialog } from './AccountDialogs';
 import styles from './Settings.module.css';
 
 // 任务管理器可以在 Orbit 运行时更改启动项。只同步这一项，保留尚未落盘的偏好预览。
@@ -405,419 +384,56 @@ export function SettingsPage({ theme }: { theme: BackdropTheme }): JSX.Element {
   };
   return (
     <div className={styles.page}>
-      <header className={styles.header}>
-        <h1 className={styles.heading}>设置</h1>
-        {auth.authenticated && <SubmitReportDialog key={identity} />}
-        {canAccessAdminWorkspace(auth) && (
-          <GlassButton
-            material="tinted"
-            size="sm"
-            iconPosition="start" icon={<ShieldCheck size={14} />}
-            onClick={() => setActiveTab(OrbitNavKey.CaptainAdmin)}
-          >
-            前往管理中心
-          </GlassButton>
-        )}
-      </header>
+      <SettingsHeader
+        auth={auth}
+        identity={identity}
+        onOpenAdmin={() => setActiveTab(OrbitNavKey.CaptainAdmin)}
+      />
 
       <SettingsNavigation value={category} onChange={settingsCategory => useOrbitStore.setState({ settingsCategory })} />
 
-      <SettingsPanel id="account" current={category}>
-        <Card>
-          <div className={styles.accountRow}>
-            <div className={styles.accountLeft}>
-              {auth.authenticated ? (
-                <button
-                  type="button"
-                  className={styles.avatarButton}
-                  title="点击更换头像"
-                  onClick={openAvatarDialog}
-                >
-                  <Avatar src={auth.profile?.avatar} alt={displayName} fallback={displayName.slice(0, 1)} size="lg" />
-                  <span className={styles.avatarBadge} aria-hidden="true">
-                    <Camera size={12} />
-                  </span>
-                </button>
-              ) : (
-                <Avatar alt="未登录" fallback={("未登录").slice(0, 1)} size="lg" />
-              )}
-              <div>
-                <div className={styles.accountNameRow}>
-                  <span className={styles.accountName}>
-                    {auth.authenticated ? displayName : '尚未登录'}
-                  </span>
-                  <Tag tone={auth.authenticated ? 'brand' : 'neutral'}>LecSSO</Tag>
-                </div>
-                <div className={styles.accountMeta}>
-                  {resolveSettingsPage()}
-                </div>
-              </div>
-            </div>
-            {auth.authenticated ? (
-              <div className={styles.accountActions}>
-                <Button
-                  variant="default"
-                  size="sm"
-                  icon={<Camera size={14} />}
-                  onClick={openAvatarDialog}
-                >
-                  更换头像
-                </Button>
-                <Button
-                  variant="default"
-                  size="sm"
-                  icon={<KeyRound size={14} />}
-                  onClick={() => setPasswordDialogOpen(true)}
-                >
-                  修改密码
-                </Button>
-                <Button
-                  variant="default"
-                  size="sm"
-                  icon={<LogOut size={14} />}
-                  onClick={() => void signOut()}
-                >
-                  退出登录
-                </Button>
-              </div>
-            ) : (
-              <GlassButton material="tinted" onClick={() => setLoginModalOpen(true)}>
-                立即登录
-              </GlassButton>
-            )}
-          </div>
-        </Card>
+      <AccountSettingsPanel
+        category={category}
+        auth={auth}
+        identity={identity}
+        displayName={displayName}
+        identityDescription={resolveSettingsPage()}
+        onOpenAvatarDialog={openAvatarDialog}
+        onOpenPasswordDialog={() => setPasswordDialogOpen(true)}
+        onSignOut={() => void signOut()}
+        onOpenLogin={() => setLoginModalOpen(true)}
+      />
 
-        {auth.authenticated && <SocialBindingsCard key={identity} active={category === 'account'} />}
-      </SettingsPanel>
+      <AppearanceSettingsPanel
+        category={category}
+        theme={theme}
+        config={config}
+        feverThreshold={feverThreshold}
+        isDockCustom={isDockCustom}
+        dockBaseSize={dockBaseSize}
+        dockMagnification={dockMagnification}
+        safeUpdateConfig={safeUpdateConfig}
+        scheduleDockUpdate={scheduleDockUpdate}
+        resetDockPreferences={resetDockPreferences}
+      />
 
-      <SettingsPanel id="appearance" current={category}>
-        <section aria-labelledby="appearance-title">
-          <h2 className={styles.groupTitle} id="appearance-title">界面与底板</h2>
-          <div className={styles.settingGrid}>
-            <div className={`${styles.settingTile} ${styles.themeTile}`}>
-              <div className={styles.settingTileInfo}>
-                <div className={styles.settingTitle}>界面主题</div>
-                <div className={styles.settingDesc}>跟随系统或固定浅色 / 深色玻璃外观</div>
-              </div>
-              <SegmentedControl aria-label="界面主题"
-                value={config.theme}
-                onValueChange={(v) => void safeUpdateConfig({ theme: v as ThemePreference })}
-                options={[
-                  { value: 'system', label: '跟随' },
-                  { value: 'light', label: '浅色' },
-                  { value: 'dark', label: '深色' },
-                ]}
-              />
-            </div>
-
-            <div className={styles.backdropBlock} role="group" aria-labelledby="backdrop-title">
-              <div id="backdrop-title" className={styles.settingTitle}>窗口底板</div>
-              <div className={styles.presetGrid}>
-                {Object.values(backdropPresets).map(preset => {
-                  const activePreset = resolveBackdropPreset(config.backdropPreset);
-                  return (
-                  <button key={preset.id} type="button" className={styles.presetCard} aria-pressed={activePreset === preset.id}
-                    onClick={() => void safeUpdateConfig({ backdropPreset: preset.id })}>
-                    <span className={styles.presetPreview} style={{ background: theme === 'dark' ? preset.previewDark : preset.previewLight }} />
-                    <span className={styles.presetText}><strong>{preset.name}</strong><small>{preset.description}</small></span>
-                    {activePreset === preset.id && <Check className={styles.presetCheck} size={14} aria-hidden="true" />}
-                  </button>
-                  );
-                })}
-              </div>
-            </div>
-            <GlassSwitch className={styles.settingTile} labelSide="left" size="md"
-              label={<span className={styles.settingTitle}>底板柔缓流动</span>}
-              description={<span className={styles.settingDesc}>
-                {backdropPresets[resolveBackdropPreset(config.backdropPreset)].supportsMotion
-                  ? '前台流光缓缓移动，并实时折射进导航玻璃。切至后台自动暂停。'
-                  : '当前为静态底板。此偏好会在切换至流光底板时生效。'}
-              </span>}
-              checked={config.backdropMotion ?? true} onCheckedChange={(checked) => void safeUpdateConfig({ backdropMotion: checked })} />
-
-            <GlassSwitch className={styles.settingTile} labelSide="left" size="md"
-              label={<span className={styles.settingTitle}>狂热打卡符文火焰</span>}
-              description={<span className={styles.settingDesc}>同时在岗达 {feverThreshold} 人时显示动画，关闭不影响加成</span>}
-              checked={config.frenzyFlamesEnabled}
-              onCheckedChange={(checked) => void safeUpdateConfig({ frenzyFlamesEnabled: checked })}
-            />
-          </div>
-        </section>
-
-        <section aria-labelledby="desktop-title">
-          <h2 className={styles.groupTitle} id="desktop-title">程序坞与桌面行为</h2>
-          <div className={styles.settingGrid}>
-            <div className={styles.dockBlock} role="group" aria-labelledby="dock-prefs-title">
-              <div className={styles.dockBlockHeader}>
-                <div>
-                  <div id="dock-prefs-title" className={styles.settingTitle}>程序坞（Dock）</div>
-                  <div className={styles.settingDesc}>实时调节左侧竖版 Dock 图标大小与悬停波峰放大倍率（矮窗时自动适配高度）</div>
-                </div>
-                {isDockCustom && (
-                  <Button variant="ghost" size="sm" onClick={resetDockPreferences}>恢复默认</Button>
-                )}
-              </div>
-              <div className={styles.dockSliderGrid}>
-                <div className={styles.dockSliderCol}>
-                  <div className={styles.dockSliderHead}>
-                    <span className={styles.dockSliderLabel}>大小</span>
-                    <span className={styles.dockSliderValue}>{dockBaseSize} px</span>
-                  </div>
-                  <GlassSlider
-                    size="sm"
-                    label="程序坞大小"
-                    showValue={false}
-                    min={28}
-                    max={46}
-                    step={2}
-                    value={dockBaseSize}
-                    onValueChange={(next) => scheduleDockUpdate({ dockBaseSize: Math.round(next) })}
-                  />
-                  <div className={styles.dockScaleTicks} aria-hidden="true">
-                    <span>小</span>
-                    <span>大</span>
-                  </div>
-                </div>
-
-                <div className={styles.dockSliderCol}>
-                  <div className={styles.dockSliderHead}>
-                    <span className={styles.dockSliderLabel}>放大</span>
-                    <span className={styles.dockSliderValue}>
-                      {dockMagnification <= 1.005 ? '关闭' : `${dockMagnification.toFixed(2)}×`}
-                    </span>
-                  </div>
-                  <GlassSlider
-                    size="sm"
-                    label="程序坞放大"
-                    showValue={false}
-                    min={1}
-                    max={1.75}
-                    step={0.05}
-                    value={dockMagnification}
-                    onValueChange={(next) => scheduleDockUpdate({ dockMagnification: Number(next.toFixed(2)) })}
-                  />
-                  <div className={styles.dockScaleTicksThree} aria-hidden="true">
-                    <span>关闭</span>
-                    <span>小</span>
-                    <span>大</span>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <GlassSwitch className={styles.settingTile} labelSide="left" size="md"
-              label={<span className={styles.settingTitle}>关闭时最小化到托盘</span>}
-              description={<span className={styles.settingDesc}>保持打卡计时与通知常驻后台运行</span>}
-              checked={config.closeToTray}
-              onCheckedChange={(checked) => void safeUpdateConfig({ closeToTray: checked })}
-            />
-
-            <GlassSwitch className={styles.settingTile} labelSide="left" size="md"
-              label={<span className={styles.settingTitle}>开机自动启动</span>}
-              description={<span className={styles.settingDesc}>{config.autoLaunchUnavailable
-                ? '无法确认 Windows 启动项状态，切回此窗口可重试'
-                : '打包安装后生效，便于日常考勤与 SSO 授权'}</span>}
-              disabled={config.autoLaunchUnavailable}
-              checked={config.autoLaunch}
-              onCheckedChange={(checked) => void safeUpdateConfig({ autoLaunch: checked })}
-            />
-          </div>
-        </section>
-      </SettingsPanel>
-
-      <SettingsPanel id="reminders" current={category}>
-        <section aria-labelledby="reminders-title">
-          <h2 className={styles.groupTitle} id="reminders-title">悬浮球与提醒</h2>
-          <div className={styles.settingGrid}>
-            <div className={styles.floatingBlock} role="group" aria-labelledby="floating-prefs-title">
-              <div className={styles.floatingBlockHeader}>
-                <div className={styles.settingTileInfo}>
-                  <div id="floating-prefs-title" className={styles.settingTitle}>桌面打卡悬浮球</div>
-                  <div className={styles.settingDesc}>最小化或隐藏到托盘时浮现，回主窗自动收起</div>
-                </div>
-                <GlassSwitch
-                  size="md"
-                  aria-label="桌面打卡悬浮球"
-                  checked={config.floatingBallEnabled}
-                  onCheckedChange={(checked) => void safeUpdateConfig({ floatingBallEnabled: checked })}
-                />
-              </div>
-
-              <div className={styles.floatingSubGrid}>
-                <div className={styles.floatingSubCol}>
-                  <div className={styles.floatingSubRow}>
-                    <div className={styles.floatingReminderHead}>
-                      <span className={styles.floatingSubLabel}>靠边自动隐藏</span>
-                      <GlassSwitch
-                        size="sm"
-                        aria-label="靠边自动隐藏"
-                        checked={config.floatingBallAutoHide ?? true}
-                        onCheckedChange={(checked) => void safeUpdateConfig({ floatingBallAutoHide: checked })}
-                      />
-                    </div>
-                    <span className={styles.settingDesc}>拖至左、右或顶边时自动缩进，悬停即可唤醒</span>
-                  </div>
-
-                  <div className={styles.floatingSubRow}>
-                    <span className={styles.floatingSubLabel}>常态样式</span>
-                    <SegmentedControl
-                      aria-label="悬浮球常态样式"
-                      value={config.floatingBallVisual ?? 'companion'}
-                      onValueChange={(v) => void safeUpdateConfig({ floatingBallVisual: v as FloatingBallVisual })}
-                      options={[
-                        { value: 'companion', label: '动态桌宠' },
-                        { value: 'minimal', label: '极简时间' },
-                      ]}
-                    />
-                  </div>
-
-                  <div className={styles.floatingSubRow}>
-                    <span className={styles.floatingSubLabel}>球体配色</span>
-                    <SegmentedControl
-                      aria-label="悬浮球球体配色"
-                      value={config.floatingBallTheme ?? 'auto'}
-                      onValueChange={(v) => void safeUpdateConfig({ floatingBallTheme: v as FloatingBallTheme })}
-                      options={[
-                        { value: 'auto', label: '跟随' },
-                        { value: 'dark', label: '深色' },
-                        { value: 'light', label: '浅色' },
-                      ]}
-                    />
-                  </div>
-
-                  <div className={styles.floatingSubRow}>
-                    <div className={styles.floatingReminderHead}>
-                      <span className={styles.floatingSubLabel}>久坐提醒</span>
-                      <GlassSwitch
-                        size="sm"
-                        aria-label="久坐提醒"
-                        checked={config.sedentaryReminderEnabled ?? true}
-                        onCheckedChange={(checked) => void safeUpdateConfig({ sedentaryReminderEnabled: checked })}
-                      />
-                    </div>
-                    <SegmentedControl
-                      aria-label="久坐提醒间隔"
-                      value={String(config.sedentaryReminderMinutes ?? 60)}
-                      onValueChange={(v) => void safeUpdateConfig({ sedentaryReminderMinutes: Number(v) })}
-                      options={[
-                        { value: '30', label: '30分' },
-                        { value: '45', label: '45分' },
-                        { value: '60', label: '60分' },
-                        { value: '90', label: '90分' },
-                      ]}
-                    />
-                  </div>
-                </div>
-
-                <div className={styles.floatingSubCol}>
-                  <div className={styles.floatingSubRow}>
-                    <div className={styles.floatingReminderHead}>
-                      <span className={styles.floatingSubLabel}>饮水提醒</span>
-                      <GlassSwitch
-                        size="sm"
-                        aria-label="饮水提醒"
-                        checked={config.hydrationReminderEnabled ?? true}
-                        onCheckedChange={(checked) => void safeUpdateConfig({ hydrationReminderEnabled: checked })}
-                      />
-                    </div>
-                    <SegmentedControl
-                      aria-label="饮水提醒间隔"
-                      value={String(config.hydrationReminderMinutes ?? 45)}
-                      onValueChange={(v) => void safeUpdateConfig({ hydrationReminderMinutes: Number(v) })}
-                      options={[
-                        { value: '30', label: '30分' },
-                        { value: '45', label: '45分' },
-                        { value: '60', label: '60分' },
-                        { value: '90', label: '90分' },
-                      ]}
-                    />
-                  </div>
-
-                  <div className={styles.floatingSubRow}>
-                    <span className={styles.floatingSubLabel}>每日饮水目标</span>
-                    <SegmentedControl
-                      aria-label="每日饮水目标"
-                      value={String(config.hydrationDailyGoalMl ?? 2000)}
-                      onValueChange={(v) => void safeUpdateConfig({ hydrationDailyGoalMl: Number(v) })}
-                      options={[
-                        { value: '1500', label: '1.5L' },
-                        { value: '2000', label: '2.0L' },
-                        { value: '2500', label: '2.5L' },
-                        { value: '3000', label: '3.0L' },
-                      ]}
-                    />
-                  </div>
-
-                  <div className={styles.floatingSubRow}>
-                    <span className={styles.floatingSubLabel}>单次饮水量 (ml)</span>
-                    <SegmentedControl
-                      aria-label="单次饮水量"
-                      value={String(config.hydrationCupMl ?? 250)}
-                      onValueChange={(v) => void safeUpdateConfig({ hydrationCupMl: Number(v) })}
-                      options={[
-                        { value: '150', label: '150' },
-                        { value: '200', label: '200' },
-                        { value: '250', label: '250' },
-                        { value: '350', label: '350' },
-                      ]}
-                    />
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <GlassSwitch className={`${styles.settingTile} ${styles.reminderTile}`} labelSide="left" size="md"
-              label={<span className={styles.settingTitle}>专注日程提醒</span>}
-              description={<span className={styles.settingDesc}>按打卡时长与日程发送轻柔桌面通知</span>}
-              checked={config.remindersEnabled}
-              onCheckedChange={(checked) => void safeUpdateConfig({ remindersEnabled: checked })}
-            />
-
-          </div>
-        </section>
-      </SettingsPanel>
+      <RemindersSettingsPanel
+        category={category}
+        config={config}
+        safeUpdateConfig={safeUpdateConfig}
+      />
 
       <SettingsPanel id="pet" current={category} key={`pet:${identity}`}>
         <PushBotPetCard active={category === 'pet'} />
       </SettingsPanel>
 
-      <SettingsPanel id="storage" current={category}>
-        <GlobalShortcutSettings />
-
-        <Card>
-          <div className={styles.footerRow}>
-            <div className={styles.footerLeft}>
-              <span className={styles.footerLabel}>存储与版本</span>
-              <Tag tone="neutral">v{updateInfo?.currentVersion ?? '0.1.0'}</Tag>
-              {updateInfo?.checked && (
-                <Tag tone={updateInfo.available ? 'brand' : 'success'}>
-                  {updateInfo.available ? `发现新版本 v${updateInfo.latestVersion}` : '已是最新版本'}
-                </Tag>
-              )}
-            </div>
-            <div className={styles.footerRight}>
-              <Button
-                variant="default"
-                size="sm"
-                icon={<Sparkles size={14} />}
-                onClick={() => setChangelogDialogOpen(true)}
-              >
-                {updateInfo?.available ? `v${updateInfo.latestVersion} 改了啥` : '更新日志'}
-              </Button>
-              <Button
-                variant="default"
-                size="sm"
-                icon={<Trash2 size={14} />}
-                onClick={() => setClearCacheOpen(true)}
-              >
-                清理缓存
-              </Button>
-              {renderUpdateControls()}
-            </div>
-          </div>
-        </Card>
-      </SettingsPanel>
+      <StorageSettingsPanel
+        category={category}
+        updateInfo={updateInfo}
+        updateControls={renderUpdateControls()}
+        onOpenChangelog={() => setChangelogDialogOpen(true)}
+        onOpenClearCache={() => setClearCacheOpen(true)}
+      />
 
       <OrbitAlertDialog open={category === 'storage' && clearCacheOpen} onOpenChange={setClearCacheOpen} requireSlideToConfirm
         title="清理本地缓存" description="将清空本机接口缓存与文档访问记录。周报草稿会保留。"
@@ -840,139 +456,33 @@ export function SettingsPage({ theme }: { theme: BackdropTheme }): JSX.Element {
         updateInfo={updateInfo?.available ? updateInfo : undefined}
       />}
 
-      <OrbitModalDialog
-        open={category === 'account' && avatarDialogOpen} dismissible={!avatarBusy}
-        onOpenChange={(open) => { if (!open) closeAvatarDialog(); }}
-        size="sm"
-        title="更换 LecSSO 头像"
-        description="上传后的头像会通过 LecSSO Account API 同步至 Orbit、LecPunch 与工作室其他应用。"
-      >
-        <div className={styles.dialogBody}>
-          <div className={styles.avatarPreviewRow}>
-            <Avatar
-              src={avatarUrlInput.trim() || auth.profile?.avatar}
-              alt={displayName} fallback={displayName.slice(0, 1)}
-              size="lg"
-            />
-            <div className={styles.avatarPreviewMeta}>
-              <Button
-                variant="primary"
-                icon={<Upload size={15} />}
-                aria-busy={avatarBusy} disabled={avatarBusy}
-                onClick={() => void updateAvatar()}
-              >
-                选择本地图片上传
-              </Button>
-              <span className={styles.dialogHint}>支持 PNG / JPG / WEBP / GIF，最大 10MB</span>
-            </div>
-          </div>
+      <AvatarSettingsDialog
+        open={category === 'account' && avatarDialogOpen}
+        dismissible={!avatarBusy}
+        onClose={closeAvatarDialog}
+        auth={auth}
+        displayName={displayName}
+        avatarUrlInput={avatarUrlInput}
+        avatarBusy={avatarBusy}
+        avatarError={avatarError}
+        onAvatarUrlInputChange={setAvatarUrlInput}
+        onUpdateAvatar={updateAvatar}
+      />
 
-          <form className={styles.dialogForm} onSubmit={(event) => { event.preventDefault(); void updateAvatar(avatarUrlInput.trim()); }}>
-            <label className={styles.field}>
-              <span className={styles.fieldLabel}>或填写头像图片链接（HTTPS）</span>
-              <Input
-                placeholder="https://..."
-                value={avatarUrlInput}
-                onValueChange={setAvatarUrlInput}
-                disabled={avatarBusy}
-              />
-            </label>
-            {avatarError && <Callout tone="danger">{avatarError}</Callout>}
-            <div className={styles.dialogFooter}>
-              {auth.profile?.avatar ? (
-                <Button
-                  variant="default"
-                  size="sm"
-                  type="button"
-
-                  disabled={avatarBusy}
-                  onClick={() => void updateAvatar(null)}
-                >
-                  恢复默认
-                </Button>
-              ) : (
-                <span />
-              )}
-              <div className={styles.dialogFooterRight}>
-                <Button
-                  variant="default"
-                  size="sm"
-                  type="button"
-                  disabled={avatarBusy}
-                  onClick={closeAvatarDialog}
-                >
-                  取消
-                </Button>
-                <Button variant="primary" size="sm" type="submit" aria-busy={avatarBusy} disabled={avatarBusy}>
-                  保存链接
-                </Button>
-              </div>
-            </div>
-          </form>
-        </div>
-      </OrbitModalDialog>
-
-      <OrbitModalDialog
-        open={category === 'account' && passwordDialogOpen} dismissible={!passwordBusy}
-        onOpenChange={(open) => { if (!open) closePasswordDialog(); }}
-        size="sm"
-        title="修改 LecSSO 登录密码"
-        description="将先校验当前密码，再按 LecSSO 安全策略更新你的统一身份密码。"
-      >
-        <form className={styles.dialogForm} onSubmit={handleChangePassword}>
-          <label className={styles.field}>
-            <span className={styles.fieldLabel}>当前密码</span>
-            <PasswordInput
-
-placeholder="输入当前登录密码"
-              value={currentPassword}
-              onValueChange={setCurrentPassword}
-              autoComplete="current-password"
-              disabled={passwordBusy}
-            />
-          </label>
-          <label className={styles.field}>
-            <span className={styles.fieldLabel}>新密码</span>
-            <PasswordInput
-
-placeholder="至少 8 位，建议包含字母与数字"
-              value={newPassword}
-              onValueChange={setNewPassword}
-              autoComplete="new-password"
-              disabled={passwordBusy}
-            />
-          </label>
-          <label className={styles.field}>
-            <span className={styles.fieldLabel}>确认新密码</span>
-            <PasswordInput
-
-placeholder="再次输入新密码"
-              value={confirmPassword}
-              onValueChange={setConfirmPassword}
-              autoComplete="new-password"
-              disabled={passwordBusy}
-            />
-          </label>
-          {passwordError && <Callout tone="danger">{passwordError}</Callout>}
-          <div className={styles.dialogFooter}>
-            <span />
-            <div className={styles.dialogFooterRight}>
-              <Button
-                variant="default"
-                size="sm"
-                type="button"
-                disabled={passwordBusy}
-                onClick={closePasswordDialog}
-              >
-                取消
-              </Button>
-              <Button variant="primary" size="sm" type="submit" aria-busy={passwordBusy} disabled={passwordBusy}>
-                确认修改
-              </Button>
-            </div>
-          </div>
-        </form>
-      </OrbitModalDialog>
+      <PasswordSettingsDialog
+        open={category === 'account' && passwordDialogOpen}
+        dismissible={!passwordBusy}
+        onClose={closePasswordDialog}
+        onSubmit={handleChangePassword}
+        currentPassword={currentPassword}
+        newPassword={newPassword}
+        confirmPassword={confirmPassword}
+        passwordBusy={passwordBusy}
+        passwordError={passwordError}
+        onCurrentPasswordChange={setCurrentPassword}
+        onNewPasswordChange={setNewPassword}
+        onConfirmPasswordChange={setConfirmPassword}
+      />
     </div>
   );
 }

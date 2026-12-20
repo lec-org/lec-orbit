@@ -58,6 +58,13 @@ const ORBIT_STORE_PUNCH = 'src/stores/useOrbitStore/punch.ts';
 const ORBIT_STORE_SYNC = 'src/stores/useOrbitStore/sync.ts';
 const ORBIT_STORE_REALTIME = 'src/stores/useOrbitStore/realtime.ts';
 const ORBIT_STORE_TITLES = 'src/stores/useOrbitStore/titles.ts';
+const SETTINGS_INDEX = 'src/pages/settings/index.tsx';
+const SETTINGS_HEADER = 'src/pages/settings/SettingsHeader.tsx';
+const SETTINGS_ACCOUNT = 'src/pages/settings/AccountSettingsPanel.tsx';
+const SETTINGS_APPEARANCE = 'src/pages/settings/AppearanceSettingsPanel.tsx';
+const SETTINGS_REMINDERS = 'src/pages/settings/RemindersSettingsPanel.tsx';
+const SETTINGS_STORAGE = 'src/pages/settings/StorageSettingsPanel.tsx';
+const SETTINGS_DIALOGS = 'src/pages/settings/AccountDialogs.tsx';
 
 const mutations = [
   // punch-card-engine
@@ -124,6 +131,14 @@ const mutations = [
   { runner: 'root', testFile: 'test/differential/useOrbitStore.diff.test.ts', file: ORBIT_STORE_SYNC, label: '心跳环境未命中不累计', find: 'runtime.consecutiveEnvMisses += 1;', replace: 'runtime.consecutiveEnvMisses = 0;' },
   { runner: 'root', testFile: 'test/differential/useOrbitStore.diff.test.ts', file: ORBIT_STORE_REALTIME, label: 'denyHubRoomInvite 状态写错', find: '? { ...n, actionStatus: ApprovalState.Denied, isRead: true } : n,', replace: '? { ...n, actionStatus: ApprovalState.Approved, isRead: true } : n,' },
   { runner: 'root', testFile: 'test/differential/useOrbitStore.diff.test.ts', file: ORBIT_STORE_TITLES, label: 'ackNotification Toast 标题被改写', find: "notifyToast({ tone: 'success', title: '已标记为已读' });", replace: "notifyToast({ tone: 'success', title: '已读' });" },
+  { runner: 'root', testFile: 'test/differential/settingsPage.diff.test.tsx', file: SETTINGS_INDEX, label: 'Windows 自启平台判断错误', find: "if (client.platform !== 'win32') return;", replace: "if (client.platform !== 'darwin') return;" },
+  { runner: 'root', testFile: 'test/differential/settingsPage.diff.test.tsx', file: SETTINGS_INDEX, label: '改密最小长度校验放宽', find: 'if (newPassword.length < 8) {', replace: 'if (newPassword.length < 4) {' },
+  { runner: 'root', testFile: 'test/differential/settingsPage.diff.test.tsx', file: SETTINGS_HEADER, label: '管理中心按钮文案被改写', find: '前往管理中心', replace: '管理中心' },
+  { runner: 'root', testFile: 'test/differential/settingsPage.diff.test.tsx', file: SETTINGS_ACCOUNT, label: '修改密码按钮误开头像弹窗', find: 'onClick={() => onOpenPasswordDialog()}', replace: 'onClick={() => onOpenAvatarDialog()}' },
+  { runner: 'root', testFile: 'test/differential/settingsPage.diff.test.tsx', file: SETTINGS_APPEARANCE, label: '底板流动开关取反', find: 'onCheckedChange={(checked) => void safeUpdateConfig({ backdropMotion: checked })}', replace: 'onCheckedChange={(checked) => void safeUpdateConfig({ backdropMotion: !checked })}' },
+  { runner: 'root', testFile: 'test/differential/settingsPage.diff.test.tsx', file: SETTINGS_REMINDERS, label: '悬浮球开关取反', find: 'onCheckedChange={(checked) => void safeUpdateConfig({ floatingBallEnabled: checked })}', replace: 'onCheckedChange={(checked) => void safeUpdateConfig({ floatingBallEnabled: !checked })}' },
+  { runner: 'root', testFile: 'test/differential/settingsPage.diff.test.tsx', file: SETTINGS_STORAGE, label: '更新日志按钮误开清缓存', find: 'onClick={() => onOpenChangelog()}', replace: 'onClick={() => onOpenClearCache()}' },
+  { runner: 'root', testFile: 'test/differential/settingsPage.diff.test.tsx', file: SETTINGS_DIALOGS, label: '改密弹窗提交被阻断', find: '<form className={styles.dialogForm} onSubmit={onSubmit}>', replace: '<form className={styles.dialogForm} onSubmit={(event) => event.preventDefault()}>' },
 ];
 
 const cache = new Map();

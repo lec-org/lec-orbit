@@ -109,6 +109,13 @@ const targetFiles = [
   'src/stores/useOrbitStore/sync.ts',
   'src/stores/useOrbitStore/titles.ts',
   'src/stores/useOrbitStore/ui.ts',
+  'src/pages/settings/index.tsx',
+  'src/pages/settings/SettingsHeader.tsx',
+  'src/pages/settings/AccountSettingsPanel.tsx',
+  'src/pages/settings/AppearanceSettingsPanel.tsx',
+  'src/pages/settings/RemindersSettingsPanel.tsx',
+  'src/pages/settings/StorageSettingsPanel.tsx',
+  'src/pages/settings/AccountDialogs.tsx',
 ];
 
 function parseCoverageTable(stdout) {

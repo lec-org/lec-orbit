@@ -56,6 +56,11 @@ const MAPPINGS = [
     out: 'test/differential/legacy/useOrbitStore.legacy.ts',
     isolateDeps: true,
   },
+  {
+    src: 'src/pages/settings/index.tsx',
+    out: 'test/differential/legacy/settingsPage.legacy.tsx',
+    isolateDeps: true,
+  },
 ];
 
 const legacyBasenames = new Map(
