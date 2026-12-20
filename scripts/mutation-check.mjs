@@ -26,6 +26,12 @@ const LOCAL_DB_SCHEDULES = 'electron/storage/localDb/schedules.ts';
 const LOCAL_DB_CACHE = 'electron/storage/localDb/cache.ts';
 const LOCAL_DB_MINIAPPS = 'electron/storage/localDb/miniapps.ts';
 const LOCAL_DB_CALENDAR = 'electron/storage/localDb/calendar.ts';
+const WM_MAIN = 'electron/windows/windowManager/mainWindow.ts';
+const WM_DOC_STATE = 'electron/windows/windowManager/docState.ts';
+const WM_DOC_AUTH = 'electron/windows/windowManager/docAuth.ts';
+const WM_PET = 'electron/windows/windowManager/pet.ts';
+const WM_FLOAT_STATE = 'electron/windows/windowManager/floatingState.ts';
+const WM_FLOAT_WINDOW = 'electron/windows/windowManager/floatingWindow.ts';
 
 const mutations = [
   // punch-card-engine
@@ -54,17 +60,23 @@ const mutations = [
   { file: TITLE_RECEIPTS, label: 'hasSsrPityInReceipt 判断条件放宽', find: "return result.action === 'draw' && result.ssrPity === true;", replace: "return result.action === 'draw' || result.ssrPity === true;" },
   { file: TITLE_STREAK, label: 'extractNonOverlappingStreakKeys 轮次条件 === → >', find: 'if (runLen === minLen) {', replace: 'if (runLen > minLen) {' },
   // electron/storage/localDb.ts
-  { runner: 'localDb', file: LOCAL_DB_SCHEDULES, label: 'createSchedule setActive 默认值 true→false', find: 'const setActive = input.setActive ?? true;', replace: 'const setActive = input.setActive ?? false;' },
-  { runner: 'localDb', file: LOCAL_DB_CACHE, label: 'clearScope 误删 doc_recents 而非 kv_cache', find: "this.db!.prepare('DELETE FROM kv_cache WHERE scope = ?').run(scope);", replace: "this.db!.prepare('DELETE FROM doc_recents WHERE scope = ?').run(scope);" },
-  { runner: 'localDb', file: LOCAL_DB_MINIAPPS, label: 'getAppPref 空记录返回 pinned', find: 'if (!row) return { appId };', replace: 'if (!row) return { appId, pinned: true };' },
-  { runner: 'localDb', file: LOCAL_DB_CACHE, label: 'listDocRecents 丢弃 query 过滤', find: 'return recentDocPages(this.docVisits(scope), getOrbitEndpoints().docWebUrl, query, limit);', replace: 'return recentDocPages(this.docVisits(scope), getOrbitEndpoints().docWebUrl, undefined, limit);' },
-  { runner: 'localDb', file: LOCAL_DB_CALENDAR, label: 'upsertCalendarTask 未完成时写入 completedAt', find: 'completedAt: completed ? (existing?.completedAt ?? now) : null,', replace: 'completedAt: completed ? (existing?.completedAt ?? now) : now,' },
-  { runner: 'localDb', file: LOCAL_DB_SCHEDULES, label: 'createSchedule id 截断长度 12→10', find: 'const id = `sched_${crypto.randomUUID().slice(0, 12)}`;', replace: 'const id = `sched_${crypto.randomUUID().slice(0, 10)}`;' },
+  { runner: 'root', testFile: 'test/differential/localDb.diff.test.ts', file: LOCAL_DB_SCHEDULES, label: 'createSchedule setActive 默认值 true→false', find: 'const setActive = input.setActive ?? true;', replace: 'const setActive = input.setActive ?? false;' },
+  { runner: 'root', testFile: 'test/differential/localDb.diff.test.ts', file: LOCAL_DB_CACHE, label: 'clearScope 误删 doc_recents 而非 kv_cache', find: "this.db!.prepare('DELETE FROM kv_cache WHERE scope = ?').run(scope);", replace: "this.db!.prepare('DELETE FROM doc_recents WHERE scope = ?').run(scope);" },
+  { runner: 'root', testFile: 'test/differential/localDb.diff.test.ts', file: LOCAL_DB_MINIAPPS, label: 'getAppPref 空记录返回 pinned', find: 'if (!row) return { appId };', replace: 'if (!row) return { appId, pinned: true };' },
+  { runner: 'root', testFile: 'test/differential/localDb.diff.test.ts', file: LOCAL_DB_CACHE, label: 'listDocRecents 丢弃 query 过滤', find: 'return recentDocPages(this.docVisits(scope), getOrbitEndpoints().docWebUrl, query, limit);', replace: 'return recentDocPages(this.docVisits(scope), getOrbitEndpoints().docWebUrl, undefined, limit);' },
+  { runner: 'root', testFile: 'test/differential/localDb.diff.test.ts', file: LOCAL_DB_CALENDAR, label: 'upsertCalendarTask 未完成时写入 completedAt', find: 'completedAt: completed ? (existing?.completedAt ?? now) : null,', replace: 'completedAt: completed ? (existing?.completedAt ?? now) : now,' },
+  { runner: 'root', testFile: 'test/differential/localDb.diff.test.ts', file: LOCAL_DB_SCHEDULES, label: 'createSchedule id 截断长度 12→10', find: 'const id = `sched_${crypto.randomUUID().slice(0, 12)}`;', replace: 'const id = `sched_${crypto.randomUUID().slice(0, 10)}`;' },
+  { runner: 'root', testFile: 'test/differential/windowManager.diff.test.ts', file: WM_MAIN, label: 'syncTheme 不再设置 nativeTheme.themeSource', find: 'nativeTheme.themeSource = theme;', replace: "nativeTheme.themeSource = 'system';" },
+  { runner: 'root', testFile: 'test/differential/windowManager.diff.test.ts', file: WM_DOC_STATE, label: 'getDocState active 恒为 false', find: 'active: this.docActive,', replace: 'active: false,' },
+  { runner: 'root', testFile: 'test/differential/windowManager.diff.test.ts', file: WM_DOC_AUTH, label: 'updateDocPageContext 不保存上下文', find: 'this.docPageContext = ctx;', replace: 'this.docPageContext = null;' },
+  { runner: 'root', testFile: 'test/differential/windowManager.diff.test.ts', file: WM_PET, label: 'getDesktopPetState 锚点写死 0.5', find: 'anchorX: cfg.desktopPetAnchorX,', replace: 'anchorX: 0.5,' },
+  { runner: 'root', testFile: 'test/differential/windowManager.diff.test.ts', file: WM_FLOAT_STATE, label: 'updateFloatingPunchSummary 不合并新值', find: 'this.floatingSummary = { ...this.floatingSummary, ...summary };', replace: 'this.floatingSummary = { ...this.floatingSummary };' },
+  { runner: 'root', testFile: 'test/differential/windowManager.diff.test.ts', file: WM_FLOAT_WINDOW, label: 'setFloatingBallExpanded 状态恒为 false', find: 'this.floatingExpanded = expanded;', replace: 'this.floatingExpanded = false;' },
 ];
 
 const cache = new Map();
 function resolveMutationFile(mutation) {
-  return mutation.runner === 'localDb'
+  return mutation.runner === 'root'
     ? path.join(orbitRoot, mutation.file)
     : path.join(serverDir, mutation.file);
 }
@@ -86,9 +98,9 @@ for (const mutation of mutations) {
   writeFileSync(filePath, mutated, 'utf8');
   let killed = false;
   try {
-    const runCwd = mutation.runner === 'localDb' ? orbitRoot : serverDir;
-    const runArgs = mutation.runner === 'localDb'
-      ? ['test', 'test/differential/localDb.diff.test.ts']
+    const runCwd = mutation.runner === 'root' ? orbitRoot : serverDir;
+    const runArgs = mutation.runner === 'root'
+      ? ['test', mutation.testFile]
       : ['test', 'specs/differential/'];
     const proc = spawnSync('bun', runArgs, {
       cwd: runCwd,

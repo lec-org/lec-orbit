@@ -1,7 +1,7 @@
 {
   "note": "由 node scripts/mutation-check.mjs 生成的变异测试基线；所有变异必须被差分测试杀死。",
-  "total": 29,
-  "killed": 29,
+  "total": 35,
+  "killed": 35,
   "survived": [],
   "results": [
     {
@@ -147,6 +147,36 @@
     {
       "file": "electron/storage/localDb/schedules.ts",
       "label": "createSchedule id 截断长度 12→10",
+      "killed": true
+    },
+    {
+      "file": "electron/windows/windowManager/mainWindow.ts",
+      "label": "syncTheme 不再设置 nativeTheme.themeSource",
+      "killed": true
+    },
+    {
+      "file": "electron/windows/windowManager/docState.ts",
+      "label": "getDocState active 恒为 false",
+      "killed": true
+    },
+    {
+      "file": "electron/windows/windowManager/docAuth.ts",
+      "label": "updateDocPageContext 不保存上下文",
+      "killed": true
+    },
+    {
+      "file": "electron/windows/windowManager/pet.ts",
+      "label": "getDesktopPetState 锚点写死 0.5",
+      "killed": true
+    },
+    {
+      "file": "electron/windows/windowManager/floatingState.ts",
+      "label": "updateFloatingPunchSummary 不合并新值",
+      "killed": true
+    },
+    {
+      "file": "electron/windows/windowManager/floatingWindow.ts",
+      "label": "setFloatingBallExpanded 状态恒为 false",
       "killed": true
     }
   ]

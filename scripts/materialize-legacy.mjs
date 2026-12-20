@@ -34,6 +34,10 @@ const MAPPINGS = [
     src: 'electron/storage/localDb.ts',
     out: 'test/differential/legacy/localDb.legacy.ts',
   },
+  {
+    src: 'electron/windows/windowManager.ts',
+    out: 'test/differential/legacy/windowManager.legacy.ts',
+  },
 ];
 
 const legacyBasenames = new Map(

@@ -52,6 +52,16 @@ const targetFiles = [
   'electron/storage/localDb/schema.ts',
   'electron/storage/localDb/timetables.ts',
   'electron/storage/localDb/types.ts',
+  'electron/windows/windowManager.ts',
+  'electron/windows/windowManager/docActions.ts',
+  'electron/windows/windowManager/docAuth.ts',
+  'electron/windows/windowManager/docLifecycle.ts',
+  'electron/windows/windowManager/docState.ts',
+  'electron/windows/windowManager/floatingState.ts',
+  'electron/windows/windowManager/floatingWindow.ts',
+  'electron/windows/windowManager/mainWindow.ts',
+  'electron/windows/windowManager/pet.ts',
+  'electron/windows/windowManager/types.ts',
 ];
 
 function parseCoverageTable(stdout) {
@@ -102,7 +112,7 @@ function runCoverageCommand(cwd, args) {
 
 const coverageGroups = [
   { cwd: serverDir, args: ['test', 'specs/', '--coverage'] },
-  { cwd: orbitRoot, args: ['test', 'test/differential/localDb.diff.test.ts', '--coverage'] },
+  { cwd: orbitRoot, args: ['test', '--isolate', 'test/differential/', '--coverage'] },
 ];
 
 const actualAll = new Map();

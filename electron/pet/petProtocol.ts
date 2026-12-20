@@ -54,7 +54,10 @@ export function buildPetPackCsp(packId: string): string {
   ].join('; ') + ';';
 }
 
-export type PetProtocolHost = Pick<WindowManager, 'resolvePetPackAsset' | 'getActivePetPackId'>;
+export type PetProtocolHost = {
+  resolvePetPackAsset: OmitThisParameter<WindowManager['resolvePetPackAsset']>;
+  getActivePetPackId: OmitThisParameter<WindowManager['getActivePetPackId']>;
+};
 
 export async function petAssetResponse(
   url: string,

@@ -10,7 +10,6 @@
     "electron/main.ts": 1649,
     "electron/miniapp/containerManager.ts": 2171,
     "electron/updater/releaseUpdater.ts": 1072,
-    "electron/windows/windowManager.ts": 2327,
     "server/src/modules/calendar/calendar-occurrence.service.ts": 964,
     "server/src/modules/calendar/studio-calendar.service.ts": 855,
     "server/src/modules/economy/economy-gateway.service.ts": 1425,
