@@ -3,6 +3,8 @@ import { OrbitPetPackManifestSchema, BUILTIN_DEFAULT_PET_PACK_ID } from '../../s
 
 const MB = 1024 * 1024;
 const raster = /\.(png|jpe?g|webp|gif)$/i;
+const sandboxAsset = /\.(html|m?js|css|json|svg)$/i;
+const isManifest = name => /(^|\/)pet\.json$/.test(name);
 const systemMetadata = /(^|\/)(\.DS_Store|Thumbs\.db)$/i;
 
 function safePath(name) {
@@ -26,7 +28,12 @@ async function unpack(file) {
       skipped++;
       return;
     }
-    if (!raster.test(name) && !/(^|\/)pet\.json$/.test(name)) throw Error('仅支持 pet.json 和图片文件');
+    if (!raster.test(name) && !isManifest(name)) {
+      if (!sandboxAsset.test(name)) throw Error('仅支持宠物包和图片文件');
+      // Keep only the path for manifest checks. Never inflate HTML, scripts or SVG.
+      files.set(name, null);
+      return;
+    }
     const limit = raster.test(name) ? 3 * MB : MB;
     const chunks = [];
     let size = 0;
@@ -83,17 +90,26 @@ export async function readPack(files) {
       assets.set(path, file);
     }
   }
-  const root = [...assets.keys()].find(name => /^(?:[^/]+\/)?pet\.json$/.test(name));
+  const roots = [...assets.keys()].filter(name => /^(?:[^/]+\/)?pet\.json$/.test(name));
+  if (roots.length > 1) throw Error('请选择一个宠物包');
+  const [root] = roots;
   if (!root || assets.get(root).size > MB) throw Error('缺少 pet.json 或超过 1 MB');
   const manifest = OrbitPetPackManifestSchema.parse(JSON.parse(await assets.get(root).text()));
-  if (manifest.type !== 'sprite' || manifest.entry) throw Error('不支持脚本宠物包');
+  const imageOnly = manifest.type === 'sandbox';
+  if (imageOnly && manifest.entry !== undefined) {
+    const entry = safePath(manifest.entry);
+    if (!/\.html$/i.test(entry) || !assets.has(root.slice(0, -8) + entry)) throw Error('脚本包缺少 HTML 入口');
+  }
+  if (!imageOnly && (manifest.entry !== undefined || [...assets.values()].includes(null))) {
+    throw Error('图片包仅支持 pet.json 和图片文件');
+  }
   if (manifest.id === BUILTIN_DEFAULT_PET_PACK_ID) throw Error('不能替换内置精灵');
   const states = {};
   for (const [mood, file] of Object.entries(manifest.states)) {
     if (!raster.test(file)) throw Error('宠物状态必须引用本地图片');
     states[mood] = await image(assets.get(root.slice(0, -8) + safePath(file)));
   }
-  return { id: manifest.id, name: manifest.name, dialogues: manifest.dialogues, states };
+  return { id: manifest.id, name: manifest.name, dialogues: manifest.dialogues, states, imageOnly };
 }
 
 function openDatabase() {
@@ -214,6 +230,7 @@ export function setupPacks(face, setBuiltin) {
       clearTimeout(timer);
       display('idle');
       status.textContent = deleting ? '已删除' : '已切换皮肤';
+      if (current?.imageOnly) status.textContent = '仅使用图片和台词，脚本不会运行';
     } catch (error) {
       status.textContent = error.name === 'Error' ? error.message : '操作失败，请检查图片、pet.json 和可用空间';
     } finally {
@@ -248,7 +265,7 @@ export function setupPacks(face, setBuiltin) {
     display('idle');
     resetMenu();
     controls.disabled = false;
-    status.textContent = '支持 PNG、JPEG、GIF、WebP 及 pet.json 图片包';
+    status.textContent = current?.imageOnly ? '仅使用图片和台词，脚本不会运行' : '支持图片和宠物包，脚本包仅导入图片和台词';
   }).catch(() => { status.textContent = '无法读取本地皮肤，请重新打开桌宠'; });
 
   window.addEventListener('pagehide', () => {
