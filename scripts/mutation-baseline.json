@@ -1,0 +1,123 @@
+{
+  "note": "由 node scripts/mutation-check.mjs 生成的变异测试基线；所有变异必须被差分测试杀死。",
+  "total": 23,
+  "killed": 23,
+  "survived": [],
+  "results": [
+    {
+      "file": "src/modules/punch/punch-card-engine.ts",
+      "label": "CARD_PITY_LIMITS.ssr 70→71",
+      "killed": true
+    },
+    {
+      "file": "src/modules/punch/punch-card-engine.ts",
+      "label": "WEEKLY_FREE_DRAWS 2→3",
+      "killed": true
+    },
+    {
+      "file": "src/modules/punch/punch-card-engine.ts",
+      "label": "COIN_COST_PER_DRAW 60→61",
+      "killed": true
+    },
+    {
+      "file": "src/modules/punch/punch-card-engine.ts",
+      "label": "WEEKLY_MAX_PAID_DRAWS 20→21",
+      "killed": true
+    },
+    {
+      "file": "src/modules/punch/punch-card-engine.ts",
+      "label": "CARD_SSR_SOFT_PITY_START 40→41",
+      "killed": true
+    },
+    {
+      "file": "src/modules/punch/punch-card-engine.ts",
+      "label": "BATCH_FUSE_MAX_GROUPS 10→9",
+      "killed": true
+    },
+    {
+      "file": "src/modules/punch/punch-card-engine.ts",
+      "label": "resolveConversionBoostTier 返回常量 0",
+      "killed": true
+    },
+    {
+      "file": "src/modules/punch/punch-card-engine.ts",
+      "label": "toPublicCardId 边界 >=0→>0",
+      "killed": true
+    },
+    {
+      "file": "src/modules/punch/punch-card-engine.ts",
+      "label": "getCardTargetMode r-add 匹配失效",
+      "killed": true
+    },
+    {
+      "file": "src/modules/punch/punch-card-engine.ts",
+      "label": "isCardCopyable 取反",
+      "killed": true
+    },
+    {
+      "file": "src/modules/punch/punch-card-engine.ts",
+      "label": "getWeeklyPaidDrawLimitBreakdown 少算 cardBonus",
+      "killed": true
+    },
+    {
+      "file": "src/modules/punch/punch-card-engine.ts",
+      "label": "resolveInternalCardId 编号位数 padStart 2→3",
+      "killed": true
+    },
+    {
+      "file": "src/modules/punch/punch-card-engine.ts",
+      "label": "getEffectiveCardDrawWeights 软保底阈值边界 <→<=",
+      "killed": true
+    },
+    {
+      "file": "src/modules/punch/punch-title-engine.ts",
+      "label": "MAX_VALID_SESSION_SECONDS 18000→19000",
+      "killed": true
+    },
+    {
+      "file": "src/modules/punch/punch-title-engine.ts",
+      "label": "SHANGHAI_OFFSET_MS 8h→9h",
+      "killed": true
+    },
+    {
+      "file": "src/modules/punch/punch-title-engine.ts",
+      "label": "addShanghaiDays 结果偏移 +1 天",
+      "killed": true
+    },
+    {
+      "file": "src/modules/punch/punch-title-engine.ts",
+      "label": "getTitleLookbackStartDate 往回多减 1 天",
+      "killed": true
+    },
+    {
+      "file": "src/modules/punch/punch-title-engine.ts",
+      "label": "shanghaiWeekKeyOfMs 周一计算偏移 1 天",
+      "killed": true
+    },
+    {
+      "file": "src/modules/punch/punch-title-engine.ts",
+      "label": "extractGambleEventFromReceipt 幸运匹配失效",
+      "killed": true
+    },
+    {
+      "file": "src/modules/punch/punch-title-engine.ts",
+      "label": "extractCardInteractionsFromReceipt 五谷丰登匹配失效",
+      "killed": true
+    },
+    {
+      "file": "src/modules/punch/punch-title-engine.ts",
+      "label": "extractAngelDevilEventFromReceipt card-12 别名失效",
+      "killed": true
+    },
+    {
+      "file": "src/modules/punch/punch-title-engine.ts",
+      "label": "hasSsrPityInReceipt 判断条件放宽",
+      "killed": true
+    },
+    {
+      "file": "src/modules/punch/punch-title-engine.ts",
+      "label": "extractNonOverlappingStreakKeys 轮次条件 === → >",
+      "killed": true
+    }
+  ]
+}

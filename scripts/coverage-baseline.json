@@ -1,0 +1,35 @@
+{
+  "note": "由 node scripts/check-coverage.mjs --update 生成；目标文件覆盖率只降不升，未覆盖行集合不得新增（棘轮门禁）。",
+  "command": "bun test specs/ --coverage",
+  "files": {
+    "src/modules/punch/punch-card-engine.ts": {
+      "functions": 98.98,
+      "lines": 98.95,
+      "uncoveredLines": [
+        544,
+        1229,
+        1450,
+        1451,
+        1453,
+        1459,
+        1460,
+        1462,
+        1494,
+        1666,
+        1669,
+        1717,
+        1718
+      ]
+    },
+    "src/modules/punch/punch-title-engine.ts": {
+      "functions": 100,
+      "lines": 99.68,
+      "uncoveredLines": [
+        286,
+        310,
+        1058,
+        1264
+      ]
+    }
+  }
+}

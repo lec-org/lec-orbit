@@ -150,6 +150,10 @@ jobs:
           bun install --frozen-lockfile || bun install
           bun run typecheck
           bun run test
+          bun run test:diff
+          node ../scripts/materialize-legacy.mjs --check
+          bun run coverage:check
+          bun run mutation:check
           bun run build
 
   prepare-doc-seed:

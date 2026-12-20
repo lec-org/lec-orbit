@@ -9,16 +9,24 @@ God File 拆分期间用于保证「拆分前后行为完全一致」的安全�
 - **当前实现**：`server/src/modules/punch/*.ts`
 - 每一条差分用例把同一份输入同时喂给旧实现与新实现，逐步骤比较返回值、抛错（名称 + message）和完整状态快照
 - 随机性使用可注入的确定性 PRNG（`makeSeededRng`），fast-check 失败时可通过 seed 复现
+- 生成器自带覆盖自检（关键动作/成功路径/错误路径/周状态/事件桶必须命中），避免随机样例空转
 
 ## 运行
 
 ```sh
 # 在 apps/lec-orbit 根目录
-bun run test:diff
+bun run test:diff             # 差分测试
+bun run coverage:check        # 覆盖率门禁（棘轮：只降不升、未覆盖行不新增）
+bun run mutation:check        # 变异测试（所有变异必须被杀死）
+bun run legacy:check          # 校验 legacy 快照与基准 commit 一致（禁止手改）
 
 # 或在 server 目录
 bun test specs/differential/
 ```
+
+基线文件：
+- `scripts/coverage-baseline.json`（覆盖率基线与允许的未覆盖行）
+- `scripts/mutation-baseline.json`（变异测试结果）
 
 ## 重新生成 legacy 快照
 
@@ -26,19 +34,30 @@ bun test specs/differential/
 # apps/lec-orbit 根目录
 node scripts/materialize-legacy.mjs            # 默认 24707b1
 node scripts/materialize-legacy.mjs <git-ref>
+node scripts/materialize-legacy.mjs --check    # 只校验不写入
 ```
 
-> 不要手工编辑 `legacy/` 下的文件。
+> 不要手工编辑 `legacy/` 下的文件；CI 会用 `--check` 校验。
 
 ## 当前覆盖
 
 | 文件 | 覆盖内容 |
 | --- | --- |
-| `punch-card-engine.diff.spec.ts` | 导出契约；固定场景（连续抽卡、乐币不足、SR/SSR 保底边界、27 张卡 × 目标 use、fuse/split 及 boostTier、fuse-batch）；150 组 fast-check 随机场景 |
-| `punch-title-engine.diff.spec.ts` | 导出契约；空输入/完整场景/18000s 会话边界；时间工具（固定样本 + 随机）；streak/release 工具；回执解析器随机输入；`projectMemberTitleDisplay`；100 组 fast-check 随机团队评估场景 |
+| `punch-card-engine.diff.spec.ts` | 导出契约；导出工具函数（编号/目标模式/权重/保底/复制/随机回退）；固定场景（连续抽卡、乐币不足、SR/SSR 保底边界、27 张卡 × 目标 use、fuse/split 及 boostTier、fuse-batch、跨周胶囊、加速结算、各类周状态、同年级多目标、防御/免疫/锁定/兵粮、确定性随机序列、团队光环同周/跨周、非法参数）；200 组 fast-check 随机场景 + 生成器覆盖自检 |
+| `punch-title-engine.diff.spec.ts` | 导出契约；固定场景（空输入/完整场景/18000s 会话边界/回执解析全分支/周日起始与重叠课表/异常课表/全称号进度变体）；时间工具（固定样本 + 随机）；streak/release 工具；回执解析器随机输入；`projectMemberTitleDisplay`；100 组 fast-check 随机团队评估场景 + 生成器覆盖自检 |
+
+覆盖率现状（`bun test specs/ --coverage`）：
+
+| 文件 | 行覆盖率 | 函数覆盖率 |
+| --- | ---: | ---: |
+| `punch-card-engine.ts` | 98.95% | 98.98% |
+| `punch-title-engine.ts` | 99.68% | 100% |
+
+剩余未覆盖行清单被锁定在 `scripts/coverage-baseline.json` 中，只允许减少。
 
 ## 拆分完成后
 
-1. 对应文件拆分验收通过（全量单测 + e2e + 差分测试全绿）后，**删除该文件的 legacy 快照**；
+1. 对应文件拆分验收通过（全量单测 + e2e + 差分测试全绿）后，**删除该文件的 legacy 快照**与 `legacy:check` 对应条目；
 2. 把差分测试中仍有长期价值的部分（属性测试、固定回归场景）保留，去掉 `legacy` 引用；
-3. 后续拆 `localDb`、`windowManager`、`authService`、`containerManager`、`useOrbitStore` 等模块时，按同一模式扩展本目录。
+3. 同步下调/清理覆盖率基线（`node scripts/check-coverage.mjs --update`）、移除不再适用的变异项；
+4. 后续拆 `localDb`、`windowManager`、`authService`、`containerManager`、`useOrbitStore` 等模块时，按同一模式扩展本目录。

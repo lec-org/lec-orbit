@@ -51,6 +51,90 @@ const MORNING_SCHEDULE: BusyScheduleSnapshot = {
   ],
 };
 
+const EVENING_SCHEDULE: BusyScheduleSnapshot = {
+  scheduleName: '2026秋周日起始课表',
+  startDate: '2026-09-06',
+  totalWeeks: 20,
+  weekStartDay: 7,
+  slots: [
+    { section: 1, startTime: '19:00', endTime: '19:45' },
+    { section: 2, startTime: '19:55', endTime: '20:40' },
+    { section: 3, startTime: '20:50', endTime: '21:35' },
+  ],
+  courses: [
+    {
+      id: 'c1',
+      name: '操作系统',
+      color: '#123456',
+      meetings: [
+        {
+          id: 'm1',
+          dayOfWeek: 7,
+          startSection: 1,
+          endSection: 3,
+          weeks: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20],
+          location: 'A101',
+          teacher: '王老师',
+        },
+        {
+          id: 'm2',
+          dayOfWeek: 3,
+          startSection: 1,
+          endSection: 2,
+          weeks: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14],
+          location: 'B202',
+          teacher: '李老师',
+        },
+      ],
+    },
+    {
+      id: 'c2',
+      name: '重叠实验课',
+      color: '#654321',
+      meetings: [
+        {
+          id: 'm3',
+          dayOfWeek: 3,
+          startSection: 2,
+          endSection: 3,
+          weeks: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14],
+          location: 'C303',
+          teacher: '赵老师',
+        },
+      ],
+    },
+  ],
+};
+
+const INVALID_SCHEDULE: BusyScheduleSnapshot = {
+  scheduleName: '异常课表',
+  startDate: 'bad-date',
+  totalWeeks: 0,
+  weekStartDay: 1,
+  slots: [
+    { section: 1, startTime: '99:99', endTime: 'bad' },
+    { section: 2, startTime: '8:05', endTime: '9:00' },
+  ],
+  courses: [
+    {
+      id: 'c1',
+      name: '异常课程',
+      color: '#000000',
+      meetings: [
+        {
+          id: 'm1',
+          dayOfWeek: 1,
+          startSection: 1,
+          endSection: 2,
+          weeks: [1, 2],
+          location: '',
+          teacher: '',
+        },
+      ],
+    },
+  ],
+};
+
 type TitleScenario = {
   nowMs: number;
   members: Array<{
@@ -62,7 +146,7 @@ type TitleScenario = {
     hiddenTitleIds?: string[];
     githubUsername?: string | null;
     discoveredCardCount?: number;
-    scheduleMode?: 'none' | 'morning';
+    scheduleMode?: 'none' | 'morning' | 'evening' | 'invalid';
   }>;
   sessions: Array<{
     userId: string;
@@ -109,11 +193,18 @@ function buildInput(engine: typeof current, scenario: TitleScenario): current.Ev
     ...(member.hiddenTitleIds ? { hiddenTitleIds: member.hiddenTitleIds } : {}),
     ...(member.githubUsername !== undefined ? { githubUsername: member.githubUsername } : {}),
     ...(member.discoveredCardCount !== undefined ? { discoveredCardCount: member.discoveredCardCount } : {}),
-    ...(member.scheduleMode === 'morning'
-      ? { scheduleSnapshot: MORNING_SCHEDULE }
-      : member.scheduleMode === 'none'
-        ? { scheduleSnapshot: null }
-        : {}),
+    ...(member.scheduleMode
+      ? {
+          scheduleSnapshot:
+            member.scheduleMode === 'morning'
+              ? MORNING_SCHEDULE
+              : member.scheduleMode === 'evening'
+                ? EVENING_SCHEDULE
+                : member.scheduleMode === 'invalid'
+                  ? INVALID_SCHEDULE
+                  : null,
+        }
+      : {}),
   }));
 
   const sessions: current.TitleEngineSession[] = scenario.sessions.map((session) => ({
@@ -550,6 +641,318 @@ describe('差分：punch-title-engine 纯函数工具', () => {
   });
 });
 
+describe('差分：punch-title-engine 固定样本（回执解析 / 课表模式 / 全称号进度）', () => {
+  it('回执解析固定样本覆盖全部解析分支且一致', () => {
+    const at = '2026-11-25T10:00:00+08:00';
+    const receipts: unknown[] = [
+      { actorId: 'u1', at, gift: { recipientId: 'u2' }, result: null },
+      { actorId: 'u1', at, gift: { recipientId: 'u1' }, result: null },
+      {
+        actorId: 'u1',
+        at,
+        result: {
+          action: 'use',
+          actionCard: { name: '复制卡' },
+          copiedCard: { name: '天使卡' },
+          effects: [
+            { kind: 'judgement', target: { id: 'u2' }, outcome: 'applied' },
+            { kind: 'time', target: { id: 'u2' }, deltaSeconds: 100, outcome: 'applied' },
+            { kind: 'time', target: { id: 'u2' }, deltaSeconds: -100, outcome: 'blocked' },
+            { kind: 'time', target: { id: 'u1' }, deltaSeconds: 100, outcome: 'applied' },
+            { kind: 'time', target: { id: 'u2' }, deltaSeconds: 0, outcome: 'applied' },
+          ],
+        },
+      },
+      {
+        actorId: 'u1',
+        at,
+        result: {
+          action: 'use',
+          actionCard: { name: '五谷丰登' },
+          effects: [
+            { kind: 'cards', target: { id: 'u2' }, outcome: 'applied' },
+            { kind: 'cards', target: { id: 'u2' }, outcome: 'blocked' },
+          ],
+        },
+      },
+      {
+        actorId: 'u1',
+        at,
+        result: {
+          action: 'use',
+          actionCard: { name: '顺手牵羊' },
+          effects: [{ kind: 'time', target: { id: 'u2' }, deltaSeconds: -100, outcome: 'applied' }],
+        },
+      },
+      {
+        actorId: 'u1',
+        at,
+        result: {
+          action: 'use',
+          actionCard: { id: 'n-gamble', name: '我赌你的枪里没有子弹' },
+          effects: [{ kind: 'judgement', detail: '自身判定幸运（30%）' }],
+        },
+      },
+      {
+        actorId: 'u1',
+        at,
+        result: {
+          action: 'use',
+          actionCard: { id: 'card-03' },
+          effects: [{ kind: 'judgement', detail: '自身判定为不利结果（70%）' }],
+        },
+      },
+      {
+        actorId: 'u1',
+        at,
+        result: {
+          action: 'use',
+          actionCard: { id: 'n-gamble' },
+          effects: [{ kind: 'time', deltaSeconds: 10 }],
+        },
+      },
+      {
+        actorId: 'u1',
+        at,
+        result: {
+          action: 'use',
+          actionCard: { id: 'n-gamble' },
+          effects: [{ kind: 'time', deltaSeconds: -10 }],
+        },
+      },
+      {
+        actorId: 'u1',
+        at,
+        result: { action: 'use', actionCard: { id: 'n-gamble' }, effects: [] },
+      },
+      {
+        actorId: 'u1',
+        at,
+        receiptKey: 'r1',
+        result: {
+          action: 'use',
+          actionCard: { id: 'sr-angel' },
+          effects: [
+            { kind: 'time', outcome: 'applied', deltaSeconds: 10, target: { id: 'u2' } },
+            { kind: 'time', outcome: 'blocked', deltaSeconds: 10, target: { id: 'u3' } },
+            { kind: 'time', outcome: 'applied', deltaSeconds: 0, target: { id: 'u2' } },
+          ],
+        },
+      },
+      {
+        actorId: 'u1',
+        at,
+        receiptKey: 'r2',
+        result: {
+          action: 'use',
+          actionCard: { name: '万箭穿心' },
+          effects: [
+            { kind: 'time', outcome: 'applied', deltaSeconds: -10, actualTarget: { id: 'u2' }, target: { id: 'u3' } },
+            { kind: 'time', outcome: 'applied', deltaSeconds: -10, target: { id: 'u1' } },
+            { kind: 'time', outcome: 'blocked', deltaSeconds: -10, target: { id: 'u3' } },
+            { kind: 'time', outcome: 'applied', deltaSeconds: 10, target: { id: 'u3' } },
+          ],
+        },
+      },
+      {
+        actorId: 'u1',
+        at,
+        receiptKey: 'r3',
+        result: {
+          action: 'use',
+          actionCard: { id: 'card-12' },
+          copiedCard: { id: 'x' },
+          effects: [{ kind: 'time', outcome: 'applied', deltaSeconds: 10, target: { id: 'u2' } }],
+        },
+      },
+      {
+        actorId: 'u1',
+        at,
+        receiptKey: 'r3b',
+        result: {
+          action: 'use',
+          actionCard: { id: 'card-12' },
+          effects: [{ kind: 'time', outcome: 'applied', deltaSeconds: 10, target: { id: 'u2' } }],
+        },
+      },
+      {
+        actorId: 'u1',
+        at,
+        receiptKey: 'r4',
+        result: {
+          action: 'use',
+          actionCard: { id: 'card-21' },
+          effects: [{ kind: 'time', outcome: 'applied', deltaSeconds: -10, target: { id: 'u2' } }],
+        },
+      },
+      { actorId: 'u1', result: { action: 'draw', ssrPity: true } },
+      { actorId: 'u1', result: { action: 'draw', ssrPity: false } },
+      { actorId: 'u1', result: { action: 'use', ssrPity: true } },
+      { actorId: 'u1', at: 'invalid-date', receiptKey: 'r5', result: { action: 'use' } },
+    ];
+    for (const receipt of receipts) {
+      const label = JSON.stringify(receipt);
+      assertSameValue(
+        legacy.extractCardInteractionsFromReceipt(receipt as never),
+        current.extractCardInteractionsFromReceipt(receipt as never),
+        `cardInteractions ${label}`,
+      );
+      assertSameValue(
+        legacy.extractGambleEventFromReceipt(receipt as never),
+        current.extractGambleEventFromReceipt(receipt as never),
+        `gamble ${label}`,
+      );
+      assertSameValue(
+        legacy.extractAngelDevilEventFromReceipt(receipt as never),
+        current.extractAngelDevilEventFromReceipt(receipt as never),
+        `angelDevil ${label}`,
+      );
+      assertSameValue(
+        legacy.hasSsrPityInReceipt(receipt as never),
+        current.hasSsrPityInReceipt(receipt as never),
+        `ssrPity ${label}`,
+      );
+    }
+  });
+
+  it('周日起始课表 / 重叠课程 / 异常课表快照的称号评估一致', () => {
+    const d = FIXED_DAY;
+    const sessions: TitleScenario['sessions'] = [];
+    // u2: 早八早鸟 + 早课期间打卡
+    for (let i = -20; i <= 0; i += 1) {
+      sessions.push({
+        userId: 'u2',
+        checkInMs: FIXED_AT(d(i), 7, 30),
+        checkOutMs: FIXED_AT(d(i), 9, 0),
+        durationSeconds: 5400,
+        status: 'completed',
+      });
+      sessions.push({
+        userId: 'u2',
+        checkInMs: FIXED_AT(d(i), 8, 10),
+        checkOutMs: FIXED_AT(d(i), 8, 40),
+        durationSeconds: 1800,
+        status: 'completed',
+      });
+    }
+    // u3: 晚间课程与晚归
+    for (let i = -20; i <= 0; i += 1) {
+      sessions.push({
+        userId: 'u3',
+        checkInMs: FIXED_AT(d(i), 19, 10),
+        checkOutMs: FIXED_AT(d(i), 20, 30),
+        durationSeconds: 4800,
+        status: 'completed',
+      });
+      sessions.push({
+        userId: 'u3',
+        checkInMs: FIXED_AT(d(i), 21, 20),
+        checkOutMs: FIXED_AT(d(i), 23, 40),
+        durationSeconds: 8400,
+        status: 'completed',
+      });
+    }
+    // u1: 全天高强度打卡
+    for (let i = -30; i <= 0; i += 1) {
+      sessions.push({
+        userId: 'u1',
+        checkInMs: FIXED_AT(d(i), 6, 50),
+        checkOutMs: FIXED_AT(d(i), 9, 0),
+        durationSeconds: 7800,
+        status: 'completed',
+      });
+      sessions.push({
+        userId: 'u1',
+        checkInMs: FIXED_AT(d(i), 10, 0),
+        checkOutMs: FIXED_AT(d(i), 14, 30),
+        durationSeconds: 16200,
+        status: 'completed',
+      });
+      sessions.push({
+        userId: 'u1',
+        checkInMs: FIXED_AT(d(i), 18, 0),
+        checkOutMs: FIXED_AT(d(i), 22, 0),
+        durationSeconds: 14400,
+        status: 'completed',
+      });
+    }
+    // 边界会话：0 秒 / 刚好 18000 / 超过 18000
+    sessions.push(
+      { userId: 'u4', checkInMs: FIXED_AT(d(-1), 10, 0), checkOutMs: FIXED_AT(d(-1), 10, 0), durationSeconds: 0, status: 'completed' },
+      { userId: 'u4', checkInMs: FIXED_AT(d(-1), 10, 0), checkOutMs: FIXED_AT(d(-1), 15, 0), durationSeconds: 18000, status: 'completed' },
+      { userId: 'u4', checkInMs: FIXED_AT(d(-1), 10, 0), checkOutMs: FIXED_AT(d(-1), 16, 0), durationSeconds: 19000, status: 'completed' },
+      { userId: 'u4', checkInMs: FIXED_NOW - 60000, status: 'active' },
+    );
+    const gamble: NonNullable<TitleScenario['gamble']> = [];
+    for (let i = 0; i < 6; i += 1) {
+      gamble.push({ userId: 'u1', atMs: FIXED_AT(d(-10 + i), 12), won: true });
+      gamble.push({ userId: 'u2', atMs: FIXED_AT(d(-10 + i), 12), won: false });
+    }
+    const scenario: TitleScenario = {
+      nowMs: FIXED_NOW,
+      members: [
+        {
+          id: 'u1',
+          enrollYear: 2025,
+          createdAtMs: FIXED_AT('2026-09-01', 9),
+          githubUsername: 'alice',
+          discoveredCardCount: 27,
+          scheduleMode: 'morning',
+          persistentTitleIds: TITLE_IDS.slice(0, 3),
+          hiddenTitleIds: TITLE_IDS.slice(3, 5),
+          equippedTitleId: TITLE_IDS[0]!,
+        },
+        {
+          id: 'u2',
+          enrollYear: 2025,
+          createdAtMs: FIXED_AT('2026-09-01', 9),
+          githubUsername: 'bob',
+          discoveredCardCount: 5,
+          scheduleMode: 'morning',
+        },
+        {
+          id: 'u3',
+          enrollYear: 2024,
+          createdAtMs: FIXED_AT('2025-09-01', 9),
+          githubUsername: 'charlie',
+          discoveredCardCount: 12,
+          scheduleMode: 'evening',
+        },
+        {
+          id: 'u4',
+          enrollYear: 2024,
+          createdAtMs: FIXED_AT('2025-09-01', 9),
+          scheduleMode: 'invalid',
+        },
+      ],
+      sessions,
+      gamble,
+      angelDevil: [
+        { userId: 'u1', receiptKey: 'ag1', kind: 'angel', atMs: FIXED_AT(d(-1), 10), affectedCount: 2 },
+        { userId: 'u1', receiptKey: 'dv1', kind: 'devil', atMs: FIXED_AT(d(-1), 15), affectedCount: 2 },
+        { userId: 'u2', receiptKey: 'ag2', kind: 'angel', atMs: FIXED_AT(d(-5), 10), affectedCount: 2 },
+        { userId: 'u2', receiptKey: 'dv2', kind: 'devil', atMs: FIXED_AT(d(-1), 10), affectedCount: 1 },
+        { userId: 'u3', receiptKey: 'dv3', kind: 'devil', atMs: FIXED_AT(d(-2), 10), affectedCount: 3 },
+      ],
+      interactions: [
+        { actorId: 'u1', targetId: 'u2', polarity: 'positive', atMs: FIXED_AT(d(-3), 10) },
+        { actorId: 'u2', targetId: 'u1', polarity: 'negative', atMs: FIXED_AT(d(-2), 10), applied: true },
+        { actorId: 'u3', targetId: 'u1', polarity: 'negative', atMs: FIXED_AT(d(-1), 10), applied: false },
+      ],
+      ssrPityUsers: ['u3'],
+      ssrPityReceipts: ['p1', 'p2', 'p3', 'p4', 'p5'].map((receiptKey) => ({ userId: 'u3', receiptKey })),
+      releaseContributors: [
+        { tagName: 'v0.2.8', publishedAtMs: FIXED_AT(d(-21), 10), contributorLogins: ['alice', 'bob'] },
+        { tagName: 'v0.2.9', publishedAtMs: FIXED_AT(d(-14), 10), contributorLogins: ['alice'] },
+        { tagName: 'v0.2.10', publishedAtMs: FIXED_AT(d(-7), 10), contributorLogins: ['alice', 'charlie'] },
+        { tagName: 'v0.2.11', publishedAtMs: FIXED_AT(d(0), 10), contributorLogins: ['alice'] },
+      ],
+      totalCatalogCards: 27,
+    };
+    assertScenarioSame(scenario);
+  });
+});
+
 describe('差分：punch-title-engine 随机属性场景', () => {
   const idArb = fc.constantFrom(...IDS);
   const titleIdArb = fc.constantFrom(...TITLE_IDS);
@@ -568,7 +971,7 @@ describe('差分：punch-title-engine 随机属性场景', () => {
     hiddenTitleIds: fc.array(titleIdArb, { maxLength: 3 }),
     githubUsername: fc.option(fc.constantFrom('alice', 'bob', 'charlie'), { nil: null }),
     discoveredCardCount: fc.integer({ min: 0, max: 27 }),
-    scheduleMode: fc.constantFrom('none' as const, 'morning' as const),
+    scheduleMode: fc.constantFrom('none' as const, 'morning' as const, 'evening' as const, 'invalid' as const),
   });
 
   const sessionArb = fc.record({
@@ -717,5 +1120,56 @@ describe('差分：punch-title-engine 随机属性场景', () => {
       }),
       { numRuns: 100, seed: 20261220 },
     );
+  });
+
+  it('生成器覆盖自检：关键成员/会话/事件/称号桶均被随机场景命中', async () => {
+    const scenarios = await fc.sample(scenarioArb, { numRuns: 120, seed: 20261220 });
+    const scheduleModes = new Set<string>();
+    const statuses = new Set<string>();
+    const polarities = new Set<string>();
+    const angelDevilKinds = new Set<string>();
+    const gambleWins = new Set<boolean>();
+    let interactionAppliedTrue = 0;
+    let interactionAppliedFalse = 0;
+    let hasSsrPityUser = 0;
+    let unlockedTitles = 0;
+    let hiddenTitles = 0;
+    let equippedTitles = 0;
+    let newlyUnlockedPersistent = 0;
+    for (const scenario of scenarios) {
+      for (const member of scenario.members) {
+        if (member.scheduleMode) scheduleModes.add(member.scheduleMode);
+      }
+      for (const session of scenario.sessions) statuses.add(session.status);
+      for (const interaction of scenario.interactions ?? []) {
+        polarities.add(interaction.polarity);
+        if (interaction.applied === true) interactionAppliedTrue += 1;
+        if (interaction.applied === false) interactionAppliedFalse += 1;
+      }
+      for (const event of scenario.angelDevil ?? []) angelDevilKinds.add(event.kind);
+      for (const event of scenario.gamble ?? []) gambleWins.add(event.won);
+      if ((scenario.ssrPityUsers ?? []).length > 0) hasSsrPityUser += 1;
+      const evaluation = current.evaluateTeamTitles(buildInput(current, scenario));
+      for (const memberResult of evaluation.values()) {
+        for (const item of memberResult.catalog) {
+          if (item.unlocked) unlockedTitles += 1;
+          if (item.hidden) hiddenTitles += 1;
+          if (item.equipped) equippedTitles += 1;
+        }
+        if (memberResult.newlyUnlockedPersistentTitleIds.length > 0) newlyUnlockedPersistent += 1;
+      }
+    }
+    expect([...scheduleModes].sort()).toEqual(['evening', 'invalid', 'morning', 'none']);
+    expect([...statuses].sort()).toEqual(['active', 'completed', 'invalidated']);
+    expect([...polarities].sort()).toEqual(['negative', 'positive']);
+    expect([...angelDevilKinds].sort()).toEqual(['angel', 'devil']);
+    expect([...gambleWins].sort()).toEqual([false, true]);
+    expect(interactionAppliedTrue).toBeGreaterThan(0);
+    expect(interactionAppliedFalse).toBeGreaterThan(0);
+    expect(hasSsrPityUser).toBeGreaterThan(0);
+    expect(unlockedTitles).toBeGreaterThan(0);
+    expect(hiddenTitles).toBeGreaterThan(0);
+    expect(equippedTitles).toBeGreaterThan(0);
+    expect(newlyUnlockedPersistent).toBeGreaterThan(0);
   });
 });

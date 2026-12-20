@@ -1,0 +1,142 @@
+#!/usr/bin/env node
+/**
+ * 覆盖率门禁（棘轮模式）：
+ *   node scripts/check-coverage.mjs            # 校验
+ *   node scripts/check-coverage.mjs --update   # 更新基线（仅允许在合法变更后手动执行）
+ *
+ * 基线文件：scripts/coverage-baseline.json
+ * 规则：
+ * - 目标文件的行覆盖率 / 函数覆盖率不得低于基线；
+ * - 未覆盖行集合不得新增（只允许持平或减少）；
+ * - 新增目标文件必须先显式加入基线。
+ *
+ * 在 lec-orbit 根目录或 server 目录运行均可。
+ */
+import { spawnSync } from 'node:child_process';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+
+const cwd = process.cwd();
+const serverDir = path.basename(cwd) === 'server' ? cwd : path.join(cwd, 'server');
+const orbitRoot = path.resolve(serverDir, '..');
+const baselinePath = path.join(orbitRoot, 'scripts', 'coverage-baseline.json');
+const update = process.argv.includes('--update');
+
+const targetFiles = [
+  'src/modules/punch/punch-card-engine.ts',
+  'src/modules/punch/punch-title-engine.ts',
+];
+
+function parseCoverageTable(stdout) {
+  const result = new Map();
+  for (const line of stdout.split('\n')) {
+    const match = line.match(
+      /^\s*(\S+\.(?:ts|tsx|js|mjs|cjs))\s*\|\s*([\d.]+)\s*\|\s*([\d.]+)\s*\|\s*(.*?)\s*$/,
+    );
+    if (!match) continue;
+    const [, file, functions, lines, uncoveredText] = match;
+    const uncoveredLines = [];
+    for (const part of uncoveredText.split(',')) {
+      const piece = part.trim();
+      if (!piece) continue;
+      const range = piece.match(/^(\d+)-(\d+)$/);
+      if (range) {
+        const start = Number(range[1]);
+        const end = Number(range[2]);
+        for (let n = start; n <= end; n += 1) uncoveredLines.push(n);
+      } else if (/^\d+$/.test(piece)) {
+        uncoveredLines.push(Number(piece));
+      }
+    }
+    result.set(file, {
+      functions: Number(functions),
+      lines: Number(lines),
+      uncoveredLines: uncoveredLines.sort((a, b) => a - b),
+    });
+  }
+  return result;
+}
+
+function runCoverage() {
+  const proc = spawnSync('bun', ['test', 'specs/', '--coverage'], {
+    cwd: serverDir,
+    encoding: 'utf8',
+    env: { ...process.env, NO_COLOR: '1', FORCE_COLOR: '0' },
+    maxBuffer: 50 * 1024 * 1024,
+  });
+  if (proc.status !== 0) {
+    process.stderr.write(proc.stdout ?? '');
+    process.stderr.write(proc.stderr ?? '');
+    throw new Error(`bun test specs/ --coverage 失败，退出码 ${proc.status}`);
+  }
+  // bun test 在非 TTY 下把覆盖率表输出到 stderr，这里合并解析。
+  return parseCoverageTable(`${proc.stdout ?? ''}\n${proc.stderr ?? ''}`);
+}
+
+const actualAll = runCoverage();
+const actual = {};
+for (const file of targetFiles) {
+  const entry = actualAll.get(file);
+  if (!entry) {
+    console.error(`❌ 未在覆盖率报告里找到目标文件：${file}`);
+    process.exit(1);
+  }
+  actual[file] = entry;
+}
+
+if (update) {
+  const baseline = {
+    note: '由 node scripts/check-coverage.mjs --update 生成；目标文件覆盖率只降不升，未覆盖行集合不得新增（棘轮门禁）。',
+    command: 'bun test specs/ --coverage',
+    files: actual,
+  };
+  writeFileSync(baselinePath, JSON.stringify(baseline, null, 2) + '\n', 'utf8');
+  console.log(`✅ 已更新覆盖率基线：${path.relative(orbitRoot, baselinePath)}`);
+  for (const file of targetFiles) {
+    const entry = actual[file];
+    console.log(`   ${file}: lines ${entry.lines}% / funcs ${entry.functions}% / uncovered ${entry.uncoveredLines.length} 行`);
+  }
+  process.exit(0);
+}
+
+if (!existsSync(baselinePath)) {
+  console.error('❌ 缺少覆盖率基线文件，请先执行 node scripts/check-coverage.mjs --update');
+  process.exit(1);
+}
+
+const baseline = JSON.parse(readFileSync(baselinePath, 'utf8'));
+let failed = false;
+for (const file of targetFiles) {
+  const base = baseline.files?.[file];
+  if (!base) {
+    console.error(`❌ 基线中缺少 ${file}，请执行 --update`);
+    failed = true;
+    continue;
+  }
+  const cur = actual[file];
+  if (cur.lines + 0.001 < base.lines) {
+    console.error(`❌ ${file} 行覆盖率下降：${base.lines}% → ${cur.lines}%`);
+    failed = true;
+  }
+  if (cur.functions + 0.001 < base.functions) {
+    console.error(`❌ ${file} 函数覆盖率下降：${base.functions}% → ${cur.functions}%`);
+    failed = true;
+  }
+  const allowed = new Set(base.uncoveredLines ?? []);
+  const newUncovered = cur.uncoveredLines.filter((line) => !allowed.has(line));
+  if (newUncovered.length > 0) {
+    console.error(`❌ ${file} 出现新的未覆盖行：${newUncovered.join(', ')}`);
+    failed = true;
+  }
+  if (!failed) {
+    console.log(
+      `✅ ${file}: lines ${cur.lines}% (baseline ${base.lines}%) / funcs ${cur.functions}% (baseline ${base.functions}%)`,
+    );
+  }
+}
+
+if (failed) {
+  console.error('\n覆盖率门禁未通过。请补充测试；如确实是有意调整，再执行 node scripts/check-coverage.mjs --update。');
+  process.exit(1);
+}
+console.log('✅ 覆盖率门禁通过');

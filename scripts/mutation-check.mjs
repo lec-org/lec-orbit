@@ -1,0 +1,101 @@
+#!/usr/bin/env node
+/**
+ * 轻量变异测试（Mutation Check）：
+ * 对核心纯函数引擎注入定向小变异，验证差分测试能否抓住。
+ * 任何变异存活（测试仍通过）都以非零退出码失败，防止测试套件变宽松。
+ *
+ * 用法：node scripts/mutation-check.mjs [--verbose]
+ */
+import { spawnSync } from 'node:child_process';
+import { readFileSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+
+const cwd = process.cwd();
+const serverDir = path.basename(cwd) === 'server' ? cwd : path.join(cwd, 'server');
+const orbitRoot = path.resolve(serverDir, '..');
+const verbose = process.argv.includes('--verbose');
+
+const CARD = 'src/modules/punch/punch-card-engine.ts';
+const TITLE = 'src/modules/punch/punch-title-engine.ts';
+
+const mutations = [
+  // punch-card-engine
+  { file: CARD, label: 'CARD_PITY_LIMITS.ssr 70→71', find: 'export const CARD_PITY_LIMITS = { sr: 30, ssr: 70 } as const;', replace: 'export const CARD_PITY_LIMITS = { sr: 30, ssr: 71 } as const;' },
+  { file: CARD, label: 'WEEKLY_FREE_DRAWS 2→3', find: 'export const WEEKLY_FREE_DRAWS = 2;', replace: 'export const WEEKLY_FREE_DRAWS = 3;' },
+  { file: CARD, label: 'COIN_COST_PER_DRAW 60→61', find: 'export const COIN_COST_PER_DRAW = 60;', replace: 'export const COIN_COST_PER_DRAW = 61;' },
+  { file: CARD, label: 'WEEKLY_MAX_PAID_DRAWS 20→21', find: 'export const WEEKLY_MAX_PAID_DRAWS = 20;', replace: 'export const WEEKLY_MAX_PAID_DRAWS = 21;' },
+  { file: CARD, label: 'CARD_SSR_SOFT_PITY_START 40→41', find: 'export const CARD_SSR_SOFT_PITY_START = 40;', replace: 'export const CARD_SSR_SOFT_PITY_START = 41;' },
+  { file: CARD, label: 'BATCH_FUSE_MAX_GROUPS 10→9', find: 'export const BATCH_FUSE_MAX_GROUPS = 10;', replace: 'export const BATCH_FUSE_MAX_GROUPS = 9;' },
+  { file: CARD, label: 'resolveConversionBoostTier 返回常量 0', find: 'if (input.boostTier !== undefined) return input.boostTier;', replace: 'if (input.boostTier !== undefined) return 0;' },
+  { file: CARD, label: 'toPublicCardId 边界 >=0→>0', find: "return idx >= 0 ? `card-${String(idx + 1).padStart(2, '0')}` : internalId;", replace: "return idx > 0 ? `card-${String(idx + 1).padStart(2, '0')}` : internalId;" },
+  { file: CARD, label: 'getCardTargetMode r-add 匹配失效', find: "if (id === 'r-add') return 'self-or-other';", replace: "if (id === 'r-add-x') return 'self-or-other';" },
+  { file: CARD, label: 'isCardCopyable 取反', find: 'return !NON_COPYABLE_CARDS.has(internalCardId);', replace: 'return NON_COPYABLE_CARDS.has(internalCardId);' },
+  { file: CARD, label: 'getWeeklyPaidDrawLimitBreakdown 少算 cardBonus', find: 'totalLimit: WEEKLY_MAX_PAID_DRAWS + overtimeBonus + cardBonus,', replace: 'totalLimit: WEEKLY_MAX_PAID_DRAWS + overtimeBonus - cardBonus,' },
+  { file: CARD, label: 'resolveInternalCardId 编号位数 padStart 2→3', find: "`card-${String(idx + 1).padStart(2, '0')}` === trimmed", replace: "`card-${String(idx + 1).padStart(3, '0')}` === trimmed" },
+  { file: CARD, label: 'getEffectiveCardDrawWeights 软保底阈值边界 <→<=', find: 'if (safePity < CARD_SSR_SOFT_PITY_START) {', replace: 'if (safePity <= CARD_SSR_SOFT_PITY_START) {' },
+  // punch-title-engine
+  { file: TITLE, label: 'MAX_VALID_SESSION_SECONDS 18000→19000', find: 'const MAX_VALID_SESSION_SECONDS = 18_000;', replace: 'const MAX_VALID_SESSION_SECONDS = 19_000;' },
+  { file: TITLE, label: 'SHANGHAI_OFFSET_MS 8h→9h', find: 'const SHANGHAI_OFFSET_MS = 8 * 3_600_000;', replace: 'const SHANGHAI_OFFSET_MS = 9 * 3_600_000;' },
+  { file: TITLE, label: 'addShanghaiDays 结果偏移 +1 天', find: 'const next = new Date(Date.UTC(y, m - 1, d + delta));', replace: 'const next = new Date(Date.UTC(y, m - 1, d + delta + 1));' },
+  { file: TITLE, label: 'getTitleLookbackStartDate 往回多减 1 天', find: 'return new Date(shanghaiDayStartMs(addShanghaiDays(prevMonthFirstKey, -1)));', replace: 'return new Date(shanghaiDayStartMs(addShanghaiDays(prevMonthFirstKey, -2)));' },
+  { file: TITLE, label: 'shanghaiWeekKeyOfMs 周一计算偏移 1 天', find: 'const mondayUtcMs = Date.UTC(p.year, p.month - 1, p.day - (p.weekday - 1));', replace: 'const mondayUtcMs = Date.UTC(p.year, p.month - 1, p.day - p.weekday);' },
+  { file: TITLE, label: 'extractGambleEventFromReceipt 幸运匹配失效', find: "if (judgement.detail.includes('幸运')) won = true;", replace: "if (judgement.detail.includes('幸运X')) won = true;" },
+  { file: TITLE, label: 'extractCardInteractionsFromReceipt 五谷丰登匹配失效', find: "if (cardName === '五谷丰登' && effect.outcome === 'applied') {", replace: "if (cardName === '五谷丰登X' && effect.outcome === 'applied') {" },
+  { file: TITLE, label: 'extractAngelDevilEventFromReceipt card-12 别名失效', find: "const isAngel = id === 'sr-angel' || id === 'card-12' || name === '天使卡';", replace: "const isAngel = id === 'sr-angel' || id === 'card-99' || name === '天使卡';" },
+  { file: TITLE, label: 'hasSsrPityInReceipt 判断条件放宽', find: "return result.action === 'draw' && result.ssrPity === true;", replace: "return result.action === 'draw' || result.ssrPity === true;" },
+  { file: TITLE, label: 'extractNonOverlappingStreakKeys 轮次条件 === → >', find: 'if (runLen === minLen) {', replace: 'if (runLen > minLen) {' },
+];
+
+const cache = new Map();
+function readSource(rel) {
+  if (!cache.has(rel)) cache.set(rel, readFileSync(path.join(serverDir, rel), 'utf8'));
+  return cache.get(rel);
+}
+
+const results = [];
+for (const mutation of mutations) {
+  const source = readSource(mutation.file);
+  const occurrences = source.split(mutation.find).length - 1;
+  if (occurrences !== 1) {
+    console.error(`❌ 变异定位失败（期望 1 处，实际 ${occurrences} 处）：${mutation.label}`);
+    process.exit(2);
+  }
+  const mutated = source.replace(mutation.find, mutation.replace);
+  const target = path.join(serverDir, mutation.file);
+  writeFileSync(target, mutated, 'utf8');
+  let killed = false;
+  try {
+    const proc = spawnSync('bun', ['test', 'specs/differential/'], {
+      cwd: serverDir,
+      encoding: 'utf8',
+      env: { ...process.env, NO_COLOR: '1', FORCE_COLOR: '0' },
+      maxBuffer: 50 * 1024 * 1024,
+    });
+    killed = proc.status !== 0;
+    if (!killed && verbose) {
+      console.log(`  存活变异详情：${mutation.label}\n${proc.stdout}\n${proc.stderr}`);
+    }
+  } finally {
+    writeFileSync(target, source, 'utf8');
+  }
+  results.push({ file: mutation.file, label: mutation.label, killed });
+  console.log(`${killed ? '🔪 已杀死' : '⚠️ 存活'}  ${mutation.file} · ${mutation.label}`);
+}
+
+const survived = results.filter((item) => !item.killed);
+const summary = {
+  note: '由 node scripts/mutation-check.mjs 生成的变异测试基线；所有变异必须被差分测试杀死。',
+  total: results.length,
+  killed: results.length - survived.length,
+  survived: survived.map((item) => `${item.file}: ${item.label}`),
+  results,
+};
+writeFileSync(path.join(orbitRoot, 'scripts', 'mutation-baseline.json'), JSON.stringify(summary, null, 2) + '\n', 'utf8');
+
+console.log(`\n变异结果：${summary.killed}/${summary.total} killed`);
+if (survived.length > 0) {
+  console.error(`❌ 存活变异（${survived.length}）：`);
+  for (const item of survived) console.error(`   - ${item.file}: ${item.label}`);
+  process.exit(1);
+}
+console.log('✅ 全部变异均被差分测试杀死');

@@ -12,11 +12,14 @@
  * - 重新生成会覆盖已有快照，切勿手工编辑快照内容。
  */
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 const root = path.resolve(import.meta.dirname, '..');
-const ref = process.argv[2] || process.env.LEGACY_REF || '24707b1';
+const args = process.argv.slice(2);
+const checkMode = args.includes('--check');
+const refArg = args.find((arg) => !arg.startsWith('--'));
+const ref = refArg || process.env.LEGACY_REF || '24707b1';
 
 const MAPPINGS = [
   {
@@ -61,6 +64,7 @@ function rewriteImports(source, mapping) {
 
 mkdirSync(path.join(root, 'server/specs/differential/legacy'), { recursive: true });
 
+let failed = false;
 for (const mapping of MAPPINGS) {
   const source = execFileSync('git', ['show', `${ref}:${mapping.src}`], {
     cwd: root,
@@ -69,6 +73,19 @@ for (const mapping of MAPPINGS) {
   });
   const header = `// AUTO-GENERATED from ${ref}:${mapping.src} by scripts/materialize-legacy.mjs\n// 仅用于差分测试（legacy oracle）；拆分验收通过后请删除本文件。\n`;
   const transformed = header + rewriteImports(source, mapping);
-  writeFileSync(path.join(root, mapping.out), transformed, 'utf8');
-  console.log(`generated ${mapping.out} from ${ref}:${mapping.src}`);
+  const targetPath = path.join(root, mapping.out);
+  if (checkMode) {
+    const existing = existsSync(targetPath) ? readFileSync(targetPath, 'utf8') : '';
+    if (existing !== transformed) {
+      console.error(`❌ legacy 快照与 ${ref}:${mapping.src} 不一致（禁止手改快照）：${mapping.out}`);
+      failed = true;
+    } else {
+      console.log(`✅ legacy 快照校验通过：${mapping.out}`);
+    }
+  } else {
+    writeFileSync(targetPath, transformed, 'utf8');
+    console.log(`generated ${mapping.out} from ${ref}:${mapping.src}`);
+  }
 }
+
+if (checkMode && failed) process.exit(1);
