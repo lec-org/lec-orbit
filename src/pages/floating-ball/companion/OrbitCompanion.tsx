@@ -6,8 +6,8 @@
  */
 import { useEffect, useRef, type JSX } from 'react';
 import { getOrbitClient } from '@/services/orbitClient';
-import { CompanionEngine, computeStaticIdleTransforms } from './companionEngine';
-import { COMPANION_EYE_KEYFRAMES, eyeLoopToPath } from './eyeShapes';
+import { CompanionEngine, computeStaticIdleTransforms } from '../../../../official-apps/desktop-pet/animation/companionEngine';
+import { COMPANION_EYE_KEYFRAMES, eyeLoopToPath } from '../../../../official-apps/desktop-pet/animation/eyeShapes';
 
 /** OrbitCompanion 组件入参。 */
 export interface OrbitCompanionProps {

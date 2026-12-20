@@ -1,5 +1,5 @@
 import { byId, report, sdk, compact } from '../overlay.js';
-import { CompanionEngine } from '../../src/pages/floating-ball/companion/companionEngine.ts';
+import { CompanionEngine } from './animation/companionEngine.ts';
 
 const motion = matchMedia('(prefers-reduced-motion: reduce)');
 const face = document.querySelector('svg');
@@ -12,13 +12,28 @@ const engine = new CompanionEngine({
     }
   },
 });
-motion.onchange = () => engine.setReducedMotion(motion.matches);
+let reaction;
+function animatePet(action) {
+  reaction?.cancel();
+  if (motion.matches || document.hidden) return;
+  const frames = action === 'spin'
+    ? ['rotate(0deg)', 'rotate(360deg)']
+    : action === 'nibble'
+      ? ['scale(1)', 'scale(.93,1.06)', 'scale(1)', 'scale(.93,1.06)', 'scale(1)']
+      : ['translateY(0)', 'translateY(-7px)', 'translateY(0)'];
+  reaction = face.animate(frames.map(transform => ({ transform })), { duration: 420, easing: 'ease-in-out' });
+}
+motion.onchange = () => {
+  if (motion.matches) reaction?.cancel();
+  engine.setReducedMotion(motion.matches);
+};
+document.onpointerleave = () => engine.resetGaze();
 document.onvisibilitychange = () => engine.setActive(!document.hidden);
 document.onpointermove = e => {
   const bounds = face.getBoundingClientRect();
   engine.setCursorDelta(e.clientX - bounds.x - bounds.width / 2, e.clientY - bounds.y - bounds.height / 2);
 };
-engine.setActive(true);
+engine.setActive(!document.hidden);
 compact(face);
 
 const refresh = byId('refresh');
@@ -87,7 +102,7 @@ async function feed(food) {
       return;
     }
     report(receipt.reaction.speech);
-    if (!motion.matches) face.animate([{ transform:'translateY(-6px)' }, { transform:'none' }], 280);
+    animatePet(receipt.reaction.action);
   } catch {
     // If IPC itself fails it cannot tell us whether the host submitted the request.
     report('投喂结果未确认，请核对上次投喂');
@@ -128,6 +143,7 @@ refresh.onclick = () => load();
 const unsubscribe = sdk.pet.onWalletChanged?.(() => load(true));
 window.onpagehide = () => {
   unsubscribe?.();
+  reaction?.cancel();
   engine.dispose();
 };
 refresh.click();

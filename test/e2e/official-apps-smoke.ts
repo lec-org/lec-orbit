@@ -155,6 +155,7 @@ app.whenReady().then(async () => {
     await until('document.getElementById("status").textContent.includes("取消")');
     assert.equal(await run('document.getElementById("due").innerText'), '该喝水啦 · 该活动啦');
   } else {
+    await until('document.getElementById("left").getAttribute("d") && document.getElementById("right").getAttribute("d")');
     await until('document.querySelector("#foods button") !== null');
     await run('document.querySelector("#foods button").click()');
     await until('document.getElementById("status").textContent === "Yum"');
