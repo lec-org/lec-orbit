@@ -94,7 +94,7 @@ interface ActiveProtocolTarget {
 
 interface RunningMiniAppInstance {
   floating?: OfficialFloating;
-  scriptPack?: ReturnType<typeof snapshotPetScript>;
+  scriptPack?: Awaited<ReturnType<typeof snapshotPetScript>>;
   scriptPending?: symbol;
   overlayOwner?: { subject: string; session: number };
   botMessages?: boolean | symbol;
@@ -414,20 +414,21 @@ export class MiniAppContainerManager {
     });
     ipcMain.handle('orbit:sdk:pet:script', async (event, id) => {
       const inst = officialCaller(event, 'orbit-desktop-pet', 'pet.feed');
-      if (inst.scriptPending || id !== this.deps.getLegacyConfig().desktopPetPackId) return null;
+      if (inst.scriptPending || typeof id !== 'string') return null;
       const pending = Symbol();
       inst.scriptPending = pending;
       try {
         const { snapshotPetScript } = await import('../pet/petPackManager');
-        if (inst.scriptPending !== pending || this.deps.getLegacyConfig().desktopPetPackId !== id) return null;
+        if (inst.scriptPending !== pending) return null;
         let pack;
         try {
-          pack = snapshotPetScript(app.getPath('userData'), id);
+          pack = await snapshotPetScript(app.getPath('userData'), id);
         } catch {
           throw new Error('旧版交互包不可用');
         }
-        if (!await this.confirmOverlay(inst, `仅本次运行「${pack.name}」的本地脚本？请只启用可信皮肤。`)) return null;
-        if (inst.scriptPending !== pending || this.deps.getLegacyConfig().desktopPetPackId !== id) return null;
+        if (inst.scriptPending !== pending || !this.ownsOverlay(inst)) return null;
+        if (!await this.confirmOverlay(inst, `仅本次运行「${pack.name}」（${id}）的本地脚本？请只启用可信皮肤。`)) return null;
+        if (inst.scriptPending !== pending) return null;
         officialCaller(event, inst.appId, 'pet.feed');
         inst.scriptPack = pack;
         return { id, name: pack.name, entryUrl: pack.entryUrl };
@@ -437,12 +438,44 @@ export class MiniAppContainerManager {
     });
     ipcMain.handle('orbit:sdk:pet:legacy', async event => {
       const inst = officialCaller(event, 'orbit-desktop-pet', 'pet.feed');
-      if (!await this.confirmOverlay(inst, '将本机旧版桌宠选中的图片皮肤复制到当前账号？旧文件会保留。')) {
+      const { readLegacyPet, listLegacyPets } = await import('../legacyPet');
+      const root = app.getPath('userData');
+      const packs = await listLegacyPets(root);
+      const check = () => {
+        if (officialCaller(event, inst.appId, 'pet.feed') !== inst || !inst.standaloneWindow ||
+            inst.standaloneWindow.isDestroyed()) throw new Error('桌宠窗口已关闭');
+        return inst.standaloneWindow;
+      };
+      check();
+      if (!packs.length) throw new Error('未找到可导入的旧版皮肤');
+      const config = this.deps.getLegacyConfig();
+      let index = Math.max(0, packs.findIndex(pack => pack.id === config.desktopPetPackId));
+      if (packs.length > 1) {
+        let offset = 0;
+        while (true) {
+          const page = packs.slice(offset, offset + 4);
+          const buttons = ['取消', ...page.map(pack => `${pack.name} (${pack.id})`)];
+          if (packs.length > 4) buttons.push(offset + 4 < packs.length ? '下一页' : '回到首页');
+          const { response } = await dialog.showMessageBox(check(), {
+            title: 'Orbit', message: '选择要复制的旧版皮肤', buttons, cancelId: 0, defaultId: 0,
+          });
+          if (response <= 0) throw new Error('已取消导入');
+          if (response <= page.length) {
+            index = offset + response - 1;
+            break;
+          }
+          offset = offset + 4 < packs.length ? offset + 4 : 0;
+        }
+      }
+      check();
+      const { name, id } = packs[index];
+      if (!await this.confirmOverlay(inst, `将「${name}」（${id}）复制到当前账号？保留原文件，不运行脚本。`)) {
         throw new Error('已取消导入');
       }
-      const { readLegacyPet } = await import('../legacyPet');
-      officialCaller(event, inst.appId, 'pet.feed');
-      return readLegacyPet(app.getPath('userData'), this.deps.getLegacyConfig());
+      check();
+      const result = await readLegacyPet(root, { ...config, desktopPetPackId: id });
+      check();
+      return result;
     });
     ipcMain.handle('orbit:sdk:floating:state', async event => (await floating(event)).getState());
     ipcMain.handle('orbit:sdk:floating:refresh', async event => (await floating(event)).refreshState());
@@ -1460,7 +1493,7 @@ export class MiniAppContainerManager {
           const inst = this.instances.get(appId);
           const pack = inst?.scriptPack;
           if (!pack || !inst?.overlayDispatch || inst.view.webContents.session !== ses ||
-              pack.id !== this.deps.getLegacyConfig().desktopPetPackId || !this.ownsOverlay(inst)) {
+              !this.ownsOverlay(inst)) {
             return new Response(null, { status: 403 });
           }
           return scriptAssetResponse(request, pack);

@@ -177,7 +177,7 @@ export function setupPacks(face, setBuiltin) {
       <button id="remove">删除</button>
       <button id="pick">导入图片或 ZIP</button>
       <button id="folder">导入文件夹</button>
-      <button id="legacy">复制旧版当前皮肤</button>
+      <button id="legacy">选择旧版皮肤</button>
       <button hidden id="pet-script">本次启用旧版交互脚本</button>
       <input hidden type="file" accept=".png,.jpg,.jpeg,.gif,.webp,.zip">
       <input hidden type="file" webkitdirectory multiple>
@@ -252,7 +252,7 @@ export function setupPacks(face, setBuiltin) {
       syncScript();
       status.textContent = granted ? '本次使用旧版交互脚本，重启后恢复图片' : '未启用，继续使用图片';
     } catch {
-      status.textContent = '无法启用，请检查旧版当前皮肤是否匹配';
+      status.textContent = '无法启用，请检查本机旧版皮肤文件';
     } finally {
       controls.disabled = false;
     }

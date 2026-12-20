@@ -25,7 +25,7 @@ beforeEach(() => {
 afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
 
 test('只允许当前包的脚本快照，响应限定沙箱来源、类型和缓存', async () => {
-  const state = snapshot();
+  const state = await snapshot();
   expect(isAllowedPetFrameNavigation(state.entryUrl, 'momo')).toBe(true);
   const response = scriptAssetResponse(new Request(state.entryUrl), state);
   expect(await response.text()).toBe('<p>桃桃</p>');
@@ -42,37 +42,37 @@ test('只允许当前包的脚本快照，响应限定沙箱来源、类型和�
   expect(status('momo/unknown.js')).toBe(404);
 });
 
-test('缺失入口、非 HTML 入口和路径穿越均拒绝', () => {
-  expect(() => snapshotPetScript(dir, '../momo')).toThrow();
+test('缺失入口、非 HTML 入口和路径穿越均拒绝', async () => {
+  await expect(snapshotPetScript(dir, '../momo')).rejects.toThrow();
   for (const entry of [undefined, 'missing.html', 'idle.png', '../momo/index.html', '..\\momo\\index.html']) {
     manifest(entry);
-    expect(snapshot).toThrow();
+    await expect(snapshot()).rejects.toThrow();
   }
 });
 
-test('禁止硬链接和目录符号链接', () => {
+test('禁止硬链接和目录符号链接', async () => {
   const outside = path.join(dir, 'outside.js');
   fs.writeFileSync(outside, '');
   const link = path.join(pack, 'link.js');
   fs.linkSync(outside, link);
-  expect(snapshot).toThrow('硬链接');
+  await expect(snapshot()).rejects.toThrow('硬链接');
   fs.unlinkSync(link);
   const target = path.join(dir, 'outside');
   fs.mkdirSync(target);
   fs.symlinkSync(target, path.join(pack, 'sub'), 'junction');
-  expect(snapshot).toThrow('符号链接');
+  await expect(snapshot()).rejects.toThrow('符号链接');
 });
 
-test('限制脚本、图片大小和类型并检查图片文件头', () => {
+test('限制脚本、图片大小和类型并检查图片文件头', async () => {
   for (const [name, size, reason] of [
     ['extra.js', 1024 ** 2 + 1, '1 MB'], ['extra.png', 3 * 1024 ** 2 + 1, '3 MB'],
     ['extra.jpg', 20, '图片文件头'], ['extra.exe', 1, '不支持的文件类型'],
   ] as const) {
     const file = path.join(pack, name);
     fs.writeFileSync(file, Buffer.alloc(size));
-    expect(snapshot).toThrow(reason);
+    await expect(snapshot()).rejects.toThrow(reason);
     fs.unlinkSync(file);
   }
   for (let i = 0; i < 118; i++) fs.writeFileSync(path.join(pack, `${i}.js`), '');
-  expect(snapshot).toThrow('120 个文件');
+  await expect(snapshot()).rejects.toThrow('120 个文件');
 });

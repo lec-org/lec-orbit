@@ -1,4 +1,4 @@
-import fs from 'node:fs';
+import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { BUILTIN_DEFAULT_PET_PACK_ID, OrbitPetPackManifestSchema } from '../../src/shared/pet';
 
@@ -43,18 +43,18 @@ function validateManifest(files: Map<string, Buffer>, id: string) {
 
 const IGNORED_DIRECTORY_ENTRIES = new Set(['.DS_Store', 'Thumbs.db', '__MACOSX']);
 
-function readDirectory(root: string) {
+async function readDirectory(root: string) {
   const files = new Map<string, Buffer>();
   let total = 0;
-  function visit(dir: string, prefix: string) {
-    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+  async function visit(dir: string, prefix: string): Promise<void> {
+    for (const entry of await fs.readdir(dir, { withFileTypes: true })) {
       // 跳过 macOS / Windows 常见的目录元数据垃圾文件，避免解包导入时误报非法文件
       if (IGNORED_DIRECTORY_ENTRIES.has(entry.name)) continue;
       const file = path.join(dir, entry.name);
       const name = safeName(prefix + entry.name);
-      if (entry.isDirectory()) visit(file, name + '/');
+      if (entry.isDirectory()) await visit(file, name + '/');
       else if (entry.isFile()) {
-        const { nlink, size } = fs.lstatSync(file);
+        const { nlink, size } = await fs.lstat(file);
         if (nlink !== 1) throw Error('不支持硬链接');
         if (files.has(name)) throw new Error('重复文件：' + name);
         if (files.size >= MAX_FILES || total + size > MAX_TOTAL) throw new Error('桌宠包超过 120 个文件或 40 MB');
@@ -62,7 +62,7 @@ function readDirectory(root: string) {
         if (!image && !code.test(name)) throw new Error('不支持的文件类型：' + name);
         if (!image && size > MB) throw new Error('文本文件超过 1 MB');
         if (image && size > MAX_IMAGE) throw new Error('图片超过 3 MB');
-        const data = fs.readFileSync(file);
+        const data = await fs.readFile(file);
         if (data.length !== size) throw new Error('文件大小不匹配：' + name);
         if (image) imageMime(data);
         total += size;
@@ -71,15 +71,15 @@ function readDirectory(root: string) {
       else throw new Error('禁止符号链接或特殊文件：' + name);
     }
   }
-  visit(root, '');
+  await visit(root, '');
   return files;
 }
 
 // Freeze the selected pack before confirmation. Never serve subsequent disk changes under an existing grant.
-export function snapshotPetScript(userDataDir: string, id: string) {
+export async function snapshotPetScript(userDataDir: string, id: string) {
   OrbitPetPackManifestSchema.shape.id.parse(id);
   const root = path.join(userDataDir, 'pet-packs');
   const dir = path.join(root, id);
-  if (!fs.lstatSync(root).isDirectory() || !fs.lstatSync(dir).isDirectory()) throw Error('皮肤目录不可用');
-  return validateManifest(readDirectory(dir), id);
+  if (!(await fs.lstat(root)).isDirectory() || !(await fs.lstat(dir)).isDirectory()) throw Error('皮肤目录不可用');
+  return validateManifest(await readDirectory(dir), id);
 }
