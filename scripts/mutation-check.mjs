@@ -32,6 +32,11 @@ const WM_DOC_AUTH = 'electron/windows/windowManager/docAuth.ts';
 const WM_PET = 'electron/windows/windowManager/pet.ts';
 const WM_FLOAT_STATE = 'electron/windows/windowManager/floatingState.ts';
 const WM_FLOAT_WINDOW = 'electron/windows/windowManager/floatingWindow.ts';
+const AUTH_TYPES = 'electron/auth/authService/types.ts';
+const AUTH_TOKENS = 'electron/auth/authService/tokens.ts';
+const AUTH_SESSION = 'electron/auth/authService/session.ts';
+const AUTH_ACCOUNT = 'electron/auth/authService/account.ts';
+const AUTH_STUDIO = 'electron/auth/authService/studio.ts';
 
 const mutations = [
   // punch-card-engine
@@ -72,6 +77,11 @@ const mutations = [
   { runner: 'root', testFile: 'test/differential/windowManager.diff.test.ts', file: WM_PET, label: 'getDesktopPetState 锚点写死 0.5', find: 'anchorX: cfg.desktopPetAnchorX,', replace: 'anchorX: 0.5,' },
   { runner: 'root', testFile: 'test/differential/windowManager.diff.test.ts', file: WM_FLOAT_STATE, label: 'updateFloatingPunchSummary 不合并新值', find: 'this.floatingSummary = { ...this.floatingSummary, ...summary };', replace: 'this.floatingSummary = { ...this.floatingSummary };' },
   { runner: 'root', testFile: 'test/differential/windowManager.diff.test.ts', file: WM_FLOAT_WINDOW, label: 'setFloatingBallExpanded 状态恒为 false', find: 'this.floatingExpanded = expanded;', replace: 'this.floatingExpanded = false;' },
+  { runner: 'root', testFile: 'test/differential/authService.diff.test.ts', file: AUTH_TYPES, label: 'normalizeTokenSlot 映射错误', find: "return target === 'sso' ? 'sso' : 'orbit';", replace: "return target === 'sso' ? 'orbit' : 'orbit';" },
+  { runner: 'root', testFile: 'test/differential/authService.diff.test.ts', file: AUTH_TOKENS, label: 'getApiToken 请求 resource 槽位颠倒', find: "if (slot === 'orbit') {", replace: "if (slot === 'sso') {" },
+  { runner: 'root', testFile: 'test/differential/authService.diff.test.ts', file: AUTH_SESSION, label: 'getState isStudioMember 恒为 false', find: 'const isStudioMember = orgs.includes(cfg.ssoOrganizationId);', replace: 'const isStudioMember = false;' },
+  { runner: 'root', testFile: 'test/differential/authService.diff.test.ts', file: AUTH_ACCOUNT, label: 'patchAvatarUrl 写死错误头像', find: "avatar: avatarUrl ?? undefined,", replace: "avatar: 'https://wrong.test/a.png'," },
+  { runner: 'root', testFile: 'test/differential/authService.diff.test.ts', file: AUTH_STUDIO, label: 'listStudioMembers 跳过 Orbit 实时花名册', find: 'if (orbitRes.ok && orbitRes.items.length > 0) {', replace: 'if (orbitRes.ok && orbitRes.items.length > 9999) {' },
 ];
 
 const cache = new Map();

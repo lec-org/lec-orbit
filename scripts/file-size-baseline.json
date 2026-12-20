@@ -5,7 +5,6 @@
     "block": 800
   },
   "files": {
-    "electron/auth/authService.ts": 2235,
     "electron/doc/localDocHost.ts": 953,
     "electron/main.ts": 1649,
     "electron/miniapp/containerManager.ts": 2171,

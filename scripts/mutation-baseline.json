@@ -1,7 +1,7 @@
 {
   "note": "由 node scripts/mutation-check.mjs 生成的变异测试基线；所有变异必须被差分测试杀死。",
-  "total": 35,
-  "killed": 35,
+  "total": 40,
+  "killed": 40,
   "survived": [],
   "results": [
     {
@@ -177,6 +177,31 @@
     {
       "file": "electron/windows/windowManager/floatingWindow.ts",
       "label": "setFloatingBallExpanded 状态恒为 false",
+      "killed": true
+    },
+    {
+      "file": "electron/auth/authService/types.ts",
+      "label": "normalizeTokenSlot 映射错误",
+      "killed": true
+    },
+    {
+      "file": "electron/auth/authService/tokens.ts",
+      "label": "getApiToken 请求 resource 槽位颠倒",
+      "killed": true
+    },
+    {
+      "file": "electron/auth/authService/session.ts",
+      "label": "getState isStudioMember 恒为 false",
+      "killed": true
+    },
+    {
+      "file": "electron/auth/authService/account.ts",
+      "label": "patchAvatarUrl 写死错误头像",
+      "killed": true
+    },
+    {
+      "file": "electron/auth/authService/studio.ts",
+      "label": "listStudioMembers 跳过 Orbit 实时花名册",
       "killed": true
     }
   ]

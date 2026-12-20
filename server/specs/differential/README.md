@@ -48,6 +48,7 @@ node scripts/materialize-legacy.mjs --check    # 只校验不写入
 | `punch-title-engine.diff.spec.ts` | 导出契约；固定场景（空输入/完整场景/18000s 会话边界/回执解析全分支/周日起始与重叠课表/异常课表/全称号进度变体）；时间工具（固定样本 + 随机）；streak/release 工具；回执解析器随机输入；`projectMemberTitleDisplay`；100 组 fast-check 随机团队评估场景 + 生成器覆盖自检 |
 | `test/differential/localDb.diff.test.ts`（根目录） | LocalDB 旧实现 vs 新实现：完整 API 固定序列（缓存/草稿/文档访问/小程序/胶囊/多课表/课程/西柚与分享导入/日历分类/事件/任务/订阅/导入/清理）；`:memory:` 与打开失败内存回退；v6 doc_recents 迁移 fixture；25 组 fast-check 随机操作序列；每步结果 + SQLite schema/rows 全量对比 + 生成器覆盖自检 |
 | `test/differential/windowManager.diff.test.ts`（根目录） | WindowManager 旧实现 vs 新实现：mock Electron 环境下的主窗/主题/文档状态与事件桥/授权浮窗/桌宠/悬浮球/文档视图生命周期固定序列；对比每步返回值、文档状态事件、配置写入与 Electron/依赖调用轨迹 |
+| `test/differential/authService.diff.test.ts`（根目录） | AuthService 旧实现 vs 新实现：脚本化 fetch/electron/secrets/deviceStore，覆盖状态与令牌刷新、审批、头像/改密、社交连接、工作室成员与邀请码、登出流程；对比每步结果、网络请求、调用轨迹与状态事件 |
 
 覆盖率现状（`bun test specs/ --coverage`）：
 

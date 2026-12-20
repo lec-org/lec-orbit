@@ -62,6 +62,14 @@ const targetFiles = [
   'electron/windows/windowManager/mainWindow.ts',
   'electron/windows/windowManager/pet.ts',
   'electron/windows/windowManager/types.ts',
+  'electron/auth/authService.ts',
+  'electron/auth/authService/account.ts',
+  'electron/auth/authService/session.ts',
+  'electron/auth/authService/signInBrowser.ts',
+  'electron/auth/authService/signInExperience.ts',
+  'electron/auth/authService/studio.ts',
+  'electron/auth/authService/tokens.ts',
+  'electron/auth/authService/types.ts',
 ];
 
 function parseCoverageTable(stdout) {

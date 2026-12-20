@@ -35,7 +35,7 @@ import type {
   TrayPunchSummary,
 } from '../../../src/shared/ipc';
 import { DEFAULT_WEEK_TARGET_SECONDS } from '../../../src/shared/punch';
-import { ORBIT_SHARED_PARTITION } from '../../../electron/auth/authService';
+import { ORBIT_SHARED_PARTITION } from './authService.legacy.js';
 import { buildDocThemeSyncScript, docPageSlug } from '../../../electron/doc/docRoute';
 import type { LocalDocHost } from '../../../electron/doc/localDocHost';
 import { HealthReminderTimer } from '../../../electron/reminders/healthReminderTimer';

@@ -38,6 +38,10 @@ const MAPPINGS = [
     src: 'electron/windows/windowManager.ts',
     out: 'test/differential/legacy/windowManager.legacy.ts',
   },
+  {
+    src: 'electron/auth/authService.ts',
+    out: 'test/differential/legacy/authService.legacy.ts',
+  },
 ];
 
 const legacyBasenames = new Map(
