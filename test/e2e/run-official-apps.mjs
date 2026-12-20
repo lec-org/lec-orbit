@@ -15,7 +15,7 @@ try {
     external: ['electron'], target: 'node', format: 'cjs', outdir: dir, naming: '[name].cjs',
   });
   if (!bundle.success) throw new AggregateError(bundle.logs, 'Electron 测试编译失败');
-  for (const app of ['desktop-pet', 'floating-ball']) {
+  for (const app of ['desktop-pet', 'floating-ball', 'floating-handoff']) {
     const profile = await mkdtemp(join(dir, `${app}-`));
     const args = [electron, `--user-data-dir=${profile}`, join(dir, 'official-apps-smoke.cjs')];
     const child = Bun.spawn(args, {

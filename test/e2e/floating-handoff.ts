@@ -1,22 +1,14 @@
-// Build with bun build --target=node --format=cjs --external electron.
-// Run under Electron with ORBIT_OVERLAY_TEST_DIR set to an empty temporary directory.
+// bun run test:e2e:official-apps
 import { app, BrowserWindow } from 'electron';
 import { strict as assert } from 'node:assert';
 import { once } from 'node:events';
 import { join } from 'node:path';
 import { writeFileSync } from 'node:fs';
 import { FloatingBallController } from '../../electron/windows/floatingBallController';
+import type { MiniAppContainerManager } from '../../electron/miniapp/containerManager';
 
-const dir = process.env.ORBIT_OVERLAY_TEST_DIR;
-if (!dir) throw new Error('Missing test profile');
-app.setPath('userData', dir);
-app.on('window-all-closed', () => {});
-function finish(code: number, message: string) {
-  writeFileSync(join(dir!, 'result.txt'), message);
-  app.exit(code);
-}
-setTimeout(() => finish(1, 'Timed out'), 12000);
-app.whenReady().then(async () => {
+export async function checkFloatingHandoff(manager: MiniAppContainerManager, dir: string) {
+  const appId = 'orbit-floating-ball';
   const htmlPath = join(dir, 'index.html');
   const preload = join(dir, 'preload.js');
   writeFileSync(htmlPath, '<html><body style="background:transparent"></body></html>');
@@ -25,22 +17,40 @@ app.whenReady().then(async () => {
   const ball = new FloatingBallController(
     { get: () => config } as never, preload, { htmlPath }, () => null, () => true, () => 'system',
   );
+  manager.onRuntimeChanged(({ apps }) => {
+    ball.setOfficialBallActive(apps.some(item =>
+      item.appId === appId && item.mode === 'overlay' && !item.loading && !item.error));
+  });
+  async function launch() {
+    await manager.launch({ appId });
+    const overlay = BrowserWindow.getAllWindows().find(win => win.contentView.children.length)!;
+    const wc = (overlay.contentView.children[0] as Electron.WebContentsView).webContents;
+    if (manager.getRuntimeSnapshot().apps[0].loading) await once(wc, 'did-stop-loading');
+    assert(!manager.getRuntimeSnapshot().apps[0].error);
+    return { overlay, wc };
+  }
   ball.syncFloatingBallVisibility();
   const [original] = BrowserWindow.getAllWindows();
   await once(original, 'ready-to-show');
   assert(original.isVisible());
-  ball.setOfficialBallActive(true);
+  const { overlay, wc } = await launch();
   assert(original.isDestroyed());
-  assert.equal(BrowserWindow.getAllWindows().length, 0);
-  ball.setOfficialBallActive(false);
-  const [restored] = BrowserWindow.getAllWindows();
-  await once(restored, 'ready-to-show');
+  assert.equal(BrowserWindow.getAllWindows().length, 1);
+  const created = once(app, 'browser-window-created');
+  const closed = once(overlay, 'closed');
+  await wc.executeJavaScript('void window.orbitSDK.overlay.close()');
+  const [, restored] = await created;
+  await closed;
+  if (!restored.isVisible()) await once(restored, 'ready-to-show');
   assert(restored.isVisible());
-  ball.setOfficialBallActive(true);
+  assert.equal(BrowserWindow.getAllWindows().length, 1);
+
+  // Keep a main window for the intentionally disabled case, where no replacement is expected.
+  const main = new BrowserWindow({ show: false });
+  await launch();
   config.floatingBallEnabled = false;
-  ball.setOfficialBallActive(false);
+  manager.close(appId);
   assert(restored.isDestroyed());
-  assert.equal(BrowserWindow.getAllWindows().length, 0);
+  assert.deepEqual(BrowserWindow.getAllWindows().map(win => win.id), [main.id]);
   ball.markQuitting();
-  finish(0, 'PASS floating handoff Electron ' + process.versions.electron);
-}).catch(error => finish(1, String(error.stack)));
+}
