@@ -349,14 +349,17 @@ app.whenReady().then(async () => {
       const input = document.querySelector('#pet-packs input[webkitdirectory]');
       const canvas = document.createElement('canvas');
       const files = new DataTransfer();
-      files.items.add(new File([JSON.stringify({ manifestVersion: 1, id: 'momo', name: '桃桃',
+      files.items.add(new File([JSON.stringify({ manifestVersion: 1, id: 'momo', name: '桃桃', type: 'sandbox', entry: 'index.html',
         states: { idle: 'a.png' }, dialogues: { feed: { snack: ['谢谢饼干'] } } })], 'pet.json'));
       const bytes = Uint8Array.from(atob(canvas.toDataURL().split(',')[1]), c => c.charCodeAt(0));
+      files.items.add(new File(['<script>window.petScriptExecuted = true</script>'], 'index.html'));
       files.items.add(new File([bytes], 'a.png'));
       input.files = files.files;
       input.dispatchEvent(new Event('change'));
     })()`);
     await until('document.querySelector("#pet-packs select").value === "momo"');
+    assert(await run('document.querySelector("#pet-packs output").textContent.includes("脚本不会运行")'));
+    assert(await run('!window.petScriptExecuted && !document.querySelector("iframe")'));
     await run('document.querySelector("#pet-packs").close()');
     balance = 1;
     manager.notifyOfficialPetWalletChanged();

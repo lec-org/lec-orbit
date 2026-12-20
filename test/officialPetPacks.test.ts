@@ -43,7 +43,7 @@ test('ZIP and directory imports tolerate system metadata and preserve feed dialo
   await expect(readPack([extra])).rejects.toThrow('仅支持');
 });
 
-test('reject sandbox, reserved IDs, traversal, external and mislabeled assets', async () => {
+test('reject missing sandbox entry, reserved IDs, traversal, external and mislabeled assets', async () => {
   for (const zip of [
     archive({ type: 'sandbox', entry: 'index.html' }),
     archive({ id: 'orbit-default' }),
@@ -55,4 +55,27 @@ test('reject sandbox, reserved IDs, traversal, external and mislabeled assets', 
 
 test('deflate stream with understated size is bounded by actual output', async () => {
   await expect(readPack([archive({}, Buffer.alloc(3 * 1024 * 1024 + 1), 2)])).rejects.toThrow('解压后过大');
+});
+
+test('脚本包的 ZIP 和文件夹仅保留状态图片与台词，不保留脚本入口或代码', async () => {
+  const scripts = [
+    { name: 'cat/index.html', content: '<script src="pet.js"></script>' },
+    { name: 'cat/pet.js', content: 'window.petScriptExecuted = true', deflate: true },
+    { name: 'cat/pet.svg', content: '<svg/>' },
+  ];
+  const dialogues = { greeting: ['你好'] };
+  const entries = [...scripts, { name: 'cat/img/a.png', content: png },
+    { name: 'cat/pet.json', content: JSON.stringify({ ...manifest, type: 'sandbox', entry: 'index.html', dialogues }) }];
+  const zip = new File([buildTestZip(entries)], 'sandbox.zip');
+  for (const source of [[zip], entries.map(({ name, content }) => new File([content], name))]) {
+    const pack = await readPack(source);
+    expect(Object.keys(pack).sort()).toEqual(['dialogues', 'id', 'imageOnly', 'name', 'states']);
+    expect(pack.imageOnly).toBe(true);
+    expect(pack.dialogues).toEqual(dialogues);
+    expect(Buffer.from(await pack.states.idle.arrayBuffer())).toEqual(png);
+  }
+  const invalid = [...scripts, { name: 'cat/pet.json', content: JSON.stringify({
+    ...manifest, type: 'sandbox', states: { idle: 'pet.svg' },
+  }) }];
+  await expect(readPack([new File([buildTestZip(invalid)], 'bad.zip')])).rejects.toThrow('本地图片');
 });
