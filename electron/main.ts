@@ -716,7 +716,7 @@ function registerIpcHandlers(): void {
       windowManager.emitDesktopPetState();
     }
     if (prev.floatingBallEnabled !== next.floatingBallEnabled) {
-      windowManager.syncFloatingBallEnabled(next.floatingBallEnabled);
+      windowManager.floatingBall.syncFloatingBallEnabled(next.floatingBallEnabled);
       trayManager.setFloatingBallEnabled(next.floatingBallEnabled);
     }
     if (
@@ -730,7 +730,7 @@ function registerIpcHandlers(): void {
       prev.sedentaryReminderEnabled !== next.sedentaryReminderEnabled ||
       prev.sedentaryReminderMinutes !== next.sedentaryReminderMinutes
     ) {
-      windowManager.syncFloatingConfig();
+      windowManager.floatingBall.syncFloatingConfig();
     }
     // 同步浮窗配置时可能同时更新了贴边方向和位置。
     const current = configStore.get();
@@ -808,7 +808,7 @@ function registerIpcHandlers(): void {
       })
       .parse(raw);
     trayManager.updatePunchSummary(summary);
-    windowManager.updateFloatingPunchSummary(summary);
+    windowManager.floatingBall.updateFloatingPunchSummary(summary);
   });
   ipcMain.handle('orbit:system:scanWifi', (_e, raw) => {
     const options = z
@@ -972,21 +972,21 @@ function registerIpcHandlers(): void {
     return shell.openExternal(url.href);
   });
 
-  ipcMain.handle('orbit:floating:getState', () => windowManager.getFloatingState());
+  ipcMain.handle('orbit:floating:getState', () => windowManager.floatingBall.getFloatingState());
   ipcMain.handle('orbit:floating:setExpanded', (_e, raw) =>
-    windowManager.setFloatingBallExpanded(z.boolean().parse(raw)),
+    windowManager.floatingBall.setFloatingBallExpanded(z.boolean().parse(raw)),
   );
   ipcMain.handle('orbit:floating:setIgnoreMouseEvents', (_e, raw) =>
-    windowManager.setFloatingIgnoreMouseEvents(z.boolean().parse(raw)),
+    windowManager.floatingBall.setFloatingIgnoreMouseEvents(z.boolean().parse(raw)),
   );
   ipcMain.handle('orbit:floating:setTucked', (_e, raw) =>
-    windowManager.setFloatingTucked(z.boolean().parse(raw)),
+    windowManager.floatingBall.setFloatingTucked(z.boolean().parse(raw)),
   );
   ipcMain.handle('orbit:floating:completeHealthAction', (_e, raw) =>
-    windowManager.completeFloatingHealthAction(z.enum(['water', 'sit']).parse(raw)),
+    windowManager.floatingBall.completeFloatingHealthAction(z.enum(['water', 'sit']).parse(raw)),
   );
   ipcMain.handle('orbit:floating:dismissAlert', (_e, raw) =>
-    windowManager.dismissFloatingAlert(z.enum(['checkout', 'water', 'sit']).parse(raw)),
+    windowManager.floatingBall.dismissFloatingAlert(z.enum(['checkout', 'water', 'sit']).parse(raw)),
   );
   const FloatingPointSchema = z.object({
     x: z.number().finite(),
@@ -1005,26 +1005,26 @@ function registerIpcHandlers(): void {
 
   ipcMain.handle('orbit:floating:startDrag', (_e, raw) => {
     const point = FloatingPointSchema.optional().parse(raw);
-    windowManager.startFloatingBallDrag(point);
+    windowManager.floatingBall.startFloatingBallDrag(point);
   });
   ipcMain.handle('orbit:floating:dragMove', (_e, raw) => {
     const point = FloatingPointSchema.optional().parse(raw);
-    windowManager.dragFloatingBall(point);
+    windowManager.floatingBall.dragFloatingBall(point);
   });
   ipcMain.handle('orbit:floating:endDrag', (_e, raw) => {
     const parsed = EndFloatingDragSchema.parse(raw);
     if (typeof parsed === 'boolean') {
-      windowManager.endFloatingBallDrag(parsed);
+      windowManager.floatingBall.endFloatingBallDrag(parsed);
     } else {
-      windowManager.endFloatingBallDrag(parsed?.commit ?? true, parsed?.point, parsed?.visualOffset);
+      windowManager.floatingBall.endFloatingBallDrag(parsed?.commit ?? true, parsed?.point, parsed?.visualOffset);
     }
   });
   ipcMain.handle('orbit:floating:moveTo', (_e, raw) => {
     const pos = z.object({ x: z.number(), y: z.number() }).parse(raw);
-    windowManager.moveFloatingBall(pos.x, pos.y);
+    windowManager.floatingBall.moveFloatingBall(pos.x, pos.y);
   });
   ipcMain.handle('orbit:floating:snapToEdge', (_e, raw) =>
-    windowManager.snapFloatingBallToEdge(undefined, FloatingPointSchema.optional().parse(raw)),
+    windowManager.floatingBall.snapFloatingBallToEdge(undefined, FloatingPointSchema.optional().parse(raw)),
   );
   const QuickPunchResultSchema = z.object({
     requestId: z.string().min(1).max(64),
@@ -1046,7 +1046,7 @@ function registerIpcHandlers(): void {
 
   ipcMain.handle('orbit:floating:submitPunch', (_event, raw) => submitQuickPunch(FloatingPunchActionSchema.parse(raw)));
   ipcMain.handle('orbit:floating:openMain', () => {
-    windowManager.setFloatingBallExpanded(false, { immediate: true });
+    windowManager.floatingBall.setFloatingBallExpanded(false, { immediate: true });
     windowManager.showMainWindow();
   });
 
@@ -1285,7 +1285,7 @@ function cleanupBeforeQuit(): void {
   safe(() => swpuScheduleImporter?.destroy());
   safe(() => miniAppContainerManager?.reminders.stop());
   safe(() => miniAppContainerManager?.destroyAll());
-  safe(() => windowManager?.destroyFloatingBallWindow());
+  safe(() => windowManager?.floatingBall.destroyFloatingBallWindow());
   safe(() => updater?.stopAutoCheck());
   safe(() => ipcMain.off('orbit:capsule:updated', capsuleUpdated));
   safe(() => ipcMain.off('orbit:capsule:networkRestored', networkRestored));
@@ -1554,7 +1554,7 @@ app.whenReady().then(async () => {
       const next = configStore.update({
         floatingBallEnabled: !configStore.get().floatingBallEnabled,
       });
-      windowManager.syncFloatingBallEnabled(next.floatingBallEnabled);
+      windowManager.floatingBall.syncFloatingBallEnabled(next.floatingBallEnabled);
       trayManager.setFloatingBallEnabled(next.floatingBallEnabled);
     },
     onQuit: () => {
@@ -1570,7 +1570,7 @@ app.whenReady().then(async () => {
     getAuthState: () => authService.getState(),
     getOrbitApiToken: () => authService.getApiToken('orbit'),
     getMainWindow: () => windowManager.getMainWindow(),
-    getFloatingState: () => windowManager.getFloatingState(),
+    getFloatingState: () => windowManager.floatingBall.getFloatingState(),
     submitPunch: submitQuickPunch,
     showMainWindow: () => windowManager.showMainWindow(),
     mainPreloadPath: preloadPath,
@@ -1589,7 +1589,7 @@ app.whenReady().then(async () => {
   miniAppContainerManager.reminders.start();
   miniAppContainerManager.onRuntimeChanged((snapshot) => {
     windowManager.setOfficialPetActive(miniAppContainerManager.hasOfficialPetBubbles());
-    windowManager.setOfficialBallActive(snapshot.apps.some(item =>
+    windowManager.floatingBall.setOfficialBallActive(snapshot.apps.some(item =>
       item.appId === 'orbit-floating-ball' && item.mode === 'overlay' && !item.loading && !item.error));
     sendToMainWindow('orbit:hub:runtimeChanged', snapshot);
   });
@@ -1615,7 +1615,7 @@ app.whenReady().then(async () => {
     if (identityChanged) {
       miniAppContainerManager.closeOverlays();
       windowManager.resetDesktopPetSession();
-      const summary = windowManager.resetFloatingPunchSummary(state.authenticated, lastAuth.authenticated);
+      const summary = windowManager.floatingBall.resetFloatingPunchSummary(state.authenticated, lastAuth.authenticated);
       trayManager.updatePunchSummary(summary);
       clearAllPendingQuickPunch('登录状态已变更，请确认当前账号。');
     }
@@ -1646,8 +1646,8 @@ app.whenReady().then(async () => {
   }
   trayManager.setFloatingBallEnabled(initialCfg.floatingBallEnabled);
   windowManager.syncDesktopPetVisibility();
-  windowManager.syncFloatingBallEnabled(initialCfg.floatingBallEnabled);
-  windowManager.startHealthReminderTimer();
+  windowManager.floatingBall.syncFloatingBallEnabled(initialCfg.floatingBallEnabled);
+  windowManager.floatingBall.startHealthReminderTimer();
   updater.startAutoCheck();
   await authService.restoreSession();
 });

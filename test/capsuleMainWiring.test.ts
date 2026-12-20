@@ -66,16 +66,16 @@ test('主进程注册文档渠道，只转发主窗口合法提示，退出先�
       onDocStateChanged() {}
       syncTheme() {}
       createMainWindow() {}
-      syncFloatingBallEnabled() {}
+      floatingBall = {
+        syncFloatingBallEnabled() {}, startHealthReminderTimer() {},
+        resetFloatingPunchSummary() {}, destroyFloatingBallWindow() {},
+      };
       syncDesktopPetVisibility() {}
-      startHealthReminderTimer() {}
       getMainWindow() { return null; }
       onAuthSessionUpdated() {}
       resetDesktopPetSession() {}
-      resetFloatingPunchSummary() {}
       markQuitting() {}
       blog = { destroy() {} };
-      destroyFloatingBallWindow() {}
     },
   }));
   mock.module('../electron/doc/localDocHost', () => ({
