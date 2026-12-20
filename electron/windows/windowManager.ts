@@ -46,6 +46,8 @@ export class WindowManager {
   readonly floatingBall: FloatingBallController;
   private mainWindow: BrowserWindow | null = null;
   private mainWindowReady = false;
+  private manageOverlayReady = false;
+  private pendingOverlaySection: 'pet' | 'reminders' | null = null;
   private approveWindow: BrowserWindow | null = null;
   private docView: WebContentsView | null = null;
   private docMount?: CapsuleMount;
@@ -439,6 +441,8 @@ export class WindowManager {
 
     this.mainWindow = win;
     this.mainWindowReady = false;
+    this.manageOverlayReady = false;
+    this.pendingOverlaySection = null;
 
     win.once('ready-to-show', () => {
       this.mainWindowReady = true;
@@ -503,9 +507,12 @@ export class WindowManager {
 
     win.on('closed', () => {
       nativeTheme.off('updated', onNativeThemeUpdated);
+      if (this.mainWindow !== win) return;
       // 必须先置空主窗引用再销毁子视图，避免 destroyDocView -> emitDocState 向已销毁窗口发送 IPC 抛 Object has been destroyed
       this.mainWindow = null;
       this.mainWindowReady = false;
+      this.manageOverlayReady = false;
+      this.pendingOverlaySection = null;
       this.setShortcutRecording(false);
       this.destroyDocView(false);
       this.blog.destroy();
@@ -515,12 +522,15 @@ export class WindowManager {
     // 主渲染层刷新（如 Shift+F5 / Cmd+R）或重载前，必须主动收起原生 WebContentsView，
     // 防止重载后回到默认「今日专注」页时云文档子视图仍残留在顶层遮挡界面。
     win.webContents.on('did-start-navigation', (details) => {
-      if (!details.isMainFrame || details.isSameDocument) return;
+      if (this.mainWindow !== win || !details.isMainFrame || details.isSameDocument) return;
+      this.manageOverlayReady = false;
       this.setShortcutRecording(false);
       if (this.docActive) this.deactivateDoc();
       this.blog.destroy();
     });
     win.webContents.on('render-process-gone', () => {
+      if (this.mainWindow !== win) return;
+      this.manageOverlayReady = false;
       this.setShortcutRecording(false);
       if (this.docActive) {
         this.deactivateDoc();
@@ -551,6 +561,25 @@ export class WindowManager {
     this.mainWindow.show();
     app.focus({ steal: true });
     this.mainWindow.focus();
+  }
+
+  openOverlaySettings(section: 'pet' | 'reminders'): void {
+    this.showMainWindow();
+    // 窗口可见时 React 可能还在初始化，只保留最后一次托盘选择。
+    this.pendingOverlaySection = section;
+    this.flushOverlaySettings();
+  }
+
+  setManageOverlayReady(ready: boolean): void {
+    this.manageOverlayReady = ready;
+    this.flushOverlaySettings();
+  }
+
+  private flushOverlaySettings(): void {
+    if (!this.manageOverlayReady || !this.pendingOverlaySection) return;
+    if (safeSendToWindow(this.mainWindow, 'orbit:hub:manageOverlay', this.pendingOverlaySection)) {
+      this.pendingOverlaySection = null;
+    }
   }
 
   get isRecordingShortcut(): boolean { return this.recordingShortcut; }

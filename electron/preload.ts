@@ -293,7 +293,11 @@ const bridge: OrbitBridge = {
     onManageOverlay: listener => {
       const wrapped = (_: Electron.IpcRendererEvent, section: 'pet' | 'reminders') => listener(section);
       ipcRenderer.on('orbit:hub:manageOverlay', wrapped);
-      return () => ipcRenderer.removeListener('orbit:hub:manageOverlay', wrapped);
+      ipcRenderer.send('orbit:hub:manageOverlayReady', true);
+      return () => {
+        ipcRenderer.removeListener('orbit:hub:manageOverlay', wrapped);
+        ipcRenderer.send('orbit:hub:manageOverlayReady', false);
+      };
     },
     listBuiltins: () => ipcRenderer.invoke('orbit:hub:listBuiltins'),
     listInstalled: () => ipcRenderer.invoke('orbit:hub:listInstalled'),

@@ -912,16 +912,20 @@ export function App(): JSX.Element {
   const isMac = getOrbitClient().platform === 'darwin';
 
   useEffect(() => {
+    if (isAuxiliaryWindow || !ready) return;
+    return getOrbitClient().hub.onManageOverlay?.(section => setActiveTab(OrbitNavKey.Settings, section));
+  }, [isAuxiliaryWindow, ready, setActiveTab]);
+
+  useEffect(() => {
     if (isAuxiliaryWindow) return;
     const { pet } = getOrbitClient();
-    const offManage = getOrbitClient().hub.onManageOverlay?.(section => setActiveTab(OrbitNavKey.Settings, section));
     const offNav = pet.onNavigateMain(tab => setActiveTab(tab, tab === OrbitNavKey.Settings ? 'pet' : undefined));
     const offWallet = pet.onWalletChanged(() => {
       window.dispatchEvent(new Event('orbit:wallet-changed'));
       const store = useOrbitStore.getState();
       if (store.auth.authenticated) void store.refreshCardGame({ silent: true, afterWrite: true });
     });
-    return () => { offManage?.(); offNav(); offWallet(); };
+    return () => { offNav(); offWallet(); };
   }, [isAuxiliaryWindow, setActiveTab]);
 
   if (isDesktopPet) return <Suspense fallback={null}><DesktopPetPage /></Suspense>;
