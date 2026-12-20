@@ -453,7 +453,9 @@ export function App(): JSX.Element {
   // 专注提醒真实定时引擎：4h15m / 4h45m 防超 5 小时上限签退、周末考核冲刺提醒
   useEffect(() => {
     if (isAuxiliaryWindow || !auth.authenticated || !config.remindersEnabled) return;
-    const STORAGE_KEY = 'orbit:sent-reminders:v1';
+    const subject = auth.profile?.subject;
+    if (!subject) return;
+    const STORAGE_KEY = 'orbit:sent-reminders:v2:' + subject;
     const readSentKeys = (): Set<string> => {
       try {
         const raw = window.localStorage.getItem(STORAGE_KEY);
@@ -474,7 +476,7 @@ export function App(): JSX.Element {
 
     const tick = () => {
       const state = useOrbitStore.getState();
-      if (!state.auth.authenticated || !state.config.remindersEnabled) return;
+      if (!state.auth.authenticated || state.auth.profile?.subject !== subject || !state.config.remindersEnabled) return;
       const att = state.attendance;
       const isCheckedIn = Boolean(att?.isCheckedIn);
       let elapsedSeconds = att?.currentSessionSeconds ?? 0;
@@ -519,7 +521,7 @@ export function App(): JSX.Element {
       window.clearTimeout(initialTimer);
       window.clearInterval(interval);
     };
-  }, [isAuxiliaryWindow, auth.authenticated, config.remindersEnabled, setActiveTab]);
+  }, [isAuxiliaryWindow, auth.authenticated, auth.profile?.subject, config.remindersEnabled, setActiveTab]);
 
   // 课前提醒心跳：独立于打卡状态运行，只要当前激活课表开启了上课提醒即按分钟评估
   useEffect(() => {
