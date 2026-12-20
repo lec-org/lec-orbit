@@ -1,5 +1,5 @@
 import { beforeEach, expect, test } from 'bun:test';
-import { PetStagePhysics } from '../src/pages/desktop-pet/petStagePhysics';
+import { PetStagePhysics } from '../official-apps/desktop-pet/animation/petStagePhysics';
 
 let pet: PetStagePhysics;
 beforeEach(() => {
@@ -145,4 +145,18 @@ test('floor-level horizontal flick travels before a hard landing', () => {
   for (let i = 2; i <= 30 && pet.mode === 'falling'; i++) pet.step(1 / 60, i * 17);
   expect(pet.x).toBeGreaterThan(650);
   expect(pet.mode).toBe('dizzy');
+});
+
+test('小程序方向键移动在两侧操作区内停止，拖动优先', () => {
+  const stage = new PetStagePhysics(42, 7);
+  stage.init(132, .5);
+  stage.walkToEdge(1);
+  stage.step(1, 1000);
+  expect(stage.x).toBe(90);
+  stage.walkToEdge(-1);
+  stage.step(1, 2000);
+  expect(stage.x).toBe(42);
+  stage.startDrag(42, 20);
+  stage.walkToEdge(1);
+  expect(stage.mode).toBe('dragging');
 });

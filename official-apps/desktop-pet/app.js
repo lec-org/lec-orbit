@@ -2,6 +2,7 @@ import { byId, report, sdk, compact } from '../overlay.js';
 import { mountBubbles } from './bubbles.js';
 import { resolveFeedBubbleSpeech } from './petBubbleQueue.ts';
 import { setupPacks } from './packs.js';
+import { mountPlay } from './play.js';
 import { CompanionEngine } from './animation/companionEngine.ts';
 
 const motion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -40,6 +41,7 @@ document.onpointermove = e => {
   engine.setCursorDelta(e.clientX - bounds.x - bounds.width / 2, e.clientY - bounds.y - bounds.height / 2);
 };
 engine.setActive(!document.hidden);
+const stopPlay = mountPlay(packs.stage, motion);
 compact(packs.stage);
 const disposeBubbles = mountBubbles(packs, engine);
 
@@ -150,6 +152,7 @@ async function load(silent = false) {
 refresh.onclick = () => load();
 const unsubscribe = sdk.pet.onWalletChanged?.(() => load(true));
 window.onpagehide = () => {
+  stopPlay();
   disposeBubbles();
   unsubscribe?.();
   reaction?.cancel();

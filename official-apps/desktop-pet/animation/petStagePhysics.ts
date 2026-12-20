@@ -118,6 +118,16 @@ export class PetStagePhysics {
     this.nextRoamAt = 0;
   }
 
+  walkToEdge(direction: 1 | -1) {
+    if (this.mode === 'dragging' || this.mode === 'falling' || this.mode === 'jumping') return;
+    this.wakeUp();
+    this.manualSit = false;
+    this.facing = direction;
+    this.roamTargetX = this.clamp(direction === 1 ? this.width : 0);
+    this.vx = direction * 76;
+    this.mode = 'walking';
+  }
+
   startDrag(pointerX: number, pointerY: number) {
     this.manualSit = false;
     this.wakeUp();
