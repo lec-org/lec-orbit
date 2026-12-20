@@ -1,3 +1,4 @@
+import { installDock } from './dock.js';
 import { byId, report, sdk, compact } from '../overlay.js';
 
 const refresh = byId('refresh');
@@ -5,6 +6,7 @@ const punch = byId('primary');
 const clock = byId('elapsed');
 const week = byId('week');
 compact(clock);
+installDock();
 
 let state;
 let receivedAt;

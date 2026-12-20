@@ -270,6 +270,8 @@ export interface OrbitSDK {
     close(): Promise<void>;
     startDrag(): Promise<void>;
     endDrag(): Promise<void>;
+    /** 收起或还原贴边窗口，收起后保留可交互的边缘把手。 */
+    setTucked(tucked: boolean): Promise<void>;
     snapToEdge(): Promise<'left' | 'right' | 'top' | 'bottom'>;
     setClickThrough(ignore: boolean): Promise<void>;
     resize(width: number, height: number): Promise<void>;
@@ -367,6 +369,7 @@ function createBrowserFallbackSDK(): OrbitSDK {
       close: async () => {},
       startDrag: async () => {},
       endDrag: async () => {},
+      setTucked: async () => {},
       snapToEdge: async () => 'right',
       setClickThrough: async () => {},
       resize: async () => {},

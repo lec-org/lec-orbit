@@ -1,0 +1,35 @@
+.dock-options {
+  border:1px solid var(--tint); border-radius:16px; text-align:center;
+  background:var(--paper); color:var(--ink); padding:16px;
+}
+.dock-options::backdrop { background:color-mix(in srgb, var(--ink) 28%, transparent) }
+.dock-options select, .dock-options button { width:100% }
+header button { padding-inline:6px; white-space:nowrap }
+:root[data-theme=light] {
+  color-scheme: light;
+  --ink:#172643; --paper:#f7faff; --tint:#e0eafa; --primary:#194caa;
+  --on-primary:#fff; --focus:#ac4600;
+}
+:root[data-theme=dark] {
+  color-scheme: dark;
+  --ink:#f0f5ff; --paper:#162338; --tint:#2a3c57; --primary:#accbff;
+  --on-primary:#102644; --focus:#ffd578;
+}
+.dock-options label {
+  display:flex; align-items:center; justify-content:center;
+  min-height:36px; cursor:pointer; accent-color:var(--primary);
+}
+.dock-options select { padding-inline:6px }
+select:focus-visible, input:focus-visible { outline:2px solid var(--focus); outline-offset:1px }
+.compact.tucked #toggle {
+  width:100vw; height:100vh; min-height:0; border-radius:12px;
+  display:grid; place-items:center;
+}
+.compact.tucked #toggle > * { display:none }
+.compact.tucked #toggle::after {
+  content:""; width:4px; height:32px; border-radius:4px; background:currentColor;
+}
+.compact.tucked:is([data-edge=top],[data-edge=bottom]) #toggle::after { width:32px; height:4px }
+@media(pointer:coarse) {
+  .dock-options label,select { min-height:44px }
+}
