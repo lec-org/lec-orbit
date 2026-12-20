@@ -5,12 +5,6 @@
  * - 解决 Electron 经典痛点：渲染层打开 Cmd+K / Dialog / Sheet 时自动隐藏 WebContentsView 避免层级遮挡
  * - 预热 Stage 2 独立全机 SSO 授权浮窗，做到光标所在显示器 <50ms 居中弹出
  */
-import type { DesktopPetMessageEvent, DesktopPetWindowState, ImportPetPackResult } from '../../src/shared/pet';
-import { PetPackManager } from '../pet/petPackManager';
-import { isAllowedPetFrameNavigation } from '../pet/petProtocol';
-import {
-  clampPetAnchorX, computePetStageBounds,
-} from '../pet/desktopPetGeometry';
 import { app, BrowserWindow, nativeTheme, screen, session, shell, WebContentsView } from 'electron';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -89,13 +83,6 @@ export class WindowManager {
   private mainWindow: BrowserWindow | null = null;
   private mainWindowReady = false;
   private approveWindow: BrowserWindow | null = null;
-  private petManager?: PetPackManager;
-  private petWindow: BrowserWindow | null = null;
-  private petReady = false;
-  private petIgnoreMouse = false;
-  private petCursorTimer?: ReturnType<typeof setInterval>;
-  private petPeekVisible = false;
-  private petPendingMessages: DesktopPetMessageEvent[] = [];
   private floatingWindow: BrowserWindow | null = null;
   private floatingExpanded = false;
   private floatingDockEdge: FloatingBallDockEdge | null = null;
@@ -370,7 +357,6 @@ export class WindowManager {
     this.applyTitleBarOverlay();
     this.applyThemeToDocView();
     this.emitFloatingState();
-    this.emitDesktopPetState();
   }
 
   private applyTitleBarOverlay(): void {
@@ -415,17 +401,8 @@ export class WindowManager {
     return getAliveWindow(this.mainWindow);
   }
 
-  getPetWindow(): BrowserWindow | null {
-    return getAliveWindow(this.petWindow);
-  }
-
-  getActivePetPackId(): string {
-    return this.petPacks.getPackById(this.configStore.get().desktopPetPackId).id;
-  }
-
   markQuitting(): void {
     this.isQuitting = true;
-    this.destroyPetWindow();
     this.stopFloatingBoundsAnimation();
     this.stopFloatingCursorGaze();
     this.healthTimer.stop();
@@ -598,7 +575,6 @@ export class WindowManager {
       this.applyTitleBarOverlay();
       this.applyThemeToDocView();
       this.emitFloatingState();
-      this.emitDesktopPetState();
     };
     nativeTheme.on('updated', onNativeThemeUpdated);
 
@@ -1469,249 +1445,6 @@ export class WindowManager {
       this.approveWindow = null;
     }
   }
-
-  private get petPacks(): PetPackManager {
-    return this.petManager ??= new PetPackManager(app.getPath('userData'));
-  }
-
-  listPetPacks() {
-    return this.petPacks.listPacks();
-  }
-
-  getDesktopPetState(): DesktopPetWindowState {
-    const cfg = this.configStore.get();
-    return {
-      scale: cfg.desktopPetScale,
-      petTheme: cfg.desktopPetTheme,
-      roamEnabled: cfg.desktopPetRoamEnabled,
-      anchorX: cfg.desktopPetAnchorX,
-      enabled: cfg.desktopPetEnabled,
-      displayMode: cfg.desktopPetDisplayMode,
-      pack: this.petPacks.getPackById(cfg.desktopPetPackId),
-      theme: this.currentTheme,
-      visible: getAliveWindow(this.petWindow)?.isVisible() ?? false,
-    };
-  }
-
-  emitDesktopPetState(): void {
-    if (!this.mainWindow && !this.petWindow) return;
-    const state = this.getDesktopPetState();
-    safeSendToWindow(this.mainWindow, 'orbit:pet:stateChanged', state);
-    safeSendToWindow(this.petWindow, 'orbit:pet:stateChanged', state);
-  }
-
-  selectPetPack(id: string): DesktopPetWindowState {
-    this.configStore.update({ desktopPetPackId: this.petPacks.getPackById(id).id });
-    this.emitDesktopPetState();
-    return this.getDesktopPetState();
-  }
-
-  importPetPackFromPath(file: string): ImportPetPackResult {
-    try {
-      const pack = this.petPacks.importFromFile(file);
-      this.emitDesktopPetState();
-      return { ok: true, pack, message: pack.compatibilityNote };
-    } catch (error) {
-      return { ok: false, message: error instanceof Error ? error.message : String(error) };
-    }
-  }
-
-  removePetPack(id: string): { ok: boolean; message?: string } {
-    try {
-      this.petPacks.removePack(id);
-      if (this.configStore.get().desktopPetPackId === id) this.selectPetPack(id);
-      else this.emitDesktopPetState();
-      return { ok: true };
-    } catch (error) {
-      return { ok: false, message: error instanceof Error ? error.message : String(error) };
-    }
-  }
-
-  isDesktopPetRenderer(id: number | undefined): boolean {
-    return id !== undefined && getAliveWindow(this.petWindow)?.webContents.id === id;
-  }
-
-  resolvePetPackAsset(packId: string, relPath: string) {
-    return this.petPacks.resolvePackAssetPath(packId, relPath);
-  }
-
-  savePetAnchorX(ratio: number): void {
-    this.configStore.update({ desktopPetAnchorX: clampPetAnchorX(ratio) });
-  }
-
-  private syncDesktopPetCursorGaze(): void {
-    clearInterval(this.petCursorTimer);
-    this.petCursorTimer = undefined;
-    const win = getAliveWindow(this.petWindow);
-    if (this.isQuitting || !win?.isVisible() || win.isMinimized()) return;
-    let previous: FloatingPoint | undefined;
-    const poll = () => {
-      if (win.isDestroyed()) return;
-      const point = screen.getCursorScreenPoint();
-      if (point.x === previous?.x && point.y === previous.y) return;
-      previous = point;
-      const { x, y, width, height } = win.getBounds();
-      safeSendToWindow(win, 'orbit:pet:cursor', {
-        screenX: point.x, screenY: point.y, winX: x, winY: y, winWidth: width, winHeight: height,
-      });
-    };
-    poll();
-    this.petCursorTimer = setInterval(poll, 1000 / 30);
-  }
-
-  ensurePetWindow(): void {
-    if (this.isQuitting || getAliveWindow(this.petWindow)) return;
-    const win = new BrowserWindow({
-      ...computePetStageBounds(screen.getPrimaryDisplay().workArea),
-      type: process.platform === 'win32' ? 'toolbar' : undefined,
-      frame: false,
-      transparent: true,
-      hasShadow: false,
-      roundedCorners: false,
-      resizable: false,
-      maximizable: false,
-      minimizable: false,
-      fullscreenable: false,
-      skipTaskbar: true,
-      alwaysOnTop: true,
-      show: false,
-      focusable: false,
-      backgroundColor: '#00000000',
-      webPreferences: {
-        preload: this.preloadPath, contextIsolation: true, nodeIntegration: false, sandbox: true,
-      },
-    });
-    this.petWindow = win;
-    if (process.platform === 'win32') {
-      win.on('focus', () => {
-        if (typeof win.setSkipTaskbar === 'function') win.setSkipTaskbar(true);
-      });
-    }
-    this.petReady = false;
-    this.setPetIgnoreMouseEvents(true);
-    const syncCursor = () => this.syncDesktopPetCursorGaze();
-    win.on('show', syncCursor);
-    win.on('hide', syncCursor);
-    win.on('minimize', syncCursor);
-    win.on('restore', syncCursor);
-    const syncBounds = () => {
-      if (win.isDestroyed()) return;
-      const bounds = computePetStageBounds(screen.getPrimaryDisplay().workArea);
-      const current = win.getBounds();
-      if (current.x !== bounds.x || current.y !== bounds.y || current.width !== bounds.width || current.height !== bounds.height) {
-        win.setBounds(bounds, false);
-        syncCursor();
-      }
-    };
-    screen.on('display-added', syncBounds);
-    screen.on('display-removed', syncBounds);
-    screen.on('display-metrics-changed', syncBounds);
-    win.webContents.on('will-frame-navigate', (event) => {
-      if (!event.isMainFrame && !isAllowedPetFrameNavigation(event.url, this.getActivePetPackId())) {
-        event.preventDefault();
-      }
-    });
-    win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-    win.webContents.on('will-navigate', event => event.preventDefault());
-    win.once('ready-to-show', () => {
-      if (this.petWindow !== win) return;
-      this.petReady = true;
-      this.syncDesktopPetVisibility();
-      this.emitDesktopPetState();
-      for (const message of this.petPendingMessages.splice(0)) {
-        safeSendToWindow(win, 'orbit:pet:message', message);
-      }
-    });
-    win.once('closed', () => {
-      // 无论当前 petWindow 是否已被新窗口替换，都先解绑本窗口注册的 screen 监听器，防止监听器泄漏
-      screen.off('display-added', syncBounds);
-      screen.off('display-removed', syncBounds);
-      screen.off('display-metrics-changed', syncBounds);
-      if (this.petWindow !== win) return;
-      this.petWindow = null;
-      this.petReady = this.petIgnoreMouse = this.petPeekVisible = false;
-      syncCursor();
-      this.petPendingMessages = [];
-    });
-    const load = this.rendererEntry.devUrl
-      ? win.loadURL(this.rendererEntry.devUrl + '#desktop-pet')
-      : win.loadFile(this.rendererEntry.htmlPath, { hash: 'desktop-pet' });
-    void load.catch(error => {
-      console.error('桌宠窗口加载失败', error);
-      if (this.petWindow === win) this.destroyPetWindow();
-    });
-  }
-
-  // 切号后丢弃上一账号的气泡、待发消息和投喂状态，保留本机形象与显示偏好。
-  resetDesktopPetSession(): void {
-    this.destroyPetWindow();
-    this.syncDesktopPetVisibility();
-  }
-
-  private destroyPetWindow(): void {
-    clearInterval(this.petCursorTimer);
-    this.petCursorTimer = undefined;
-    this.petPendingMessages = [];
-    this.petPeekVisible = false;
-    getAliveWindow(this.petWindow)?.destroy();
-  }
-
-  private officialPetActive = false;
-
-  setOfficialPetActive(active: boolean): void {
-    if (this.officialPetActive === active) return;
-    this.officialPetActive = active;
-    this.syncDesktopPetVisibility();
-  }
-
-  syncDesktopPetVisibility(): void {
-    const cfg = this.configStore.get();
-    if (this.officialPetActive || this.isQuitting || !this.isAuthenticated() || !cfg.desktopPetEnabled) return this.destroyPetWindow();
-    if (cfg.desktopPetDisplayMode === 'always') this.petPeekVisible = false;
-    else if (!this.petPeekVisible) {
-      this.petWindow?.hide();
-      return;
-    }
-    this.ensurePetWindow();
-    if (!this.petReady || !this.petWindow) return;
-    if (!this.petWindow.isVisible()) this.petWindow.showInactive();
-  }
-
-  pushDesktopPetMessage(message: DesktopPetMessageEvent): void {
-    const cfg = this.configStore.get();
-    if (this.officialPetActive || this.isQuitting || !this.isAuthenticated() || !cfg.desktopPetEnabled) return;
-    if (cfg.desktopPetDisplayMode === 'on_push') this.petPeekVisible = true;
-    const wasVisible = this.petWindow?.isVisible();
-    if (!wasVisible) this.syncDesktopPetVisibility();
-    if (!this.petReady) this.petPendingMessages.push(message);
-    else {
-      safeSendToWindow(this.petWindow, 'orbit:pet:message', message);
-      if (!wasVisible) this.emitDesktopPetState();
-    }
-  }
-
-  handlePetBubbleIdle(): void {
-    if (this.configStore.get().desktopPetDisplayMode !== 'on_push') return;
-    this.petPeekVisible = false;
-    this.petWindow?.hide();
-    this.emitDesktopPetState();
-  }
-
-  notifyPetWalletChanged(): void {
-    safeSendToWindow(this.mainWindow, 'orbit:pet:walletChanged');
-    safeSendToWindow(this.petWindow, 'orbit:pet:walletChanged');
-  }
-
-  setPetIgnoreMouseEvents(ignore: boolean): void {
-    if (!this.petWindow || ignore === this.petIgnoreMouse) return;
-    this.petWindow.setIgnoreMouseEvents(ignore, { forward: true });
-    this.petIgnoreMouse = ignore;
-  }
-
-  // Legacy IPC callers must never move the transparent stage.
-  startPetDrag(_cursor: FloatingPoint): void {}
-  movePetDrag(_cursor: FloatingPoint): void {}
-  endPetDrag(): void {}
 
   openMainToTab(tab: 'inbox' | 'settings'): void {
     this.showMainWindow();

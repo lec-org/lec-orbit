@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { BUILTIN_DEFAULT_PET_PACK_ID } from '../../src/shared/pet';
-import type { WindowManager } from '../windows/windowManager';
+import type { LegacyPetWindow } from './legacyPetWindow';
 
 const mime: Record<string, string> = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript',
@@ -54,7 +54,7 @@ export function buildPetPackCsp(packId: string): string {
   ].join('; ') + ';';
 }
 
-export type PetProtocolHost = Pick<WindowManager, 'resolvePetPackAsset' | 'getActivePetPackId'>;
+export type PetProtocolHost = Pick<LegacyPetWindow, 'resolvePetPackAsset' | 'getActivePetPackId'>;
 
 export async function petAssetResponse(
   url: string,
