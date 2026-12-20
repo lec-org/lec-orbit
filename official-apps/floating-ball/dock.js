@@ -21,7 +21,10 @@ export function installDock() {
   const autoHide = options.querySelector('input');
   theme.value = localStorage.getItem('dock.theme') || 'auto';
   if (!theme.value) theme.value = 'auto';
-  autoHide.checked = localStorage.getItem('dock.autoHide') !== 'false';
+  const canTuck = typeof sdk.overlay.setTucked === 'function';
+  autoHide.disabled = !canTuck;
+  autoHide.checked = canTuck && localStorage.getItem('dock.autoHide') !== 'false';
+  if (!canTuck) autoHide.parentElement.title = '升级 Orbit 后可使用贴边自动隐藏';
 
   let hostTheme;
   function applyTheme() {
@@ -49,7 +52,7 @@ export function installDock() {
   let hovered = body.matches(':hover');
   let tucked = false;
   function setTucked(next) {
-    if (tucked === next) return;
+    if (!canTuck || tucked === next) return;
     const seq = ++request;
     tucked = next;
     body.classList.toggle('tucked', next);
