@@ -4,7 +4,7 @@ import { strict as assert } from 'node:assert';
 import { join } from 'node:path';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { MiniAppContainerManager, registerMiniAppProtocolScheme } from '../../electron/miniapp/containerManager';
+import { overlayPartition, MiniAppContainerManager, registerMiniAppProtocolScheme } from '../../electron/miniapp/containerManager';
 import { OrbitAppManifestSchema } from '../../src/shared/miniapp';
 
 const dir = process.env.ORBIT_OVERLAY_TEST_DIR;
@@ -57,7 +57,8 @@ app.whenReady().then(async () => {
     miniAppPreloadPath: process.env.ORBIT_TEST_PRELOAD,
   } as any);
   manager.registerSdkIpcHandlers();
-  session.fromPartition('orbit-overlay-' + appId).webRequest.onBeforeRequest(
+  assert.notEqual(overlayPartition(appId, 'test'), overlayPartition(appId, 'other'));
+  session.fromPartition(overlayPartition(appId, 'test')).webRequest.onBeforeRequest(
     { urls: ['http://*/*', 'https://*/*'] }, (_, cb) => cb({ cancel: true }));
   let confirmation = '';
   dialog.showMessageBox = async (...args) => {
@@ -189,6 +190,31 @@ app.whenReady().then(async () => {
     await until('document.querySelector("#status").textContent.includes("乐币不足") && !document.querySelector("#refresh").disabled');
     assert.equal(await run('document.querySelectorAll("#foods button:enabled").length'), 0);
     assert.equal(walletUpdates, 3);
+    await run('document.getElementById("pet-skins").click()');
+    await until('!document.querySelector("#pet-packs fieldset").disabled');
+    await run(`(() => {
+      const input = document.querySelector('#pet-packs input');
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = 16;
+      const files = new DataTransfer();
+      const bytes = Uint8Array.from(atob(canvas.toDataURL().split(',')[1]), c => c.charCodeAt(0));
+      files.items.add(new File([bytes], 'test.png', {type:'image/png'}));
+      input.files = files.files;
+      input.dispatchEvent(new Event('change'));
+    })()`);
+    await until('document.querySelector(".pet-stage img")?.naturalWidth === 16');
+    assert.equal(await run('document.querySelector("#pet-packs output").textContent'), '已切换皮肤');
+    await run('document.getElementById("pet-packs").close()');
+    const loaded = new Promise(resolve => wc.once('did-finish-load', resolve));
+    wc.reload();
+    await loaded;
+    await until('document.querySelector(".pet-stage img")?.naturalWidth === 16');
+    await run('document.getElementById("pet-skins").click()');
+    await until('!document.querySelector("#pet-packs fieldset").disabled');
+    await run('document.querySelector("#remove").click(); document.querySelector("#remove").click()');
+    await until('document.querySelector("#pet-packs output").textContent === "已删除"');
+    assert(await run('!!document.querySelector(".pet-stage svg #left") && document.querySelector("#pet-packs select").length === 1'));
+    await run('document.getElementById("pet-packs").close()');
     rejectFeed = false;
     lostKey = '';
     balance = 4;
@@ -227,6 +253,25 @@ app.whenReady().then(async () => {
     assert.equal(await run('window.reactions.length'), 3);
     await run('Element.prototype.animate = window.originalAnimate; void 0');
     wc.debugger.detach();
+    await run(`(() => {
+      document.querySelector('#pet-skins').click();
+      const input = document.querySelector('#pet-packs input[webkitdirectory]');
+      const canvas = document.createElement('canvas');
+      const files = new DataTransfer();
+      files.items.add(new File([JSON.stringify({ manifestVersion: 1, id: 'momo', name: '桃桃',
+        states: { idle: 'a.png' }, dialogues: { feed: { snack: ['谢谢饼干'] } } })], 'pet.json'));
+      const bytes = Uint8Array.from(atob(canvas.toDataURL().split(',')[1]), c => c.charCodeAt(0));
+      files.items.add(new File([bytes], 'a.png'));
+      input.files = files.files;
+      input.dispatchEvent(new Event('change'));
+    })()`);
+    await until('document.querySelector("#pet-packs select").value === "momo"');
+    await run('document.querySelector("#pet-packs").close()');
+    balance = 1;
+    manager.notifyOfficialPetWalletChanged();
+    await until('!!document.querySelector("#foods button:enabled")');
+    await run('document.querySelector("#foods button").click()');
+    await until('document.querySelector("#status").textContent === "谢谢饼干"');
   }
   await run('document.getElementById("toggle").click()');
   await until('document.body.classList.contains("compact")');

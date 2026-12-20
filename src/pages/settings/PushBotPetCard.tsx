@@ -17,7 +17,7 @@ import { orbitServerApi } from '@/services/orbitServerApi';
 import { useOrbitStore } from '@/stores/useOrbitStore';
 import { usePersonalAction, usePersonalQuery } from './usePersonalResource';
 import { OrbitCompanion } from '../floating-ball/companion/OrbitCompanion';
-import { resolveFeedBubbleSpeech } from '../desktop-pet/petBubbleQueue';
+import { resolveFeedBubbleSpeech } from '../../../official-apps/desktop-pet/petBubbleQueue';
 import styles from './PushBotPetCard.module.css';
 
 function handleMissingBotApi(error: unknown) {

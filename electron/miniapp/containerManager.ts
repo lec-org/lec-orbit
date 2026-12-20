@@ -29,6 +29,7 @@ import {
   type MessageBoxOptions,
 } from 'electron';
 import fs from 'node:fs';
+import { createHash } from 'node:crypto';
 import { Readable } from 'node:stream';
 import { z } from 'zod';
 import { getOrbitEndpoints } from '../../src/shared/env';
@@ -145,6 +146,11 @@ function isLocalhostDevUrl(rawUrl: string): boolean {
   } catch {
     return false;
   }
+}
+
+// Keep local skins and preferences across updates without sharing a browser profile across accounts.
+export function overlayPartition(appId: string, scope: string) {
+  return 'persist:orbit-overlay-' + appId + '-' + createHash('sha256').update(scope).digest('hex');
 }
 
 export class MiniAppContainerManager {
@@ -1643,7 +1649,7 @@ export class MiniAppContainerManager {
     const targetMode = this.pickInitialMode(manifest, params.requestedMode);
     this.evictConflictingHostSlot(targetMode, appId);
 
-    const partition = overlay ? `orbit-overlay-${appId}` : `persist:orbit-app-${appId}`;
+    const partition = overlay ? overlayPartition(appId, this.deps.getScopeKey()) : `persist:orbit-app-${appId}`;
     this.ensurePartitionProtocol(appId, partition);
     if (params.rootDir) {
       this.protocolTargets.set(appId, { rootDir: params.rootDir, manifest });

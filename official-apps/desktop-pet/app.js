@@ -1,17 +1,21 @@
 import { byId, report, sdk, compact } from '../overlay.js';
+import { resolveFeedBubbleSpeech } from './petBubbleQueue.ts';
+import { setupPacks } from './packs.js';
 import { CompanionEngine } from './animation/companionEngine.ts';
 
 const motion = matchMedia('(prefers-reduced-motion: reduce)');
 const face = document.querySelector('svg');
+const eyes = { left: byId('left'), right: byId('right') };
 const engine = new CompanionEngine({
   reducedMotion: motion.matches,
   onRender(frame) {
     for (const side of ['left', 'right']) {
-      if (frame[side + 'Path']) byId(side).setAttribute('d', frame[side + 'Path']);
-      byId(side).setAttribute('transform', frame[side + 'Transform']);
+      if (frame[side + 'Path']) eyes[side].setAttribute('d', frame[side + 'Path']);
+      eyes[side].setAttribute('transform', frame[side + 'Transform']);
     }
   },
 });
+const packs = setupPacks(face, active => engine.setActive(active && !document.hidden));
 let reaction;
 function animatePet(action) {
   reaction?.cancel();
@@ -21,20 +25,21 @@ function animatePet(action) {
     : action === 'nibble'
       ? ['scale(1)', 'scale(.93,1.06)', 'scale(1)', 'scale(.93,1.06)', 'scale(1)']
       : ['translateY(0)', 'translateY(-7px)', 'translateY(0)'];
-  reaction = face.animate(frames.map(transform => ({ transform })), { duration: 420, easing: 'ease-in-out' });
+  reaction = packs.stage.animate(frames.map(transform => ({ transform })), { duration: 420, easing: 'ease-in-out' });
 }
 motion.onchange = () => {
   if (motion.matches) reaction?.cancel();
   engine.setReducedMotion(motion.matches);
 };
 document.onpointerleave = () => engine.resetGaze();
-document.onvisibilitychange = () => engine.setActive(!document.hidden);
+document.onvisibilitychange = () => engine.setActive(!document.hidden && !packs.custom);
 document.onpointermove = e => {
+  if (packs.custom) return;
   const bounds = face.getBoundingClientRect();
   engine.setCursorDelta(e.clientX - bounds.x - bounds.width / 2, e.clientY - bounds.y - bounds.height / 2);
 };
 engine.setActive(!document.hidden);
-compact(face);
+compact(packs.stage);
 
 const refresh = byId('refresh');
 const foods = byId('foods');
@@ -101,7 +106,8 @@ async function feed(food) {
       report('上次投喂已成功，未重复扣款');
       return;
     }
-    report(receipt.reaction.speech);
+    report(packs.pack ? resolveFeedBubbleSpeech(packs.pack, receipt.reaction) : receipt.reaction.speech);
+    packs.react(receipt.reaction.mood);
     animatePet(receipt.reaction.action);
   } catch {
     // If IPC itself fails it cannot tell us whether the host submitted the request.

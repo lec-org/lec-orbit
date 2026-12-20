@@ -8,7 +8,7 @@ import { isBotApiUnavailable, usePetFeed } from '@/services/petFeed';
 import { orbitServerApi } from '@/services/orbitServerApi';
 import { BUILTIN_DEFAULT_PET_PACK, pickPetDialogue, type DesktopPetWindowState, type PetFoodId, type PetProfileResponseDTO } from '@shared/pet';
 import { OrbitCompanion } from '../floating-ball/companion/OrbitCompanion';
-import { computeBubbleDurationMs, enqueuePetBubble, resolveFeedBubbleSpeech, resolveMoodForLevel, type PetBubbleItem } from './petBubbleQueue';
+import { computeBubbleDurationMs, enqueuePetBubble, resolveFeedBubbleSpeech, resolveMoodForLevel, type PetBubbleItem } from '../../../official-apps/desktop-pet/petBubbleQueue';
 import { PetStagePhysics, type PetPhysicsMode } from './petStagePhysics';
 import { SandboxPetFrame, type SendPetFrame } from './SandboxPetFrame';
 import styles from './DesktopPet.module.css';
