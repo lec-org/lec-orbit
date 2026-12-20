@@ -73,7 +73,6 @@ export const FloatingPositionSchema = z.object({
   x: z.number().int(),
   y: z.number().int(),
 });
-export type FloatingPoint = FloatingPosition;
 export type FloatingPosition = z.infer<typeof FloatingPositionSchema>;
 
 export const FloatingBallDockEdgeSchema = z.enum(['left', 'right', 'top']);
@@ -655,9 +654,6 @@ export interface OrbitBridge {
     setIgnoreMouseEvents(ignore: boolean): Promise<void>;
     saveAnchorX(anchorX: number): Promise<void>;
     onCursor(listener: (cursor: DesktopPetCursorEvent) => void): () => void;
-    startDrag(cursor: FloatingPoint): Promise<void>;
-    dragMove(cursor: FloatingPoint): Promise<void>;
-    endDrag(): Promise<void>;
     openInbox(): Promise<void>;
     openSettings(): Promise<void>;
     openExternalUrl(url: string): Promise<void>;
@@ -684,6 +680,7 @@ export interface OrbitBridge {
     onCursorGaze: (listener: (delta: FloatingCursorGaze) => void) => () => void;
   };
   hub: {
+    onManageOverlay?: (listener: (section: 'pet' | 'reminders') => void) => () => void;
     listBuiltins: () => Promise<MiniAppBuiltinItem[]>;
     listInstalled: () => Promise<InstalledMiniAppRecord[]>;
     getRuntimeSnapshot: () => Promise<MiniAppRuntimeSnapshot>;

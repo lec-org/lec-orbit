@@ -253,6 +253,7 @@ export interface OrbitSDK {
     onBotMessage(listener: (message: { title: string; bubbleText: string; level?: string; mood?: string }) => void): () => void;
   };
   pet?: {
+    readLegacyPet?(): Promise<{ id: string; name: string; dialogues?: unknown; states: Record<string, Uint8Array> }>;
     getPetProfile(): Promise<{ profile: { userId: string; level: number; satiety: number }; coinBalance: number;
       foods: Array<{ id: string; name: string; costCoins: number }> }>;
     onWalletChanged(listener: () => void): () => void;
@@ -263,6 +264,7 @@ export interface OrbitSDK {
     >;
   };
   floating?: {
+    readLegacyHealth?(): Promise<{ goal: number; cup: number; water: number; sit: number } | null>;
     getState(): Promise<OrbitAttendanceSummary>;
     /** 用户主动刷新：重新检测工作室网络并同步考勤。 */
     refreshState(): Promise<OrbitAttendanceSummary>;

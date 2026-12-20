@@ -31,7 +31,7 @@ test('主进程注册文档渠道，只转发主窗口合法提示，退出先�
     whenReady: () => ({ then(run: () => Promise<void>) { startup = run(); } }),
   });
   mock.module('electron', () => ({
-    app, ipcMain, powerMonitor, nativeTheme: new EventEmitter(), globalShortcut: {}, session: {
+    app, ipcMain, powerMonitor, screen: {}, nativeTheme: new EventEmitter(), globalShortcut: {}, session: {
       defaultSession: { webRequest: { onHeadersReceived() {} } },
     },
     BrowserWindow: class {}, WebContentsView: class {}, clipboard: {}, dialog: {}, nativeImage: {}, net: {},
@@ -66,16 +66,14 @@ test('主进程注册文档渠道，只转发主窗口合法提示，退出先�
       onDocStateChanged() {}
       syncTheme() {}
       createMainWindow() {}
-      syncFloatingBallEnabled() {}
-      syncDesktopPetVisibility() {}
-      startHealthReminderTimer() {}
+      floatingBall = {
+        syncFloatingBallEnabled() {}, startHealthReminderTimer() {},
+        resetFloatingPunchSummary() {}, destroyFloatingBallWindow() {},
+      };
       getMainWindow() { return null; }
       onAuthSessionUpdated() {}
-      resetDesktopPetSession() {}
-      resetFloatingPunchSummary() {}
       markQuitting() {}
       blog = { destroy() {} };
-      destroyFloatingBallWindow() {}
     },
   }));
   mock.module('../electron/doc/localDocHost', () => ({
@@ -139,6 +137,11 @@ test('主进程注册文档渠道，只转发主窗口合法提示，退出先�
 
   await import('../electron/main');
   await startup;
+  for (const action of ['startDrag', 'dragMove', 'endDrag']) {
+    expect(handlers.has('orbit:pet:' + action)).toBe(false);
+    expect(handlers.has('orbit:floating:' + action)).toBe(true);
+  }
+  expect(handlers.has('orbit:pet:saveAnchorX')).toBe(true);
   expect(calls).toEqual(['注册 lec-doc', '启动宿主', '接入窗口', '启动']);
   expect(listeners()).toEqual([1, 1, 1, 1]);
   const context = { pageSlug: 'AbC123xYz9', pageTitle: '中'.repeat(254) + '🌏文档', spaceName: '组'.repeat(140) };

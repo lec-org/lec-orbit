@@ -233,9 +233,6 @@ const bridge: OrbitBridge = {
       ipcRenderer.on('orbit:pet:cursor', wrapped);
       return () => ipcRenderer.removeListener('orbit:pet:cursor', wrapped);
     },
-    startDrag: (cursor) => ipcRenderer.invoke('orbit:pet:startDrag', cursor),
-    dragMove: (cursor) => ipcRenderer.invoke('orbit:pet:dragMove', cursor),
-    endDrag: () => ipcRenderer.invoke('orbit:pet:endDrag'),
     openInbox: () => ipcRenderer.invoke('orbit:pet:openInbox'),
     openSettings: () => ipcRenderer.invoke('orbit:pet:openSettings'),
     openExternalUrl: (url) => ipcRenderer.invoke('orbit:pet:openExternalUrl', url),
@@ -247,6 +244,7 @@ const bridge: OrbitBridge = {
     onMessage: (listener) => {
       const wrapped = (_event: Electron.IpcRendererEvent, value: Parameters<typeof listener>[0]) => listener(value);
       ipcRenderer.on('orbit:pet:message', wrapped);
+      ipcRenderer.send('orbit:pet:messagesReady');
       return () => ipcRenderer.removeListener('orbit:pet:message', wrapped);
     },
     onWalletChanged: (listener) => {
@@ -292,6 +290,15 @@ const bridge: OrbitBridge = {
     },
   },
   hub: {
+    onManageOverlay: listener => {
+      const wrapped = (_: Electron.IpcRendererEvent, section: 'pet' | 'reminders') => listener(section);
+      ipcRenderer.on('orbit:hub:manageOverlay', wrapped);
+      ipcRenderer.send('orbit:hub:manageOverlayReady', true);
+      return () => {
+        ipcRenderer.removeListener('orbit:hub:manageOverlay', wrapped);
+        ipcRenderer.send('orbit:hub:manageOverlayReady', false);
+      };
+    },
     listBuiltins: () => ipcRenderer.invoke('orbit:hub:listBuiltins'),
     listInstalled: () => ipcRenderer.invoke('orbit:hub:listInstalled'),
     getRuntimeSnapshot: () => ipcRenderer.invoke('orbit:hub:getRuntimeSnapshot'),

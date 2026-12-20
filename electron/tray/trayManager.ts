@@ -21,6 +21,7 @@ export class TrayManager {
       onShowMain: () => void;
       onQuickPunch: () => void;
       onToggleFloatingBall: () => void;
+      onManageOverlay: (section: 'pet' | 'reminders') => void;
       onQuit: () => void;
     },
   ) {}
@@ -74,10 +75,12 @@ export class TrayManager {
         },
       },
       {
-        label: this.floatingBallEnabled ? '隐藏打卡悬浮球' : '显示打卡悬浮球',
+        label: this.floatingBallEnabled ? '隐藏内置悬浮球' : '显示内置悬浮球',
         click: () => this.handlers.onToggleFloatingBall(),
       },
       { type: 'separator' },
+      { label: '管理官方桌宠…', click: () => this.handlers.onManageOverlay('pet') },
+      { label: '管理官方悬浮球…', click: () => this.handlers.onManageOverlay('reminders') },
       { label: `退出 (${app.getVersion()})`, click: () => this.handlers.onQuit() },
     ]);
     this.tray.setContextMenu(menu);

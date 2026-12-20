@@ -2,10 +2,11 @@
 import { app, BrowserWindow, dialog, nativeTheme, session } from 'electron';
 import { strict as assert } from 'node:assert';
 import { join } from 'node:path';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { overlayPartition, MiniAppContainerManager, registerMiniAppProtocolScheme } from '../../electron/miniapp/containerManager';
 import { OrbitAppManifestSchema } from '../../src/shared/miniapp';
+import { checkFloatingHandoff } from './floating-handoff';
 
 const dir = process.env.ORBIT_OVERLAY_TEST_DIR;
 if (!dir || !process.env.ORBIT_TEST_ROOT || !process.env.ORBIT_TEST_PRELOAD) throw new Error('Missing isolated test paths');
@@ -18,9 +19,11 @@ const finish = (message: string, code: number) => {
   app.exit(code);
 };
 setTimeout(() => finish('Timeout', 1), 12000);
-app.on('window-all-closed', () => {});
+const handoff = process.env.ORBIT_TEST_APP === 'floating-handoff';
+// Only the standalone app tests deliberately close every window between launches.
+if (!handoff) app.on('window-all-closed', () => {});
 app.whenReady().then(async () => {
-  const floating = process.env.ORBIT_TEST_APP === 'floating-ball';
+  const floating = handoff || process.env.ORBIT_TEST_APP === 'floating-ball';
   const appId = floating ? 'orbit-floating-ball' : 'orbit-desktop-pet';
   const installDir = join(dist, appId.slice(6));
   const manifest = OrbitAppManifestSchema.parse(JSON.parse(readFileSync(join(installDir, 'orbit.manifest.json'), 'utf8')));
@@ -32,6 +35,10 @@ app.whenReady().then(async () => {
   let refreshes = 0;
   let walletUpdates = 0;
   const manager = new MiniAppContainerManager({
+    getLegacyConfig: () => ({
+      desktopPetPackId: 'legacy', hydrationDailyGoalMl: 2200, hydrationCupMl: 250,
+      hydrationReminderMinutes: 45, sedentaryReminderMinutes: 60,
+    }),
     notifyPetWalletChanged: () => { walletUpdates++; },
     getFloatingState: () => ({ checkedIn, elapsedSeconds: 120, weekSeconds: 120, weekTargetSeconds: 3600,
       authenticated: true, networkAllowed, statusLabel: checkedIn ? '专注中' : '未打卡' }),
@@ -98,6 +105,11 @@ app.whenReady().then(async () => {
       foods: [{ id: 'snack', name: '能量小饼干', costCoins: 1 }, { id: 'bento', name: '便当', costCoins: 5 },
         { id: 'feast', name: '豪华大餐', costCoins: 10 }], reaction: { speech: 'Yum', foodId: 'snack', action } });
   };
+  if (handoff) {
+    app.once('before-quit', () => finish('Orbit quit during floating handoff', 1));
+    await checkFloatingHandoff(manager, dir);
+    return finish('PASS Electron ' + process.versions.electron + ' floating handoff', 0);
+  }
   await manager.launch({ appId });
   const win = BrowserWindow.getAllWindows()[0];
   const wc = (win.contentView.children[0] as Electron.WebContentsView).webContents;
@@ -213,6 +225,23 @@ app.whenReady().then(async () => {
     await until('document.querySelector("#status").textContent.includes("乐币不足") && !document.querySelector("#refresh").disabled');
     assert.equal(await run('document.querySelectorAll("#foods button:enabled").length'), 0);
     assert.equal(walletUpdates, 3);
+    const folder = join(dir, 'pet-packs', 'legacy');
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, 'pet.json'), JSON.stringify({
+      manifestVersion: 1, id: 'legacy', name: '旧版', states: { idle: 'idle.png' },
+    }));
+    const png = await run('document.createElement("canvas").toDataURL().split(",")[1]');
+    writeFileSync(join(folder, 'idle.png'), Buffer.from(png, 'base64'));
+    await run('document.getElementById("pet-skins").click()');
+    await until('!document.querySelector("#pet-packs fieldset").disabled');
+    await run('document.querySelector("#legacy").click()');
+    await until('document.querySelector("#pet-packs select").value === "legacy"');
+    await run('document.querySelector("#legacy").click()');
+    await until('document.querySelector("#pet-packs output").textContent.includes("未覆盖")');
+    await run('document.querySelector("#remove").click(); document.querySelector("#remove").click()');
+    await until('document.querySelector("#pet-packs select").length === 1');
+    assert.deepEqual(readFileSync(join(folder, 'idle.png')), Buffer.from(png, 'base64'));
+    await run('document.querySelector("#pet-packs").close()');
     await run('document.getElementById("pet-skins").click()');
     await until('!document.querySelector("#pet-packs fieldset").disabled');
     await run(`(() => {
@@ -252,6 +281,43 @@ app.whenReady().then(async () => {
       await until(`matchMedia('(prefers-reduced-motion: ${value})').matches`);
     };
     await reduceMotion('no-preference');
+    await until('!document.querySelector("#play").disabled');
+    await run('document.querySelector("#play").focus()');
+    wc.sendInputEvent({ type: 'keyDown', keyCode: 'Right' });
+    wc.sendInputEvent({ type: 'keyUp', keyCode: 'Right' });
+    await until('document.querySelector("#play").getBoundingClientRect().left > innerWidth / 2 - 30');
+    assert(await run('document.querySelector("#play").getBoundingClientRect().right < document.querySelector("#pet-skins").getBoundingClientRect().left'));
+    await until('document.querySelector("#play").dataset.mode !== "walking"');
+    const center = await run(`(() => {
+      const bounds = document.querySelector('#play').getBoundingClientRect();
+      return { x: Math.round(bounds.x + bounds.width / 2), y: Math.round(bounds.y + bounds.height / 2) };
+    })()`);
+    // Watch the stage only: the face can keep blinking independently.
+    const stageWrites = () => run(`new Promise(resolve => {
+      let writes = 0;
+      const observer = new MutationObserver(rows => { writes += rows.length });
+      observer.observe(document.querySelector('#play'), { attributeFilter: ['style', 'data-mode'] });
+      setTimeout(() => { observer.disconnect(); resolve(writes) }, 500);
+    })`);
+    wc.sendInputEvent({ type: 'mouseDown', ...center, button: 'left', clickCount: 1 });
+    wc.sendInputEvent({ type: 'mouseMove', x: center.x - 40, y: center.y - 6, modifiers: ['leftButtonDown'] });
+    await until('document.querySelector("#play").dataset.mode === "dragging"');
+    const heldX = await run('document.querySelector("#play").getBoundingClientRect().left');
+    const heldWrites = await stageWrites();
+    wc.sendInputEvent({ type: 'mouseUp', x: center.x - 40, y: center.y - 6, button: 'left', clickCount: 1 });
+    await until('document.querySelector("#play").dataset.mode === "idle"');
+    assert(heldX < await run('innerWidth / 2 - 42'));
+    assert(Math.abs(await run('document.querySelector("#play").getBoundingClientRect().left') - heldX) < 1);
+    // A quick flick still has inertia and recovers after a hard landing.
+    wc.sendInputEvent({ type: 'mouseDown', x: center.x - 40, y: center.y, button: 'left', clickCount: 1 });
+    wc.sendInputEvent({ type: 'mouseMove', x: center.x - 4, y: center.y - 6, modifiers: ['leftButtonDown'] });
+    wc.sendInputEvent({ type: 'mouseUp', x: center.x - 4, y: center.y - 6, button: 'left', clickCount: 1 });
+    await until('document.querySelector("#play").dataset.mode === "dizzy"');
+    assert.deepEqual({ heldWrites, dizzyWrites: await stageWrites() }, { heldWrites: 0, dizzyWrites: 0 });
+    await until('document.querySelector("#play").dataset.mode === "idle"');
+    await run('document.querySelector("#play").click()');
+    await until('document.querySelector("#play").dataset.mode === "jumping"');
+    await until('document.querySelector("#play").dataset.mode === "idle"');
     // Keep real Web Animations alive so slow CI cannot miss a 420 ms reaction.
     await run(`window.reactions = [];
       window.originalAnimate = Element.prototype.animate;
@@ -271,6 +337,7 @@ app.whenReady().then(async () => {
     assert.equal(await run('window.reactions.length'), 3);
     assert.equal(await run('window.reactions.at(-1).playState'), 'running');
     await reduceMotion('reduce');
+    await until('document.querySelector("#play").disabled && !document.querySelector("#play").style.translate');
     await until('window.reactions.at(-1).playState === "idle"');
     await run('document.querySelector("#foods button").click()');
     await until('document.querySelector("#balance").textContent.includes("余额 0")');
@@ -282,14 +349,17 @@ app.whenReady().then(async () => {
       const input = document.querySelector('#pet-packs input[webkitdirectory]');
       const canvas = document.createElement('canvas');
       const files = new DataTransfer();
-      files.items.add(new File([JSON.stringify({ manifestVersion: 1, id: 'momo', name: '桃桃',
+      files.items.add(new File([JSON.stringify({ manifestVersion: 1, id: 'momo', name: '桃桃', type: 'sandbox', entry: 'index.html',
         states: { idle: 'a.png' }, dialogues: { feed: { snack: ['谢谢饼干'] } } })], 'pet.json'));
       const bytes = Uint8Array.from(atob(canvas.toDataURL().split(',')[1]), c => c.charCodeAt(0));
+      files.items.add(new File(['<script>window.petScriptExecuted = true</script>'], 'index.html'));
       files.items.add(new File([bytes], 'a.png'));
       input.files = files.files;
       input.dispatchEvent(new Event('change'));
     })()`);
     await until('document.querySelector("#pet-packs select").value === "momo"');
+    assert(await run('document.querySelector("#pet-packs output").textContent.includes("脚本不会运行")'));
+    assert(await run('!window.petScriptExecuted && !document.querySelector("iframe")'));
     await run('document.querySelector("#pet-packs").close()');
     balance = 1;
     manager.notifyOfficialPetWalletChanged();
@@ -299,7 +369,12 @@ app.whenReady().then(async () => {
   }
   if (floating) {
     await run(`document.querySelector('#healthToggle').click();
-      document.querySelector('#drink').click(); document.querySelector('#stand').click();`);
+      document.querySelector('#editHealth').click(); document.querySelector('#importHealth').click();`);
+    await until('document.querySelector("input[name=goal]").value === "2200"');
+    assert.equal(await run('localStorage.getItem("orbit.health.v1")'), null);
+    await run('document.querySelector("#healthSettings").requestSubmit()');
+    assert.equal(await run('document.querySelector("#hydration").max'), 2200);
+    await run(`document.querySelector('#drink').click(); document.querySelector('#stand').click();`);
     assert.equal(await run('document.querySelector("#hydration").value'), 250);
     assert.match(await run('document.querySelector("#healthCount").textContent'), /起身 1 次/);
     await run('document.querySelector("#undo").click()');

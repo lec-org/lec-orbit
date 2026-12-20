@@ -3,7 +3,17 @@ import { OrbitPetPackManifestSchema, BUILTIN_DEFAULT_PET_PACK_ID } from '../../s
 
 const MB = 1024 * 1024;
 const raster = /\.(png|jpe?g|webp|gif)$/i;
-const systemMetadata = /(^|\/)(\.DS_Store|Thumbs\.db)$/i;
+const sandboxAsset = /\.(html|m?js|css|json|svg)$/i;
+const isManifest = name => /(^|\/)pet\.json$/.test(name);
+const ignoredFile = /(^|\/)(\.DS_Store|Thumbs\.db|(?:README|LICENSE)(?:\.md|\.txt)?)$/i;
+
+function assetKind(name) {
+  if (ignoredFile.test(name)) return 'ignore';
+  if (raster.test(name)) return 'image';
+  if (isManifest(name)) return 'manifest';
+  if (sandboxAsset.test(name)) return 'sandbox';
+  throw Error('仅支持宠物包和图片文件');
+}
 
 function safePath(name) {
   const path = name.replaceAll('\\', '/').replace(/^\.\//, '');
@@ -22,12 +32,17 @@ async function unpack(file) {
     if (entry.name.endsWith('/')) return;
     const name = safePath(entry.name);
     if (++count > 120 || files.has(name)) throw Error('重复文件或文件超过 120 个');
-    if (systemMetadata.test(name)) {
+    const kind = assetKind(name);
+    if (kind === 'ignore') {
       skipped++;
       return;
     }
-    if (!raster.test(name) && !/(^|\/)pet\.json$/.test(name)) throw Error('仅支持 pet.json 和图片文件');
-    const limit = raster.test(name) ? 3 * MB : MB;
+    if (kind === 'sandbox') {
+      // Keep only the path for manifest checks. Never inflate HTML, scripts or SVG.
+      files.set(name, null);
+      return;
+    }
+    const limit = kind === 'image' ? 3 * MB : MB;
     const chunks = [];
     let size = 0;
     entry.ondata = (error, chunk, final) => {
@@ -71,29 +86,42 @@ export async function readPack(files) {
     return { id: crypto.randomUUID(), name: first.name.slice(0, 32), states: { idle: await image(first) } };
   }
   let assets;
-  if (files.length === 1 && /\.zip$/i.test(first.name)) {
+  if (files.length === 1 && /\.zip$/i.test(first.name) && !first.webkitRelativePath) {
     assets = await unpack(first);
   } else {
     if (files.length > 120) throw Error('文件超过 120 个');
     assets = new Map();
+    // The browser includes the selected directory itself in webkitRelativePath.
+    const prefix = first?.webkitRelativePath?.match(/^[^/]+\//)?.[0];
+    const offset = prefix && Array.from(files).every(file => file.webkitRelativePath?.startsWith(prefix)) ? prefix.length : 0;
     for (const file of files) {
-      const path = safePath(file.webkitRelativePath || file.name);
-      if (systemMetadata.test(path)) continue;
+      const path = safePath(file.webkitRelativePath || file.name).slice(offset);
+      const kind = assetKind(path);
+      if (kind === 'ignore') continue;
       if (assets.has(path)) throw Error('重复文件');
-      assets.set(path, file);
+      assets.set(path, kind === 'sandbox' ? null : file);
     }
   }
-  const root = [...assets.keys()].find(name => /^(?:[^/]+\/)?pet\.json$/.test(name));
+  const roots = assets.has('pet.json') ? ['pet.json'] : [...assets.keys()].filter(name => /^[^/]+\/pet\.json$/.test(name));
+  if (roots.length > 1) throw Error('请选择一个宠物包');
+  const [root] = roots;
   if (!root || assets.get(root).size > MB) throw Error('缺少 pet.json 或超过 1 MB');
   const manifest = OrbitPetPackManifestSchema.parse(JSON.parse(await assets.get(root).text()));
-  if (manifest.type !== 'sprite' || manifest.entry) throw Error('不支持脚本宠物包');
+  const imageOnly = manifest.type === 'sandbox';
+  if (imageOnly && manifest.entry !== undefined) {
+    const entry = safePath(manifest.entry);
+    if (!/\.html$/i.test(entry) || !assets.has(root.slice(0, -8) + entry)) throw Error('脚本包缺少 HTML 入口');
+  }
+  if (!imageOnly && (manifest.entry !== undefined || [...assets.values()].includes(null))) {
+    throw Error('图片包仅支持 pet.json 和图片文件');
+  }
   if (manifest.id === BUILTIN_DEFAULT_PET_PACK_ID) throw Error('不能替换内置精灵');
   const states = {};
   for (const [mood, file] of Object.entries(manifest.states)) {
     if (!raster.test(file)) throw Error('宠物状态必须引用本地图片');
     states[mood] = await image(assets.get(root.slice(0, -8) + safePath(file)));
   }
-  return { id: manifest.id, name: manifest.name, dialogues: manifest.dialogues, states };
+  return { id: manifest.id, name: manifest.name, dialogues: manifest.dialogues, states, imageOnly };
 }
 
 function openDatabase() {
@@ -148,6 +176,7 @@ export function setupPacks(face, setBuiltin) {
       <button id="remove">删除</button>
       <button id="pick">导入图片或 ZIP</button>
       <button id="folder">导入文件夹</button>
+      <button id="legacy">复制旧版当前皮肤</button>
       <input hidden type="file" accept=".png,.jpg,.jpeg,.gif,.webp,.zip">
       <input hidden type="file" webkitdirectory multiple>
     </fieldset>
@@ -189,7 +218,20 @@ export function setupPacks(face, setBuiltin) {
       const nextNames = new Map(names);
       let next;
       if (files) {
-        next = await readPack(files);
+        if (files === 'legacy') {
+          next = await window.orbitSDK.pet.readLegacyPet();
+          if (names.has(next.id)) {
+            status.textContent = '已有同 ID 的皮肤，未覆盖';
+            return;
+          }
+          const states = {};
+          for (const [mood, bytes] of Object.entries(next.states)) {
+            states[mood] = await image(new Blob([bytes]));
+          }
+          next = { ...next, states };
+        } else {
+          next = await readPack(files);
+        }
         id = next.id;
         if (names.has(id)) throw Error('已有同 ID 的皮肤，请先删除旧版');
         for (const asset of Object.values(next.states)) {
@@ -214,6 +256,7 @@ export function setupPacks(face, setBuiltin) {
       clearTimeout(timer);
       display('idle');
       status.textContent = deleting ? '已删除' : '已切换皮肤';
+      if (current?.imageOnly) status.textContent = '仅使用图片和台词，脚本不会运行';
     } catch (error) {
       status.textContent = error.name === 'Error' ? error.message : '操作失败，请检查图片、pet.json 和可用空间';
     } finally {
@@ -230,6 +273,9 @@ export function setupPacks(face, setBuiltin) {
     else remove.textContent = '确认删除';
   };
   const inputs = dialog.querySelectorAll('input');
+  const legacy = dialog.querySelector('#legacy');
+  legacy.hidden = !window.orbitSDK?.pet?.readLegacyPet;
+  legacy.onclick = () => change('', 'legacy');
   dialog.querySelector('#pick').onclick = () => inputs[0].click();
   dialog.querySelector('#folder').onclick = () => inputs[1].click();
   for (const input of inputs) input.onchange = () => {
@@ -248,7 +294,7 @@ export function setupPacks(face, setBuiltin) {
     display('idle');
     resetMenu();
     controls.disabled = false;
-    status.textContent = '支持 PNG、JPEG、GIF、WebP 及 pet.json 图片包';
+    status.textContent = current?.imageOnly ? '仅使用图片和台词，脚本不会运行' : '支持图片和宠物包，脚本包仅导入图片和台词';
   }).catch(() => { status.textContent = '无法读取本地皮肤，请重新打开桌宠'; });
 
   window.addEventListener('pagehide', () => {

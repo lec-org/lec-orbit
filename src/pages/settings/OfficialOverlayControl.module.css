@@ -1,0 +1,19 @@
+.row {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 14px;
+  margin-block-end: 12px;
+  border: 1px solid var(--lg-border);
+  border-radius: 14px;
+  color: var(--lg-fg);
+  font-size: 14px;
+}
+.details { flex: 1 1 190px; min-width: 0; overflow-wrap: anywhere; }
+.details > div { margin-top: 4px; color: var(--lg-fg-muted); font-size: 13px; line-height: 1.5; }
+.actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+@media (pointer: coarse) {
+  .actions button { min-height: 44px; }
+}

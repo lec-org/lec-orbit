@@ -28,6 +28,7 @@ const GITHUB_MAX_UNCOMPRESSED_BYTES = 800 * 1024 * 1024;
 const MIRROR_INACTIVITY_TIMEOUT_MS = 15_000;
 
 interface RemoteInstallParams {
+  verifyOverlay?: (manifest: OrbitAppManifest, sha256: string, signal: AbortSignal) => Promise<void>;
   appId: string;
   version: string;
   sourceType?: string;
@@ -364,6 +365,10 @@ export class MiniAppPackageManager {
         onBeforeCommit: async (extracted) => {
           await fs.promises.rm(tempZipPath, { force: true });
           signal.throwIfAborted();
+          if (params.verifyOverlay) {
+            await params.verifyOverlay(extracted.manifest, extracted.sha256, signal);
+            signal.throwIfAborted();
+          }
           const now = Date.now();
           const nextRecord: InstalledMiniAppRecord = {
             appId: params.appId,

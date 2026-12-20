@@ -25,3 +25,5 @@
   #healthSettings input, #action { min-height: 44px }
 }
 .health-open { gap: 4px }
+#importHealth { grid-column: 1 / -1 }
+.health-open:has(#healthSettings:not([hidden])) > section:has(#action) { display: none }
