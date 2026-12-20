@@ -1,7 +1,7 @@
 {
   "note": "由 node scripts/mutation-check.mjs 生成的变异测试基线；所有变异必须被差分测试杀死。",
-  "total": 84,
-  "killed": 84,
+  "total": 88,
+  "killed": 88,
   "survived": [],
   "results": [
     {
@@ -422,6 +422,26 @@
     {
       "file": "src/pages/punch-studio/StudioRankingList.tsx",
       "label": "达标标签文案写错",
+      "killed": true
+    },
+    {
+      "file": "src/shared/punch/constants.ts",
+      "label": "默认周目标被改写",
+      "killed": true
+    },
+    {
+      "file": "src/shared/punch/titleTypes.ts",
+      "label": "称号升阶进位基数错误",
+      "killed": true
+    },
+    {
+      "file": "src/shared/punch/timeFunctions.ts",
+      "label": "考勤周时区错误",
+      "killed": true
+    },
+    {
+      "file": "src/shared/punch/adminFormatting.ts",
+      "label": "人工调时负数符号丢失",
       "killed": true
     }
   ]

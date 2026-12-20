@@ -130,6 +130,11 @@ const targetFiles = [
   'src/pages/punch-studio/MemberSocialStrip.tsx',
   'src/pages/punch-studio/PunchStudioMemberCard.tsx',
   'src/pages/punch-studio/StudioRankingList.tsx',
+  'src/shared/punch.ts',
+  'src/shared/punch/constants.ts',
+  'src/shared/punch/titleTypes.ts',
+  'src/shared/punch/timeFunctions.ts',
+  'src/shared/punch/adminFormatting.ts',
 ];
 
 function parseCoverageTable(stdout) {

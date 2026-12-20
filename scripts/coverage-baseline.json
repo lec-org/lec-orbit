@@ -3945,6 +3945,33 @@
         59,
         84
       ]
+    },
+    "src/shared/punch.ts": {
+      "functions": 100,
+      "lines": 100,
+      "uncoveredLines": []
+    },
+    "src/shared/punch/constants.ts": {
+      "functions": 100,
+      "lines": 100,
+      "uncoveredLines": []
+    },
+    "src/shared/punch/titleTypes.ts": {
+      "functions": 100,
+      "lines": 100,
+      "uncoveredLines": []
+    },
+    "src/shared/punch/timeFunctions.ts": {
+      "functions": 100,
+      "lines": 100,
+      "uncoveredLines": []
+    },
+    "src/shared/punch/adminFormatting.ts": {
+      "functions": 100,
+      "lines": 99.07,
+      "uncoveredLines": [
+        90
+      ]
     }
   }
 }

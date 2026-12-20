@@ -78,6 +78,10 @@ const STUDIO_INDEX = 'src/pages/punch-studio/index.tsx';
 const STUDIO_STRIP = 'src/pages/punch-studio/MemberSocialStrip.tsx';
 const STUDIO_CARD = 'src/pages/punch-studio/PunchStudioMemberCard.tsx';
 const STUDIO_RANKING = 'src/pages/punch-studio/StudioRankingList.tsx';
+const PUNCH_CONSTANTS = 'src/shared/punch/constants.ts';
+const PUNCH_TITLES = 'src/shared/punch/titleTypes.ts';
+const PUNCH_TIME = 'src/shared/punch/timeFunctions.ts';
+const PUNCH_FORMAT = 'src/shared/punch/adminFormatting.ts';
 
 const mutations = [
   // punch-card-engine
@@ -167,6 +171,10 @@ const mutations = [
   { runner: 'root', testFile: 'test/differential/punchStudioPage.diff.test.tsx', file: STUDIO_STRIP, label: '社交标签容器类名丢失', find: 'className={styles.memberSocialPills}', replace: 'className=""' },
   { runner: 'root', testFile: 'test/differential/punchStudioPage.diff.test.tsx', file: STUDIO_CARD, label: '成员卡片时长格式化为整小时', find: 'if (hours >= 1) return `${hours.toFixed(1)}h`;', replace: 'if (hours >= 1) return `${hours.toFixed(0)}h`;' },
   { runner: 'root', testFile: 'test/differential/punchStudioPage.diff.test.tsx', file: STUDIO_RANKING, label: '达标标签文案写错', find: '<Tag size="sm" tone="success">达标</Tag>', replace: '<Tag size="sm" tone="success">未达标</Tag>' },
+  { runner: 'root', testFile: 'test/differential/punchShared.diff.test.ts', file: PUNCH_CONSTANTS, label: '默认周目标被改写', find: 'export const DEFAULT_WEEK_TARGET_SECONDS = 28 * 3600;', replace: 'export const DEFAULT_WEEK_TARGET_SECONDS = 27 * 3600;' },
+  { runner: 'root', testFile: 'test/differential/punchShared.diff.test.ts', file: PUNCH_TITLES, label: '称号升阶进位基数错误', find: 'export const TITLE_TIER_BASE = 5;', replace: 'export const TITLE_TIER_BASE = 6;' },
+  { runner: 'root', testFile: 'test/differential/punchShared.diff.test.ts', file: PUNCH_TIME, label: '考勤周时区错误', find: "timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit',", replace: "timeZone: 'UTC', year: 'numeric', month: '2-digit', day: '2-digit'," },
+  { runner: 'root', testFile: 'test/differential/punchShared.diff.test.ts', file: PUNCH_FORMAT, label: '人工调时负数符号丢失', find: "return `${seconds > 0 ? '+' : '−'}${display}`;", replace: "return `${seconds > 0 ? '+' : '-'}${display}`;" },
 ];
 
 const cache = new Map();
