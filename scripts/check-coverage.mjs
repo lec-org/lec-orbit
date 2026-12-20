@@ -126,6 +126,10 @@ const targetFiles = [
   'src/pages/punch-growth/index.tsx',
   'src/pages/punch-growth/GrowthDrawerParts.tsx',
   'src/pages/punch-growth/GrowthTitleCollection.tsx',
+  'src/pages/punch-studio/index.tsx',
+  'src/pages/punch-studio/MemberSocialStrip.tsx',
+  'src/pages/punch-studio/PunchStudioMemberCard.tsx',
+  'src/pages/punch-studio/StudioRankingList.tsx',
 ];
 
 function parseCoverageTable(stdout) {

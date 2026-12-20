@@ -1,7 +1,7 @@
 {
   "note": "由 node scripts/mutation-check.mjs 生成的变异测试基线；所有变异必须被差分测试杀死。",
-  "total": 80,
-  "killed": 80,
+  "total": 84,
+  "killed": 84,
   "survived": [],
   "results": [
     {
@@ -402,6 +402,26 @@
     {
       "file": "src/pages/punch-growth/GrowthTitleCollection.tsx",
       "label": "隐藏称号按钮文案颠倒",
+      "killed": true
+    },
+    {
+      "file": "src/pages/punch-studio/index.tsx",
+      "label": "排行榜默认筛选错误",
+      "killed": true
+    },
+    {
+      "file": "src/pages/punch-studio/MemberSocialStrip.tsx",
+      "label": "社交标签容器类名丢失",
+      "killed": true
+    },
+    {
+      "file": "src/pages/punch-studio/PunchStudioMemberCard.tsx",
+      "label": "成员卡片时长格式化为整小时",
+      "killed": true
+    },
+    {
+      "file": "src/pages/punch-studio/StudioRankingList.tsx",
+      "label": "达标标签文案写错",
       "killed": true
     }
   ]

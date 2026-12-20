@@ -103,7 +103,8 @@ describe('周报客户端契约与工作室名片横向滚动回归', () => {
 
   it('工作室成员名片底栏支持横向滚动且标签不压缩截断', () => {
     const css = readFileSync(resolve(rootDir, 'src/pages/punch-studio/PunchStudio.module.css'), 'utf8');
-    const tsx = readFileSync(resolve(rootDir, 'src/pages/punch-studio/index.tsx'), 'utf8');
+    const stripTsx = readFileSync(resolve(rootDir, 'src/pages/punch-studio/MemberSocialStrip.tsx'), 'utf8');
+    const cardTsx = readFileSync(resolve(rootDir, 'src/pages/punch-studio/PunchStudioMemberCard.tsx'), 'utf8');
 
     const pillsBlock = css.match(/\.memberSocialPills\s*\{[\s\S]*?\n\}/)?.[0] ?? '';
     expect(pillsBlock).toContain('overflow-x: auto;');
@@ -113,10 +114,10 @@ describe('周报客户端契约与工作室名片横向滚动回归', () => {
     const pillBlock = css.match(/\.memberSocialPill\s*\{[\s\S]*?\n\}/)?.[0] ?? '';
     expect(pillBlock).toContain('flex-shrink: 0;');
 
-    expect(tsx).toContain('function MemberSocialStrip');
-    expect(tsx).toContain('<MemberSocialStrip>');
-    expect(tsx).toContain('(e.buttons & 1) === 0');
-    expect(tsx).toContain("window.addEventListener('pointerup', onWindowRelease, true)");
-    expect(tsx).toContain("window.removeEventListener('pointerup', onWindowRelease, true)");
+    expect(stripTsx).toContain('function MemberSocialStrip');
+    expect(cardTsx).toContain('<MemberSocialStrip>');
+    expect(stripTsx).toContain('(e.buttons & 1) === 0');
+    expect(stripTsx).toContain("window.addEventListener('pointerup', onWindowRelease, true)");
+    expect(stripTsx).toContain("window.removeEventListener('pointerup', onWindowRelease, true)");
   });
 });

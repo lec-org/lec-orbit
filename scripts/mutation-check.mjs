@@ -74,6 +74,10 @@ const HOME_EDIT = 'src/shared/homeWidgets/edit.ts';
 const GROWTH_INDEX = 'src/pages/punch-growth/index.tsx';
 const GROWTH_DRAWER = 'src/pages/punch-growth/GrowthDrawerParts.tsx';
 const GROWTH_TITLES = 'src/pages/punch-growth/GrowthTitleCollection.tsx';
+const STUDIO_INDEX = 'src/pages/punch-studio/index.tsx';
+const STUDIO_STRIP = 'src/pages/punch-studio/MemberSocialStrip.tsx';
+const STUDIO_CARD = 'src/pages/punch-studio/PunchStudioMemberCard.tsx';
+const STUDIO_RANKING = 'src/pages/punch-studio/StudioRankingList.tsx';
 
 const mutations = [
   // punch-card-engine
@@ -159,6 +163,10 @@ const mutations = [
   { runner: 'root', testFile: 'test/differential/punchGrowthPage.diff.test.tsx', file: GROWTH_DRAWER, label: '看全部误关闭侧栏', find: 'onClick={() => onClearFilter()}', replace: 'onClick={() => onClose()}' },
   { runner: 'root', testFile: 'test/differential/punchGrowthPage.diff.test.tsx', file: GROWTH_TITLES, label: '升阶规则无法折叠', find: 'onClick={() => setTierRulesOpen((v) => !v)}', replace: 'onClick={() => setTierRulesOpen((v) => v)}' },
   { runner: 'root', testFile: 'test/differential/punchGrowthPage.diff.test.tsx', file: GROWTH_TITLES, label: '隐藏称号按钮文案颠倒', find: "{item.hidden ? '开启展示' : '关闭展示'}", replace: "{item.hidden ? '关闭展示' : '开启展示'}" },
+  { runner: 'root', testFile: 'test/differential/punchStudioPage.diff.test.tsx', file: STUDIO_INDEX, label: '排行榜默认筛选错误', find: "const [rankFilter, setRankFilter] = useState<'all' | 'qualified'>('all');", replace: "const [rankFilter, setRankFilter] = useState<'all' | 'qualified'>('qualified');" },
+  { runner: 'root', testFile: 'test/differential/punchStudioPage.diff.test.tsx', file: STUDIO_STRIP, label: '社交标签容器类名丢失', find: 'className={styles.memberSocialPills}', replace: 'className=""' },
+  { runner: 'root', testFile: 'test/differential/punchStudioPage.diff.test.tsx', file: STUDIO_CARD, label: '成员卡片时长格式化为整小时', find: 'if (hours >= 1) return `${hours.toFixed(1)}h`;', replace: 'if (hours >= 1) return `${hours.toFixed(0)}h`;' },
+  { runner: 'root', testFile: 'test/differential/punchStudioPage.diff.test.tsx', file: STUDIO_RANKING, label: '达标标签文案写错', find: '<Tag size="sm" tone="success">达标</Tag>', replace: '<Tag size="sm" tone="success">未达标</Tag>' },
 ];
 
 const cache = new Map();
