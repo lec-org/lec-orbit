@@ -651,6 +651,8 @@ async function runScenario(Engine: any, registerScheme: () => void, seed: number
   const realNow = Date.now;
   const realRandom = Math.random;
   const realFetch = globalThis.fetch;
+  const realPlatform = process.platform;
+  Object.defineProperty(process, 'platform', { value: 'darwin', configurable: true });
   let clock = 1_800_000_000_000;
   let rng = (seed >>> 0) || 0x9e3779b9;
   Date.now = () => {
@@ -689,6 +691,7 @@ async function runScenario(Engine: any, registerScheme: () => void, seed: number
     Date.now = realNow;
     Math.random = realRandom;
     globalThis.fetch = realFetch;
+    Object.defineProperty(process, 'platform', { value: realPlatform, configurable: true });
     fs.rmSync(userDataDir, { recursive: true, force: true });
   }
 }

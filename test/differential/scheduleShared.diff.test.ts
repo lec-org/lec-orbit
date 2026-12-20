@@ -257,6 +257,22 @@ describe('差分：shared/schedule 固定特征场景', () => {
   it('周次/时间工具、西柚解析、ICS、分享包与提醒与旧实现一致', async () => {
     const legacy = await import('./legacy/scheduleShared.legacy');
     const current = await import('../../src/shared/schedule');
-    assertSameValue(runScenario(legacy), runScenario(current), 'shared/schedule 固定场景输出');
+    const RealDate = Date;
+    const fixedMs = Date.parse('2026-12-20T04:00:00.000Z');
+    class FrozenDate extends RealDate {
+      constructor(...args: any[]) {
+        if (args.length === 0) super(fixedMs);
+        else super(...(args as [any]));
+      }
+      static now() {
+        return fixedMs;
+      }
+    }
+    (globalThis as any).Date = FrozenDate;
+    try {
+      assertSameValue(runScenario(legacy), runScenario(current), 'shared/schedule 固定场景输出');
+    } finally {
+      (globalThis as any).Date = RealDate;
+    }
   });
 });

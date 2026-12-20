@@ -7,6 +7,7 @@
  * 用法：node scripts/mutation-check.mjs [--verbose]
  */
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
@@ -14,6 +15,7 @@ const cwd = process.cwd();
 const serverDir = path.basename(cwd) === 'server' ? cwd : path.join(cwd, 'server');
 const orbitRoot = path.resolve(serverDir, '..');
 const verbose = process.argv.includes('--verbose');
+const validateOnly = process.argv.includes('--validate');
 
 const CARD_CONST = 'src/modules/punch/cards/constants.ts';
 const CARD_HELPERS = 'src/modules/punch/cards/helpers.ts';
@@ -94,6 +96,10 @@ const MAIL_BANNER = 'src/shared/mailTemplates/banner.ts';
 const MAIL_SYSTEM = 'src/shared/mailTemplates/systemTemplates.ts';
 const MAIL_RENDER = 'src/shared/mailTemplates/render.ts';
 const MAIL_VARS = 'src/shared/mailTemplates/variables.ts';
+const SERVER_MINIAPPS_METHODS = 'src/modules/miniapps/miniAppsServiceMethods.ts';
+const SERVER_MAIL_SHARED = 'src/modules/mail/mailShared.ts';
+const CALENDAR_MEETING_SETTINGS = 'src/pages/schedule/calendarMeetingSettings.ts';
+const WINDOW_MANAGER = 'electron/windows/windowManager.ts';
 
 const mutations = [
   // punch-card-engine
@@ -171,7 +177,7 @@ const mutations = [
   { runner: 'root', testFile: 'test/differential/homeWidgets.diff.test.ts', file: HOME_CONSTANTS, label: '布局存储版本号错误', find: 'export const HOME_GRID_STORAGE_VERSION = 2;', replace: 'export const HOME_GRID_STORAGE_VERSION = 3;' },
   { runner: 'root', testFile: 'test/differential/homeWidgets.diff.test.ts', file: HOME_CATALOG, label: '专注打卡组件标题被改写', find: "title: '专注打卡',", replace: "title: '打卡'," },
   { runner: 'root', testFile: 'test/differential/homeWidgets.diff.test.ts', file: HOME_PRESETS, label: '默认预设名称被改写', find: "name: '均衡默认',", replace: "name: '均衡'," },
-  { runner: 'root', testFile: 'test/differential/homeWidgets.diff.test.ts', file: HOME_GEOMETRY, label: '行高宽高比偏移', find: 'const CELL_ASPECT_RATIO = 0.86;', replace: 'const CELL_ASPECT_RATIO = 0.87;' },
+  { runner: 'root', testFile: 'test/differential/homeWidgets.diff.test.ts', file: HOME_CONSTANTS, label: '行高宽高比偏移', find: 'export const CELL_ASPECT_RATIO = 0.86;', replace: 'export const CELL_ASPECT_RATIO = 0.87;' },
   { runner: 'root', testFile: 'test/differential/homeWidgets.diff.test.ts', file: HOME_LAYOUT, label: '同基准列数快速路径被移除', find: 'if (cols === doc.baseCols) {', replace: 'if (false) {' },
   { runner: 'root', testFile: 'test/differential/homeWidgets.diff.test.ts', file: HOME_EDIT, label: '必选组件可被删除', find: 'if (def?.required) {', replace: 'if (false) {' },
   { runner: 'root', testFile: 'test/differential/punchGrowthPage.diff.test.tsx', file: GROWTH_INDEX, label: '周报草稿防抖时间被拉长', find: '    }, 600);', replace: '    }, 6000);' },
@@ -199,6 +205,11 @@ const mutations = [
   { runner: 'root', testFile: 'test/differential/mailTemplates.diff.test.ts', file: MAIL_SYSTEM, label: 'Offer 主题模板被改写', find: "subjectTemplate: '{{candidateName}}，欢迎你加入乐程软件工作室！',", replace: "subjectTemplate: '{{candidateName}}，欢迎加入乐程！'," },
   { runner: 'root', testFile: 'test/differential/mailTemplates.diff.test.ts', file: MAIL_RENDER, label: '主题编辑器 HTML 未转义', find: 'const html = escapeHtml(subjectTemplate).replace(', replace: 'const html = subjectTemplate.replace(' },
   { runner: 'root', testFile: 'test/differential/mailTemplates.diff.test.ts', file: MAIL_VARS, label: '服务端发送变量组装为空', find: 'return mergeTemplateVariableValues(template, userValues, recipientName, batchOverrides);', replace: 'return {};' },
+  // 最后一批拆分的关键共享逻辑 / 运行时回归定向变异
+  { testFile: 'specs/github-bundle-mirror.spec.ts', file: SERVER_MINIAPPS_METHODS, label: '永久回源错误误用瞬态 5 分钟冷却', find: "      const cooldownMs = error instanceof GitHubMirrorPermanentError\n        ? GITHUB_MIRROR_PERMANENT_COOLDOWN_MS\n        : GITHUB_MIRROR_TRANSIENT_COOLDOWN_MS;", replace: "      const cooldownMs = error instanceof GitHubMirrorPermanentError\n        ? GITHUB_MIRROR_TRANSIENT_COOLDOWN_MS\n        : GITHUB_MIRROR_PERMANENT_COOLDOWN_MS;" },
+  { testFile: 'specs/mail.spec.ts', file: SERVER_MAIL_SHARED, label: '邮件重试退避指数 2→3', find: 'return Math.min(3600, baseDelaySeconds * Math.pow(2, exponent));', replace: 'return Math.min(3600, baseDelaySeconds * Math.pow(3, exponent));' },
+  { runner: 'root', testFile: 'test/meetingSchedule.test.tsx', file: CALENDAR_MEETING_SETTINGS, label: '关闭自动文档时错误提交 autoDocEnabled: true', find: '      autoDocEnabled: false,', replace: '      autoDocEnabled: true,' },
+  { runner: 'root', testFile: 'test/floatingBallDrag.test.ts', file: WINDOW_MANAGER, label: 'officialBallActive 初值错误为 true', find: '  officialBallActive = false;', replace: '  officialBallActive = true;' },
 ];
 
 const cache = new Map();
@@ -211,6 +222,114 @@ function readSource(filePath) {
   if (!cache.has(filePath)) cache.set(filePath, readFileSync(filePath, 'utf8'));
   return cache.get(filePath);
 }
+function sha256(text) {
+  return createHash('sha256').update(text).digest('hex');
+}
+
+let activeMutation = null;
+function restoreActiveMutation() {
+  if (!activeMutation) return;
+  const { filePath, source, originalHash } = activeMutation;
+  try {
+    writeFileSync(filePath, source, 'utf8');
+    const restored = readFileSync(filePath, 'utf8');
+    if (sha256(restored) !== originalHash) {
+      console.error(`❌ 恢复变异文件校验失败：${filePath}`);
+    }
+  } catch (error) {
+    console.error(`❌ 恢复变异文件失败：${filePath}`, error);
+  } finally {
+    activeMutation = null;
+  }
+}
+for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
+  process.on(signal, () => {
+    restoreActiveMutation();
+    process.exit(130);
+  });
+}
+process.on('uncaughtException', (error) => {
+  restoreActiveMutation();
+  console.error(error);
+  process.exit(1);
+});
+process.on('exit', restoreActiveMutation);
+
+function runTestCommand(mutation) {
+  const runCwd = mutation.runner === 'root' ? orbitRoot : serverDir;
+  const runArgs = mutation.testFile
+    ? ['test', mutation.testFile]
+    : ['test', 'specs/differential/'];
+  return spawnSync('bun', runArgs, {
+    cwd: runCwd,
+    encoding: 'utf8',
+    env: { ...process.env, NO_COLOR: '1', FORCE_COLOR: '0' },
+    maxBuffer: 50 * 1024 * 1024,
+    timeout: 180_000,
+  });
+}
+
+const FATAL_OUTPUT_RE = /(SyntaxError|Cannot find module|Cannot find package|ERR_MODULE_NOT_FOUND|Failed to (?:load|resolve|import)|error: Unexpected (?:token|end|identifier)|panic:|Segmentation fault|Killed)/i;
+const ASSERTION_OUTPUT_RE = /(error: expect\(|AssertionError|expect\(received\))/;
+function classifyFailure(proc) {
+  if (proc.error) return { status: 'error', reason: `进程启动失败：${proc.error.message}` };
+  if (proc.signal) return { status: 'error', reason: `测试进程被信号终止：${proc.signal}` };
+  if (proc.status === null) return { status: 'error', reason: '测试进程超时或被终止（status=null）' };
+  const output = `${proc.stdout ?? ''}\n${proc.stderr ?? ''}`;
+  if (proc.status === 0) return { status: 'survived' };
+  if (FATAL_OUTPUT_RE.test(output)) return { status: 'error', reason: '测试导入/语法/加载失败，不能计为断言捕获' };
+  if (!ASSERTION_OUTPUT_RE.test(output)) return { status: 'error', reason: '测试非零退出但未发现断言失败输出，不能计为 killed' };
+  return { status: 'killed' };
+}
+
+const baselineCache = new Map();
+function baselineKey(mutation) {
+  if (mutation.testFile) return `${mutation.runner === 'root' ? 'root' : 'server'}:${mutation.testFile}`;
+  return mutation.runner === 'root' ? 'root:test/differential/' : 'server:specs/differential/';
+}
+function assertBaselineGreen(mutation) {
+  const key = baselineKey(mutation);
+  if (baselineCache.has(key)) return baselineCache.get(key);
+  const proc = runTestCommand(mutation);
+  const failed = proc.error || proc.signal || proc.status !== 0;
+  const output = `${proc.stdout ?? ''}\n${proc.stderr ?? ''}`;
+  const ranTests = /Ran \d+ tests?/i.test(output) || /\b\d+\s+pass\b/.test(output);
+  if (failed || !ranTests) {
+    console.error(`❌ 未变异基线测试未通过或未执行：${key}`);
+    if (proc.error) console.error(proc.error);
+    console.error(output.slice(-4000));
+    process.exit(2);
+  }
+  const result = { tests: 'green' };
+  baselineCache.set(key, result);
+  return result;
+}
+
+if (validateOnly) {
+  const missing = [];
+  for (const mutation of mutations) {
+    const filePath = resolveMutationFile(mutation);
+    const source = readSource(filePath);
+    const occurrences = source.split(mutation.find).length - 1;
+    if (occurrences !== 1) missing.push(`${mutation.file}: ${mutation.label}（实际 ${occurrences} 处）`);
+  }
+  if (missing.length > 0) {
+    console.error(`❌ 变异定位校验失败（${missing.length}）：\n${missing.join('\n')}`);
+    process.exit(2);
+  }
+  console.log(`✅ 变异定位校验通过：${mutations.length} 处`);
+  process.exit(0);
+}
+
+const seenBaselineKeys = new Set();
+for (const mutation of mutations) {
+  const key = baselineKey(mutation);
+  if (!seenBaselineKeys.has(key)) {
+    seenBaselineKeys.add(key);
+    assertBaselineGreen(mutation);
+    console.log(`✅ 未变异基线通过：${key}`);
+  }
+}
 
 const results = [];
 for (const mutation of mutations) {
@@ -221,45 +340,65 @@ for (const mutation of mutations) {
     console.error(`❌ 变异定位失败（期望 1 处，实际 ${occurrences} 处）：${mutation.label}`);
     process.exit(2);
   }
+  // 每次执行前确认源文件未被前一次中断污染。
+  if (readFileSync(filePath, 'utf8') !== source) {
+    console.error(`❌ 变异前源文件内容已被修改，拒绝继续：${filePath}`);
+    process.exit(2);
+  }
   const mutated = source.replace(mutation.find, mutation.replace);
+  const originalHash = sha256(source);
   writeFileSync(filePath, mutated, 'utf8');
-  let killed = false;
+  activeMutation = { filePath, source, originalHash };
+  let result;
   try {
-    const runCwd = mutation.runner === 'root' ? orbitRoot : serverDir;
-    const runArgs = mutation.runner === 'root'
-      ? ['test', mutation.testFile]
-      : ['test', 'specs/differential/'];
-    const proc = spawnSync('bun', runArgs, {
-      cwd: runCwd,
-      encoding: 'utf8',
-      env: { ...process.env, NO_COLOR: '1', FORCE_COLOR: '0' },
-      maxBuffer: 50 * 1024 * 1024,
-    });
-    killed = proc.status !== 0;
-    if (!killed && verbose) {
+    const proc = runTestCommand(mutation);
+    result = classifyFailure(proc);
+    if (result.status === 'error') {
+      const output = `${proc.stdout ?? ''}\n${proc.stderr ?? ''}`;
+      result.detail = output.slice(-2000);
+    }
+    if (result.status === 'survived' && verbose) {
       console.log(`  存活变异详情：${mutation.label}\n${proc.stdout}\n${proc.stderr}`);
     }
   } finally {
-    writeFileSync(filePath, source, 'utf8');
+    restoreActiveMutation();
   }
-  results.push({ file: mutation.file, label: mutation.label, killed });
-  console.log(`${killed ? '🔪 已杀死' : '⚠️ 存活'}  ${mutation.file} · ${mutation.label}`);
+  const killed = result.status === 'killed';
+  results.push({
+    file: mutation.file,
+    label: mutation.label,
+    status: result.status,
+    killed,
+    ...(result.reason ? { error: result.reason } : {}),
+  });
+  const icon = result.status === 'killed' ? '🔪 已杀死' : result.status === 'survived' ? '⚠️ 存活' : '❌ 门禁错误';
+  console.log(`${icon}  ${mutation.file} · ${mutation.label}${result.reason ? `（${result.reason}）` : ''}`);
+  if (result.status === 'error' && verbose) {
+    console.error(result.detail ?? '');
+  }
 }
 
-const survived = results.filter((item) => !item.killed);
+const survived = results.filter((item) => item.status === 'survived');
+const errored = results.filter((item) => item.status === 'error');
 const summary = {
-  note: '由 node scripts/mutation-check.mjs 生成的变异测试基线；所有变异必须被差分测试杀死。',
+  note: '由 node scripts/mutation-check.mjs 生成的变异测试基线；所有变异必须被差分测试断言杀死。',
   total: results.length,
-  killed: results.length - survived.length,
+  killed: results.filter((item) => item.killed).length,
   survived: survived.map((item) => `${item.file}: ${item.label}`),
+  errors: errored.map((item) => `${item.file}: ${item.label}（${item.error}）`),
   results,
 };
 writeFileSync(path.join(orbitRoot, 'scripts', 'mutation-baseline.json'), JSON.stringify(summary, null, 2) + '\n', 'utf8');
 
-console.log(`\n变异结果：${summary.killed}/${summary.total} killed`);
+console.log(`\n变异结果：${summary.killed}/${summary.total} killed（存活 ${survived.length}，门禁错误 ${errored.length}）`);
+if (errored.length > 0) {
+  console.error(`❌ 变异门禁错误（${errored.length}）：`);
+  for (const item of errored) console.error(`   - ${item.file}: ${item.label}（${item.error}）`);
+  process.exit(1);
+}
 if (survived.length > 0) {
   console.error(`❌ 存活变异（${survived.length}）：`);
   for (const item of survived) console.error(`   - ${item.file}: ${item.label}`);
   process.exit(1);
 }
-console.log('✅ 全部变异均被差分测试杀死');
+console.log('✅ 全部变异均被差分测试断言杀死');

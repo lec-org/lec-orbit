@@ -56,13 +56,7 @@ import { useHubLaunchStore } from '@/stores/useHubLaunchStore';
 import { useOrbitStore, type OrbitNavTab } from '@/stores/useOrbitStore';
 import { useScheduleStore } from '@/stores/useScheduleStore';
 import { ApprovePage } from '@/pages/approve';
-// 管理中心页包含 TipTap 富文本邮件编辑器，按需懒加载避免拖累其他用户的首屏渲染与包体
-const CaptainAdminPage = lazy(() =>
-  import('@/pages/captain-admin').then((m) => ({ default: m.CaptainAdminPage })),
-);
 import { DocWorkspacePage } from '@/pages/doc-workspace';
-const DesktopPetPage = lazy(() => import('@/pages/desktop-pet').then(m => ({ default: m.DesktopPetPage })));
-const FloatingBallPage = lazy(() => import('@/pages/floating-ball').then(m => ({ default: m.FloatingBallPage })));
 import { HubPage } from '@/pages/hub';
 import { MiniAppSidepanelHost } from '@/pages/hub/MiniAppSidepanelHost';
 import { MiniAppStandaloneShell } from '@/pages/hub/MiniAppStandaloneShell';
@@ -76,103 +70,8 @@ import { PunchTodayPage } from '@/pages/punch-today';
 import { SchedulePage } from '@/pages/schedule';
 import { SettingsPage } from '@/pages/settings';
 import styles from './App.module.css';
-
-interface NavItem {
-  id: OrbitNavTab;
-  label: string;
-  /** 该入口之前开启新的导航分组。 */
-  startsGroup?: boolean;
-  icon: ReactNode;
-  badgeCount?: number;
-}
-
-const SIDEBAR_PREFS_STORAGE_KEY = 'orbit:sidebar-prefs:v1';
-/** 压缩窄栏宽度：82px 完整包住 macOS 顶部三色红绿灯并留出呼吸边距 */
-const SIDEBAR_COLLAPSED_WIDTH = 82;
-const SIDEBAR_DEFAULT_WIDTH = 214;
-const SIDEBAR_MIN_EXPANDED_WIDTH = 180;
-const SIDEBAR_MAX_EXPANDED_WIDTH = 260;
-/** 滞回阈值：向左拖过 122px 吸附折叠，向右拖过 138px 展开，避免在临界线反复抖动 */
-const SIDEBAR_COLLAPSE_ENTER_X = 122;
-const SIDEBAR_COLLAPSE_EXIT_X = 138;
-
-interface SidebarPrefs {
-  mode: 'dock' | 'sidebar';
-  expandedWidth: number;
-}
-
-function clampSidebarExpandedWidth(width: number): number {
-  return Math.max(
-    SIDEBAR_MIN_EXPANDED_WIDTH,
-    Math.min(SIDEBAR_MAX_EXPANDED_WIDTH, Math.round(width)),
-  );
-}
-
-function readInitialSidebarPrefs(): SidebarPrefs {
-  try {
-    const raw = window.localStorage.getItem(SIDEBAR_PREFS_STORAGE_KEY);
-    if (raw) {
-      // 旧版同名键保存 collapsed，保留用户主动选择的文字侧栏和拖拽宽度。
-      const parsed = JSON.parse(raw) as Partial<SidebarPrefs> & { collapsed?: boolean };
-      return {
-        mode: parsed.mode === 'sidebar' || (parsed.mode === undefined && parsed.collapsed === false) ? 'sidebar' : 'dock',
-        expandedWidth:
-          typeof parsed.expandedWidth === 'number' && Number.isFinite(parsed.expandedWidth)
-            ? clampSidebarExpandedWidth(parsed.expandedWidth)
-            : SIDEBAR_DEFAULT_WIDTH,
-      };
-    }
-    const legacy = window.localStorage.getItem('orbit:sidebar-collapsed:v1');
-    if (legacy === '0' || legacy === '1') {
-      return { mode: legacy === '0' ? 'sidebar' : 'dock', expandedWidth: SIDEBAR_DEFAULT_WIDTH };
-    }
-  } catch {
-    // 忽略本地存储异常
-  }
-  return { mode: 'dock', expandedWidth: SIDEBAR_DEFAULT_WIDTH };
-}
-
-function saveSidebarPrefs(prefs: SidebarPrefs): void {
-  try {
-    window.localStorage.setItem(SIDEBAR_PREFS_STORAGE_KEY, JSON.stringify(prefs));
-  } catch {
-    // 忽略本地存储异常
-  }
-}
-
-/** 仅在矮窗被更新或后台任务占用空间时缩小图标，同时把用户偏好的基础尺寸与放大倍率交给 Dock 算法。 */
-function OrbitDock({ children, count, nativeTooltip, live, preferredSize, magnification }: {
-  children: ReactNode;
-  count: number;
-  nativeTooltip: boolean;
-  live: boolean;
-  preferredSize: number;
-  magnification: number;
-}) {
-  const stage = useRef<HTMLElement>(null);
-  const [baseSize, setBaseSize] = useState(preferredSize);
-  useLayoutEffect(() => {
-    const node = stage.current;
-    if (!node) return;
-    const resize = () => setBaseSize(Math.max(22, Math.min(preferredSize, Math.floor((node.clientHeight - 88) / count))));
-    resize();
-    const observer = new ResizeObserver(resize);
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, [count, preferredSize]);
-  const distance = Math.round(112 + Math.max(0, magnification - 1) * 48);
-  return (
-    // 前景导航不参与背景取样。低磨砂保留底板细格和渐变，托盘只保留方片自身的投影。
-    <nav data-glass-skip="" className={styles.dockStage} aria-label="主导航" ref={stage}>
-      <GlassDock data-orbit-nav-glass="" live={live} orientation="vertical" baseSize={baseSize} magnification={magnification} distance={distance}
-        tint={0.25} blur={1.25} optics={{ shadow: 0 }} className={`${styles.dock} orbit-no-drag`}
-        tooltipMode={nativeTooltip ? 'native' : 'popover'}>
-        {children}
-      </GlassDock>
-    </nav>
-  );
-}
-
+import { readInitialSidebarPrefs } from './appShared';
+import type { SidebarPrefs } from './appShared';
 
 export function useAppPart1() {
   const isFloatingBall = window.location.hash === '#floating-ball';

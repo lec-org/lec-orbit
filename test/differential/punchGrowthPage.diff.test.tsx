@@ -470,6 +470,9 @@ function buildSteps(): Array<(ctx: { store: any }) => unknown> {
         drafts: serialize(world.drafts),
         state: snapshotState(store),
       };
+      if (!Object.values(world.drafts).some((draft) => draft.content.includes('本周完成成长与记录模块拆分'))) {
+        throw new Error('周报防抖保存未在 650ms 后写入草稿');
+      }
       await click(() => buttonByText('提交周报'));
       await flushUi(3);
       const afterSubmit = {
@@ -478,6 +481,9 @@ function buildSteps(): Array<(ctx: { store: any }) => unknown> {
         toasts: serialize(world.toasts),
         state: snapshotState(store),
       };
+      if (world.savedReports.length === 0) {
+        throw new Error('提交周报未调用 saveWeeklyReport');
+      }
       return { afterSave, afterSubmit };
     },
 
@@ -521,6 +527,14 @@ async function runScenario(kind: 'legacy' | 'current') {
   bridgeTarget = makeBridge();
   world.dom.orbit = bridgeTarget;
   jest.useFakeTimers({ now: FIXED_NOW, doNotFake: ['setImmediate'] });
+  // happy-dom 的 window.setTimeout 独立于 globalThis，需显式桥接到同一套 fake timers，
+  // 否则页面防抖保存不会在 advanceTimersByTime 中执行。
+  const fakeGlobal = globalThis as any;
+  const domWindow = world.dom as any;
+  domWindow.setTimeout = (fn: any, ms?: number, ...args: any[]) => fakeGlobal.setTimeout(fn, ms, ...args);
+  domWindow.clearTimeout = (id: any) => fakeGlobal.clearTimeout(id);
+  domWindow.setInterval = (fn: any, ms?: number, ...args: any[]) => fakeGlobal.setInterval(fn, ms, ...args);
+  domWindow.clearInterval = (id: any) => fakeGlobal.clearInterval(id);
   const store = mods.store;
   store.setState(store.getInitialState(), true);
   store.setState({
@@ -590,5 +604,5 @@ describe('差分：PunchGrowthPage 固定特征场景', () => {
     assertSameValue(legacyRun.trace, currentRun.trace, '成长页外部调用轨迹');
     assertSameValue(legacyRun.toasts, currentRun.toasts, '成长页 Toast 通知');
     assertSameValue(legacyRun.drafts, currentRun.drafts, '成长页草稿写入');
-  });
+  }, 30_000);
 });

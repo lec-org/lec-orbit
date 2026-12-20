@@ -1,4 +1,5 @@
 import {
+  CELL_ASPECT_RATIO,
   DEFAULT_BASE_COLS,
   DEFAULT_BASE_ROWS,
   HOME_GRID_GAP,
@@ -6,6 +7,9 @@ import {
   HOME_GRID_MAX_ROWS,
   HOME_GRID_MIN_COLS,
   HOME_GRID_MIN_ROWS,
+  MAX_CELL_HEIGHT,
+  MIN_CELL_HEIGHT,
+  TARGET_CELL_WIDTH,
 } from './constants';
 import { HOME_WIDGET_CATALOG } from './catalog';
 import type {
@@ -13,12 +17,6 @@ import type {
   HomeWidgetId,
   HomeWidgetPlacement,
 } from './types';
-
-/** 目标单元基准宽（px）与行高夹紧区间：保证在窄窗/标准窗/超宽屏下每格比例都精致稳定。 */
-const TARGET_CELL_WIDTH = 152;
-const MIN_CELL_HEIGHT = 122;
-const MAX_CELL_HEIGHT = 148;
-const CELL_ASPECT_RATIO = 0.86;
 
 export function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));

@@ -1,10 +1,17 @@
 import type { DocRecentItem, WeeklyDraftRecord } from '../../../src/shared/ipc';
+import type { CapsuleChannelState, CapsuleScope } from '../../capsules/capsuleTypes';
 import type { InstalledMiniAppRecord, MiniAppUserPref } from '../../../src/shared/miniapp';
 import type {
+  CreateScheduleInput,
+  SaveTimetableInput,
   ScheduleCourse,
+  ScheduleCourseWithMeetings,
+  ScheduleDetail,
   ScheduleMeeting,
   ScheduleSummary,
   ScheduleTimetable,
+  UpdateScheduleInput,
+  UpsertCourseInput,
 } from '../../../src/shared/schedule';
 import type {
   CalendarCategory,
@@ -12,6 +19,9 @@ import type {
   CalendarSubscription,
   CalendarSubscriptionItem,
   CalendarTask,
+  SaveCalendarCategoryInput,
+  SaveCalendarSubscriptionInput,
+  UpsertCalendarTaskInput,
 } from '../../../src/shared/calendar';
 
 export interface SqliteStatementLike {
@@ -57,7 +67,6 @@ export function openNativeSqlite(dbPath: string): SqliteDatabaseLike | null {
 }
 
 export interface LocalDbHost {
-  [key: string]: any;
   db: SqliteDatabaseLike | null;
   diskBacked: boolean;
   writeTxDepth: number;
@@ -93,10 +102,22 @@ export interface LocalDbHost {
   ensureDefaultCalendarSubscriptions(scope: string): void;
   upsertCalendarSubscriptionInternal(scope: string, sub: CalendarSubscription): CalendarSubscription;
   listCalendarSubscriptionsRaw(scope: string): CalendarSubscription[];
-  saveCalendarCategory(scope: string, input: any): CalendarCategory;
-  saveCalendarSubscription(scope: string, input: any): CalendarSubscription;
-  getCapsuleChannel(scope: any): any;
+  ensureDefaultCalendarCategories(scope: string): void;
+  listCalendarCategories(scope: string): CalendarCategory[];
+  listCalendarSubscriptionItems(scope: string): CalendarSubscriptionItem[];
+  saveCalendarCategory(scope: string, input: SaveCalendarCategoryInput): CalendarCategory;
+  saveCalendarSubscription(scope: string, input: SaveCalendarSubscriptionInput): CalendarSubscription;
+  getCapsuleChannel(scope: CapsuleScope): CapsuleChannelState | null;
   deleteCalendarCategory(scope: string, id: string): void;
   deleteCalendarSubscription(scope: string, id: string): void;
   listCalendarSubscriptions(scope: string): CalendarSubscription[];
+  upsertCalendarTask(scope: string, input: UpsertCalendarTaskInput): CalendarTask;
+  createSchedule(scope: string, input: CreateScheduleInput): ScheduleSummary;
+  updateSchedule(scope: string, input: UpdateScheduleInput): ScheduleSummary | null;
+  clearScheduleCourses(scope: string, scheduleId: string): void;
+  setActiveSchedule(scope: string, scheduleId: string): boolean;
+  upsertCourseWithMeetings(scope: string, input: UpsertCourseInput): ScheduleCourseWithMeetings;
+  getScheduleDetail(scope: string, scheduleId?: string): ScheduleDetail | null;
+  saveTimetable(scope: string, input: SaveTimetableInput): ScheduleTimetable;
+  getAppPref(scope: string, appId: string): MiniAppUserPref;
 }

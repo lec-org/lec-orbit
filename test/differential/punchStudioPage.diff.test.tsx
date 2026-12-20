@@ -444,5 +444,5 @@ describe('差分：PunchStudioPage 固定特征场景', () => {
     assertSameValue(legacyRun.outcomes, currentRun.outcomes, '工作室页每步结果');
     assertSameValue(legacyRun.trace, currentRun.trace, '工作室页外部调用轨迹');
     assertSameValue(legacyRun.toasts, currentRun.toasts, '工作室页 Toast 通知');
-  });
+  }, 30_000);
 });

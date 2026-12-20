@@ -62,6 +62,11 @@ import {
   resolveAssetHeaders,
   resolveSafeBundleFile,
 } from '../protocolHeaders';
+import type { LaunchRepo } from './launch';
+import type { LifecycleRepo } from './lifecycle';
+import type { MountRepo } from './mount';
+import type { RuntimeRepo } from './runtime';
+import type { SdkRepo } from './sdk';
 
 export const MINIAPP_PROTOCOL_SCHEME = 'orbit-app';
 export const STANDALONE_HEADER_HEIGHT = 38;
@@ -147,8 +152,12 @@ export function isLocalhostDevUrl(rawUrl: string): boolean {
   }
 }
 
-export interface ContainerHost {
-  [key: string]: any;
+export interface ContainerHost
+  extends RuntimeRepo,
+    LaunchRepo,
+    MountRepo,
+    LifecycleRepo,
+    SdkRepo {
   instances: Map<string, RunningMiniAppInstance>;
   overlayChecks: Map<string, AbortController>;
   overlayInstalls: Map<string, symbol>;

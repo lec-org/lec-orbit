@@ -977,7 +977,20 @@ describe('差分：punch-card-engine 随机属性场景', () => {
         patch: materializePatch(override.patch, now),
       })),
       ...(Object.keys(contextExtras).length > 0 ? { contextExtras } : {}),
-      actions: raw.actions,
+      // 部分场景把奇数步切到相邻周与对应时间，确保真实覆盖跨周操作，而不只是整体落在不同周。
+      actions: raw.actions.map((step, index) => {
+        const crossWeekStep = raw.seed % 4 === 0 && index % 2 === 1;
+        return {
+          actorId: step.actorId,
+          action: step.action,
+          ...(crossWeekStep
+            ? {
+                week: week === WEEK ? '2026-11-30' : '2026-11-23',
+                now: now + 7 * 86_400_000,
+              }
+            : {}),
+        };
+      }),
     };
   });
 
@@ -1001,6 +1014,7 @@ describe('差分：punch-card-engine 随机属性场景', () => {
     const drawAnimations = new Set<string>();
     let drawWithPity = 0;
     let multiWeekActions = 0;
+    let crossWeekActions = 0;
     let sessionAccelerations = 0;
     for (const scenario of scenarios) {
       const { outcomes } = runScenario(current, scenario);
@@ -1008,6 +1022,7 @@ describe('差分：punch-card-engine 随机属性场景', () => {
         const kind = step.action.action;
         requestedKinds.add(kind);
         if (scenario.week !== WEEK) multiWeekActions += 1;
+        if (step.week && step.week !== scenario.week) crossWeekActions += 1;
         const outcome = outcomes[index]!;
         if (outcome.status === 'error') {
           errorCount.value += 1;
@@ -1042,6 +1057,7 @@ describe('差分：punch-card-engine 随机属性场景', () => {
     expect(drawAnimations.has('blue')).toBe(true);
     expect(drawWithPity).toBeGreaterThan(0);
     expect(multiWeekActions).toBeGreaterThan(0);
+    expect(crossWeekActions).toBeGreaterThan(0);
     expect(sessionAccelerations).toBeGreaterThan(0);
   });
 });

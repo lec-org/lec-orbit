@@ -31,6 +31,14 @@ import { buildDocThemeSyncScript, docPageSlug } from '../../doc/docRoute';
 import type { LocalDocHost } from '../../doc/localDocHost';
 import { HealthReminderTimer } from '../../reminders/healthReminderTimer';
 import type { ConfigStore } from '../../storage/configStore';
+import type { DocActionsRepo } from './docActions';
+import type { DocAuthRepo } from './docAuth';
+import type { DocLifecycleRepo } from './docLifecycle';
+import type { DocStateRepo } from './docState';
+import type { FloatingStateRepo } from './floatingState';
+import type { FloatingWindowRepo } from './floatingWindow';
+import type { MainWindowRepo } from './mainWindow';
+import type { PetRepo } from './pet';
 import type { LocalDB } from '../../storage/localDb';
 import { BlogBrowserView } from '../blogView';
 import {
@@ -77,8 +85,15 @@ export const EMPTY_FLOATING_PUNCH_SUMMARY: Readonly<TrayPunchSummary> = {
   statusLabel: '未打卡',
 };
 
-export interface WindowHost {
-  [key: string]: any;
+export interface WindowHost
+  extends DocActionsRepo,
+    DocAuthRepo,
+    DocLifecycleRepo,
+    DocStateRepo,
+    FloatingStateRepo,
+    FloatingWindowRepo,
+    MainWindowRepo,
+    PetRepo {
   blog: BlogBrowserView;
   mainWindow: BrowserWindow | null;
   mainWindowReady: boolean;
@@ -141,11 +156,13 @@ export interface WindowHost {
   hibernateTimer: NodeJS.Timeout | null;
   boundsSaveTimer: NodeJS.Timeout | null;
   isQuitting: boolean;
+  officialBallActive: boolean;
   recordingShortcut: boolean;
   onShortcutRecordingChanged?: (recording: boolean) => void;
   docStateListeners: Set<(state: DocViewState) => void>;
   requestSafeReload(reason: 'reload' | 'recovery' | 'hibernate'): Promise<boolean>;
   readonly configStore: ConfigStore;
+  readonly petPacks: PetPackManager;
   readonly localDb: LocalDB;
   readonly getScopeKey: () => string;
   readonly isAuthenticated: () => boolean;

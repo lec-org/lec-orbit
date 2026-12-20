@@ -1,6 +1,6 @@
 // AUTO-GENERATED from 24707b1:server/src/modules/punch/punch-card-engine.ts by scripts/materialize-legacy.mjs
 // 仅用于差分测试（legacy oracle）；拆分验收通过后请删除本文件。
-import { CardActionKind } from '../../../src/common/business-enums.js';
+import { CardActionKind } from './deps/server/src/common/business-enums.js';
 /**
  * 卡牌工坊纯规则计算引擎（零 luxon 依赖）：
  * - 完整覆盖全部 27 张卡牌目录、权重概率（N=9000 / R=770 / SR=200 / SSR=30）、大小保底（SR=30 / SSR=70，SSR 40 抽后软保底爬坡）及十连辉光升级；
@@ -10,12 +10,12 @@ import { CardActionKind } from '../../../src/common/business-enums.js';
  *   真实打卡达标后每超 1 小时 +2 上限，达标后使用加时卡 +2 上限；上限加成仅当周有效；卡牌娱乐时长不产出乐币）。
  */
 import { createHmac } from 'node:crypto';
-import { getShanghaiDayBounds } from '../../../src/common/utils/week-key.js';
+import { getShanghaiDayBounds } from './deps/server/src/common/utils/week-key.js';
 import {
   assessmentEnrollYears,
   comprehensiveDurationSeconds,
   weeklyGoalSeconds,
-} from '../../../src/modules/punch/punch-shared.util.js';
+} from './deps/server/src/modules/punch/punch-shared.util.js';
 import { addShanghaiDays, shanghaiDayStartMs } from './punch-title-engine.legacy.js';
 
 export type CardRarity = 'N' | 'R' | 'SR' | 'SSR';

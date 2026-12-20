@@ -96,15 +96,9 @@ import { ScheduleRightRail } from './ScheduleRightRail';
 import { SwpuImportDialog } from './SwpuImportDialog';
 import styles from './Schedule.module.css';
 
-const SLOT_ROW_HEIGHT = 56;
-
-interface RenderMeetingCard {
-  course: ScheduleCourseWithMeetings;
-  meeting: ScheduleMeeting;
-}
-
 import { useSchedulePagePart1 } from './indexSchedulePagePart1';
 import { useSchedulePagePart2 } from './indexSchedulePagePart2';
+import { SLOT_ROW_HEIGHT } from './schedulePageShared';
 
 export function useSchedulePagePart3(prev: ReturnType<typeof useSchedulePagePart1> & ReturnType<typeof useSchedulePagePart2>) {
   const { confirm, dialog, auth, canManageCalendar, config, studioMembers, refreshStudioMembers, updateConfig, scheduleLoaded, scheduleLoadedSubject, schedules, timetables, activeDetail, viewingWeek, importSuccessNotice, loadSchedules, setViewingWeek, jumpToCurrentWeek, dismissImportSuccessNotice, selectSchedule, createSchedule, updateSchedule, deleteSchedule, clearCourses, upsertCourse, deleteCourses, saveTimetable, calendarLoaded, calendarLoadedSubject, categories, localEvents, studioEvents, studioSyncing, calTasks, subscriptions, subscriptionItems, syncingSubscriptionIds, viewMode, selectedDate, rightRailOpen, searchQuery, showCoursesLayer, showTasksLayer, loadCalendar, syncStudioEvents, setViewMode, setSelectedDate, stepSelectedDate, stepSelectedMonth, jumpToToday, toggleRightRail, setSearchQuery, setShowCoursesLayer, setShowTasksLayer, saveCategory, setCategoryVisible, deleteCategory, upsertEvent, rsvpStudioEvent, deleteEvent, upsertTask, toggleTask, deleteTask, pendingCreateDraft, consumePendingCreateDraft, saveSubscription, refreshSubscription, setSubscriptionVisible, deleteSubscription, importIcsFile, calSubView, setCalSubView, workspaceMode, quickPanelOpen, setQuickPanelOpen, importDialogOpen, setImportDialogOpen, courseEditorOpen, setCourseEditorOpen, editingCourse, setEditingCourse, initialSlot, setInitialSlot, courseListOpen, setCourseListOpen, timetableDialogOpen, setTimetableDialogOpen, settingsDialogOpen, setSettingsDialogOpen, scheduleListOpen, setScheduleListOpen, shareDialogOpen, setShareDialogOpen, itemDialogOpen, setItemDialogOpen, itemDraft, setItemDraft, categoryDialogOpen, setCategoryDialogOpen, categoryDraft, setCategoryDraft, nowMinutes, setNowMinutes, now, todayStr, focusTeachWeek, handleSelectDateSynced, handleJumpTodaySynced, handleStepPeriod, calEvents, eventById, taskById, courseById, categoryColorMap, visibleCatSet, subscriptionById, subscriptionItemById, holidayOffDateSet, holidayWorkDateSet, unifiedEvents, currentActualWeek, weekColumns, slots, meetingsByDay, holidaySet, isDarkTheme, openNewCourse, openEditCourse, openCreateItem, openCategoryDialog, handleDeleteCategoryQuick, handleRefreshSubscriptionQuick, handleDeleteSubscriptionQuick, canManageEvent, openEditEvent, handleRefreshStudioQuick, openEditTask, handleSlotClick, handleQuickAddTask, handleToggleCompact, handleToggleReminder, handleToggleTheme, createMenuItems } = prev;

@@ -13,6 +13,7 @@
  * 在 lec-orbit 根目录或 server 目录运行均可。
  */
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
@@ -150,16 +151,62 @@ const targetFiles = [
   'src/shared/mailTemplates/render.ts',
   'src/shared/mailTemplates/variables.ts',
   'src/shared/mailTemplates/localStore.ts',
+  'src/modules/calendar/calendar-occurrence.service.ts',
+  'src/modules/calendar/calendarOccurrenceMethods.ts',
+  'src/modules/calendar/studio-calendar.service.ts',
+  'src/modules/calendar/studioCalendarMethods.ts',
+  'src/modules/economy/economy-gateway.service.ts',
+  'src/modules/economy/economy-ledger.service.ts',
+  'src/modules/economy/economyGatewayMethods.ts',
+  'src/modules/economy/economyLedgerMethods.ts',
+  'src/modules/mail/mail-templates.ts',
+  'src/modules/mail/mail.service.ts',
+  'src/modules/mail/mailMethods.ts',
+  'src/modules/mail/mailMethods2.ts',
+  'src/modules/mail/mailMethods3.ts',
+  'src/modules/mail/mailTemplatesCore.ts',
+  'src/modules/mail/mailTemplatesRender.ts',
+  'src/modules/miniapps/miniAppsEngagementMethods.ts',
+  'src/modules/miniapps/miniAppsServiceMethods.ts',
+  'src/modules/miniapps/miniAppsServiceMethods2.ts',
+  'src/modules/miniapps/miniapps-engagement.service.ts',
+  'src/modules/miniapps/miniapps.service.ts',
+  'src/modules/punch/punch-cards.service.ts',
+  'src/modules/punch/punch-stats-assessment.service.ts',
+  'src/modules/punch/punch-team-ops.controller.ts',
+  'src/modules/punch/punch-titles.service.ts',
+  'src/modules/punch/punchCardsMethods.ts',
+  'src/modules/punch/punchCardsMethods2.ts',
+  'src/modules/punch/punchCardsMethods3.ts',
+  'src/modules/punch/punchStatsMethods.ts',
+  'src/modules/punch/punchTeamOpsMethods.ts',
+  'src/modules/punch/punchTeamOpsMethods2.ts',
+  'src/modules/punch/punchTeamOpsMethods3.ts',
+  'src/modules/punch/punchTitlesMethods.ts',
+  'src/components/MemberProfileDialog.tsx',
+  'src/components/memberProfileHelpers.tsx',
+  'src/services/orbitServerApi.ts',
+  'src/services/orbitServerApiTypes.ts',
+  'src/services/orbitServerRealtime.ts',
+  'src/services/punchApi.ts',
+  'src/services/punchApiHelpers.ts',
 ];
 
-function parseCoverageTable(stdout) {
+function normalizeCoveragePath(file, cwd) {
+  const absolute = path.isAbsolute(file);
+  const relative = absolute ? path.relative(cwd, file) : file;
+  return relative.replace(/\\/g, '/').replace(/^\.\//, '');
+}
+
+function parseCoverageTable(stdout, cwd) {
   const result = new Map();
   for (const line of stdout.split('\n')) {
     const match = line.match(
       /^\s*(\S+\.(?:ts|tsx|js|mjs|cjs))\s*\|\s*([\d.]+)\s*\|\s*([\d.]+)\s*\|\s*(.*?)\s*$/,
     );
     if (!match) continue;
-    const [, file, functions, lines, uncoveredText] = match;
+    const [, rawFile, functions, lines, uncoveredText] = match;
+    const file = normalizeCoveragePath(rawFile, cwd);
     const uncoveredLines = [];
     for (const part of uncoveredText.split(',')) {
       const piece = part.trim();
@@ -195,7 +242,29 @@ function runCoverageCommand(cwd, args) {
     throw new Error(`bun ${args.join(' ')} 失败，退出码 ${proc.status}`);
   }
   // bun test 在非 TTY 下把覆盖率表输出到 stderr，这里合并解析。
-  return parseCoverageTable(`${proc.stdout ?? ''}\n${proc.stderr ?? ''}`);
+  return parseCoverageTable(`${proc.stdout ?? ''}\n${proc.stderr ?? ''}`, cwd);
+}
+
+function resolveSourceFileForCoverage(relPath) {
+  const candidates = [path.join(orbitRoot, relPath), path.join(serverDir, relPath)];
+  return candidates.find((candidate) => existsSync(candidate)) ?? null;
+}
+
+function lineHashesFor(relPath, uncoveredLines) {
+  const sourcePath = resolveSourceFileForCoverage(relPath);
+  if (!sourcePath) return [];
+  const lines = readFileSync(sourcePath, 'utf8').split(/\r?\n/);
+  return uncoveredLines.map((lineNumber) => {
+    const text = (lines[lineNumber - 1] ?? '').trim();
+    return createHash('sha1').update(text).digest('hex');
+  });
+}
+
+function addLineHashes(entry, relPath) {
+  return {
+    ...entry,
+    uncoveredLineHashes: lineHashesFor(relPath, entry.uncoveredLines ?? []),
+  };
 }
 
 const coverageGroups = [
@@ -221,7 +290,9 @@ if (update) {
   const baseline = {
     note: '由 node scripts/check-coverage.mjs --update 生成；目标文件覆盖率只降不升，未覆盖行集合不得新增（棘轮门禁）。',
     command: 'bun test specs/ --coverage',
-    files: actual,
+    files: Object.fromEntries(
+      targetFiles.map((file) => [file, addLineHashes(actual[file], file)]),
+    ),
   };
   writeFileSync(baselinePath, JSON.stringify(baseline, null, 2) + '\n', 'utf8');
   console.log(`✅ 已更新覆盖率基线：${path.relative(orbitRoot, baselinePath)}`);
@@ -238,30 +309,52 @@ if (!existsSync(baselinePath)) {
 }
 
 const baseline = JSON.parse(readFileSync(baselinePath, 'utf8'));
+const platformBaseline = baseline.platforms?.[process.platform] ?? {};
 let failed = false;
 for (const file of targetFiles) {
-  const base = baseline.files?.[file];
+  const base = platformBaseline[file] ?? baseline.files?.[file];
   if (!base) {
     console.error(`❌ 基线中缺少 ${file}，请执行 --update`);
     failed = true;
     continue;
   }
   const cur = actual[file];
+  let fileFailed = false;
   if (cur.lines + 0.001 < base.lines) {
     console.error(`❌ ${file} 行覆盖率下降：${base.lines}% → ${cur.lines}%`);
-    failed = true;
+    fileFailed = true;
   }
   if (cur.functions + 0.001 < base.functions) {
     console.error(`❌ ${file} 函数覆盖率下降：${base.functions}% → ${cur.functions}%`);
-    failed = true;
+    fileFailed = true;
   }
-  const allowed = new Set(base.uncoveredLines ?? []);
-  const newUncovered = cur.uncoveredLines.filter((line) => !allowed.has(line));
+  let newUncovered = [];
+  if (Array.isArray(base.uncoveredLineHashes)) {
+    const allowedCounts = new Map();
+    for (const hash of base.uncoveredLineHashes) {
+      allowedCounts.set(hash, (allowedCounts.get(hash) ?? 0) + 1);
+    }
+    const currentHashes = lineHashesFor(file, cur.uncoveredLines);
+    const seenCounts = new Map();
+    for (let index = 0; index < currentHashes.length; index += 1) {
+      const hash = currentHashes[index];
+      const count = (seenCounts.get(hash) ?? 0) + 1;
+      seenCounts.set(hash, count);
+      if (count > (allowedCounts.get(hash) ?? 0)) {
+        newUncovered.push(cur.uncoveredLines[index]);
+      }
+    }
+  } else {
+    const allowed = new Set(base.uncoveredLines ?? []);
+    newUncovered = cur.uncoveredLines.filter((line) => !allowed.has(line));
+  }
   if (newUncovered.length > 0) {
     console.error(`❌ ${file} 出现新的未覆盖行：${newUncovered.join(', ')}`);
-    failed = true;
+    fileFailed = true;
   }
-  if (!failed) {
+  if (fileFailed) {
+    failed = true;
+  } else {
     console.log(
       `✅ ${file}: lines ${cur.lines}% (baseline ${base.lines}%) / funcs ${cur.functions}% (baseline ${base.functions}%)`,
     );

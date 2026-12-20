@@ -80,72 +80,7 @@ import { Field, FieldLabel, FieldError } from '@lec-space/ui/field';
 import { validateAnnouncementLink } from './announcementLink';
 import { APP_CHANNELS, type AppChannelMeta, type ChannelKey } from './inboxChannels';
 import styles from './Inbox.module.css';
-
-const SOURCE_LABELS: Record<string, string> = {
-  'orbit-bot': '推送 Bot',
-  'lec-doc': '乐程云文档',
-  'lec-blog': '成员博客',
-  'lec-punch': '考勤打卡',
-  'lecpunch-api': '考勤打卡 API',
-  'lecpunch-web': '考勤打卡前端',
-  'lec-drive': '云盘素材',
-  'lec-oj': '在线判题',
-  'lec-oj-judge': '判题评测机',
-  'lec-sso': '统一身份',
-  'lec-website': '乐程官网',
-  'lec-orbit-server': 'Orbit 服务端',
-  orbit: 'Orbit 伴程',
-  'lec-orbit': 'Orbit 伴程',
-};
-
-function resolveSourceVisual(sourceApp: string): { icon: ReactNode; accentClass: string } {
-  const s = sourceApp.trim().toLowerCase();
-  if (s === 'lec-website' || s.includes('website')) {
-    return { icon: <Globe size={14} />, accentClass: 'iconWebsite' };
-  }
-  const chMeta = APP_CHANNELS.find((c) => c.id === normalizeSourceChannel(sourceApp));
-  return {
-    icon: chMeta?.icon ?? <Inbox size={13} />,
-    accentClass: chMeta?.accentClass ?? 'iconAll',
-  };
-}
-
-function normalizeSourceChannel(sourceApp: string): ChannelKey {
-  const s = sourceApp.trim().toLowerCase();
-  if (s === 'orbit-bot') return s;
-  if (s === 'lec-doc' || s.startsWith('lec-doc-') || s.startsWith('lecdoc')) return 'lec-doc';
-  if (s === 'lec-blog') return 'lec-blog';
-  if (s === 'lec-punch' || s.startsWith('lec-punch-') || s.startsWith('lecpunch')) return 'lec-punch';
-  if (s === 'lec-drive' || s.startsWith('lec-drive-') || s.startsWith('lecdrive')) return 'lec-drive';
-  if (s === 'lec-oj' || s.startsWith('lec-oj-') || s.startsWith('lecoj')) return 'lec-oj';
-  if (s === 'lec-sso' || s.startsWith('lec-sso-') || s.startsWith('lecsso')) return 'lec-sso';
-  if (s === 'orbit' || s.startsWith('lec-orbit')) return 'orbit';
-  return 'orbit';
-}
-
-const BOT_LEVEL_TONE: Record<'info' | 'success' | 'warning' | 'error', 'brand' | 'success' | 'warning' | 'danger'> = {
-  info: 'brand',
-  success: 'success',
-  warning: 'warning',
-  error: 'danger',
-};
-
-function BotMetadata({ item }: { item: OrbitNotificationItem }) {
-  if (item.sourceApp !== 'orbit-bot') return null;
-  const { botName, level, url } = parseBotPayload(item.payload);
-  return (
-    <div className={styles.botMeta}>
-      {botName && <Tag className={styles.botName} size="sm">{botName}</Tag>}
-      <Tag size="sm" tone={BOT_LEVEL_TONE[level]}>{level}</Tag>
-      {url && <Button size="sm" onClick={() => void getOrbitClient().system.openExternal(url)}>打开链接</Button>}
-    </div>
-  );
-}
-
-function sourceTagLabel(sourceApp: string): string {
-  return SOURCE_LABELS[sourceApp.trim().toLowerCase()] ?? sourceApp;
-}
-
+import { normalizeSourceChannel } from './inboxShared';
 
 export function useInboxContentPart1() {
   const auth = useOrbitStore((s) => s.auth);

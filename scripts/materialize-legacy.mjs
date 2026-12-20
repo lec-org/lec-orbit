@@ -24,10 +24,12 @@ const ref = refArg || process.env.LEGACY_REF || '24707b1';
 const MAPPINGS = [
   {
     src: 'server/src/modules/punch/punch-card-engine.ts',
+    freezeDeps: true,
     out: 'server/specs/differential/legacy/punch-card-engine.legacy.ts',
   },
   {
     src: 'server/src/modules/punch/punch-title-engine.ts',
+    freezeDeps: true,
     out: 'server/specs/differential/legacy/punch-title-engine.legacy.ts',
   },
   {
@@ -78,16 +80,19 @@ const MAPPINGS = [
   },
   {
     src: 'src/shared/punch.ts',
+    freezeDeps: true,
     out: 'test/differential/legacy/punchShared.legacy.ts',
     isolateDeps: true,
   },
   {
     src: 'src/shared/schedule.ts',
+    freezeDeps: true,
     out: 'test/differential/legacy/scheduleShared.legacy.ts',
     isolateDeps: true,
   },
   {
     src: 'src/shared/mailTemplates.ts',
+    freezeDeps: true,
     out: 'test/differential/legacy/mailTemplates.legacy.ts',
     isolateDeps: true,
   },
@@ -95,25 +100,132 @@ const MAPPINGS = [
 
 const legacyBasenames = new Map(
   MAPPINGS.map(({ src, out }) => [
-    src.replace(/\.ts$/, ''),
-    path.posix.basename(out).replace(/\.ts$/, ''),
+    src.replace(/\.tsx?$/, ''),
+    path.posix.basename(out).replace(/\.tsx?$/, ''),
   ]),
 );
+const mappedSourceStems = new Set(MAPPINGS.map(({ src }) => src.replace(/\.tsx?$/, '')));
 
-function rewriteImports(source, mapping) {
+const gitCache = new Map();
+function gitShow(ref, filePath) {
+  const key = `${ref}:${filePath}`;
+  if (gitCache.has(key)) return gitCache.get(key);
+  let value = null;
+  try {
+    value = execFileSync('git', ['show', key], {
+      cwd: root,
+      encoding: 'utf8',
+      maxBuffer: 50 * 1024 * 1024,
+      stdio: ['ignore', 'pipe', 'ignore'],
+    });
+  } catch {
+    value = null;
+  }
+  gitCache.set(key, value);
+  return value;
+}
+
+function resolveSourceFile(ref, fromFile, specifier) {
+  if (!specifier.startsWith('.')) return null;
+  const base = path.posix.normalize(path.posix.join(path.posix.dirname(fromFile), specifier));
+  const candidates = [];
+  if (/\.(tsx?|jsx?)$/.test(base)) {
+    candidates.push(base);
+    if (base.endsWith('.js')) {
+      candidates.push(base.replace(/\.js$/, '.ts'), base.replace(/\.js$/, '.tsx'));
+    }
+    if (base.endsWith('.jsx')) {
+      candidates.push(base.replace(/\.jsx$/, '.tsx'), base.replace(/\.jsx$/, '.ts'));
+    }
+  } else {
+    candidates.push(`${base}.ts`, `${base}.tsx`, `${base}.js`, `${base}/index.ts`, `${base}/index.tsx`);
+  }
+  for (const candidate of candidates) {
+    if (gitShow(ref, candidate) !== null) return candidate;
+  }
+  return null;
+}
+
+function collectRelativeSpecifiers(source) {
+  const specs = [];
+  const re = /(?:\bfrom\s+|\bimport\s*\(\s*|\bimport\s+)(['"])(\.[^'"]+)\1/g;
+  for (const match of source.matchAll(re)) specs.push(match[2]);
+  return [...new Set(specs)];
+}
+
+function collectFrozenDeps(ref, mapping) {
+  if (!mapping.freezeDeps) return [];
+  const result = [];
+  const seen = new Set(mapping.src ? [mapping.src] : []);
+  const queue = [];
+  const source = gitShow(ref, mapping.src);
+  if (source === null) return result;
+  for (const spec of collectRelativeSpecifiers(source)) {
+    const resolved = resolveSourceFile(ref, mapping.src, spec);
+    if (!resolved || seen.has(resolved)) continue;
+    const stem = resolved.replace(/\.tsx?$/, '');
+    if (mappedSourceStems.has(stem)) continue;
+    seen.add(resolved);
+    queue.push(resolved);
+  }
+  while (queue.length > 0) {
+    const dep = queue.shift();
+    result.push(dep);
+    const depSource = gitShow(ref, dep);
+    if (depSource === null) continue;
+    for (const spec of collectRelativeSpecifiers(depSource)) {
+      const resolved = resolveSourceFile(ref, dep, spec);
+      if (!resolved || seen.has(resolved)) continue;
+      const stem = resolved.replace(/\.tsx?$/, '');
+      if (mappedSourceStems.has(stem)) continue;
+      seen.add(resolved);
+      queue.push(resolved);
+    }
+  }
+  return result;
+}
+
+function frozenOutPath(mapping, depSrc) {
+  const legacyDir = path.posix.dirname(mapping.out);
+  return path.posix.join(legacyDir, 'deps', depSrc);
+}
+
+function relativeImportSpecifier(fromOutFile, targetOutFile, originalSpecifier) {
+  const targetNoExt = targetOutFile.replace(/\.(tsx?|jsx?)$/, '');
+  let relative = path.posix.relative(path.posix.dirname(fromOutFile), targetNoExt);
+  if (!relative.startsWith('.')) relative = './' + relative;
+  if (originalSpecifier.endsWith('.js')) return `${relative}.js`;
+  if (originalSpecifier.endsWith('.jsx')) return `${relative}.jsx`;
+  return relative;
+}
+
+function rewriteImports(source, mapping, frozenBySrc = new Map()) {
   const legacyDir = path.posix.dirname(mapping.out);
   const sourceDir = path.posix.dirname(mapping.src);
 
   return source.replace(
-    /(\bfrom\s+)(['"])(\.[^'"]+)\2/g,
+    /(\bfrom\s+|\bimport\s*\(\s*|\bimport\s+)(['"])(\.[^'"]+)\2/g,
     (match, prefix, quote, specifier) => {
+      const resolvedPath = resolveSourceFile(ref, mapping.src, specifier);
+      if (resolvedPath) {
+        const resolvedStem = resolvedPath.replace(/\.tsx?$/, '');
+        const frozenOut = frozenBySrc.get(resolvedPath);
+        if (frozenOut) {
+          return `${prefix}${quote}${relativeImportSpecifier(mapping.out, frozenOut, specifier)}${quote}`;
+        }
+        const mapped = mapping.isolateDeps ? undefined : legacyBasenames.get(resolvedStem);
+        if (mapped) {
+          return `${prefix}${quote}./${mapped}.js${quote}`;
+        }
+        const relative = relativeImportSpecifier(mapping.out, resolvedPath, specifier);
+        return `${prefix}${quote}${relative}${quote}`;
+      }
+      // Fallback for specifiers not resolvable at ref (e.g. generated assets/types).
       if (specifier.startsWith('./') || specifier.startsWith('../')) {
         const resolved = path.posix.normalize(path.posix.join(sourceDir, specifier));
         const stem = resolved.replace(/\.[^.\/]+$/, '');
         const mapped = mapping.isolateDeps ? undefined : legacyBasenames.get(stem);
-        if (mapped) {
-          return `${prefix}${quote}./${mapped}.js${quote}`;
-        }
+        if (mapped) return `${prefix}${quote}./${mapped}.js${quote}`;
         let relative = path.posix.relative(legacyDir, resolved);
         if (!relative.startsWith('.')) relative = './' + relative;
         return `${prefix}${quote}${relative}${quote}`;
@@ -125,13 +237,36 @@ function rewriteImports(source, mapping) {
 
 let failed = false;
 for (const mapping of MAPPINGS) {
-  const source = execFileSync('git', ['show', `${ref}:${mapping.src}`], {
-    cwd: root,
-    encoding: 'utf8',
-    maxBuffer: 50 * 1024 * 1024,
-  });
+  const source = gitShow(ref, mapping.src);
+  if (source === null) {
+    console.error(`❌ 无法读取基准提交文件：${ref}:${mapping.src}`);
+    process.exit(1);
+  }
+  const frozenDeps = collectFrozenDeps(ref, mapping);
+  const frozenBySrc = new Map(frozenDeps.map((dep) => [dep, frozenOutPath(mapping, dep)]));
+  for (const depSrc of frozenDeps) {
+    const depSource = gitShow(ref, depSrc);
+    const depOut = frozenOutPath(mapping, depSrc);
+    const depMapping = { src: depSrc, out: depOut, isolateDeps: true };
+    const header = `// AUTO-GENERATED from ${ref}:${depSrc} by scripts/materialize-legacy.mjs\n// 固定旧实现依赖（legacy oracle）；拆分验收通过后请删除本文件。\n`;
+    const transformedDep = header + rewriteImports(depSource, depMapping, frozenBySrc);
+    const depTargetPath = path.join(root, depOut);
+    mkdirSync(path.dirname(depTargetPath), { recursive: true });
+    if (checkMode) {
+      const existingDep = existsSync(depTargetPath) ? readFileSync(depTargetPath, 'utf8') : '';
+      if (existingDep !== transformedDep) {
+        console.error(`❌ legacy 依赖快照与 ${ref}:${depSrc} 不一致（禁止手改快照）：${depOut}`);
+        failed = true;
+      } else {
+        console.log(`✅ legacy 依赖快照校验通过：${depOut}`);
+      }
+    } else {
+      writeFileSync(depTargetPath, transformedDep, 'utf8');
+      console.log(`generated ${depOut} from ${ref}:${depSrc}`);
+    }
+  }
   const header = `// AUTO-GENERATED from ${ref}:${mapping.src} by scripts/materialize-legacy.mjs\n// 仅用于差分测试（legacy oracle）；拆分验收通过后请删除本文件。\n`;
-  const transformed = header + rewriteImports(source, mapping);
+  const transformed = header + rewriteImports(source, mapping, frozenBySrc);
   const targetPath = path.join(root, mapping.out);
   mkdirSync(path.dirname(targetPath), { recursive: true });
   if (checkMode) {
@@ -149,3 +284,4 @@ for (const mapping of MAPPINGS) {
 }
 
 if (checkMode && failed) process.exit(1);
+if (!checkMode && failed) process.exit(1);

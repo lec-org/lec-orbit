@@ -3,8 +3,7 @@ import { escapeHtml, renderSafeRichBodyHtml, RICH_HTML_BODY_RE, trySafeHttpUrl }
 import type { LiveRenderedMail, MailBannerTheme, MailTemplateDefinition, MailTemplateInfoRowDef } from './types';
 import { resolveMailBannerPaint } from './banner';
 import { DEFAULT_DISCLAIMER } from './systemTemplates';
-
-const MAIL_VARIABLE_PATTERN = /\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g;
+import { MAIL_VARIABLE_PATTERN } from './links';
 
 const FORBIDDEN_VAR_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 

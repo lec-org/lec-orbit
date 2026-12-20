@@ -1307,6 +1307,35 @@ describe('createFloatingDragController 渲染层行为回归', () => {
     expect(win.destroyed).toBe(true);
   });
 
+  it('初始官方悬浮球未启用时首次 setOfficialBallActive(false) 不提前同步可见性', () => {
+    const config: Record<string, unknown> = { floatingBallEnabled: true, theme: 'light' as const };
+    const configStore = {
+      get: () => config,
+      update: (patch: Record<string, unknown>) => {
+        Object.assign(config, patch);
+        return config;
+      },
+    };
+    const wm = new WindowManager(
+      configStore as never,
+      {} as never,
+      () => 'scope-test',
+      () => true,
+      '',
+      '',
+      {} as never,
+      { htmlPath: 'index.html' },
+    );
+    let syncCalls = 0;
+    const originalSync = wm.syncFloatingBallVisibility.bind(wm);
+    wm.syncFloatingBallVisibility = () => {
+      syncCalls += 1;
+      originalSync();
+    };
+    wm.setOfficialBallActive(false);
+    expect(syncCalls).toBe(0);
+  });
+
   it('换号清除旧考勤和健康计时，保留当日统计并等待新快照', () => {
     const { wm } = createFloatingWindowManager({ x: 300, y: 200 });
     wm.updateFloatingPunchSummary({

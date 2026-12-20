@@ -1,7 +1,7 @@
 // AUTO-GENERATED from 24707b1:src/shared/punch.ts by scripts/materialize-legacy.mjs
 // 仅用于差分测试（legacy oracle）；拆分验收通过后请删除本文件。
-import { CardActionKind, LedgerDirection, ManagedMemberState, PunchReceiptState } from '../../../src/shared/business-enums';
-import { AttendanceState, LedgerEntryState, NetworkEligibility, PunchMemberState, PunchRole, TeamEventState, WeeklyReportState } from '../../../src/shared/business-enums';
+import { CardActionKind, LedgerDirection, ManagedMemberState, PunchReceiptState } from './deps/src/shared/business-enums';
+import { AttendanceState, LedgerEntryState, NetworkEligibility, PunchMemberState, PunchRole, TeamEventState, WeeklyReportState } from './deps/src/shared/business-enums';
 /** LecPunch 业务领域契约（独立维护强类型，与旧 LecPunch 仓库锁文件解耦）。 */
 
 /** 单次打卡有效时长上限（5 小时，超过后系统判定无效）。 */
@@ -12,7 +12,7 @@ export const DEFAULT_WEEK_TARGET_SECONDS = 28 * 3600;
 
 export interface PunchUser {
   lecUserId?: string;
-  permissions?: import('./permissions').OrbitPermission[];
+  permissions?: import('./deps/src/shared/permissions').OrbitPermission[];
   id: string;
   username?: string;
   displayName?: string;

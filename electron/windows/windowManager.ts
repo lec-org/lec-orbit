@@ -142,6 +142,7 @@ export class WindowManager {
   hibernateTimer: NodeJS.Timeout | null = null;
   boundsSaveTimer: NodeJS.Timeout | null = null;
   isQuitting = false;
+  officialBallActive = false;
   recordingShortcut = false;
   onShortcutRecordingChanged?: (recording: boolean) => void;
   readonly docStateListeners = new Set<(state: DocViewState) => void>();

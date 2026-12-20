@@ -512,6 +512,39 @@ describe('GitHub Releases RustFS 懒回源缓存镜像', () => {
     harness.service.onModuleDestroy();
   });
 
+  it('非法重定向命中永久错误类，超过瞬态 5 分钟冷却后重复 list 仍不重新回源', async () => {
+    const harness = createMirrorHarness();
+    const author = makeUser('author-permanent', [OrbitPermission.MiniappReview]);
+    const fetchSpy = spyOn(globalThis, 'fetch').mockImplementation((async () => {
+      return new Response(null, {
+        status: 302,
+        headers: { location: 'http://127.0.0.1:9000/internal-secret' },
+      });
+    }) as unknown as typeof fetch);
+    restoreFns.push(() => fetchSpy.mockRestore());
+
+    await harness.service.importFromGitHub(author, {
+      bundleUrl: 'https://github.com/lec-org/redirect-loop/releases/download/v1.0.0/app.zip',
+      bundleSha256: sha256(Buffer.from('redirect-loop')),
+      channel: 'release',
+      manifest: makeManifest('redirect-loop', '1.0.0'),
+    });
+    await harness.waitForMirrors();
+    expect(fetchSpy.mock.calls.length).toBe(1);
+
+    // 推进 6 分钟：超过瞬态失败冷却（5 分钟），但仍在永久失败冷却（60 分钟）内。
+    const realNow = Date.now;
+    Date.now = () => realNow() + 6 * 60 * 1000;
+    try {
+      await harness.service.list(author, {});
+      await harness.waitForMirrors();
+    } finally {
+      Date.now = realNow;
+    }
+    expect(fetchSpy.mock.calls.length).toBe(1);
+    harness.service.onModuleDestroy();
+  });
+
   it('发布新版本并镜像后自动清理旧 gh-cache，保留 activeVersion 与最新版本，且不删共享 key', async () => {
     const harness = createMirrorHarness();
     const captain = makeUser('captain-1', [OrbitPermission.MiniappReview]);

@@ -1,7 +1,7 @@
 import { trySafeHttpUrl } from '../../../server/src/modules/mail/mail-rich-body.js';
 
 const HAS_MAIL_LINK_VAR_RE = /\{\{\s*[a-zA-Z0-9_]+\s*\}\}/;
-const MAIL_VARIABLE_PATTERN = /\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g;
+export const MAIL_VARIABLE_PATTERN = /\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g;
 const LEADING_MAIL_LINK_VAR_RE = /^\{\{\s*[a-zA-Z0-9_]+\s*\}\}/;
 
 export function isAbsoluteMailUrl(value: string): boolean {

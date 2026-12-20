@@ -37,6 +37,12 @@ import type {
 import type { ConfigStore } from '../../storage/configStore';
 import { isDeviceCredential, isDeviceId, type DeviceSessionRecord, type DeviceSessionStore } from '../../storage/deviceSessionStore';
 import type { SecretStore } from '../../storage/secretStore';
+import type { AccountRepo } from './account';
+import type { SessionRepo } from './session';
+import type { SignInBrowserRepo } from './signInBrowser';
+import type { SignInExperienceRepo } from './signInExperience';
+import type { StudioRepo } from './studio';
+import type { TokensRepo } from './tokens';
 
 export const ORBIT_SHARED_PARTITION = 'persist:lec-orbit';
 export const MEMORY_SHARED_PARTITION = 'lec-orbit';
@@ -200,8 +206,13 @@ export function cookieHeaderFromMap(jar: Map<string, ParsedSetCookie>): string {
 
 export const ORBIT_PERMISSION_SET = new Set<string>(Object.values(OrbitPermission));
 
-export interface AuthHost {
-  [key: string]: any;
+export interface AuthHost
+  extends SessionRepo,
+    TokensRepo,
+    SignInExperienceRepo,
+    SignInBrowserRepo,
+    AccountRepo,
+    StudioRepo {
   profile: AuthUserProfile | null;
   tokenCache: Map<TokenSlot, CachedToken>;
   sessionPermissions: {
@@ -231,6 +242,7 @@ export interface AuthHost {
   sharedSession: Session | null;
   cookieChain: Promise<unknown>;
   keepAliveTimer: NodeJS.Timeout | null;
+  pendingExternalCancel: (() => void) | null;
   resumeHandler: (() => void) | null;
   listeners: Set<(state: AuthState) => void>;
   readonly secrets: SecretStore;

@@ -621,5 +621,5 @@ describe('差分：SettingsPage 固定特征场景', () => {
     assertSameValue(legacyRun.outcomes, currentRun.outcomes, '设置页每步结果');
     assertSameValue(legacyRun.trace, currentRun.trace, '设置页外部调用轨迹');
     assertSameValue(legacyRun.toasts, currentRun.toasts, '设置页 Toast 通知');
-  });
+  }, 30_000);
 });

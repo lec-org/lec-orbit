@@ -352,7 +352,7 @@ export class MiniAppContainerManager {
       return inst;
     };
 
-    const officialCaller = (event: Electron.IpcMainInvokeEvent, appId: string, scope: import('../../src/shared/miniapp').MiniAppPermissionScope) => {
+    const officialCaller = (event: Electron.IpcMainInvokeEvent, appId: string, scope: import('../../../src/shared/miniapp').MiniAppPermissionScope) => {
       const inst = resolveCaller(event.sender.id);
       if (!this.currentUser() || !inst.overlayDispatch || inst.appId !== appId ||
           event.senderFrame !== event.sender.mainFrame || event.sender !== inst.view.webContents ||

@@ -38,7 +38,6 @@ import {
  * 拆分后的类定义 + 领域模块（./localDb/*）；对外 API 与行为保持完全兼容。
  */
 export class LocalDB implements CapsulePersistencePort {
-  [key: string]: any;
   db: SqliteDatabaseLike | null;
   diskBacked: boolean;
   /** 可重入写事务深度计数，支持批量导入外层单事务原子回滚。 */

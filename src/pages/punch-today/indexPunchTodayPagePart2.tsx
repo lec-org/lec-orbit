@@ -78,69 +78,8 @@ import { HomeWidgetContent, type HomeWidgetRenderContext } from './HomeWidgetCar
 import { HomeWidgetDrawer } from './HomeWidgetDrawer';
 import styles from './PunchToday.module.css';
 
-interface DragInteraction {
-  mode: 'move' | 'resize';
-  id: HomeWidgetId;
-  pointerId: number;
-  captureEl: HTMLElement | null;
-  startClientX: number;
-  startClientY: number;
-  startScrollTop: number;
-  cellWidth: number;
-  cellHeight: number;
-  deltaX: number;
-  deltaY: number;
-  origin: HomeWidgetPlacement;
-  preview: HomeWidgetPlacement;
-  valid: boolean;
-  /** 操作期间使用的有效行数，防止拖拽中途改变网格行高 */
-  rows: number;
-  baseItems: HomeWidgetPlacement[];
-}
-
-/** 跟随 Orbit 外观配置与系统深浅色解析当前生效主题，避免特效背景硬编码浅底。 */
-function useResolvedTheme(preference: 'system' | 'light' | 'dark'): 'light' | 'dark' {
-  const [systemDark, setSystemDark] = useState(
-    () => typeof window !== 'undefined' && window.matchMedia('(prefers-color-scheme: dark)').matches,
-  );
-
-  useEffect(() => {
-    const mq = window.matchMedia('(prefers-color-scheme: dark)');
-    const onChange = (e: MediaQueryListEvent) => setSystemDark(e.matches);
-    setSystemDark(mq.matches);
-    mq.addEventListener('change', onChange);
-    return () => mq.removeEventListener('change', onChange);
-  }, []);
-
-  if (preference === 'system') {
-    if (systemDark) {
-      return 'dark';
-    }
-    return 'light';
-  }
-  return preference;
-}
-
-function readStoredLayout(storageKey: string): HomeLayoutDocument {
-  try {
-    const raw = window.localStorage.getItem(storageKey);
-    if (!raw) return createDefaultHomeLayoutDocument();
-    const parsed = JSON.parse(raw) as unknown;
-    return sanitizeHomeLayoutDocument(parsed);
-  } catch {
-    return createDefaultHomeLayoutDocument();
-  }
-}
-
-function saveStoredLayout(storageKey: string, doc: HomeLayoutDocument): void {
-  try {
-    window.localStorage.setItem(storageKey, JSON.stringify(doc));
-  } catch {
-    // 忽略受限环境下的本地存储异常
-  }
-}
-
 import { usePunchTodayPagePart1 } from './indexPunchTodayPagePart1';
+import type { DragInteraction } from './punchTodayShared';
 
 export function usePunchTodayPagePart2(prev: ReturnType<typeof usePunchTodayPagePart1>) {
   const { auth, config, attendance, networkStatus, teamActive, frenzyActive, weeklyStats, cardGame, points, teamRanking, myTitles, toggleCheckInOut, refreshNetworkStatus, openTitleCabinet, updateConfig, setLoginModalOpen, setActiveTab, scheduleLoaded, scheduleLoading, scheduleLoadError, scheduleDetail, loadScheduleAll, calendarLoaded, calendarLoading, calendarLoadError, calendarEvents, studioEvents, calendarTasks, loadCalendarSnapshot, toggleCalendarTask, resolvedTheme, storageKey, storedLayout, setStoredLayout, editMode, setEditMode, drawerOpen, setDrawerOpen, editSnapshotRef, undoRevision, resetUndo, recordUndo, undo, handleCloseDrawer, boardRef, gridMetrics, setGridMetrics, commitLayout, handleEnterEditMode, handleCancelEditMode, handleFinishEditMode, schedulePreloadKeyRef, calendarPreloadKeyRef, calendarPreloadKey, handleRetrySchedule, handleRetryCalendar, editModeRef, resolvedLayout, dragState, setDragState, dragStateRef, nowMs, setNowMs, schedule, dutyMessage, setDuty, duty, busy, setBusy, punchPending, recheckingEnv, setRecheckingEnv, selectedMember, setSelectedMember, profileSeed, setProfileSeed, memberOpen, setMemberOpen, memberAnchor, setMemberAnchor, clockMs, summary, liveSessionSeconds, todayTotalSeconds, weekTargetSeconds, weekTotalSeconds, weekPercent, subject, handleRecheckEnvironment, handleTogglePunch, openMemberDetail, isDragging, gridMetricsRef, commitLayoutRef } = prev;

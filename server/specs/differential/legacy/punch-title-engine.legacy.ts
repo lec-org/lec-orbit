@@ -1,19 +1,19 @@
 // AUTO-GENERATED from 24707b1:server/src/modules/punch/punch-title-engine.ts by scripts/materialize-legacy.mjs
 // 仅用于差分测试（legacy oracle）；拆分验收通过后请删除本文件。
-import { CardAlignment } from '../../../src/common/business-enums.js';
-import { AttendanceState } from '../../../src/common/business-enums.js';
+import { CardAlignment } from './deps/server/src/common/business-enums.js';
+import { AttendanceState } from './deps/server/src/common/business-enums.js';
 /**
  * 称号系统纯计算引擎（零外部时区库依赖，严格按 Asia/Shanghai UTC+8 自然日与考核周评估全部 29 个称号）。
  * 覆盖原 LecPunch 11 个基础称号 + Orbit 18 个扩展称号（含课表联动与无课表分层兜底、长期持久化与显隐控制）。
  */
-import type { BusyScheduleSnapshot } from '../../../src/modules/calendar/entities/member-busy-snapshot.entity.js';
-import { comprehensiveDurationSeconds, weeklyGoalSeconds } from '../../../src/modules/punch/punch-shared.util.js';
+import type { BusyScheduleSnapshot } from './deps/server/src/modules/calendar/entities/member-busy-snapshot.entity.js';
+import { comprehensiveDurationSeconds, weeklyGoalSeconds } from './deps/server/src/modules/punch/punch-shared.util.js';
 import {
   TITLE_CATALOG,
   toMemberTitleBadge,
   type MemberTitleBadge,
   type TitleEvaluationItem,
-} from '../../../src/modules/punch/punch-title-catalog.js';
+} from './deps/server/src/modules/punch/punch-title-catalog.js';
 
 const SHANGHAI_OFFSET_MS = 8 * 3_600_000;
 const DAY_MS = 86_400_000;

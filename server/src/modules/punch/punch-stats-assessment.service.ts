@@ -65,8 +65,7 @@ import { addShanghaiDays } from './punch-title-engine.js';
 import { PunchTitlesService } from './punch-titles.service.js';
 import { PunchUsersService } from './punch-users.service.js';
 import { punchStatsAssessmentService_getAdminTeamWeeklyDurations, punchStatsAssessmentService_getTeamCurrentWeekRanking } from './punchStatsMethods.js';
-
-const OBSERVE_INTERVAL_MS = 60_000;
+import { OBSERVE_INTERVAL_MS } from './punchStatsShared.js';
 
 @Injectable()
 export class PunchStatsAssessmentService implements OnModuleInit, OnModuleDestroy {

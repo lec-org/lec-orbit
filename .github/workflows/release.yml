@@ -119,6 +119,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           path: apps/lec-orbit
+          fetch-depth: 0
       - name: 安装 Node 22 与 Bun
         uses: actions/setup-node@v4
         with:
@@ -150,9 +151,12 @@ jobs:
           bun install --frozen-lockfile || bun install
           bun run typecheck
           bun run test
+          createdb -h 127.0.0.1 -p "$POSTGRES_TEST_PORT" -U orbit_test orbit_coverage_test
+          ORBIT_TEST_POSTGRES_DSN="postgresql://orbit_test:orbit_test@127.0.0.1:$POSTGRES_TEST_PORT/orbit_coverage_test" \
+            DUTY_TEST_DB_URL="postgresql://orbit_test:orbit_test@127.0.0.1:$POSTGRES_TEST_PORT/orbit_coverage_test" \
+            bun run coverage:check
           bun run test:diff
           node ../scripts/materialize-legacy.mjs --check
-          bun run coverage:check
           bun run mutation:check
           bun run filesize:check
           bun run build

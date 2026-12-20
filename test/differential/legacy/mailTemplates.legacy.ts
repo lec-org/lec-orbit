@@ -1,8 +1,8 @@
 // AUTO-GENERATED from 24707b1:src/shared/mailTemplates.ts by scripts/materialize-legacy.mjs
 // 仅用于差分测试（legacy oracle）；拆分验收通过后请删除本文件。
-import { MailVariableKind } from '../../../src/shared/business-enums';
-import { escapeHtml, renderSafeRichBodyHtml, RICH_HTML_BODY_RE, trySafeHttpUrl } from '../../../server/src/modules/mail/mail-rich-body.js';
-import { RECIPIENT_NAME_VAR_KEYS, type BatchMappingMode } from '../../../src/shared/mailBatchParser';
+import { MailVariableKind } from './deps/src/shared/business-enums';
+import { escapeHtml, renderSafeRichBodyHtml, RICH_HTML_BODY_RE, trySafeHttpUrl } from './deps/server/src/modules/mail/mail-rich-body.js';
+import { RECIPIENT_NAME_VAR_KEYS, type BatchMappingMode } from './deps/src/shared/mailBatchParser';
 export { RECIPIENT_NAME_VAR_KEYS };
 /**
  * Orbit 邮件声明式模板引擎（前端零延迟实时预览 + 本地离线兜底，与 server/src/modules/mail/mail-templates.ts 同构）：

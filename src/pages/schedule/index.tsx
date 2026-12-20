@@ -96,13 +96,6 @@ import { ScheduleRightRail } from './ScheduleRightRail';
 import { SwpuImportDialog } from './SwpuImportDialog';
 import styles from './Schedule.module.css';
 
-const SLOT_ROW_HEIGHT = 56;
-
-interface RenderMeetingCard {
-  course: ScheduleCourseWithMeetings;
-  meeting: ScheduleMeeting;
-}
-
 import { useSchedulePagePart1 } from './indexSchedulePagePart1';
 import { useSchedulePagePart2 } from './indexSchedulePagePart2';
 import { useSchedulePagePart3 } from './indexSchedulePagePart3';

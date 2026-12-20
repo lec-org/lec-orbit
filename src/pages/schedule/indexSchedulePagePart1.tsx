@@ -96,14 +96,6 @@ import { ScheduleRightRail } from './ScheduleRightRail';
 import { SwpuImportDialog } from './SwpuImportDialog';
 import styles from './Schedule.module.css';
 
-const SLOT_ROW_HEIGHT = 56;
-
-interface RenderMeetingCard {
-  course: ScheduleCourseWithMeetings;
-  meeting: ScheduleMeeting;
-}
-
-
 export function useSchedulePagePart1() {
   const { confirm, dialog } = useScheduleConfirmation();
   const auth = useOrbitStore((s) => s.auth);

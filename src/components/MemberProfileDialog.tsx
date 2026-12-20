@@ -57,7 +57,7 @@ import styles from './MemberProfileDialog.module.css';
 
 /** 可从成员名录、本周排行榜或今日在岗伙伴任一卡片传入的定位种子。 */
 import { MemberProfileSeed, resolvePrimaryStudioRole, matchStudioMember, matchByMember, SmallSocialAvatar, MemberProfileDialogProps, computeNextHalfHourRange } from './memberProfileHelpers';
-export type { MemberProfileSeed } from './memberProfileHelpers';
+export type { MemberProfileSeed, MemberProfileDialogProps } from './memberProfileHelpers';
 export { resolvePrimaryStudioRole, matchStudioMember } from './memberProfileHelpers';
 
 export function MemberProfileDialog({ seed, onClose }: MemberProfileDialogProps): JSX.Element {

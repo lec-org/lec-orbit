@@ -66,9 +66,6 @@ import { PunchTitlesService } from './punch-titles.service.js';
 import { PunchUsersService } from './punch-users.service.js';
 import type { PunchStatsAssessmentService } from './punch-stats-assessment.service.js';
 
-const OBSERVE_INTERVAL_MS = 60_000;
-
-
 export async function punchStatsAssessmentService_getAdminTeamWeeklyDurations(this: PunchStatsAssessmentService, teamId: string, rawWeek?: string, enrollYear?: number) {
     if (rawWeek !== undefined && typeof rawWeek !== 'string') throw new BadRequestException('无效的周标识');
     const weekKey = parseIsoWeekToMondayKey(rawWeek);

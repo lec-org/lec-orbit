@@ -1136,6 +1136,8 @@ async function runScenario(kind: 'legacy' | 'current', seed: number) {
   world = resetWorld();
   const realNow = Date.now;
   const realRandom = Math.random;
+  const realPlatform = process.platform;
+  Object.defineProperty(process, 'platform', { value: 'darwin', configurable: true });
   let clock = 1_800_000_000_000;
   let rng = (seed >>> 0) || 0x9e3779b9;
   Date.now = () => {
@@ -1160,22 +1162,46 @@ async function runScenario(kind: 'legacy' | 'current', seed: number) {
     for (const step of buildSteps()) {
       outcomes.push(await captureStepAsync(() => step({ module })));
     }
+    const orbitRoot = path.resolve(import.meta.dir, '../..');
+    const testRoot = path.resolve(orbitRoot, 'test');
+    const pathTokens: Array<[string, string]> = [
+      [world.userDataDir, '<USERDATA>'],
+      [testRoot + path.sep, '<ROOT>/'],
+      [testRoot, '<ROOT>'],
+      [orbitRoot + path.sep, '<ROOT>/'],
+      [orbitRoot, '<ROOT>'],
+    ];
+    const normalizePaths = (value: unknown): unknown => {
+      if (typeof value === 'string') {
+        let out = value;
+        for (const [token, replacement] of pathTokens) {
+          if (!token) continue;
+          out = out.split(token).join(replacement);
+        }
+        return out;
+      }
+      if (Array.isArray(value)) return value.map(normalizePaths);
+      if (value && typeof value === 'object') {
+        const out: Record<string, unknown> = {};
+        for (const key of Object.keys(value as Record<string, unknown>)) {
+          out[key] = normalizePaths((value as Record<string, unknown>)[key]);
+        }
+        return out;
+      }
+      return value;
+    };
     return {
-      outcomes,
-      trace: JSON.parse(
-        JSON.stringify(normalizeValue(world.trace))
-          .split(world.userDataDir).join('<USERDATA>')
-          .split('/Users/apries/lec/lec-platform/apps/lec-orbit/test/').join('<ROOT>/')
-          .split('/Users/apries/lec/lec-platform/apps/lec-orbit/').join('<ROOT>/'),
-      ),
-      handlers: normalizeValue([...world.handlers.keys()].sort()),
-      clipboard: normalizeValue(world.clipboardText),
-      config: normalizeValue(world.config),
-      authState: normalizeValue(world.authState),
+      outcomes: normalizePaths(normalizeValue(outcomes)) as StepOutcome[],
+      trace: normalizePaths(normalizeValue(world.trace)),
+      handlers: normalizePaths(normalizeValue([...world.handlers.keys()].sort())),
+      clipboard: normalizePaths(normalizeValue(world.clipboardText)),
+      config: normalizePaths(normalizeValue(world.config)),
+      authState: normalizePaths(normalizeValue(world.authState)),
     };
   } finally {
     Date.now = realNow;
     Math.random = realRandom;
+    Object.defineProperty(process, 'platform', { value: realPlatform, configurable: true });
     fs.rmSync(world.userDataDir, { recursive: true, force: true });
   }
 }

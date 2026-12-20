@@ -1,6 +1,6 @@
 // AUTO-GENERATED from 24707b1:src/shared/schedule.ts by scripts/materialize-legacy.mjs
 // 仅用于差分测试（legacy oracle）；拆分验收通过后请删除本文件。
-import { TimetableSource } from '../../../src/shared/business-enums';
+import { TimetableSource } from './deps/src/shared/business-enums';
 /**
  * Orbit 课程表共享领域层（零 Electron/React 耦合，可供主进程、渲染进程与单元测试共用）：
  * - 定义时间表、多课表、聚合课程、排课时间段的 Zod Schema 与类型

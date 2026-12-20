@@ -69,6 +69,7 @@ import {
 } from './punch-title-engine.js';
 import { PunchUsersService } from './punch-users.service.js';
 import type { PunchTitlesService } from './punch-titles.service.js';
+import type { CardTitleDataBundle } from './punchTitlesShared.js';
 
 export {
   TITLE_BY_ID,
@@ -88,34 +89,6 @@ export {
   type TitleDefinition,
   type TitleEvaluationItem,
 };
-
-const TEAM_CACHE_TTL_MS = 30_000;
-
-interface CachedTeamTitles {
-  computedAt: number;
-  weekKey: string;
-  byUserId: Map<string, MemberTitleEvaluation>;
-}
-
-const EquipTitleSchema = z.object({
-  titleId: z.string().trim().nullable().optional(),
-});
-
-const ToggleTitleVisibilitySchema = z.object({
-  titleId: z.string().trim().min(1),
-  hidden: z.boolean(),
-});
-
-interface CardTitleDataBundle {
-  currentWeekCardInteractions: TitleEngineCardInteraction[];
-  gambleEventsByUser: Map<string, TitleEngineGambleEvent[]>;
-  angelDevilEventsByUser: Map<string, TitleEngineAngelDevilEvent[]>;
-  ssrPityUsers: Set<string>;
-  ssrPityReceiptKeysByUser: Map<string, string[]>;
-  discoveredCardCountByUser: Map<string, number>;
-  entertainmentByUserWeek: Map<string, number>;
-}
-
 
 export async function punchTitlesService_loadCardTitleDataBundle(this: PunchTitlesService, teamId: string, members: PunchUserEntity[], weekKeys: string[], currentWeekStartMs: number): Promise<CardTitleDataBundle> {
     const currentWeekStartIso = new Date(currentWeekStartMs).toISOString();

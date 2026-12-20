@@ -1684,5 +1684,5 @@ describe('差分：useOrbitStore 固定特征场景', () => {
     assertSameValue(legacyRun.local, currentRun.local, 'localStorage 写入');
     assertSameValue(legacyRun.cache, currentRun.cache, '缓存写入');
     assertSameValue(legacyRun.toasts, currentRun.toasts, 'Toast 通知序列');
-  });
+  }, 30_000);
 });

@@ -92,6 +92,7 @@ export class AuthService {
   sharedSession: Session | null = null;
   cookieChain: Promise<unknown> = Promise.resolve();
   keepAliveTimer: NodeJS.Timeout | null = null;
+  pendingExternalCancel: (() => void) | null = null;
   resumeHandler: (() => void) | null = null;
   readonly listeners = new Set<(state: AuthState) => void>();
 

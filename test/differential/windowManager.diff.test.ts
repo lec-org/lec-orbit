@@ -480,18 +480,18 @@ function buildSteps(): Array<(ctx: ScenarioContext) => unknown> {
       return docStates.length;
     },
     ({ wm }) => wm.getDocState(),
-    ({ wm, ctx }) => {
+    ({ wm, docStates }) => {
       wm.updateDocPageContext({ pageSlug: 'AbC123xYz9', pageTitle: '测试文档' } as never);
-      return ctx.docStates.length;
+      return docStates.length;
     },
-    ({ wm, ctx }) => {
+    ({ wm, docStates }) => {
       wm.reportDocEditorState(true);
       wm.reportDocOverlay(true);
       wm.setOverlayVisible(true);
       wm.reportDocEditorState(false);
       wm.reportDocOverlay(false);
       wm.setOverlayVisible(false);
-      return ctx.docStates.length;
+      return docStates.length;
     },
     ({ wm }) => {
       const win = world.windows[0];
@@ -695,6 +695,8 @@ function runScenario(Engine: any, seed: number) {
     const realNow = Date.now;
     const realRandom = Math.random;
     const realUuid = crypto.randomUUID;
+    const realPlatform = process.platform;
+    Object.defineProperty(process, 'platform', { value: 'darwin', configurable: true });
     let clock = 1_800_000_000_000;
     let rng = (seed >>> 0) || 0x9e3779b9;
     let uuidCounter = 0;
@@ -736,6 +738,7 @@ function runScenario(Engine: any, seed: number) {
       Date.now = realNow;
       Math.random = realRandom;
       (crypto as any).randomUUID = realUuid;
+      Object.defineProperty(process, 'platform', { value: realPlatform, configurable: true });
     }
     return {
       outcomes,
@@ -752,6 +755,10 @@ describe('差分：WindowManager 固定特征场景', () => {
   it('主窗/主题/文档状态/授权浮窗/桌宠/悬浮球/文档视图生命周期结果与调用轨迹一致', () => {
     const legacyRun = runScenario(LegacyWindowManager, 20261220);
     const currentRun = runScenario(CurrentWindowManager, 20261220);
+    const failedIndex = legacyRun.outcomes.findIndex((outcome) => outcome.status === 'error');
+    if (failedIndex >= 0) {
+      throw new Error(`WindowManager 差分场景第 ${failedIndex + 1} 步执行失败：${JSON.stringify(legacyRun.outcomes[failedIndex])}`);
+    }
     assertSameValue(legacyRun.outcomes, currentRun.outcomes, 'WindowManager 每步结果');
     assertSameValue(legacyRun.docStates, currentRun.docStates, 'WindowManager 文档状态事件');
     assertSameValue(legacyRun.config, currentRun.config, 'WindowManager 配置写入');

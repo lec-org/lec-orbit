@@ -8,7 +8,7 @@ export const DEFAULT_BASE_COLS = 6;
 export const DEFAULT_BASE_ROWS = 4;
 
 /** 目标单元基准宽（px）与行高夹紧区间：保证在窄窗/标准窗/超宽屏下每格比例都精致稳定。 */
-const TARGET_CELL_WIDTH = 152;
-const MIN_CELL_HEIGHT = 122;
-const MAX_CELL_HEIGHT = 148;
-const CELL_ASPECT_RATIO = 0.86;
+export const TARGET_CELL_WIDTH = 152;
+export const MIN_CELL_HEIGHT = 122;
+export const MAX_CELL_HEIGHT = 148;
+export const CELL_ASPECT_RATIO = 0.86;

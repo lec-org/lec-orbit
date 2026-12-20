@@ -4,10 +4,14 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const source = (path: string) => readFileSync(new URL(`../src/pages/${path}`, import.meta.url), 'utf8');
+const readCssWithImports = (fullPath: string): string => {
+  const text = readFileSync(fullPath, 'utf8');
+  return text.replace(/@import\s+['"]([^'"]+)['"]\s*;/g, (_match, rel: string) =>
+    readCssWithImports(resolve(dirname(fullPath), rel)));
+};
 const cssSource = (path: string): string => {
   const full = fileURLToPath(new URL(`../src/pages/${path}`, import.meta.url));
-  const text = readFileSync(full, 'utf8');
-  return text.replace(/@import\s+['"]([^'"]+)['"]\s*;/g, (_match, rel: string) => cssSource(resolve(dirname(full), rel).replace(resolve(fileURLToPath(new URL('../src/pages/', import.meta.url))).replace(/\/$/, '') + '/', '')));
+  return readCssWithImports(full);
 };
 
 test('小组件抽屉挂在整窗，仅非 macOS 强制预留标题栏行', () => {
