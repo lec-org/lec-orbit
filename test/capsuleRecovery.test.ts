@@ -60,7 +60,7 @@ function workspace(manager: CapsuleManager, clock?: ReturnType<typeof capsuleClo
   const health = new CapsuleHealth(manager, clock);
   const wm = new WindowManager({ get: () => ({ docHibernateMinutes: 15 }) } as never,
     { recordDocVisit() {} } as never, () => '甲', () => false, '', '', host, { htmlPath: '' }, undefined,
-    { getSharedSession: () => ({} as never), canAutoBridgeDocSignIn: () => false }, undefined, manager, health);
+    { getSharedSession: () => ({} as never), canAutoBridgeDocSignIn: () => false }, manager, health);
   Object.assign(wm, { mainWindow: {
     isDestroyed: () => false, isMinimized: () => false, isVisible: () => true,
     contentView: { children: [], addChildView() {}, removeChildView() {} },

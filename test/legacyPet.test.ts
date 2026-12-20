@@ -35,8 +35,15 @@ test('reads only the selected sprite and never changes the legacy copy', () => {
   expect(() => readLegacyPet(dir, { ...config, desktopPetPackId: 'orbit-default' })).toThrow();
 });
 
-test('rejects mismatched IDs, scripts, traversal and junctions', () => {
-  for (const patch of [{ id: 'other' }, { type: 'sandbox' }, { entry: 'app.js' }, { states: { idle: '../momo/images/a.png' } }]) {
+test('无 HTML 入口的旧版沙箱包沿用图片回退，不授予脚本能力', () => {
+  write({ type: 'sandbox' });
+  expect(readLegacyPet(dir, config).states.idle).toEqual(new Uint8Array(png));
+  expect(readLegacyPet(dir, config).imageOnly).toBeUndefined();
+  expect(() => snapshotPetScript(dir, 'momo')).toThrow();
+});
+
+test('rejects mismatched IDs, invalid entries, traversal and junctions', () => {
+  for (const patch of [{ id: 'other' }, { type: 'sandbox', entry: 'app.js' }, { entry: 'app.js' }, { states: { idle: '../momo/images/a.png' } }]) {
     write(patch);
     expect(() => readLegacyPet(dir, config)).toThrow();
   }

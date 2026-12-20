@@ -37,7 +37,7 @@ export function readLegacyPet(userDataDir: string, config: OrbitConfig): LegacyP
     throw Error('旧版皮肤不存在或清单无效');
   }
   const script = manifest.type === 'sandbox' && !!manifest.entry && /\.html$/i.test(manifest.entry);
-  if (manifest.id !== id || (!script && (manifest.type !== 'sprite' || manifest.entry !== undefined))) {
+  if (manifest.id !== id || (manifest.entry !== undefined && !script)) {
     throw Error('仅支持与旧版选择一致的图片包');
   }
   const states: LegacyPet['states'] = {};

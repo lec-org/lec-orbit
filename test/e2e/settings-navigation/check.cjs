@@ -111,8 +111,8 @@ app.whenReady().then(async () => {
   const groups = [
     ['account', '账号与安全', ['更换头像', '修改密码', '第三方账号绑定', '账户安全中心']],
     ['appearance', '外观与桌面', ['界面主题', '跟随系统', '窗口底板', '底板流动效果', '程序坞（Dock）', '图标大小', '悬停放大', '狂热打卡符文火焰', '开机自动启动', '最小化到托盘']],
-    ['reminders', '悬浮球与提醒', ['桌面打卡悬浮球', '饮水提醒', '久坐提醒', '每日饮水目标', '专注日程提醒']],
-    ['pet', '桌宠与推送 Bot', ['启用桌宠', '投喂小饼干（2 乐币）', '导入形象包', '新建 Bot', '推送 Bot']],
+    ['reminders', '悬浮球与提醒', ['官方悬浮球小程序', '专注日程提醒']],
+    ['pet', '桌宠与推送 Bot', ['官方桌宠小程序', '桌宠成长档案', '投喂小饼干（2 乐币）', '新建 Bot', '推送 Bot']],
     ['storage', '快捷键与存储', ['全局快捷键', '清理缓存', '更新日志', '检查更新']],
   ];
   await wait(`shown('account') && !!btn('账户安全中心')`);
@@ -163,7 +163,7 @@ app.whenReady().then(async () => {
     assert.equal(await js(`!!document.querySelector('[role="dialog"]')`), true);
     if (target === 'pet') {
       await capture('contributor');
-      await js(`fixture.navigate('settings')`);
+      await js(`fixture.navigate('pet')`);
     } else {
       await js(`btn('管理账号绑定').click()`);
     }
@@ -175,11 +175,11 @@ app.whenReady().then(async () => {
   console.log('PASS nested contributor profile → pet / account → storage without lingering or reopened dialogs');
   await js(`panel().querySelector('[aria-label="设置呼出/隐藏主界面快捷键"]').click()`);
   await wait(`fixture.recording.at(-1) === true`);
-  await js(`fixture.navigate('settings')`);
+  await js(`fixture.navigate('pet')`);
   await wait(`shown('pet') && fixture.recording.at(-1) === false`);
   await js(`fill(bot(), '待完成的助手'); choose('appearance')`);
   await wait(`shown('appearance')`);
-  await js(`fixture.navigate('settings')`);
+  await js(`fixture.navigate('pet')`);
   await wait(`shown('pet') && bot()?.value === '待完成的助手' && !btn('新建 Bot').disabled`);
   await js(`btn('新建 Bot').click()`);
   await wait(`typeof fixture.finishBot === 'function'`);
@@ -235,7 +235,7 @@ app.whenReady().then(async () => {
   await wait(`document.body.innerText.includes('TEST-E')`);
   await js(`fixture.denied = true; btn('刷新列表').click()`);
   await wait(`fixture.invites.length === 4 && ${noInvite}`);
-  await js(`fixture.navigate('settings')`);
+  await js(`fixture.navigate('pet')`);
   await wait(`shown('pet')`);
   assert.deepEqual(errors, []);
   console.log('PASS settings → members: role guard, actual refusal, authorized disclosure, subject isolation and loss of permission');

@@ -1,19 +1,90 @@
-.row {
-  grid-column: 1 / -1;
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.hero {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
-  padding: 14px;
-  margin-block-end: 12px;
-  border: 1px solid var(--lg-border);
-  border-radius: 14px;
-  color: var(--lg-fg);
-  font-size: 14px;
+  gap: 14px;
+  min-width: 0;
 }
-.details { flex: 1 1 190px; min-width: 0; overflow-wrap: anywhere; }
-.details > div { margin-top: 4px; color: var(--lg-fg-muted); font-size: 13px; line-height: 1.5; }
-.actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+
+.emblem {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--lg-brand) 22%, var(--lg-border));
+  background: color-mix(in srgb, var(--lg-brand) 10%, var(--lg-surface));
+  color: var(--lg-brand);
+}
+
+.emblem[data-app='orbit-floating-ball'] {
+  border-color: color-mix(in srgb, #10b981 26%, var(--lg-border));
+  background: color-mix(in srgb, #10b981 11%, var(--lg-surface));
+  color: #059669;
+}
+
+:global([data-theme='dark']) .emblem[data-app='orbit-floating-ball'] {
+  color: #34d399;
+}
+
+.details {
+  flex: 1 1 220px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
+
+.titleRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.title {
+  font-size: 15px;
+  font-weight: 640;
+  letter-spacing: -0.01em;
+  color: var(--lg-fg);
+}
+
+.desc {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--lg-fg-muted);
+}
+
+.meta {
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--lg-fg-muted);
+}
+
+.meta:empty {
+  display: none;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 @media (pointer: coarse) {
-  .actions button { min-height: 44px; }
+  .actions button {
+    min-height: 44px;
+  }
 }

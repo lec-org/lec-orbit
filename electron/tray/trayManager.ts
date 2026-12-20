@@ -14,22 +14,15 @@ export class TrayManager {
     statusLabel: '未打卡',
   };
 
-  private floatingBallEnabled = true;
 
   constructor(
     private readonly handlers: {
       onShowMain: () => void;
       onQuickPunch: () => void;
-      onToggleFloatingBall: () => void;
       onManageOverlay: (section: 'pet' | 'reminders') => void;
       onQuit: () => void;
     },
   ) {}
-
-  setFloatingBallEnabled(enabled: boolean): void {
-    this.floatingBallEnabled = enabled;
-    this.rebuildMenu();
-  }
 
   init(appIconPath?: string): void {
     let icon = nativeImage.createFromBuffer(Buffer.from(TRAY_RING_PNG, 'base64'), { scaleFactor: 2 });
@@ -73,10 +66,6 @@ export class TrayManager {
         click: () => {
           this.handlers.onQuickPunch();
         },
-      },
-      {
-        label: this.floatingBallEnabled ? '隐藏内置悬浮球' : '显示内置悬浮球',
-        click: () => this.handlers.onToggleFloatingBall(),
       },
       { type: 'separator' },
       { label: '管理官方桌宠…', click: () => this.handlers.onManageOverlay('pet') },

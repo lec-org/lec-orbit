@@ -57,11 +57,12 @@ window.orbit = {
       return { ...useOrbitStore.getState().config, ...patch };
     },
   },
-  pet: {
-    ...client.pet,
-    onNavigateMain: callback => { fixture.navigate = callback; return () => { delete fixture.navigate; }; },
+  hub: {
+    ...client.hub,
+    onManageOverlay: callback => { fixture.navigate = callback; return () => { delete fixture.navigate; }; },
   },
 };
+orbitServerApi.getMiniApp = async () => { throw new Error('offline fixture'); };
 orbitServerApi.listBotTokens = async () => { fixture.botReads++; return { items: [] }; };
 orbitServerApi.createBotToken = () => new Promise(resolve => {
   fixture.finishBot = () => resolve({ rawToken: 'fixture-once-only' });

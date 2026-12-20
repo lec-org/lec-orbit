@@ -6,7 +6,6 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { overlayPartition, MiniAppContainerManager, registerMiniAppProtocolScheme } from '../../electron/miniapp/containerManager';
 import { OrbitAppManifestSchema } from '../../src/shared/miniapp';
-import { checkFloatingHandoff } from './floating-handoff';
 
 const dir = process.env.ORBIT_OVERLAY_TEST_DIR;
 if (!dir || !process.env.ORBIT_TEST_ROOT || !process.env.ORBIT_TEST_PRELOAD) throw new Error('Missing isolated test paths');
@@ -19,11 +18,9 @@ const finish = (message: string, code: number) => {
   app.exit(code);
 };
 setTimeout(() => finish('Timeout', 1), 12000);
-const handoff = process.env.ORBIT_TEST_APP === 'floating-handoff';
-// Only the standalone app tests deliberately close every window between launches.
-if (!handoff) app.on('window-all-closed', () => {});
+app.on('window-all-closed', () => {});
 app.whenReady().then(async () => {
-  const floating = handoff || process.env.ORBIT_TEST_APP === 'floating-ball';
+  const floating = process.env.ORBIT_TEST_APP === 'floating-ball';
   const appId = floating ? 'orbit-floating-ball' : 'orbit-desktop-pet';
   const installDir = join(dist, appId.slice(6));
   const manifest = OrbitAppManifestSchema.parse(JSON.parse(readFileSync(join(installDir, 'orbit.manifest.json'), 'utf8')));
@@ -105,11 +102,6 @@ app.whenReady().then(async () => {
       foods: [{ id: 'snack', name: '能量小饼干', costCoins: 1 }, { id: 'bento', name: '便当', costCoins: 5 },
         { id: 'feast', name: '豪华大餐', costCoins: 10 }], reaction: { speech: 'Yum', foodId: 'snack', action } });
   };
-  if (handoff) {
-    app.once('before-quit', () => finish('Orbit quit during floating handoff', 1));
-    await checkFloatingHandoff(manager, dir);
-    return finish('PASS Electron ' + process.versions.electron + ' floating handoff', 0);
-  }
   await manager.launch({ appId });
   const win = BrowserWindow.getAllWindows()[0];
   const wc = (win.contentView.children[0] as Electron.WebContentsView).webContents;
@@ -175,7 +167,6 @@ app.whenReady().then(async () => {
     await until('document.getElementById("left").getAttribute("d") && document.getElementById("right").getAttribute("d")');
     await until('document.querySelector("#foods button") !== null');
     const note = { title: '新消息', bubbleText: '<b>第一条</b>', url: 'https://example.org/' };
-    assert(manager.hasOfficialPetBubbles());
     assert(!manager.deliverBotMessage(note));
     await run('document.querySelector("#bot").click()');
     await until('document.querySelector("#bot").ariaPressed === "true"');
@@ -242,10 +233,17 @@ app.whenReady().then(async () => {
     await until('!document.querySelector("#pet-packs fieldset").disabled');
     await run('document.querySelector("#legacy").click()');
     await until('document.querySelector("#pet-packs select").value === "legacy"');
+    let runtimeChanges = 0;
+    const unsubscribeRuntime = manager.onRuntimeChanged(() => { runtimeChanges++; });
     await run(`window.addEventListener('message', e => {
       if (e.source === document.querySelector('#pet-script-frame')?.contentWindow && e.data === 'isolated-animation') window.isolated = true;
     });document.querySelector('#pet-script').click()`);
     await until('window.isolated === true');
+    unsubscribeRuntime();
+    assert.equal(runtimeChanges, 0, '脚本子帧加载不应触发宿主窗口重新同步');
+    assert(manager.deliverBotMessage({ title: '脚本运行期间仍可接收消息' }));
+    await until('!document.querySelector("#bubble").hidden');
+    await run('document.querySelector("#bubble").click()');
     await run('document.querySelector("#pet-script").click()');
     await until('!document.querySelector("#pet-script-frame")');
     await run('document.querySelector("#legacy").click()');
@@ -451,15 +449,13 @@ app.whenReady().then(async () => {
   manager.closeOverlays();
   assert(win.isDestroyed());
   if (!floating) {
-    assert(!manager.hasOfficialPetBubbles());
     // Older packages can feed the pet but never declared the message capability.
     manifest.permissions.scopes = manifest.permissions.scopes.filter(scope => scope !== 'events.bot');
     await manager.launch({ appId });
     const legacy = (BrowserWindow.getAllWindows()[0].contentView.children[0] as Electron.WebContentsView).webContents;
     if (legacy.isLoading()) await new Promise(resolve => legacy.once('did-stop-loading', resolve));
     assert.equal(manager.getRuntimeSnapshot().apps[0].loading, false);
-    assert(!manager.hasOfficialPetBubbles());
-    assert(!manager.deliverBotMessage({ title: '交给内置桌宠' }));
+    assert(!manager.deliverBotMessage({ title: '桌宠未订阅' }));
     manager.closeOverlays();
   }
   finish('PASS Electron ' + process.versions.electron + ' ' + appId, 0);
