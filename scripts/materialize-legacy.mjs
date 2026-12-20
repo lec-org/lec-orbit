@@ -42,6 +42,10 @@ const MAPPINGS = [
     src: 'electron/auth/authService.ts',
     out: 'test/differential/legacy/authService.legacy.ts',
   },
+  {
+    src: 'electron/miniapp/containerManager.ts',
+    out: 'test/differential/legacy/containerManager.legacy.ts',
+  },
 ];
 
 const legacyBasenames = new Map(

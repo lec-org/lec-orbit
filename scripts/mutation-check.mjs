@@ -37,6 +37,11 @@ const AUTH_TOKENS = 'electron/auth/authService/tokens.ts';
 const AUTH_SESSION = 'electron/auth/authService/session.ts';
 const AUTH_ACCOUNT = 'electron/auth/authService/account.ts';
 const AUTH_STUDIO = 'electron/auth/authService/studio.ts';
+const CM_TYPES = 'electron/miniapp/containerManager/types.ts';
+const CM_RUNTIME = 'electron/miniapp/containerManager/runtime.ts';
+const CM_MOUNT = 'electron/miniapp/containerManager/mount.ts';
+const CM_CORE = 'electron/miniapp/containerManager/sdk/core.ts';
+const CM_MULTI = 'electron/miniapp/containerManager/sdk/multiplayer.ts';
 
 const mutations = [
   // punch-card-engine
@@ -82,6 +87,11 @@ const mutations = [
   { runner: 'root', testFile: 'test/differential/authService.diff.test.ts', file: AUTH_SESSION, label: 'getState isStudioMember 恒为 false', find: 'const isStudioMember = orgs.includes(cfg.ssoOrganizationId);', replace: 'const isStudioMember = false;' },
   { runner: 'root', testFile: 'test/differential/authService.diff.test.ts', file: AUTH_ACCOUNT, label: 'patchAvatarUrl 写死错误头像', find: "avatar: avatarUrl ?? undefined,", replace: "avatar: 'https://wrong.test/a.png'," },
   { runner: 'root', testFile: 'test/differential/authService.diff.test.ts', file: AUTH_STUDIO, label: 'listStudioMembers 跳过 Orbit 实时花名册', find: 'if (orbitRes.ok && orbitRes.items.length > 0) {', replace: 'if (orbitRes.ok && orbitRes.items.length > 9999) {' },
+  { runner: 'root', testFile: 'test/differential/containerManager.diff.test.ts', file: CM_TYPES, label: 'isLocalhostDevUrl 恒为 false', find: "return u.hostname === 'localhost' || u.hostname === '127.0.0.1' || u.hostname === '[::1]';", replace: 'return false;' },
+  { runner: 'root', testFile: 'test/differential/containerManager.diff.test.ts', file: CM_RUNTIME, label: 'toState loading 恒为 false', find: 'loading: inst.loading,', replace: 'loading: false,' },
+  { runner: 'root', testFile: 'test/differential/containerManager.diff.test.ts', file: CM_MOUNT, label: 'switchMode 不更新 mode', find: 'inst.mode = nextMode;', replace: 'inst.mode = prevMode;' },
+  { runner: 'root', testFile: 'test/differential/containerManager.diff.test.ts', file: CM_CORE, label: 'env:getInfo 返回错误 appId', find: 'appId: inst.appId,', replace: "appId: 'wrong-app'," },
+  { runner: 'root', testFile: 'test/differential/containerManager.diff.test.ts', file: CM_MULTI, label: 'storage:set 拒绝所有存档', find: "Buffer.byteLength(serialized, 'utf8') > 64 * 1024", replace: "Buffer.byteLength(serialized, 'utf8') > 0" },
 ];
 
 const cache = new Map();

@@ -70,6 +70,17 @@ const targetFiles = [
   'electron/auth/authService/studio.ts',
   'electron/auth/authService/tokens.ts',
   'electron/auth/authService/types.ts',
+  'electron/miniapp/containerManager.ts',
+  'electron/miniapp/containerManager/launch.ts',
+  'electron/miniapp/containerManager/lifecycle.ts',
+  'electron/miniapp/containerManager/mount.ts',
+  'electron/miniapp/containerManager/runtime.ts',
+  'electron/miniapp/containerManager/types.ts',
+  'electron/miniapp/containerManager/sdk/cloudRealtime.ts',
+  'electron/miniapp/containerManager/sdk/core.ts',
+  'electron/miniapp/containerManager/sdk/economy.ts',
+  'electron/miniapp/containerManager/sdk/index.ts',
+  'electron/miniapp/containerManager/sdk/multiplayer.ts',
 ];
 
 function parseCoverageTable(stdout) {

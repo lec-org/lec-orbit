@@ -1,7 +1,7 @@
 {
   "note": "由 node scripts/mutation-check.mjs 生成的变异测试基线；所有变异必须被差分测试杀死。",
-  "total": 40,
-  "killed": 40,
+  "total": 45,
+  "killed": 45,
   "survived": [],
   "results": [
     {
@@ -202,6 +202,31 @@
     {
       "file": "electron/auth/authService/studio.ts",
       "label": "listStudioMembers 跳过 Orbit 实时花名册",
+      "killed": true
+    },
+    {
+      "file": "electron/miniapp/containerManager/types.ts",
+      "label": "isLocalhostDevUrl 恒为 false",
+      "killed": true
+    },
+    {
+      "file": "electron/miniapp/containerManager/runtime.ts",
+      "label": "toState loading 恒为 false",
+      "killed": true
+    },
+    {
+      "file": "electron/miniapp/containerManager/mount.ts",
+      "label": "switchMode 不更新 mode",
+      "killed": true
+    },
+    {
+      "file": "electron/miniapp/containerManager/sdk/core.ts",
+      "label": "env:getInfo 返回错误 appId",
+      "killed": true
+    },
+    {
+      "file": "electron/miniapp/containerManager/sdk/multiplayer.ts",
+      "label": "storage:set 拒绝所有存档",
       "killed": true
     }
   ]

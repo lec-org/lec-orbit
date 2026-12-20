@@ -49,6 +49,7 @@ node scripts/materialize-legacy.mjs --check    # 只校验不写入
 | `test/differential/localDb.diff.test.ts`（根目录） | LocalDB 旧实现 vs 新实现：完整 API 固定序列（缓存/草稿/文档访问/小程序/胶囊/多课表/课程/西柚与分享导入/日历分类/事件/任务/订阅/导入/清理）；`:memory:` 与打开失败内存回退；v6 doc_recents 迁移 fixture；25 组 fast-check 随机操作序列；每步结果 + SQLite schema/rows 全量对比 + 生成器覆盖自检 |
 | `test/differential/windowManager.diff.test.ts`（根目录） | WindowManager 旧实现 vs 新实现：mock Electron 环境下的主窗/主题/文档状态与事件桥/授权浮窗/桌宠/悬浮球/文档视图生命周期固定序列；对比每步返回值、文档状态事件、配置写入与 Electron/依赖调用轨迹 |
 | `test/differential/authService.diff.test.ts`（根目录） | AuthService 旧实现 vs 新实现：脚本化 fetch/electron/secrets/deviceStore，覆盖状态与令牌刷新、审批、头像/改密、社交连接、工作室成员与邀请码、登出流程；对比每步结果、网络请求、调用轨迹与状态事件 |
+| `test/differential/containerManager.diff.test.ts`（根目录） | MiniAppContainerManager 旧实现 vs 新实现：mock Electron + 假 packageManager/localDb，覆盖运行时快照/主题布局、launchDevUrl/launchLocalDir/launch installed/overlay、模式切换、SDK IPC handlers、导航隔离、悬浮窗与关闭清理；对比每步结果、调用轨迹与运行时快照 |
 
 覆盖率现状（`bun test specs/ --coverage`）：
 

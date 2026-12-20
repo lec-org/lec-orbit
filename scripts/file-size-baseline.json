@@ -7,7 +7,6 @@
   "files": {
     "electron/doc/localDocHost.ts": 953,
     "electron/main.ts": 1649,
-    "electron/miniapp/containerManager.ts": 2171,
     "electron/updater/releaseUpdater.ts": 1072,
     "server/src/modules/calendar/calendar-occurrence.service.ts": 964,
     "server/src/modules/calendar/studio-calendar.service.ts": 855,
