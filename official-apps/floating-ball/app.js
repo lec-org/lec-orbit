@@ -1,3 +1,4 @@
+import { mountHealth } from './health.js';
 import { installDock } from './dock.js';
 import { byId, report, sdk, compact } from '../overlay.js';
 
@@ -101,23 +102,4 @@ window.onpagehide = () => {
 };
 void reload();
 
-for (const [id, title, intervalMinutes] of [['water','喝水',45], ['sit','活动',60]]) {
-  const button = byId(id);
-  button.onclick = async () => {
-    const action = byId('action').value;
-    button.disabled = true;
-    try {
-      if (action === 'cancel') {
-        await sdk.reminders.cancel(id);
-        report(`已取消${title}提醒`);
-      } else {
-        await sdk.reminders.schedule({ id, title: `该${title}啦`, intervalMinutes });
-        report(`每 ${intervalMinutes} 分钟提醒${title}`);
-      }
-    } catch {
-      report('操作失败，请重试');
-    } finally {
-      button.disabled = false;
-    }
-  };
-}
+mountHealth(sdk, report);

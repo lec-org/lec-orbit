@@ -206,6 +206,13 @@ app.whenReady().then(async () => {
     await until('document.querySelector(".pet-stage img")?.naturalWidth === 16');
   }
   if (floating) {
+    await run(`document.querySelector('#healthToggle').click();
+      document.querySelector('#drink').click(); document.querySelector('#stand').click();`);
+    assert.equal(await run('document.querySelector("#hydration").value'), 250);
+    assert.match(await run('document.querySelector("#healthCount").textContent'), /起身 1 次/);
+    await run('document.querySelector("#undo").click()');
+    assert.match(await run('document.querySelector("#healthCount").textContent'), /起身 0 次/);
+    await run('document.querySelector("#healthToggle").click()');
     await run(`document.querySelector('#dock-settings').click();
       const select = document.querySelector('.dock-options select');
       select.value = 'dark'; select.dispatchEvent(new Event('change'));
@@ -243,6 +250,7 @@ app.whenReady().then(async () => {
     assert.notEqual(next, wc);
     assert.equal(await next.executeJavaScript('typeof window.orbitSDK.floating.getState'), 'function');
     assert(!next.isCrashed());
+    assert.equal(await next.executeJavaScript('document.querySelector("#hydration").value'), 250);
   }
   manager.closeOverlays();
   assert(win.isDestroyed());

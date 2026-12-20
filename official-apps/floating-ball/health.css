@@ -1,0 +1,27 @@
+.health-open > :is(#elapsed, #week, #summary),
+.health-open #primary { display: none }
+#healthPanel { width: 100%; font-variant-numeric: tabular-nums }
+#healthToday:not([hidden]) { display: grid; justify-items: center; gap: 5px }
+#healthSettings:not([hidden]) { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 8px }
+#healthSettings label { font-size: 12px; text-align: left }
+#healthSettings input {
+  font: inherit;
+  font-size: 14px;
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 28px;
+  border: 1px solid var(--primary);
+  color: var(--ink);
+  background: var(--paper);
+  border-radius: 8px;
+  padding-inline: 6px;
+}
+#healthSettings input:focus-visible, #action:focus-visible { outline: 2px solid var(--focus) }
+#drink, #healthSettings button:first-of-type { background: var(--primary); color: var(--on-primary) }
+#healthBar button { flex: 1 }
+#water, #sit { padding-inline: 6px; flex: 1 }
+@media (pointer: coarse) {
+  #healthSettings input, #action { min-height: 44px }
+}
+.health-open { gap: 4px }
