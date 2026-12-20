@@ -384,12 +384,12 @@ function registerScheduleIpcHandlers(): void {
     const win = windowManager.getMainWindow();
     const picked = win
       ? await dialog.showSaveDialog(win, {
-          title: '导出课程表为标准日历 (.ics)',
+          title: '将课表导出为日历文件（.ics）',
           defaultPath: safeFileName,
           filters: [{ name: 'iCalendar 日历文件', extensions: ['ics'] }],
         })
       : await dialog.showSaveDialog({
-          title: '导出课程表为标准日历 (.ics)',
+          title: '将课表导出为日历文件（.ics）',
           defaultPath: safeFileName,
           filters: [{ name: 'iCalendar 日历文件', extensions: ['ics'] }],
         });
@@ -473,7 +473,7 @@ function registerScheduleIpcHandlers(): void {
           itemCount: synced.entries.length,
         };
       } catch (err) {
-        const message = err instanceof Error ? err.message : '拉取法定节假日数据失败';
+        const message = err instanceof Error ? err.message : '获取法定节假日数据失败';
         localDb.markCalendarSubscriptionError(scope, target.id, message);
         throw new Error(message);
       }
@@ -492,7 +492,7 @@ function registerScheduleIpcHandlers(): void {
         itemCount: fetched.entries.length,
       };
     } catch (err) {
-      const message = err instanceof Error ? err.message : '拉取订阅日历失败';
+      const message = err instanceof Error ? err.message : '同步订阅日历失败';
       localDb.markCalendarSubscriptionError(scope, target.id, message);
       throw new Error(message);
     }

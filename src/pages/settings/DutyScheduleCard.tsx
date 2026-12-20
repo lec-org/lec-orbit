@@ -265,7 +265,7 @@ function DutyScheduleCardContent(): JSX.Element {
     if (target === 'visual') {
       const invalidLine = findFirstInvalidDutyLine(draftText);
       if (invalidLine > 0) {
-        setStatus(`第 ${invalidLine} 行仅包含分隔符，请修正后再切换到可视化模式。`, 'error');
+        setStatus(`第 ${invalidLine} 行只有分隔符。请填写姓名或删除该行，再切换到可视化分组。`, 'error');
         return;
       }
       const strict = parseDutyGroupsTextStrict(draftText);
@@ -424,7 +424,7 @@ function DutyScheduleCardContent(): JSX.Element {
           .map((item) => `${item.label}「${item.value}」`)
           .join('、');
         setStatus(
-          `输入框中还有未添加的姓名（${preview}），请先按回车添加或清空后再保存。`,
+          `还有姓名未添加（${preview}）。请按回车添加，或清空输入框后再保存。`,
           'error',
         );
         return;
@@ -480,7 +480,7 @@ function DutyScheduleCardContent(): JSX.Element {
       setVersion(result.version);
       setConflict(false);
       setBlocked(null);
-      setStatus('已读取最新排班，请核对下方最新名单并编辑草稿后保存。', 'info');
+      setStatus('已读取最新排班。请对照下方名单修改草稿，再保存。', 'info');
     } catch (error) {
       handleError(error, '读取失败，草稿已保留，请重试。');
     } finally {
@@ -494,7 +494,7 @@ function DutyScheduleCardContent(): JSX.Element {
         return <div className={styles.emptyGroupsBox}>
           <span className={styles.emptyGroupsTitle}>暂无值日小组</span>
           <span className={styles.emptyGroupsDesc}>
-            点击上方「新增小组」添加第一组值日生，首次保存时第 1 组将值本周。
+            首次保存后，本周由第 1 组值日。
           </span>
           <Button
             size="sm"
@@ -520,7 +520,7 @@ function DutyScheduleCardContent(): JSX.Element {
           const renderGroupMembers = () => {
             if (group.members.length === 0) {
               return <span className={styles.emptyMemberHint}>
-                空小组在保存时会自动忽略，请添加成员或删除此组
+                保存时会忽略空小组。你可以添加成员或删除此组。
               </span>;
             }
             return group.members.map((name, memberIdx) => (
@@ -626,7 +626,7 @@ function DutyScheduleCardContent(): JSX.Element {
   return (
     <Card
       title="值日生管理"
-      description="每周一按组序自动轮换；支持可视化分组编排与批量文本编辑。清空全部小组后保存可取消排班。"
+      description="每周一按小组顺序自动轮换。清空所有小组并保存，即可取消排班。"
       action={
         <GlassTabs
           options={[
@@ -677,9 +677,9 @@ function DutyScheduleCardContent(): JSX.Element {
 
         {pendingModeSwitch && mode === 'text' && blocked !== 'access' && (
           <OrbitAlertDialog open title="切换值日排班编辑模式" busy={busy}
-            description={<>批量文本已修改，切换回可视化模式将丢弃原可视化草稿中的
+            description={<>批量文本已修改。应用后，原分组草稿中
               {pendingModeSwitch.pendingInputs.length > 0
-                ? `待添加输入（${pendingModeSwitch.pendingInputs.join('、')}）`
+                ? `尚未添加的姓名（${pendingModeSwitch.pendingInputs.join('、')}）`
                 : ''}
               {pendingModeSwitch.pendingInputs.length > 0 && pendingModeSwitch.emptyGroupCount > 0
                 ? '与'
@@ -687,7 +687,7 @@ function DutyScheduleCardContent(): JSX.Element {
               {pendingModeSwitch.emptyGroupCount > 0
                 ? ` ${pendingModeSwitch.emptyGroupCount} 个空小组`
                 : ''}
-              。请选择处理方式：</>}
+              将丢失。</>}
             cancelLabel="留在批量文本" confirmLabel="应用批量文本" confirmVariant="primary" confirmDisabled={blocked !== null}
             onOpenChange={open => { if (!open) setPendingModeSwitch(null); }}
             alternative={<Button disabled={busy || blocked !== null} onClick={discardTextChangesAndKeepVisual}>保留原可视化草稿</Button>}
@@ -705,7 +705,7 @@ function DutyScheduleCardContent(): JSX.Element {
                 <span className={styles.recoveryText}>
                   {conflict
                     ? '排班已在其他设备修改，当前草稿已保留。请先读取最新名单核对后再保存。'
-                    : message || '同步版本状态异常，请读取最新名单后重试。'}
+                    : message || '无法确认排班版本，请读取最新名单后重试。'}
                 </span>
                 <Button
                   size="sm"

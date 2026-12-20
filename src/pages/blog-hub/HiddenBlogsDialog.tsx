@@ -116,7 +116,6 @@ export function HiddenBlogsDialog({ open, onOpenChange }: {
       open={open}
       onOpenChange={onOpenChange}
       title="已下架博客管理"
-      description="恢复后，对应成员的博客名片与文章将重新展示在成员列表及最新动态中。"
       size="md"
       dismissible={!restoringId}
       footer={
@@ -128,7 +127,7 @@ export function HiddenBlogsDialog({ open, onOpenChange }: {
       }
     >
       <OrbitAlertDialog open={Boolean(target)} onOpenChange={(next) => { if (!next) setTarget(null); }}
-        title="恢复上架博客" description={`恢复后，${target ? memberName(target) : '该成员'} 的博客及文章将重新公开展示。`}
+        title="恢复上架博客" description={`恢复后，${target ? memberName(target) : '该成员'} 的博客和文章将在成员列表和最新动态中重新公开展示。`}
         confirmLabel="恢复上架" confirmVariant="primary" onConfirm={() => target ? restore(target) : undefined} />
       {resolveHiddenBlogsDialog()}
     </OrbitModalDialog>

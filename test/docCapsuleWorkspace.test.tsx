@@ -44,7 +44,7 @@ test('提示条独占一行，视口缩小后同步原生坐标，编辑否决�
     expect(page.el.textContent).toContain('正在准备云文档');
     expect(page.el.textContent).not.toContain('立即刷新');
     await act(async () => state().setDocState({ ...state().docState, overlayHidden: true }));
-    expect(page.el.textContent).toContain('文档视图已临时避让当前弹窗');
+    expect(page.el.textContent).toContain('文档已暂时隐藏');
     expect(page.el.textContent).not.toContain('正在准备云文档');
   } finally {
     await page.unmount();

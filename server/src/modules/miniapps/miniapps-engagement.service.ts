@@ -1089,10 +1089,8 @@ export class MiniAppsEngagementService implements OnModuleInit, OnModuleDestroy 
       const notif = await this.notifications.createAndPush({
         sourceApp: 'orbit',
         eventType: NotificationKind.HubRoomInvite,
-        title: `${user.displayName} 邀请你加入《${appName}》组队`,
-        body:
-          customMsg ||
-          `房间：${roomName || roomId} · 点击「接受并进房」立即打开并加入对局`,
+        title: `${user.displayName} 邀请你组队玩《${appName}》`,
+        body: customMsg || `房间：${roomName || roomId}`,
         payload: {
           appId,
           appName,

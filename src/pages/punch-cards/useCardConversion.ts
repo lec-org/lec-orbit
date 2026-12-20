@@ -124,7 +124,7 @@ export function useCardConversion(
       await task();
     } catch (err) {
       if (isCurrent(session)) {
-        update(session, { error: err instanceof Error ? err.message : '暂时无法确认融拆结果。' });
+        update(session, { error: err instanceof Error ? err.message : '暂时无法确认融卡或拆卡结果。' });
       }
     } finally {
       session.inFlight = false;
@@ -195,7 +195,7 @@ export function useCardConversion(
       }
       const found = await lookup(session, request);
       if (found === false && isCurrent(session)) {
-        update(session, { error: err instanceof Error ? err.message : '暂时无法确认融拆结果。' });
+        update(session, { error: err instanceof Error ? err.message : '暂时无法确认融卡或拆卡结果。' });
       }
       return;
     }

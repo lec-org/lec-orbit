@@ -40,8 +40,8 @@ export class OrbitErrorBoundary extends Component<OrbitErrorBoundaryProps, Orbit
           }}
         >
           <Empty
-            title="界面加载遇到异常"
-            description={this.state.error.message || '请点击下方按钮重新加载工作台。'}
+            title="工作台加载失败"
+            description={this.state.error.message}
           >
             <Button variant="primary" onClick={this.handleReload}>
               重新加载

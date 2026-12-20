@@ -32,7 +32,7 @@ import type {
   FloatingBallVisual,
   ThemePreference,
 } from '@shared/ipc';
-import { UpdateChangelogDialog } from '@/components/UpdateChangelogDialog';
+import { getUpdateVersion, UpdateChangelogDialog } from '@/components/UpdateChangelogDialog';
 import { getOrbitClient } from '@/services/orbitClient';
 import { notifyToast } from '@/services/orbitToast';
 import { useOrbitStore } from '@/stores/useOrbitStore';
@@ -72,6 +72,8 @@ export function SettingsPage({ theme }: { theme: BackdropTheme }): JSX.Element {
   const setActiveTab = useOrbitStore((s) => s.setActiveTab);
 
   const updateInfo = useOrbitStore((s) => s.updateInfo);
+  const currentVersion = updateInfo?.currentVersion?.trim().replace(/^v/i, '') ?? '';
+  const latestVersion = getUpdateVersion(updateInfo);
   const setUpdateInfo = useOrbitStore((s) => s.setUpdateInfo);
   const [clearCacheOpen, setClearCacheOpen] = useState(false);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
@@ -225,7 +227,7 @@ export function SettingsPage({ theme }: { theme: BackdropTheme }): JSX.Element {
   const updateAvatar = async (avatarUrl?: string | null) => {
     if (avatarBusy || !isCurrentAccount()) return;
     if (avatarUrl === '') {
-      setAvatarError('请输入有效的 HTTP/HTTPS 图片链接，或直接点击上方上传本地图片。');
+      setAvatarError('请输入 HTTP 或 HTTPS 图片链接，或上传本地图片。');
       return;
     }
     const request = ++avatarRequest.current;
@@ -234,7 +236,7 @@ export function SettingsPage({ theme }: { theme: BackdropTheme }): JSX.Element {
     if (avatarUrl === undefined) {
       failure = '上传头像失败，请重试。';
     } else if (avatarUrl === null) {
-      failure = '清空头像失败。';
+      failure = '恢复默认头像失败。';
     }
     setAvatarBusy(true);
     setAvatarError(null);
@@ -252,11 +254,10 @@ export function SettingsPage({ theme }: { theme: BackdropTheme }): JSX.Element {
       notifyToast(avatarUrl === null ? {
         tone: 'info',
         title: '已恢复默认头像',
-        description: 'LecSSO 头像已清空，将显示姓名首字头像。',
+        description: '将用姓名的第一个字作为头像。',
       } : {
         tone: 'success',
-        title: '头像已更新',
-        description: res.message || '新头像已同步至 LecSSO 统一身份中心。',
+        title: 'LecSSO 头像已更新',
       });
     } catch (err) {
       if (current()) setAvatarError(err instanceof Error ? err.message : failure);
@@ -273,11 +274,11 @@ export function SettingsPage({ theme }: { theme: BackdropTheme }): JSX.Element {
       return;
     }
     if (newPassword.length < 8) {
-      setPasswordError('新密码长度至少 8 位。');
+      setPasswordError('新密码至少 8 位。');
       return;
     }
     if (newPassword !== confirmPassword) {
-      setPasswordError('两次输入的新密码不一致，请重新确认。');
+      setPasswordError('两次输入的新密码不一致。');
       return;
     }
     if (newPassword === currentPassword) {
@@ -295,12 +296,11 @@ export function SettingsPage({ theme }: { theme: BackdropTheme }): JSX.Element {
         closePasswordDialog();
         notifyToast({
           tone: 'success',
-          title: '密码已修改',
-          description: res.message || '新密码已同步至 LecSSO 统一身份中心。',
+          title: 'LecSSO 密码已修改',
         });
         return;
       }
-      setPasswordError(res.message || '修改密码失败，请核对当前密码与密码复杂度要求。');
+      setPasswordError(res.message || '修改密码失败，请检查当前密码是否正确、新密码是否符合要求。');
     } catch (err) {
       if (current()) setPasswordError(err instanceof Error ? err.message : '修改密码失败，请重试。');
     } finally {
@@ -313,7 +313,7 @@ export function SettingsPage({ theme }: { theme: BackdropTheme }): JSX.Element {
     notifyToast({
       tone: 'success',
       title: '本地缓存已清理',
-      description: '已清空接口缓存与文档访问记录，周报草稿保持完好。',
+      description: '文档访问记录已清空，周报草稿已保留。',
     });
   };
 
@@ -326,26 +326,25 @@ export function SettingsPage({ theme }: { theme: BackdropTheme }): JSX.Element {
         notifyToast({
           tone: 'error',
           title: '检查更新失败',
-          description: '无法连接更新源，请检查网络后稍后重试。',
+          description: '请稍后重试。',
         });
       } else if (res.available) {
+        const version = getUpdateVersion(res);
         notifyToast({
           tone: 'info',
-          title: `发现新版本 v${res.latestVersion}`,
-          description: '可在下方点击下载并在完成后重启安装。',
+          title: version ? `发现新版本 v${version}` : '发现新版本',
         });
       } else {
         notifyToast({
           tone: 'success',
           title: '已是最新版本',
-          description: `当前版本 v${res.currentVersion}`,
         });
       }
     } catch (err) {
       notifyToast({
         tone: 'error',
         title: '检查更新失败',
-        description: err instanceof Error ? err.message : '无法连接更新源，请稍后重试。',
+        description: err instanceof Error ? err.message : '请稍后重试。',
       });
     } finally {
       setCheckingUpdate(false);
@@ -373,7 +372,7 @@ export function SettingsPage({ theme }: { theme: BackdropTheme }): JSX.Element {
           }
           return `下载中 ${updateInfo.progressPercent ?? 0}%`;
         }
-        return `下载 v${updateInfo.latestVersion}`;
+        return latestVersion ? `下载 v${latestVersion}` : '下载更新';
       };
       return <Button
         variant="primary"
@@ -430,7 +429,7 @@ export function SettingsPage({ theme }: { theme: BackdropTheme }): JSX.Element {
                 <button
                   type="button"
                   className={styles.avatarButton}
-                  title="点击更换头像"
+                  title="更换头像"
                   onClick={openAvatarDialog}
                 >
                   <Avatar src={auth.profile?.avatar} alt={displayName} fallback={displayName.slice(0, 1)} size="lg" />
@@ -496,15 +495,12 @@ export function SettingsPage({ theme }: { theme: BackdropTheme }): JSX.Element {
           <h2 className={styles.groupTitle} id="appearance-title">界面与底板</h2>
           <div className={styles.settingGrid}>
             <div className={`${styles.settingTile} ${styles.themeTile}`}>
-              <div className={styles.settingTileInfo}>
-                <div className={styles.settingTitle}>界面主题</div>
-                <div className={styles.settingDesc}>跟随系统或固定浅色 / 深色玻璃外观</div>
-              </div>
+              <div className={styles.settingTitle}>界面主题</div>
               <SegmentedControl aria-label="界面主题"
                 value={config.theme}
                 onValueChange={(v) => void safeUpdateConfig({ theme: v as ThemePreference })}
                 options={[
-                  { value: 'system', label: '跟随' },
+                  { value: 'system', label: '跟随系统' },
                   { value: 'light', label: '浅色' },
                   { value: 'dark', label: '深色' },
                 ]}
@@ -518,9 +514,10 @@ export function SettingsPage({ theme }: { theme: BackdropTheme }): JSX.Element {
                   const activePreset = resolveBackdropPreset(config.backdropPreset);
                   return (
                   <button key={preset.id} type="button" className={styles.presetCard} aria-pressed={activePreset === preset.id}
+                    aria-label={`${preset.name}，${preset.description}`}
                     onClick={() => void safeUpdateConfig({ backdropPreset: preset.id })}>
                     <span className={styles.presetPreview} style={{ background: theme === 'dark' ? preset.previewDark : preset.previewLight }} />
-                    <span className={styles.presetText}><strong>{preset.name}</strong><small>{preset.description}</small></span>
+                    <strong className={styles.presetText}>{preset.name}</strong>
                     {activePreset === preset.id && <Check className={styles.presetCheck} size={14} aria-hidden="true" />}
                   </button>
                   );
@@ -528,11 +525,11 @@ export function SettingsPage({ theme }: { theme: BackdropTheme }): JSX.Element {
               </div>
             </div>
             <GlassSwitch className={styles.settingTile} labelSide="left" size="md"
-              label={<span className={styles.settingTitle}>底板柔缓流动</span>}
+              label={<span className={styles.settingTitle}>底板流动效果</span>}
               description={<span className={styles.settingDesc}>
                 {backdropPresets[resolveBackdropPreset(config.backdropPreset)].supportsMotion
-                  ? '前台流光缓缓移动，并实时折射进导航玻璃。切至后台自动暂停。'
-                  : '当前为静态底板。此偏好会在切换至流光底板时生效。'}
+                  ? '切到后台时自动暂停。'
+                  : '当前底板是静态的，切换到动态底板后生效。'}
               </span>}
               checked={config.backdropMotion ?? true} onCheckedChange={(checked) => void safeUpdateConfig({ backdropMotion: checked })} />
 
@@ -550,10 +547,7 @@ export function SettingsPage({ theme }: { theme: BackdropTheme }): JSX.Element {
           <div className={styles.settingGrid}>
             <div className={styles.dockBlock} role="group" aria-labelledby="dock-prefs-title">
               <div className={styles.dockBlockHeader}>
-                <div>
-                  <div id="dock-prefs-title" className={styles.settingTitle}>程序坞（Dock）</div>
-                  <div className={styles.settingDesc}>实时调节左侧竖版 Dock 图标大小与悬停波峰放大倍率（矮窗时自动适配高度）</div>
-                </div>
+                <div id="dock-prefs-title" className={styles.settingTitle}>程序坞（Dock）</div>
                 {isDockCustom && (
                   <Button variant="ghost" size="sm" onClick={resetDockPreferences}>恢复默认</Button>
                 )}
@@ -561,12 +555,12 @@ export function SettingsPage({ theme }: { theme: BackdropTheme }): JSX.Element {
               <div className={styles.dockSliderGrid}>
                 <div className={styles.dockSliderCol}>
                   <div className={styles.dockSliderHead}>
-                    <span className={styles.dockSliderLabel}>大小</span>
+                    <span className={styles.dockSliderLabel}>图标大小</span>
                     <span className={styles.dockSliderValue}>{dockBaseSize} px</span>
                   </div>
                   <GlassSlider
                     size="sm"
-                    label="程序坞大小"
+                    label="程序坞图标大小"
                     showValue={false}
                     min={28}
                     max={46}
@@ -582,14 +576,14 @@ export function SettingsPage({ theme }: { theme: BackdropTheme }): JSX.Element {
 
                 <div className={styles.dockSliderCol}>
                   <div className={styles.dockSliderHead}>
-                    <span className={styles.dockSliderLabel}>放大</span>
+                    <span className={styles.dockSliderLabel}>悬停放大</span>
                     <span className={styles.dockSliderValue}>
                       {dockMagnification <= 1.005 ? '关闭' : `${dockMagnification.toFixed(2)}×`}
                     </span>
                   </div>
                   <GlassSlider
                     size="sm"
-                    label="程序坞放大"
+                    label="程序坞图标悬停放大倍数"
                     showValue={false}
                     min={1}
                     max={1.75}
@@ -607,17 +601,15 @@ export function SettingsPage({ theme }: { theme: BackdropTheme }): JSX.Element {
             </div>
 
             <GlassSwitch className={styles.settingTile} labelSide="left" size="md"
-              label={<span className={styles.settingTitle}>关闭时最小化到托盘</span>}
-              description={<span className={styles.settingDesc}>保持打卡计时与通知常驻后台运行</span>}
+              label={<span className={styles.settingTitle}>关闭窗口时最小化到托盘</span>}
+              description={<span className={styles.settingDesc}>打卡计时和通知会继续在后台运行。</span>}
               checked={config.closeToTray}
               onCheckedChange={(checked) => void safeUpdateConfig({ closeToTray: checked })}
             />
 
             <GlassSwitch className={styles.settingTile} labelSide="left" size="md"
               label={<span className={styles.settingTitle}>开机自动启动</span>}
-              description={<span className={styles.settingDesc}>{config.autoLaunchUnavailable
-                ? '无法确认 Windows 启动项状态，切回此窗口可重试'
-                : '打包安装后生效，便于日常考勤与 SSO 授权'}</span>}
+              description={config.autoLaunchUnavailable && <span className={styles.settingDesc}>无法确认 Windows 启动项状态，切回此窗口可重试</span>}
               disabled={config.autoLaunchUnavailable}
               checked={config.autoLaunch}
               onCheckedChange={(checked) => void safeUpdateConfig({ autoLaunch: checked })}
@@ -634,7 +626,7 @@ export function SettingsPage({ theme }: { theme: BackdropTheme }): JSX.Element {
               <div className={styles.floatingBlockHeader}>
                 <div className={styles.settingTileInfo}>
                   <div id="floating-prefs-title" className={styles.settingTitle}>桌面打卡悬浮球</div>
-                  <div className={styles.settingDesc}>最小化或隐藏到托盘时浮现，回主窗自动收起</div>
+                  <div className={styles.settingDesc}>窗口最小化或隐藏到托盘时显示，返回主窗口时收起。</div>
                 </div>
                 <GlassSwitch
                   size="md"
@@ -656,7 +648,7 @@ export function SettingsPage({ theme }: { theme: BackdropTheme }): JSX.Element {
                         onCheckedChange={(checked) => void safeUpdateConfig({ floatingBallAutoHide: checked })}
                       />
                     </div>
-                    <span className={styles.settingDesc}>拖至左、右或顶边时自动缩进，悬停即可唤醒</span>
+                    <span className={styles.settingDesc}>拖到屏幕左侧、右侧或顶部即可隐藏，鼠标悬停时显示。</span>
                   </div>
 
                   <div className={styles.floatingSubRow}>
@@ -673,13 +665,13 @@ export function SettingsPage({ theme }: { theme: BackdropTheme }): JSX.Element {
                   </div>
 
                   <div className={styles.floatingSubRow}>
-                    <span className={styles.floatingSubLabel}>球体配色</span>
+                    <span className={styles.floatingSubLabel}>悬浮球配色</span>
                     <SegmentedControl
-                      aria-label="悬浮球球体配色"
+                      aria-label="悬浮球配色"
                       value={config.floatingBallTheme ?? 'auto'}
                       onValueChange={(v) => void safeUpdateConfig({ floatingBallTheme: v as FloatingBallTheme })}
                       options={[
-                        { value: 'auto', label: '跟随' },
+                        { value: 'auto', label: '自动' },
                         { value: 'dark', label: '深色' },
                         { value: 'light', label: '浅色' },
                       ]}
@@ -769,7 +761,7 @@ export function SettingsPage({ theme }: { theme: BackdropTheme }): JSX.Element {
 
             <GlassSwitch className={`${styles.settingTile} ${styles.reminderTile}`} labelSide="left" size="md"
               label={<span className={styles.settingTitle}>专注日程提醒</span>}
-              description={<span className={styles.settingDesc}>按打卡时长与日程发送轻柔桌面通知</span>}
+              description={<span className={styles.settingDesc}>根据打卡时长和日程发送桌面通知。</span>}
               checked={config.remindersEnabled}
               onCheckedChange={(checked) => void safeUpdateConfig({ remindersEnabled: checked })}
             />
@@ -789,10 +781,10 @@ export function SettingsPage({ theme }: { theme: BackdropTheme }): JSX.Element {
           <div className={styles.footerRow}>
             <div className={styles.footerLeft}>
               <span className={styles.footerLabel}>存储与版本</span>
-              <Tag tone="neutral">v{updateInfo?.currentVersion ?? '0.1.0'}</Tag>
+              {currentVersion && <Tag tone="neutral">v{currentVersion}</Tag>}
               {updateInfo?.checked && (
                 <Tag tone={updateInfo.available ? 'brand' : 'success'}>
-                  {updateInfo.available ? `发现新版本 v${updateInfo.latestVersion}` : '已是最新版本'}
+                  {updateInfo.available ? '发现新版本' : '已是最新版本'}
                 </Tag>
               )}
             </div>
@@ -803,7 +795,7 @@ export function SettingsPage({ theme }: { theme: BackdropTheme }): JSX.Element {
                 icon={<Sparkles size={14} />}
                 onClick={() => setChangelogDialogOpen(true)}
               >
-                {updateInfo?.available ? `v${updateInfo.latestVersion} 改了啥` : '更新日志'}
+                {updateInfo?.available && latestVersion ? `v${latestVersion} 更新日志` : '更新日志'}
               </Button>
               <Button
                 variant="default"
@@ -820,18 +812,14 @@ export function SettingsPage({ theme }: { theme: BackdropTheme }): JSX.Element {
       </SettingsPanel>
 
       <OrbitAlertDialog open={category === 'storage' && clearCacheOpen} onOpenChange={setClearCacheOpen} requireSlideToConfirm
-        title="清理本地缓存" description="将清空本机接口缓存与文档访问记录。周报草稿会保留。"
+        title="清理本地缓存" description="将清空本机缓存和文档访问记录，保留周报草稿。"
         confirmLabel="清理缓存" onConfirm={handleClearCache} />
       {category === 'storage' && <UpdateChangelogDialog
         key={`changelog:${identity}`}
         open={changelogDialogOpen}
         onOpenChange={setChangelogDialogOpen}
         mode={updateInfo?.available ? 'update' : 'history'}
-        version={
-          updateInfo?.available && updateInfo.latestVersion
-            ? updateInfo.latestVersion
-            : (updateInfo?.currentVersion ?? '0.2.0')
-        }
+        version={updateInfo?.available ? latestVersion : currentVersion}
         previousVersion={updateInfo?.available ? updateInfo.currentVersion : undefined}
         publishedAt={updateInfo?.publishedAt}
         releaseUrl={updateInfo?.releaseUrl}
@@ -845,7 +833,7 @@ export function SettingsPage({ theme }: { theme: BackdropTheme }): JSX.Element {
         onOpenChange={(open) => { if (!open) closeAvatarDialog(); }}
         size="sm"
         title="更换 LecSSO 头像"
-        description="上传后的头像会通过 LecSSO Account API 同步至 Orbit、LecPunch 与工作室其他应用。"
+        description="新头像会同步到 Orbit、LecPunch 和工作室的其他应用。"
       >
         <div className={styles.dialogBody}>
           <div className={styles.avatarPreviewRow}>
@@ -861,15 +849,15 @@ export function SettingsPage({ theme }: { theme: BackdropTheme }): JSX.Element {
                 aria-busy={avatarBusy} disabled={avatarBusy}
                 onClick={() => void updateAvatar()}
               >
-                选择本地图片上传
+                上传本地图片
               </Button>
-              <span className={styles.dialogHint}>支持 PNG / JPG / WEBP / GIF，最大 10MB</span>
+              <span className={styles.dialogHint}>支持 PNG、JPG、WebP、GIF 和 BMP，最大 10 MB</span>
             </div>
           </div>
 
           <form className={styles.dialogForm} onSubmit={(event) => { event.preventDefault(); void updateAvatar(avatarUrlInput.trim()); }}>
             <label className={styles.field}>
-              <span className={styles.fieldLabel}>或填写头像图片链接（HTTPS）</span>
+              <span className={styles.fieldLabel}>或输入图片链接（HTTP 或 HTTPS）</span>
               <Input
                 placeholder="https://..."
                 value={avatarUrlInput}
@@ -917,14 +905,11 @@ export function SettingsPage({ theme }: { theme: BackdropTheme }): JSX.Element {
         onOpenChange={(open) => { if (!open) closePasswordDialog(); }}
         size="sm"
         title="修改 LecSSO 登录密码"
-        description="将先校验当前密码，再按 LecSSO 安全策略更新你的统一身份密码。"
       >
         <form className={styles.dialogForm} onSubmit={handleChangePassword}>
           <label className={styles.field}>
             <span className={styles.fieldLabel}>当前密码</span>
             <PasswordInput
-
-placeholder="输入当前登录密码"
               value={currentPassword}
               onValueChange={setCurrentPassword}
               autoComplete="current-password"
@@ -934,8 +919,7 @@ placeholder="输入当前登录密码"
           <label className={styles.field}>
             <span className={styles.fieldLabel}>新密码</span>
             <PasswordInput
-
-placeholder="至少 8 位，建议包含字母与数字"
+              placeholder="至少 8 位，建议包含字母与数字"
               value={newPassword}
               onValueChange={setNewPassword}
               autoComplete="new-password"
@@ -945,8 +929,6 @@ placeholder="至少 8 位，建议包含字母与数字"
           <label className={styles.field}>
             <span className={styles.fieldLabel}>确认新密码</span>
             <PasswordInput
-
-placeholder="再次输入新密码"
               value={confirmPassword}
               onValueChange={setConfirmPassword}
               autoComplete="new-password"

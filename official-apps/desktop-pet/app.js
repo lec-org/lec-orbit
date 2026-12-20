@@ -58,7 +58,7 @@ async function feed(food) {
     const result = await sdk.pet.feedPet(food.id, key, Boolean(pending));
     if (result.status !== 'ok') {
       if (result.status === 'unknown') {
-        report('投喂结果未确认，请核对上次投喂');
+        report('还不确定是否投喂成功，请核对上次投喂');
         return;
       }
 
@@ -69,7 +69,7 @@ async function feed(food) {
       }
       const message = {
         cancelled: pending ? '已取消核对，可稍后重试' : '已取消投喂',
-        notSubmitted: pending ? '这次核对未提交，可稍后重试' : '投喂未提交，未扣款，请重试',
+        notSubmitted: pending ? '未能提交核对请求，请稍后重试' : '投喂未提交，未扣款，请重试',
         insufficientBalance: '乐币不足，未投喂',
         priceChanged: '食物价格已变，本次未扣款，请按新价格确认',
         rejected: '投喂被拒绝，请核对后重试',
@@ -90,7 +90,7 @@ async function feed(food) {
     if (!motion.matches) face.animate([{ transform:'translateY(-6px)' }, { transform:'none' }], 280);
   } catch {
     // If IPC itself fails it cannot tell us whether the host submitted the request.
-    report('投喂结果未确认，请核对上次投喂');
+    report('还不确定是否投喂成功，请核对上次投喂');
   } finally {
     finish();
   }
@@ -117,7 +117,7 @@ async function load(silent = false) {
     }
     if (!silent) report('');
   } catch {
-    if (!silent) report('无法读取桌宠，请登录后刷新');
+    if (!silent) report('无法加载桌宠信息，请登录后刷新');
     else byId('balance').textContent = '余额同步失败，请刷新';
   } finally {
     finish();

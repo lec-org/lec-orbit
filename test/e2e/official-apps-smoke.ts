@@ -115,6 +115,8 @@ app.whenReady().then(async () => {
   assert.equal(await run(forbidden + '.then(() => false, () => true)'), true);
   if (floating) {
     await until('!document.getElementById("primary").disabled');
+    assert.equal(await run('document.getElementById("water").textContent'), '喝水 45 分钟');
+    assert.equal(await run('document.getElementById("sit").textContent'), '活动 60 分钟');
     await run('document.getElementById("primary").click()');
     await until('document.getElementById("primary").textContent === "签退"');
     assert(checkedIn);
@@ -162,6 +164,7 @@ app.whenReady().then(async () => {
     assert.equal(walletUpdates, 1);
     await run('document.querySelector("#foods button").click()');
     await until('document.querySelector("#foods button").textContent.includes("核对")');
+    assert.equal(await run('document.getElementById("status").textContent'), '还不确定是否投喂成功，请核对上次投喂');
     manager.notifyOfficialPetWalletChanged();
     await until('document.querySelector("#balance").textContent.includes("余额 0")');
     assert.equal(await run('document.querySelectorAll("#foods button:enabled").length'), 1);

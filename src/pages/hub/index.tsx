@@ -211,9 +211,9 @@ function MiniAppWorkspaceHost({ app }: { app: RunningMiniAppState }): JSX.Elemen
       return app.error;
     }
     if (app.overlayHidden) {
-      return '主区应用已临时避让当前弹窗';
+      return '应用已暂时隐藏';
     }
-    return '工坊容器仅在 Orbit 桌面客户端运行';
+    return '请在 Orbit 桌面端打开作品';
   };
   return (
     <div className={styles.workspaceWrap}>
@@ -625,7 +625,7 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
       notifyToast({
         tone: 'error',
         title: '目录校验失败',
-        description: res.error || '请确认目录根目录存在有效的 orbit.manifest.json',
+        description: res.error || '请确认所选目录下有有效的 orbit.manifest.json 文件。',
       });
       return;
     }
@@ -645,7 +645,7 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
       notifyToast({
         tone: 'success',
         title: `本地调试已启动：${launched.name}`,
-        description: '修改构建产物后点击顶栏刷新按钮即可热重载。',
+        description: '修改构建文件后，点击顶部的「刷新」查看更改。',
       });
     } catch (err) {
       notifyToast({
@@ -774,7 +774,7 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
   const handleSubmitUpload = async (e: FormEvent) => {
     e.preventDefault();
     if (uploadSource === 'github' && (ghFnLoadingRef.current || ghFnLoading)) {
-      setUploadErr('云函数源码正在读取中，请等待读取完成后再提交');
+      setUploadErr('正在读取云函数源码，请稍后再提交');
       return;
     }
     setUploadErr(null);
@@ -823,7 +823,7 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
         }
         if (manifest.functions) {
           if (ghFnFiles.length === 0) {
-            setUploadErr(`manifest.functions 已声明，请先选择 ${manifest.functions.dir}/ 云函数源码文件`);
+            setUploadErr(`已声明 manifest.functions，请先选择 ${manifest.functions.dir}/ 下的云函数源码文件`);
             return;
           }
           const missing = findMissingFunctionRoutes(manifest.functions.routes, ghFnFiles);
@@ -861,7 +861,7 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
       await refreshHubData({ afterWrite: true });
       const resolveTitle = () => {
         if (submission.directPublish) {
-          return '作品已直接发布上架';
+          return '作品已直接上架';
         }
         if (uploadTarget) {
           return '新版本已提交审核';
@@ -871,10 +871,11 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
       notifyToast({
         tone: 'success',
         title: resolveTitle(),
-        description:
-          submission.directPublish
-            ? '全员现在即可在工坊中启动体验。'
-            : '已提交至工坊版本队列，审核通过后全员可见。',
+        description: submission.channel === 'preview'
+          ? undefined
+          : submission.directPublish
+            ? '所有成员都可以在工坊打开这部作品。'
+            : '审核通过后，所有成员都能看到此版本。',
       });
     } catch (err) {
       setUploadErr(err instanceof Error ? err.message : '上传失败，请检查网络或配置');
@@ -1017,14 +1018,14 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
     return <div className={styles.formStack}>
       <Field><FieldLabel>构建包链接</FieldLabel>
         <Input
-          placeholder="GitHub Releases ZIP 资产直链（https://github.com/.../releases/download/...）"
+          placeholder="GitHub Releases ZIP 下载直链（https://github.com/.../releases/download/...）"
           value={ghUrl}
           onValueChange={setGhUrl}
         />
       </Field>
       {ghUrl && <CopyButton value={ghUrl} label="复制构建包链接" />}
       <Input
-        placeholder="64 位 SHA256 校验值（防篡改与本地缓存比对）"
+        placeholder="64 位 SHA256 校验值"
         value={ghSha256}
         onValueChange={setGhSha256}
       />
@@ -1125,12 +1126,12 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
             )}
             {!ghFnLoading && ghManifestFunctions && ghMissingRoutes.length === 0 && ghFnFiles.length > 0 && (
               <span className={styles.ghFnOk}>
-                已覆盖全部声明路由：{ghManifestFunctions.routes.join('、')}
+                已找到所有路由的入口文件：{ghManifestFunctions.routes.join('、')}
               </span>
             )}
             {!ghFnLoading && ghManifestFunctions && ghMissingRoutes.length > 0 && (
               <span className={styles.ghFnWarn}>
-                待补齐路由入口：{ghMissingRoutes.join('、')}（需 .ts / .js / .mjs）
+                以下路由缺少入口文件：{ghMissingRoutes.join('、')}（需 .ts / .js / .mjs）
               </span>
             )}
             {!ghFnLoading && !ghManifestFunctions && ghFnFiles.length > 0 && (
@@ -1296,7 +1297,7 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
                     initialTab: 'players',
                   })
                 }
-                title="点击查看游玩趋势、热力图与谁玩过"
+                title="查看游玩趋势、热力图和玩家名单"
               >
                 <span className={`${styles.rankNum} ${medalClass}`}>{item.rank}</span>
                 <div className={styles.lbIconSm}>
@@ -1348,7 +1349,7 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
   const renderPresence = () => {
     if (hubPresence.length === 0) {
       return <div className={styles.presenceEmpty}>
-        当前暂无同学在玩 · 打开任意作品后会在这里实时显示「谁正在玩什么」
+        打开作品后，其他成员可以在这里看到你正在玩什么。
       </div>;
     }
     return <ul className={styles.presenceCardList}>
@@ -1393,10 +1394,7 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
     }
     if (filteredCards.length === 0) {
       return <div className={styles.emptyWrap}>
-        <Empty
-          title="暂无符合条件的工坊作品"
-          description="点击右上角「本地调试」可直接运行本地小程序/小游戏目录，或点击「上传 / 导入」发布第一个作品。"
-        />
+        <Empty title="暂无符合条件的工坊作品" />
       </div>;
     }
     return <div className={styles.grid}>
@@ -1450,7 +1448,7 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
             return '查看进度';
           }
           if (running) {
-            return '聚焦运行';
+            return '切换到作品';
           }
           return '打开';
         };
@@ -1513,9 +1511,7 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
                 </div>
               </div>
 
-              <p className={styles.cardDesc}>
-                {card.description || '工作室成员自研工坊作品，点击即可在隔离沙箱中体验。'}
-              </p>
+              {card.description && <p className={styles.cardDesc}>{card.description}</p>}
 
               <div className={styles.cardMeta}>
                 {!card.isBuiltin && card.catalogItem ? (
@@ -1743,7 +1739,7 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
                         })
                       }
                     >
-                      审云函数源码
+                      审核云函数源码
                     </Button>
                   )}
                   <Button
@@ -1775,12 +1771,7 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
   return (
     <div className={styles.page}>
       <header className={styles.header}>
-        <div>
-          <h1 className={styles.heading}>工坊</h1>
-          <p className={styles.subheading}>
-            乐程工作室内部小程序与小游戏容器 · 支持 Web / Cocos / Unity / Godot 与三态无损切换
-          </p>
-        </div>
+        <h1 className={styles.heading}>工坊</h1>
 
         <div className={styles.headerActions}>
           <Button
@@ -1856,7 +1847,7 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
         <div className={styles.toolbarRight}>
           <div className={styles.searchWrap}>
             <OrbitSearchField aria-label="搜索工坊作品"
-              placeholder="搜索应用名称、标签或作者"
+              placeholder="搜索作品名称、标签或作者"
               value={query}
               onValueChange={setQuery}
             />
@@ -1987,15 +1978,14 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
         open={devOpen}
         onOpenChange={setDevOpen}
         size="md"
-        title="工坊本地调试台"
-        description="支持直接加载 Cocos / Unity / Godot Web 构建目录，或连接本地前端 Vite Dev Server 热重载调试。"
+        title="本地调试"
       >
         <div className={styles.dialogBody}>
           <SegmentedControl
             value={devTab}
             onValueChange={(v) => setDevTab(v as 'dir' | 'url')}
             options={[
-              { value: 'dir', label: '本地构建目录（推荐引擎）' },
+              { value: 'dir', label: '本地构建目录（适合游戏引擎）' },
               { value: 'url', label: 'Localhost 热重载' },
             ]}
           />
@@ -2011,8 +2001,8 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
         size="md"
         title={uploadTarget ? `上传《${uploadTarget.name}》的新版本` : '发布作品到 Orbit 工坊'}
         description={uploadTarget
-          ? `请保留清单里的作品 ID「${uploadTarget.appId}」，建议提高 version 后重新打包。新版本需审核，历史版本和存档保留。`
-          : '≤ 100 MB 构建包支持直传校园 RustFS；超过 100 MB 的重型小游戏可通过 GitHub Releases 链接零校园带宽导入。'}
+          ? `请保留清单中的作品 ID「${uploadTarget.appId}」，建议调高版本号（version）后重新打包。新版本需审核，历史版本和存档会保留。`
+          : '构建包超过 100 MB 时，请通过 GitHub Releases 链接导入。'}
       >
         <form className={styles.dialogBody} onSubmit={handleSubmitUpload}>
           <SegmentedControl
@@ -2020,7 +2010,7 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
             onValueChange={(v) => handleUploadSourceChange(v as 'zip' | 'github')}
             options={[
               { value: 'zip', label: '上传 ZIP / .lecapp（≤ 100MB）' },
-              { value: 'github', label: 'GitHub Releases 导入（大包）' },
+              { value: 'github', label: 'GitHub Releases 导入' },
             ]}
           />
 
@@ -2032,8 +2022,8 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
               value={uploadChannel}
               onValueChange={(v) => setUploadChannel(v as 'release' | 'preview')}
               options={[
-                { value: 'release', label: '提交正式上架' },
-                { value: 'preview', label: '仅体验版（作者可见）' },
+                { value: 'release', label: '正式版' },
+                { value: 'preview', label: '体验版（仅作者可见）' },
               ]}
             />
           </div>}

@@ -43,7 +43,7 @@ export function EconomyTransferForm({ mode, max, onSubmit }: {
   const resolveConfirmDescription = () => {
     if (recipient) {
       if (mode === 'tip') {
-        return `向 ${recipient.name}${recipient.username ? `（@${recipient.username}）` : ''} 打赏 ${coins} 乐币（实际到账按平台规则结算）。备注：${description.trim()}`;
+        return `向 ${recipient.name}${recipient.username ? `（@${recipient.username}）` : ''} 打赏 ${coins} 乐币。实际到账金额按平台规则结算。留言：${description.trim()}`;
       }
       return `向 ${recipient.name}${recipient.username ? `（@${recipient.username}）` : ''} 发放 ${coins} 乐币。备注：${description.trim()}`;
     }
@@ -59,7 +59,7 @@ export function EconomyTransferForm({ mode, max, onSubmit }: {
       <Button size="sm" onClick={() => void refresh(true)}>重试</Button></div>}
     <Field><FieldLabel>乐币数额</FieldLabel><Input aria-label="乐币数额" type="number" min={1} max={max} step={1} value={amount} disabled={busy}
       onValueChange={(value) => { idempotencyKey.current = undefined; setAmount(value); }} /></Field>
-    <Field><FieldLabel>{mode === 'grant' ? '公开审计理由' : '打赏留言'}</FieldLabel><Textarea aria-label={mode === 'grant' ? '公开审计理由' : '打赏留言'} rows={3} maxLength={120} value={description} disabled={busy}
+    <Field><FieldLabel>{mode === 'grant' ? '发放理由（公开审计）' : '打赏留言'}</FieldLabel><Textarea aria-label={mode === 'grant' ? '发放理由（公开审计）' : '打赏留言'} rows={3} maxLength={120} value={description} disabled={busy}
       onValueChange={(value) => { idempotencyKey.current = undefined; setDescription(value); }} /></Field>
     <div><Button variant="primary" disabled={!valid || busy} onClick={() => { setError(null); setConfirm(true); }}>{label}</Button></div>
     {confirm && recipient && <OrbitAlertDialog open confirmVariant="primary" title={`确认${label}`}

@@ -329,7 +329,7 @@ function requestSingleHop(
     });
 
     const timer = setTimeout(() => {
-      req.destroy(new Error('拉取订阅日历超时'));
+      req.destroy(new Error('同步订阅日历超时'));
     }, Math.max(500, remainingMs));
 
     req.on('error', (err) => done(err instanceof Error ? err : new Error(String(err))));
@@ -351,7 +351,7 @@ export async function fetchTextSafely(
   for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
     const remaining = deadline - Date.now();
     if (remaining <= 0) {
-      throw new Error('拉取订阅日历超时');
+      throw new Error('同步订阅日历超时');
     }
 
     let targetUrl: URL;

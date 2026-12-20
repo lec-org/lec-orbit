@@ -275,7 +275,6 @@ export function PunchTodayPage(): JSX.Element {
         notifyToast({
           tone: 'info',
           title: '已取消本次布局修改',
-          description: '看板已恢复为编辑前的排版。',
         });
       }
     }
@@ -486,8 +485,8 @@ export function PunchTodayPage(): JSX.Element {
           tone: next.allowed ? 'success' : 'info',
           title: next.allowed ? '已识别工作室环境' : '未识别到工作室环境',
           description: next.allowed
-            ? `命中 ${next.matchedCount ?? 0} 个工作室信号点，可正常签到 / 签退。`
-            : next.scanError || next.reason || '请确认身处工作室并开启本机 Wi-Fi 后重试。',
+            ? `检测到 ${next.matchedCount ?? 0} 个工作室 Wi-Fi 信号点，可以签到、签退。`
+            : next.scanError || next.reason || '请确认你在工作室内，打开本机 Wi-Fi 后重试。',
         });
       } else {
         notifyToast({
@@ -827,7 +826,7 @@ export function PunchTodayPage(): JSX.Element {
     } else if (res.reason) {
       notifyToast({
         tone: 'info',
-        title: '核心组件已锁定',
+        title: '无法移除小组件',
         description: res.reason,
       });
     }
@@ -840,7 +839,7 @@ export function PunchTodayPage(): JSX.Element {
       notifyToast({
         tone: 'success',
         title: `已添加「${HOME_WIDGET_CATALOG[id].title}」`,
-        description: '可直接拖动调整位置，或拖动右下角手柄缩放尺寸。',
+        description: '拖动小组件可调整位置，拖动右下角可调整大小。',
       });
     } else {
       notifyToast({
@@ -936,8 +935,8 @@ export function PunchTodayPage(): JSX.Element {
   const resolvePunchTodayPage = () => {
     if (editMode) {
       return <GlassToolbar role="toolbar" aria-label="自定义布局工具" className={styles.editToolbar}>
-        <span className={styles.gridSpecBadge} title="列数随窗口宽度调整，布局可向下延展">
-          <LayoutGrid size={13} /> {gridMetrics.cols} 列 · 自由延展
+        <span className={styles.gridSpecBadge}>
+          <LayoutGrid size={13} /> {gridMetrics.cols} 列
         </span>
         <div role="group" aria-label="调整布局" className={styles.editGroup}>
           <Button variant="ghost" size="sm" shape="pill" icon={<Plus size={13} />} onClick={() => setDrawerOpen(true)}>
@@ -969,12 +968,12 @@ export function PunchTodayPage(): JSX.Element {
           }
           if (networkStatus.wifiFingerprintEnabled) {
             if (networkStatus.allowed) {
-              return `工作室环境（${networkStatus.matchedCount ?? 0} 信号）`;
+              return `工作室环境（${networkStatus.matchedCount ?? 0} 个信号点）`;
             }
-            return '未在工作室环境内（点此重扫）';
+            return '未识别到工作室环境（点击重新检测）';
           }
           if (networkStatus.allowed) {
-            return '允许签到网络';
+            return '当前网络允许签到';
           }
           return '当前网络禁止签到';
         };
@@ -1006,7 +1005,7 @@ export function PunchTodayPage(): JSX.Element {
           </Tag>
         </Button>;
       }
-      return <Tag tone="neutral">同步网络策略中</Tag>;
+      return <Tag tone="neutral">正在获取网络状态…</Tag>;
     };
     return <>
       {renderNetworkStatus()}
@@ -1130,7 +1129,7 @@ export function PunchTodayPage(): JSX.Element {
                       <GripVertical size={13} className={styles.dragGripIcon} />
                       <span className={styles.widgetEditName}>{def.title}</span>
                       {def.required && (
-                        <span className={styles.requiredLockBadge} title="核心必选组件不可删除">
+                        <span className={styles.requiredLockBadge} title="必选小组件不能移除">
                           <Lock size={10} /> 必选
                         </span>
                       )}

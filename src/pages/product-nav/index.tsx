@@ -152,10 +152,7 @@ export function ProductNavPage(): JSX.Element {
   const resolveProductNavPage = () => {
     if (groupedSections.length === 0) {
       return <div className={styles.emptyWrap}>
-        <Empty
-          title="没有找到匹配的产品入口"
-          description={`未找到包含「${query}」的工作室产品，试试搜索 Logto、Line 或 OJ。`}
-        >
+        <Empty title="未找到匹配的应用">
           <Button
             variant="secondary"
             onClick={() => {
@@ -163,7 +160,7 @@ export function ProductNavPage(): JSX.Element {
               setGroupFilter('all');
             }}
           >
-            查看全部入口
+            查看全部应用
           </Button>
         </Empty>
       </div>;
@@ -173,7 +170,6 @@ export function ProductNavPage(): JSX.Element {
         <section key={group.id} className={styles.section} aria-label={group.label}>
           <div className={styles.sectionHead}>
             <h2 className={styles.sectionTitle}>{group.label}</h2>
-            <span className={styles.sectionCaption}>{group.caption}</span>
             <span className={styles.sectionCount}>{items.length}</span>
           </div>
 
@@ -197,7 +193,7 @@ export function ProductNavPage(): JSX.Element {
                       <h3 className={styles.name}>
                         <button className={styles.productLink} onClick={() => handleCardPrimaryAction(item)}>{item.name}</button>
                       </h3>
-                      <span className={styles.subtitle}>{item.subtitle}</span>
+                      {item.subtitle && <span className={styles.subtitle}>{item.subtitle}</span>}
                     </div>
                     {item.badge && (
                       <Tag className={styles.statusTag} size="sm" tone={item.badge.tone === 'info' ? 'brand' : item.badge.tone}>
@@ -215,7 +211,7 @@ export function ProductNavPage(): JSX.Element {
                     <div className={styles.footerActions}>
                       {item.inAppTab && (
                         <Button size="sm" variant="secondary" className="orbit-inline-action" onClick={() => handleCardPrimaryAction(item)}>
-                          应用内打开
+                          在 Orbit 内打开
                         </Button>
                       )}
                       <Tooltip>
@@ -248,14 +244,12 @@ export function ProductNavPage(): JSX.Element {
       <header className={styles.header}>
         <div>
           <h1 className={styles.heading}>应用导航</h1>
-          <p className={styles.subheading}>
-            乐程工作室产品与研发设施 · 共 {products.length} 项服务
-          </p>
+          <p className={styles.subheading}>共 {products.length} 项服务</p>
         </div>
       </header>
 
       <div className={styles.toolbar}>
-        <SegmentedControl aria-label="产品分类"
+        <SegmentedControl aria-label="应用分类"
           value={groupFilter}
           onValueChange={(value) => setGroupFilter(value as FilterGroup)}
           options={[
@@ -265,9 +259,9 @@ export function ProductNavPage(): JSX.Element {
         />
 
         <div className={styles.searchWrap}>
-          <OrbitSearchField inputRef={searchRef} aria-label="搜索工作室产品"
+          <OrbitSearchField inputRef={searchRef} aria-label="搜索工作室应用"
             className={styles.searchInput}
-            placeholder="搜索产品名、域名或用途（按 /）"
+            placeholder="搜索名称、域名或用途（按 /）"
             value={query}
             onValueChange={setQuery}
           />

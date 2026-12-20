@@ -142,7 +142,7 @@ function CustomColorControls({ value, onChange, onClose }: ColorControlsProps): 
       setAngle(parsed.angle);
       emitChange(trimmed);
     } else {
-      setExprError('支持 linear-gradient(...)、radial-gradient(...) 或多个 #HEX 逗号分隔');
+      setExprError('请输入 linear-gradient(...)、radial-gradient(...)，或用逗号分隔多个 #HEX 色值');
     }
   };
 
@@ -181,7 +181,7 @@ function CustomColorControls({ value, onChange, onClose }: ColorControlsProps): 
     return <div className={styles.colorInputStack}>
       {/* 直接填写或粘贴完整 CSS 渐变值，自动解析 */}
       <label className={styles.colorExprField}>
-        <span className={styles.colorExprLabel}>直接输入 / 粘贴 CSS 渐变值（自动解析）</span>
+        <span className={styles.colorExprLabel}>CSS 渐变值</span>
         <Textarea
           className={styles.colorExprTextarea}
           rows={2}
@@ -310,7 +310,7 @@ function CustomColorControls({ value, onChange, onClose }: ColorControlsProps): 
       </div>
 
       <div className={styles.colorFallbackTip}>
-        老旧邮箱纯色兜底：<code>{paint.fallbackColor.toUpperCase()}</code>
+        不支持渐变的邮箱会显示纯色：<code>{paint.fallbackColor.toUpperCase()}</code>
       </div>
     </div>
   );

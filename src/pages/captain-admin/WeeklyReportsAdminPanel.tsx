@@ -80,7 +80,7 @@ export function WeeklyReportsAdminPanel() {
         })}</tbody>
       </Table>;
     }
-    return <AdminEmpty title="没有符合条件的周报成员" />;
+    return <AdminEmpty title="没有符合条件的成员" />;
   };
   return (
     <div className={surfaceStyles.adminStack}>
@@ -134,7 +134,7 @@ export function WeeklyReportsAdminPanel() {
                   </li>
                 ))}
               </ul>
-            ) : <AdminEmpty title="该成员本周没有调时记录" />}
+            ) : <AdminEmpty title="该成员在所选周没有调时记录" />}
           </div>
         </OrbitModalDialog>
         );

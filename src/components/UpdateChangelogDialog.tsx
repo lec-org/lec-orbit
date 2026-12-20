@@ -27,6 +27,10 @@ import { getOrbitClient } from '@/services/orbitClient';
 import { useOrbitStore } from '@/stores/useOrbitStore';
 import styles from './UpdateChangelogDialog.module.css';
 
+export function getUpdateVersion(info: UpdateCheckResult | null): string {
+  return (info?.latestVersion?.trim() || info?.changelog?.version?.trim() || '').replace(/^v/i, '');
+}
+
 export interface UpdateChangelogDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -69,8 +73,11 @@ export function UpdateChangelogDialog({
 
   useEffect(() => {
     if (!open) return;
-    if (providedChangelog && (providedChangelog.items.length > 0 || providedChangelog.rawNotes)) {
+    // 无版本号时桌面端默认读取已安装版本，不能把它当成新版本的日志。
+    if ((mode === 'update' && !version) ||
+      (providedChangelog && (providedChangelog.items.length > 0 || providedChangelog.rawNotes))) {
       setFetchedChangelog(null);
+      setLoading(false);
       return;
     }
     let cancelled = false;
@@ -89,7 +96,7 @@ export function UpdateChangelogDialog({
     return () => {
       cancelled = true;
     };
-  }, [open, providedChangelog, version]);
+  }, [open, mode, providedChangelog, version]);
 
   const resolvedChangelog = useMemo<UpdateChangelog>(() => {
     if (providedChangelog && (providedChangelog.items.length > 0 || providedChangelog.rawNotes)) {
@@ -107,8 +114,9 @@ export function UpdateChangelogDialog({
     });
   }, [fetchedChangelog, previousVersion, providedChangelog, publishedAt, rawNotes, releaseUrl, version]);
 
-  const cleanVersion = (resolvedChangelog.version || version).replace(/^v/i, '');
-  const cleanPrev = (resolvedChangelog.previousVersion || previousVersion)?.replace(/^v/i, '');
+  const cleanVersion = (resolvedChangelog.version?.trim() || version).replace(/^v/i, '');
+  const cleanPrev = (resolvedChangelog.previousVersion || previousVersion)?.trim().replace(/^v/i, '');
+  const showVersionChange = cleanPrev && cleanVersion && cleanPrev !== cleanVersion;
   const effectivePublishedAt = resolvedChangelog.publishedAt || publishedAt;
   const effectiveReleaseUrl = resolvedChangelog.releaseUrl || releaseUrl;
   const effectiveCompareUrl = resolvedChangelog.compareUrl;
@@ -129,6 +137,7 @@ export function UpdateChangelogDialog({
   }, [resolvedChangelog.contributors.length, resolvedChangelog.items]);
 
   const resolveDialogTitle = () => {
+    if (!cleanVersion) return 'Orbit 更新日志';
     if (mode === 'whats-new') {
       return `Orbit 已更新至 v${cleanVersion}`;
     }
@@ -136,29 +145,17 @@ export function UpdateChangelogDialog({
       return `Orbit v${cleanVersion} 更新日志`;
     }
     if (updateInfo?.stage === DesktopUpdateStage.Downloaded) {
-      return `Orbit v${cleanVersion} 已下载就绪`;
+      return `Orbit v${cleanVersion} 已下载`;
     }
     return `发现 Orbit 新版本 v${cleanVersion}`;
   };
   const dialogTitle = resolveDialogTitle();
 
-  const resolveDialogDescription = () => {
-    if (mode === 'whats-new') {
-      return `感谢更新！看看本次版本新增了哪些功能、修复了哪些问题，以及参与本次发布的伙伴。`;
-    }
-    if (mode === 'history') {
-      if (effectivePublishedAt) {
-        return `发布于 ${new Date(effectivePublishedAt).toLocaleDateString('zh-CN')}`;
-      }
-      return '当前客户端版本变更说明与贡献成员';
-    }
-    return `当前版本 v${updateInfo?.currentVersion ?? previousVersion ?? '0.1.0'}${
-            effectivePublishedAt
-        ? ` · 发布于 ${new Date(effectivePublishedAt).toLocaleDateString('zh-CN')}`
-        : ''
-      }`;
-  };
-  const dialogDescription = resolveDialogDescription();
+  const currentVersion = (updateInfo?.currentVersion ?? previousVersion)?.trim().replace(/^v/i, '');
+  const dialogDescription = [
+    mode === 'update' && currentVersion && `当前版本 v${currentVersion}`,
+    mode !== 'whats-new' && effectivePublishedAt && `发布于 ${new Date(effectivePublishedAt).toLocaleDateString('zh-CN')}`,
+  ].filter(Boolean).join(' · ') || undefined;
 
   const renderDialogActions = () => {
     if (mode === 'update') {
@@ -179,7 +176,7 @@ export function UpdateChangelogDialog({
             }
             return `下载中 ${updateInfo.progressPercent ?? 0}%`;
           }
-          return '应用内下载更新';
+          return '下载更新';
         };
         return <Button
           variant="primary"
@@ -199,21 +196,21 @@ export function UpdateChangelogDialog({
       </>;
     }
     return <Button variant="primary" size="sm" onClick={() => onOpenChange(false)}>
-      {mode === 'whats-new' ? '知道了，开始使用' : '关闭'}
+      {mode === 'whats-new' ? '知道了' : '关闭'}
     </Button>;
   };
   const getDownloadProgressLabel = () => {
     if (!updateInfo) return null;
     if ((updateInfo.progressPercent ?? 0) >= 95 && updateInfo.canAutoInstall) {
-      return '下载完成，正在校验并准备更新包…';
+      return '正在校验并准备更新包…';
     }
-    return `应用内下载中 ${updateInfo.progressPercent ?? 0}%${
+    return `已下载 ${updateInfo.progressPercent ?? 0}%${
                       updateInfo.assetName ? `（${updateInfo.assetName}）` : ''
       }`;
   };
   const resolveUpdateChangelogDialog = () => {
     if (loading) {
-      return <div className={styles.loadingBox}>正在加载本次版本的改动记录与修复成员…</div>;
+      return <div className={styles.loadingBox}>正在加载更新日志…</div>;
     }
     if (resolvedChangelog.items.length > 0) {
       return <ul className={styles.changeList}>
@@ -272,9 +269,7 @@ export function UpdateChangelogDialog({
     if (resolvedChangelog.rawNotes) {
       return <div className={styles.rawNotesBox}>{resolvedChangelog.rawNotes}</div>;
     }
-    return <div className={styles.emptyBox}>
-      本次版本包含功能优化、稳定性提升及最新内置 LecDoc 前端版本。可点击下方按钮前往 GitHub 查看完整变更记录。
-    </div>;
+    return <div className={styles.emptyBox}>暂无更新日志</div>;
   };
   return (
     <>
@@ -294,24 +289,18 @@ export function UpdateChangelogDialog({
       >
         <div className={styles.body}>
           {/* 版本升级路径与汇总概览 */}
-          <div className={styles.heroCard}>
-            <div className={styles.versionFlow}>
-              {cleanPrev && cleanPrev !== cleanVersion ? (
-                <>
+          {(showVersionChange || statsSummary) && (
+            <div className={styles.heroCard}>
+              {showVersionChange && (
+                <div className={styles.versionFlow}>
                   <span className={styles.verChipMuted}>v{cleanPrev}</span>
                   <ArrowRight size={13} className={styles.verArrow} />
                   <span className={styles.verChipActive}>v{cleanVersion}</span>
-                </>
-              ) : (
-                <span className={styles.verChipActive}>v{cleanVersion}</span>
+                </div>
               )}
-              {mode === 'whats-new' && <Tag tone="success">已升级完成</Tag>}
-              {mode === 'update' && updateInfo?.stage === DesktopUpdateStage.Downloaded && (
-                <Tag tone="success">安装包就绪</Tag>
-              )}
+              {statsSummary && <div className={styles.statsSummary}>{statsSummary}</div>}
             </div>
-            {statsSummary && <div className={styles.statsSummary}>{statsSummary}</div>}
-          </div>
+          )}
 
           {/* 参与贡献成员（按 LecSSO 绑定的 GitHub 账号自动映射为工作室 @成员） */}
           {resolvedChangelog.contributors.length > 0 && (
@@ -333,9 +322,6 @@ export function UpdateChangelogDialog({
                   }))}
                   onSelectMember={setProfileSeed}
                 />
-                <span className={styles.contributorHint}>
-                  已按 LecSSO 绑定的 GitHub 账号自动关联工作室成员，点击胶囊可查看个人名片
-                </span>
               </div>
             </div>
           )}
@@ -378,7 +364,7 @@ export function UpdateChangelogDialog({
                   icon={<GitCompareArrows size={13} />}
                   onClick={() => void getOrbitClient().system.openExternal(effectiveCompareUrl)}
                 >
-                  版本 Diff
+                  对比版本
                 </Button>
               )}
               {effectiveReleaseUrl && (

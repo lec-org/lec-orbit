@@ -310,7 +310,7 @@ export function DesktopPetPage() {
     void orbitServerApi.getPetProfile().then(data => {
       if (current) setProfile(data);
     }, reason => {
-      if (current) setError(isBotApiUnavailable(reason) ? '当前服务端暂未启用乐币投喂接口' : '请检查登录和网络');
+      if (current) setError(isBotApiUnavailable(reason) ? '暂未启用乐币投喂' : '请检查登录状态和网络连接');
     });
     return () => { current = false; };
   }, [tray, revision]);
@@ -340,7 +340,7 @@ export function DesktopPetPage() {
       setChewing({ id: crypto.randomUUID(), title: pack.name, bubbleText: resolveFeedBubbleSpeech(pack, reaction), mood: reaction.mood, action: reaction.action });
       void pet.notifyWalletChanged();
     } catch {
-      showReaction({ id: crypto.randomUUID(), title: pack.name, bubbleText: '这次投喂没能确认，请先看看钱包余额和登录状态。', mood: 'alert' });
+      showReaction({ id: crypto.randomUUID(), title: pack.name, bubbleText: '还不确定这次投喂是否成功，请先看看钱包余额和登录状态。', mood: 'alert' });
     } finally {
       setFeeding(false);
       setTray(false);
@@ -432,7 +432,7 @@ export function DesktopPetPage() {
           <div className={styles.row}>
             <strong>{pack.name}</strong>
             {stats && <Tag size="sm" className={styles.level} tone="brand">Lv.{stats.level}</Tag>}
-            {profile && <span>当前乐币: {profile.coinBalance}</span>}
+            {profile && <span>乐币余额：{profile.coinBalance}</span>}
             <Button size="sm" disabled={feeding} aria-label="关闭投喂" onClick={() => setTray(false)}>×</Button>
           </div>
           {profile && stats ? <>

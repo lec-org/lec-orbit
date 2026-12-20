@@ -304,7 +304,7 @@ test('真实 Store 在聚合和散接口模式得到相同的工坊、通知中�
     expect(store.getState().points).toEqual({ totalPoints: 81 });
     expect(store.getState().teamRanking[0]?.rank).toBe(1);
     expect(toast.mock.calls[0]?.[0]).toMatchObject({
-      title: 'LecPunch 鉴权失败（401）',
+      title: '无法验证考勤登录状态',
       description: '请重新登录',
     });
     fixtures['/dashboard/today'] = raw;

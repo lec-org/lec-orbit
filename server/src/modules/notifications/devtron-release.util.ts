@@ -267,7 +267,7 @@ export async function buildReleaseMeta(
   const meta: ReleaseMeta = {
     appName,
     displayName: spec?.displayName,
-    environment: firstNonEmptyString(sources, 'envName', 'environment', 'env') || '校园生产环境',
+    environment: firstNonEmptyString(sources, 'envName', 'environment', 'env') || undefined,
     version: version || undefined,
     dockerImage: dockerImage || undefined,
     gitHash: gitHash || undefined,
@@ -340,9 +340,9 @@ export async function buildReleaseMeta(
       ? `更新内容：${meta.commitTitle}（提交者：${meta.author}）`
       : `更新内容：${meta.commitTitle}`;
   } else if (!summary) {
-    summary = meta.version
-      ? `${appName} 已完成新一轮${meta.environment}发布（镜像版本 ${meta.version}）。`
-      : `${appName} 已完成新一轮${meta.environment}发布上线。`;
+    const target = meta.environment ? `到${meta.environment}` : '';
+    const image = meta.version ? `（镜像版本 ${meta.version}）` : '';
+    summary = `${appName} 已发布${target}${image}。`;
   }
 
   return { meta, summary };

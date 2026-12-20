@@ -75,7 +75,7 @@ function EngagementCharts({ name, points }: { name: string; points: MiniAppEngag
         }]} showDataTableToggle
         summary={`${heat.every((d) => !d.plays) ? '已上报日期均为零局。' : ''}由浅至深：${heatLabels.join('、')} 局。空白表示缺测或在统计窗口之外。`} />;
     }
-    return <Empty title={heatTitle} description="这段时间没有上报每日活跃数据。" />;
+    return <Empty title={heatTitle} description="这段时间暂无每日活跃数据。" />;
   };
   const resolveEngagementCharts = () => {
     if (trend.some((d) => d.plays !== null)) {
@@ -84,7 +84,7 @@ function EngagementCharts({ name, points }: { name: string; points: MiniAppEngag
         summary={trend.some((d) => d.plays || d.uniquePlayers) ? undefined : '已上报日期的局数和人数均为零'}
         xAxisLabel="日期" yAxisLabel="局数 / 人数" dataTableColumns={columns} showDataTableToggle />;
     }
-    return <Empty title={trendTitle} description="这段时间没有上报每日游玩数据。" />;
+    return <Empty title={trendTitle} description="这段时间暂无每日游玩数据。" />;
   };
   return <div className={styles.chartsGrid}>
     {resolveEngagementCharts()}
@@ -101,8 +101,8 @@ export function MiniAppEngagementDialog({ target, onClose, onRated }: MiniAppEng
         if (!open) onClose();
       }}
       size="lg"
-      title={target ? `《${target.name}》游玩趋势、明细与评分` : '游玩数据与评分'}
-      description="游玩趋势与谁玩过对全体成员公开 · 启动并结束一局可获 1 次评分机会（不叠加）"
+      title={target ? `《${target.name}》游玩数据与评分` : '游玩数据与评分'}
+      description="所有成员都能查看游玩趋势和玩家名单。每玩完一局可获得 1 次评分机会，不叠加。"
       footer={
         <Button variant="secondary" size="sm" onClick={onClose}>
           关闭
@@ -195,7 +195,7 @@ function EngagementDetail({ target, onRated }: {
       const renderEngagementTab = () => {
         if (tab === 'players') {
           if (stats.players.length === 0) {
-            return <Empty title="还没有同学玩过这部作品" description="有同学启动并结束游玩后，这里会展示详细游玩记录" />;
+            return <Empty title="暂无游玩记录" description="玩完一局后才会显示记录。" />;
           }
           return <ul className={styles.list}>
             {stats.players.map((p) => (
@@ -228,7 +228,6 @@ function EngagementDetail({ target, onRated }: {
           return <Empty
             icon={<MessageSquare size={22} />}
             title="暂无评分与评价"
-            description="体验完一局后可以成为第一个评分的同学"
           />;
         }
         return <ul className={styles.list}>
@@ -247,7 +246,7 @@ function EngagementDetail({ target, onRated }: {
                 {r.comment ? (
                   <p className={styles.rowComment}>{r.comment}</p>
                 ) : (
-                  <p className={styles.rowCommentMuted}>给出了 {r.score} 星好评</p>
+                  <p className={styles.rowCommentMuted}>评分：{r.score} 星</p>
                 )}
               </div>
             </li>
@@ -261,13 +260,13 @@ function EngagementDetail({ target, onRated }: {
               aria-label="选择星级" getValueLabel={(value) => value + ' 星'} showValue />
             <Textarea aria-label="评价内容" maxLength={200}
               rows={2}
-              placeholder="写一句体验感受或给作者的建议（选填，最多 200 字）…"
+              placeholder="写下游玩感受或给作者的建议（选填，最多 200 字）"
               value={comment}
               onValueChange={setComment}
             />
             <div className={styles.rateFoot}>
               <span className={styles.rateTip}>
-                提交后消耗本次评分机会；每局游玩封顶 1 次，同一作品每天最多评 {stats.dailyMaxRatingsPerApp} 次
+                提交后会用掉本次评分机会。每局最多评 1 次，同一作品每天最多评 {stats.dailyMaxRatingsPerApp} 次。
               </span>
               <Button
                 variant="primary"
@@ -282,12 +281,12 @@ function EngagementDetail({ target, onRated }: {
         }
         const getRatingHint = () => {
           if (stats.myRatingChances < 1) {
-            return '先打开并玩完一局（关闭应用即结算一局），即可获得 1 次评分机会。';
+            return '玩完一局可获得 1 次评分机会。关闭应用时结算本局。';
           }
           if (stats.dailyRatingsRemaining <= 0) {
             return `你今天的评分次数已达上限（每天最多 ${stats.dailyMaxRatingsGlobal} 次），明天再来评价吧。`;
           }
-          return `今天对该作品的评分次数已达上限（同一作品每天最多 ${stats.dailyMaxRatingsPerApp} 次）。`;
+          return `这部作品每天最多评 ${stats.dailyMaxRatingsPerApp} 次，你今天的次数已用完。`;
         };
         return <p className={styles.rateHint}>
           {getRatingHint()}
@@ -298,7 +297,7 @@ function EngagementDetail({ target, onRated }: {
           return '作品作者';
         }
         if (stats.myRatingChances > 0) {
-          return '可评分 ×1';
+          return '可评分 1 次';
         }
         return '暂无评分机会';
       };

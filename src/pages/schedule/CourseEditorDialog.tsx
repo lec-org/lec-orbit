@@ -279,7 +279,7 @@ export function CourseEditorDialog({
       onOpenChange={onOpenChange}
       size="lg"
       title={editingCourse ? `编辑课程 · ${editingCourse.name}` : '添加课程'}
-      description="支持同一门课添加多个上课时间段，周次支持 1-16周、1-12(双)、1-9,11-16 等写法。"
+      description="上课周次可以写成 1-16周、1-12(双) 或 1-9,11-16。"
     >
       <div className={styles.dialogContainer}>
         <div className={styles.dialogBody}>

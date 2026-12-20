@@ -208,8 +208,8 @@ export function LoginModal({ open, onOpenChange }: LoginModalProps): JSX.Element
       return <div className={styles.form}>
         <Callout tone="info">
           {restoreStatus === 'unavailable'
-            ? '暂时无法连接 LecSSO，已保存的登录仍会保留。'
-            : '暂时无法读取之前保存的登录。'}
+            ? '暂时无法连接 LecSSO，已保留本机的登录信息。'
+            : '暂时无法读取已保存的登录信息。'}
         </Callout>
         <div className={styles.restoreActions}>
           <Button variant="secondary" size="sm" type="button" onClick={() => void retryAuthRestore()}>
@@ -240,7 +240,6 @@ export function LoginModal({ open, onOpenChange }: LoginModalProps): JSX.Element
           <FieldLabel>密码</FieldLabel>
           <PasswordInput
             aria-label="密码"
-            placeholder="输入密码"
             value={password}
             onValueChange={setPassword}
             autoComplete="current-password"
@@ -330,27 +329,26 @@ export function LoginModal({ open, onOpenChange }: LoginModalProps): JSX.Element
               disabled={submitting}
               onClick={() => void handleExternalSignIn('register')}
             >
-              {waitingTarget === 'register' ? '等待浏览器注册完成…' : '浏览器注册'}
+              {waitingTarget === 'register' ? '等待注册完成…' : '在浏览器中注册'}
             </button>
           </div>
         </div>
       </form>;
     }
     return <form className={styles.form} onSubmit={handleMfaSubmit}>
-      <p className={styles.mfaBanner}>请输入身份验证器中的 6 位动态码，或改用备用恢复码。</p>
       <Field className={styles.field}>
-        <FieldLabel>{mfaMethod === 'totp' ? '6 位 TOTP 验证码' : '备用恢复码'}</FieldLabel>
+        <FieldLabel>{mfaMethod === 'totp' ? '身份验证器中的 6 位动态码' : '备用恢复码'}</FieldLabel>
         {mfaMethod === 'totp' ? (
-          <OTPInput aria-label="6 位 TOTP 验证码" maxLength={6} value={mfaCode}
+          <OTPInput aria-label="身份验证器中的 6 位动态码" maxLength={6} value={mfaCode}
             onValueChange={setMfaCode} disabled={submitting} />
         ) : (
-          <Input placeholder="输入备用恢复码" value={mfaCode} onValueChange={setMfaCode} disabled={submitting} />
+          <Input aria-label="备用恢复码" value={mfaCode} onValueChange={setMfaCode} disabled={submitting} />
         )}
       </Field>
       {error && <Callout tone="danger">{error}</Callout>}
       <div className={styles.actions}>
         <GlassButton material="tinted" type="submit" disabled={submitting} aria-busy={submitting} className={styles.primaryBtn}>
-          验证并完成登录
+          验证并登录
         </GlassButton>
         <div className={styles.secondaryRow}>
           <Button
@@ -363,7 +361,7 @@ export function LoginModal({ open, onOpenChange }: LoginModalProps): JSX.Element
               setError(null);
             }}
           >
-            {mfaMethod === 'totp' ? '改用备用码' : '改用 TOTP 动态码'}
+            {mfaMethod === 'totp' ? '改用备用恢复码' : '改用身份验证器'}
           </Button>
           <Button
             variant="secondary"
@@ -413,7 +411,7 @@ export function LoginModal({ open, onOpenChange }: LoginModalProps): JSX.Element
               }}>管理设备登录</Button>
             }
           >
-            已退出 Orbit。未能撤销此设备的登录，请到 LecSSO 的『设备登录』中撤销。
+            已退出 Orbit，但未能撤销这台设备的登录。请在 LecSSO 的「设备登录」中手动撤销。
           </Callout>
           {deviceSessionsError && (
             <Callout className={styles.deviceNotice} tone="danger">无法打开设备登录，请重试。</Callout>
@@ -421,7 +419,7 @@ export function LoginModal({ open, onOpenChange }: LoginModalProps): JSX.Element
         </>
       )}
       {(auth.notice === 'local-clear-failed' || bothSignOutWarnings) && (
-        <Callout className={styles.deviceNotice} tone="danger">未能清除本机保存的登录。</Callout>
+        <Callout className={styles.deviceNotice} tone="danger">未能清除本机保存的登录信息。</Callout>
       )}
       {resolveLoginModal()}
     </OrbitModalDialog>

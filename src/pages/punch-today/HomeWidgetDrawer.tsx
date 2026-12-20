@@ -49,7 +49,7 @@ export function HomeWidgetDrawer({
               <LayoutGrid size={16} /> 小组件库
             </DrawerTitle>
             <p className={styles.drawerSub}>
-              当前窗口 {cols} 列网格 · 保持组件设定尺寸不拉伸，支持向下自由延展
+              当前看板有 {cols} 列
             </p>
           </div>
           <Button variant="secondary" size="sm" icon={<X size={14} />} onClick={onClose}>

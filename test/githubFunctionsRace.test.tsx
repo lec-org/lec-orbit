@@ -267,7 +267,7 @@ test('读取中提交拦截与读取失败防误提交旧源码：已有 A 改�
       await flush();
     });
     expect(ctx.importSpy).toHaveBeenCalledTimes(0);
-    expect(document.body.textContent).toContain('正在读取中');
+    expect(document.body.textContent).toContain('正在读取云函数源码，请稍后再提交');
 
     // 3) 让 B 失败结束
     await act(async () => {

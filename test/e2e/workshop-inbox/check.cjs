@@ -47,7 +47,7 @@ app.whenReady().then(async () => {
   await wait("document.body.innerText.includes('工作室公告')");
   await js("[...document.querySelectorAll('button')].find(el => el.innerText.includes('工作室公告')).click()");
   await click('撤回');
-  await wait("document.querySelector('[role=alertdialog]')?.innerText.includes('撤回后所有成员将不可见且无法恢复')");
+  await wait("document.querySelector('[role=alertdialog]')?.innerText.includes('撤回后，所有成员都将看不到这条公告。此操作无法撤销。')");
   await click('取消');
   assert.deepEqual(await js('fixture.withdrawals'), []);
   await click('编辑');
