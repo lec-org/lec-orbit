@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { Card } from '@lec-space/ui/plain-card';
 import { Button } from '@lec-space/ui/plain-button';
 import { GlassButton } from '@lec-space/ui/button';
@@ -16,9 +16,11 @@ import { isBotApiUnavailable, usePetFeed } from '@/services/petFeed';
 import { orbitServerApi } from '@/services/orbitServerApi';
 import { useOrbitStore } from '@/stores/useOrbitStore';
 import { usePersonalAction, usePersonalQuery } from './usePersonalResource';
-import { OrbitCompanion } from '../floating-ball/companion/OrbitCompanion';
 import { resolveFeedBubbleSpeech } from '../../../official-apps/desktop-pet/petBubbleQueue';
 import styles from './PushBotPetCard.module.css';
+
+const OrbitCompanion = lazy(() => import('../floating-ball/companion/OrbitCompanion')
+  .then(module => ({ default: module.OrbitCompanion })));
 
 function handleMissingBotApi(error: unknown) {
   if (isBotApiUnavailable(error)) return null;
@@ -168,7 +170,7 @@ export function PushBotPetCard({ active }: { active: boolean }) {
         {packs.data?.map(p => <div key={p.id} className={styles.pack} data-selected={selected === p.id}>
           <button type="button" disabled={busy} aria-pressed={selected === p.id}
             onClick={() => void run(async () => setSelected((await pet.selectPack(p.id)).pack.id), '无法切换形象')}>
-            {p.builtin ? <OrbitCompanion active={false} /> : <img src={p.previewDataUrl ?? p.stateUrls.idle} alt="" />}
+            {p.builtin ? <Suspense fallback={<svg aria-hidden="true" />}><OrbitCompanion active={false} /></Suspense> : <img src={p.previewDataUrl ?? p.stateUrls.idle} alt="" />}
             <span>{p.name}<small>{p.author || (p.builtin ? 'Orbit' : '未知作者')}</small></span>
           </button>
           {selected === p.id && <Tag size="sm" tone="brand">使用中</Tag>}

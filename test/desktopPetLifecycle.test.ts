@@ -22,6 +22,7 @@ const createdWindows: FakePetBrowserWindow[] = [];
 let tempUserData = '';
 
 class FakeWebContents extends EventEmitter {
+  mainFrame = {};
   destroyed = false;
   id = 1;
   sent: Array<{ channel: string; args: unknown[] }> = [];
@@ -93,10 +94,16 @@ class FakePetBrowserWindow extends EventEmitter {
   }
 }
 
+type Handler = (event: unknown, raw: unknown) => unknown;
+const handlers = new Map<string, Handler>();
 mock.module('electron', () => ({
   app: { getPath: () => tempUserData, isPackaged: false },
   BrowserWindow: FakePetBrowserWindow,
-  nativeTheme: { shouldUseDarkColors: false, themeSource: 'system' },
+  dialog: {},
+  ipcMain: {
+    handle: (name: string, handler: Handler) => handlers.set(name, handler),
+    on: (name: string, handler: Handler) => handlers.set(name, handler),
+  },
   powerMonitor: { on: () => undefined, removeListener: () => undefined },
   safeStorage: {
     isEncryptionAvailable: () => false,
@@ -123,7 +130,8 @@ mock.module('electron', () => ({
   WebContentsView: class {},
 }));
 
-const { WindowManager } = await import('../electron/windows/windowManager');
+const { registerLegacyPetIpc } = await import('../electron/pet/legacyPetIpc');
+const { LegacyPetWindow } = await import('../electron/pet/legacyPetWindow');
 
 describe('桌宠窗口生命周期、鉴权与跨包导航隔离', () => {
   beforeEach(() => {
@@ -158,32 +166,97 @@ describe('桌宠窗口生命周期、鉴权与跨包导航隔离', () => {
         return config;
       },
     };
-    const wm = new WindowManager(
-      configStore as never,
-      {} as never,
-      () => 'scope-pet',
-      getAuthenticated,
-      '/tmp/preload.js',
-      '/tmp/docPreload.js',
-      {
-        setTheme: () => undefined,
-        toCanonicalUrl: (u: string) => u,
-        getMode: () => 'remote',
-        invalidateSessionCookies: async () => undefined,
-      } as never,
-      { htmlPath: '/tmp/index.html' },
-    );
+    const wm = new LegacyPetWindow(configStore as never, getAuthenticated, '/tmp/preload.js',
+      { htmlPath: '/tmp/index.html' }, () => null);
     return { wm, config };
   }
+
+  it('仅主窗口主帧可转交机器人消息，静默消息不投递，官方桌宠接管后不再唤起旧窗', () => {
+    const { wm } = createManager(() => true);
+    const sender = { mainFrame: {} };
+    const main = { isDestroyed: () => false, webContents: sender };
+    const deliver = mock(() => true);
+    registerLegacyPetIpc(wm, { getMainWindow: () => main as never, openMainToTab() {} },
+      { deliverBotMessage: deliver, notifyOfficialPetWalletChanged() {} });
+    const push = handlers.get('orbit:pet:pushMessage')!;
+    const message = { title: '通知' };
+    expect(() => push({ sender, senderFrame: {} }, message)).toThrow('未授权');
+    const event = { sender, senderFrame: sender.mainFrame };
+    push(event, { ...message, silent: true });
+    expect(deliver).not.toHaveBeenCalled();
+    push(event, message);
+    expect(deliver).toHaveBeenCalledTimes(1);
+    expect(createdWindows).toHaveLength(0);
+    deliver.mockReturnValue(false);
+    push(event, message);
+    expect(createdWindows).toHaveLength(1);
+    wm.dispose();
+  });
+
+  it('仅推送模式等待桌宠主帧订阅后按序投递，重复就绪不重发，气泡结束后隐藏', () => {
+    const { wm, config } = createManager(() => true);
+    config.desktopPetDisplayMode = 'on_push';
+    const sender = { mainFrame: {} };
+    registerLegacyPetIpc(wm, { getMainWindow: () => ({ isDestroyed: () => false, webContents: sender }) as never, openMainToTab() {} },
+      { deliverBotMessage: () => false, notifyOfficialPetWalletChanged() {} });
+    const push = (title: string) => handlers.get('orbit:pet:pushMessage')!({ sender, senderFrame: sender.mainFrame }, { title });
+    const ready = (win: FakePetBrowserWindow, senderFrame = win.webContents.mainFrame) =>
+      handlers.get('orbit:pet:messagesReady')!({ sender: win.webContents, senderFrame }, undefined);
+    const titles = (win: FakePetBrowserWindow) => win.webContents.sent
+      .filter(e => e.channel === 'orbit:pet:message').map(e => (e.args[0] as { title: string }).title);
+
+    push('上一账号');
+    const old = createdWindows[0];
+    wm.resetDesktopPetSession();
+    push('第一条');
+    const win = createdWindows[1];
+    win.emit('ready-to-show');
+    push('第二条');
+    expect(titles(win)).toEqual([]);
+    ready(old);
+    ready(win, {});
+    expect(titles(win)).toEqual([]);
+    ready(win);
+    ready(win);
+    push('第三条');
+    expect(titles(win)).toEqual(['第一条', '第二条', '第三条']);
+    expect(win.isVisible()).toBe(true);
+    wm.handlePetBubbleIdle();
+    expect(win.isVisible()).toBe(false);
+    wm.dispose();
+  });
+
+  it('未启用时切换主题不会初始化宠物包或创建窗口', () => {
+    const main = new FakePetBrowserWindow({});
+    const pet = new LegacyPetWindow({ get: () => ({ desktopPetEnabled: false }) } as never,
+      () => true, 'preload.js', { htmlPath: 'index.html' }, () => main as never);
+    const before = createdWindows.length;
+    pet.syncDesktopPetVisibility();
+    pet.onThemeChange();
+    expect(createdWindows.length).toBe(before);
+    expect(Reflect.get(pet, 'petManager')).toBeUndefined();
+    pet.dispose();
+  });
+
+  it('退出后即使收到迟到的偏好同步也不会重新显示桌宠', () => {
+    const { wm } = createManager(() => true);
+    wm.syncDesktopPetVisibility();
+    wm.dispose();
+    wm.syncDesktopPetVisibility();
+    expect(wm.getPetWindow()).toBeNull();
+    expect(createdWindows).toHaveLength(1);
+  });
 
   it('旧包没有气泡能力时保留内置桌宠和消息，支持气泡的包关闭后恢复偏好', () => {
     const { wm, config } = createManager(() => true);
     wm.syncDesktopPetVisibility();
     const builtin = createdWindows[0];
-    builtin.emit('ready-to-show');
+    wm.markMessagesReady();
     wm.setOfficialPetActive(false);
     wm.pushDesktopPetMessage({ id: 'legacy', title: '提醒', body: '内容', createdAt: new Date().toISOString(),
       level: 'info', mood: 'talking', silent: false });
+    expect(builtin.webContents.sent.some(event => event.channel === 'orbit:pet:message')).toBe(false);
+    builtin.emit('ready-to-show');
     expect(builtin.isVisible()).toBe(true);
     expect(builtin.webContents.sent.some(event => event.channel === 'orbit:pet:message')).toBe(true);
     wm.setOfficialPetActive(true);
