@@ -135,6 +135,14 @@ const targetFiles = [
   'src/shared/punch/titleTypes.ts',
   'src/shared/punch/timeFunctions.ts',
   'src/shared/punch/adminFormatting.ts',
+  'src/shared/schedule.ts',
+  'src/shared/schedule/schemas.ts',
+  'src/shared/schedule/dateTime.ts',
+  'src/shared/schedule/weeks.ts',
+  'src/shared/schedule/swpuParser.ts',
+  'src/shared/schedule/ical.ts',
+  'src/shared/schedule/share.ts',
+  'src/shared/schedule/reminders.ts',
 ];
 
 function parseCoverageTable(stdout) {

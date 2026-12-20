@@ -40,7 +40,7 @@ import {
   type TimetableSlot,
   type UpdateScheduleInput,
   type UpsertCourseInput,
-} from '../../../src/shared/schedule';
+} from './scheduleShared.legacy.js';
 import {
   CALENDAR_COLOR_PALETTE,
   DEFAULT_CN_HOLIDAY_SUBSCRIPTION_ID,

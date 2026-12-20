@@ -81,6 +81,11 @@ const MAPPINGS = [
     out: 'test/differential/legacy/punchShared.legacy.ts',
     isolateDeps: true,
   },
+  {
+    src: 'src/shared/schedule.ts',
+    out: 'test/differential/legacy/scheduleShared.legacy.ts',
+    isolateDeps: true,
+  },
 ];
 
 const legacyBasenames = new Map(

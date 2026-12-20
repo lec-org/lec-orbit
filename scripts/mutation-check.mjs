@@ -82,6 +82,13 @@ const PUNCH_CONSTANTS = 'src/shared/punch/constants.ts';
 const PUNCH_TITLES = 'src/shared/punch/titleTypes.ts';
 const PUNCH_TIME = 'src/shared/punch/timeFunctions.ts';
 const PUNCH_FORMAT = 'src/shared/punch/adminFormatting.ts';
+const SCHED_SCHEMAS = 'src/shared/schedule/schemas.ts';
+const SCHED_DATETIME = 'src/shared/schedule/dateTime.ts';
+const SCHED_WEEKS = 'src/shared/schedule/weeks.ts';
+const SCHED_SWPU = 'src/shared/schedule/swpuParser.ts';
+const SCHED_ICAL = 'src/shared/schedule/ical.ts';
+const SCHED_SHARE = 'src/shared/schedule/share.ts';
+const SCHED_REMIND = 'src/shared/schedule/reminders.ts';
 
 const mutations = [
   // punch-card-engine
@@ -175,6 +182,13 @@ const mutations = [
   { runner: 'root', testFile: 'test/differential/punchShared.diff.test.ts', file: PUNCH_TITLES, label: '称号升阶进位基数错误', find: 'export const TITLE_TIER_BASE = 5;', replace: 'export const TITLE_TIER_BASE = 6;' },
   { runner: 'root', testFile: 'test/differential/punchShared.diff.test.ts', file: PUNCH_TIME, label: '考勤周时区错误', find: "timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit',", replace: "timeZone: 'UTC', year: 'numeric', month: '2-digit', day: '2-digit'," },
   { runner: 'root', testFile: 'test/differential/punchShared.diff.test.ts', file: PUNCH_FORMAT, label: '人工调时负数符号丢失', find: "return `${seconds > 0 ? '+' : '−'}${display}`;", replace: "return `${seconds > 0 ? '+' : '-'}${display}`;" },
+  { runner: 'root', testFile: 'test/differential/scheduleShared.diff.test.ts', file: SCHED_SCHEMAS, label: '默认作息表 ID 被改写', find: "export const DEFAULT_TIMETABLE_ID = 'swpu-chengdu-default';", replace: "export const DEFAULT_TIMETABLE_ID = 'wrong';" },
+  { runner: 'root', testFile: 'test/differential/scheduleShared.diff.test.ts', file: SCHED_DATETIME, label: '本地日期月份偏移', find: 'return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;', replace: 'return `${d.getFullYear()}-${pad2(d.getMonth())}-${pad2(d.getDate())}`;' },
+  { runner: 'root', testFile: 'test/differential/scheduleShared.diff.test.ts', file: SCHED_WEEKS, label: '周次位图索引偏移', find: "if (trimmed[i] === '1') weeks.push(i + 1);", replace: "if (trimmed[i] === '1') weeks.push(i);" },
+  { runner: 'root', testFile: 'test/differential/scheduleShared.diff.test.ts', file: SCHED_SWPU, label: '西柚排课来源写错', find: 'source: TimetableSource.SwpuWisedu,', replace: 'source: TimetableSource.Manual,' },
+  { runner: 'root', testFile: 'test/differential/scheduleShared.diff.test.ts', file: SCHED_ICAL, label: 'ICS 文本未转义逗号', find: ".replace(/,/g, '\\\\,')", replace: ".replace(/,/g, ',')" },
+  { runner: 'root', testFile: 'test/differential/scheduleShared.diff.test.ts', file: SCHED_SHARE, label: '分享包格式标识写错', find: "format: 'orbit-schedule-v1',", replace: "format: 'orbit-schedule-v0'," },
+  { runner: 'root', testFile: 'test/differential/scheduleShared.diff.test.ts', file: SCHED_REMIND, label: '当前时间线比例偏移', find: 'const ratio = (nowMinutes - cur.start) / Math.max(1, cur.end - cur.start);', replace: 'const ratio = (nowMinutes - cur.start) / Math.max(1, cur.end - cur.start) / 2;' },
 ];
 
 const cache = new Map();

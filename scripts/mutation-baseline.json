@@ -1,7 +1,7 @@
 {
   "note": "由 node scripts/mutation-check.mjs 生成的变异测试基线；所有变异必须被差分测试杀死。",
-  "total": 88,
-  "killed": 88,
+  "total": 95,
+  "killed": 95,
   "survived": [],
   "results": [
     {
@@ -442,6 +442,41 @@
     {
       "file": "src/shared/punch/adminFormatting.ts",
       "label": "人工调时负数符号丢失",
+      "killed": true
+    },
+    {
+      "file": "src/shared/schedule/schemas.ts",
+      "label": "默认作息表 ID 被改写",
+      "killed": true
+    },
+    {
+      "file": "src/shared/schedule/dateTime.ts",
+      "label": "本地日期月份偏移",
+      "killed": true
+    },
+    {
+      "file": "src/shared/schedule/weeks.ts",
+      "label": "周次位图索引偏移",
+      "killed": true
+    },
+    {
+      "file": "src/shared/schedule/swpuParser.ts",
+      "label": "西柚排课来源写错",
+      "killed": true
+    },
+    {
+      "file": "src/shared/schedule/ical.ts",
+      "label": "ICS 文本未转义逗号",
+      "killed": true
+    },
+    {
+      "file": "src/shared/schedule/share.ts",
+      "label": "分享包格式标识写错",
+      "killed": true
+    },
+    {
+      "file": "src/shared/schedule/reminders.ts",
+      "label": "当前时间线比例偏移",
       "killed": true
     }
   ]

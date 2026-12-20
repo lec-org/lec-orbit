@@ -3972,6 +3972,79 @@
       "uncoveredLines": [
         90
       ]
+    },
+    "src/shared/schedule.ts": {
+      "functions": 100,
+      "lines": 100,
+      "uncoveredLines": []
+    },
+    "src/shared/schedule/schemas.ts": {
+      "functions": 100,
+      "lines": 100,
+      "uncoveredLines": []
+    },
+    "src/shared/schedule/dateTime.ts": {
+      "functions": 100,
+      "lines": 100,
+      "uncoveredLines": []
+    },
+    "src/shared/schedule/weeks.ts": {
+      "functions": 100,
+      "lines": 96.92,
+      "uncoveredLines": [
+        70,
+        71
+      ]
+    },
+    "src/shared/schedule/swpuParser.ts": {
+      "functions": 100,
+      "lines": 94.38,
+      "uncoveredLines": [
+        18,
+        19,
+        20,
+        22,
+        64
+      ]
+    },
+    "src/shared/schedule/ical.ts": {
+      "functions": 100,
+      "lines": 96.97,
+      "uncoveredLines": [
+        75,
+        76,
+        78
+      ]
+    },
+    "src/shared/schedule/share.ts": {
+      "functions": 100,
+      "lines": 100,
+      "uncoveredLines": []
+    },
+    "src/shared/schedule/reminders.ts": {
+      "functions": 100,
+      "lines": 72.06,
+      "uncoveredLines": [
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        103,
+        114,
+        118
+      ]
     }
   }
 }
