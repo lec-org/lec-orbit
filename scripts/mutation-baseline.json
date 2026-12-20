@@ -1,7 +1,7 @@
 {
   "note": "由 node scripts/mutation-check.mjs 生成的变异测试基线；所有变异必须被差分测试杀死。",
-  "total": 95,
-  "killed": 95,
+  "total": 100,
+  "killed": 100,
   "survived": [],
   "results": [
     {
@@ -477,6 +477,31 @@
     {
       "file": "src/shared/schedule/reminders.ts",
       "label": "当前时间线比例偏移",
+      "killed": true
+    },
+    {
+      "file": "src/shared/mailTemplates/links.ts",
+      "label": "绝对链接校验被跳过",
+      "killed": true
+    },
+    {
+      "file": "src/shared/mailTemplates/systemTemplates.ts",
+      "label": "默认免责声明文案被改写",
+      "killed": true
+    },
+    {
+      "file": "src/shared/mailTemplates/systemTemplates.ts",
+      "label": "Offer 主题模板被改写",
+      "killed": true
+    },
+    {
+      "file": "src/shared/mailTemplates/render.ts",
+      "label": "主题编辑器 HTML 未转义",
+      "killed": true
+    },
+    {
+      "file": "src/shared/mailTemplates/variables.ts",
+      "label": "服务端发送变量组装为空",
       "killed": true
     }
   ]

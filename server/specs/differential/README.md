@@ -58,6 +58,7 @@ node scripts/materialize-legacy.mjs --check    # 只校验不写入
 | `test/differential/punchStudioPage.diff.test.tsx`（根目录） | 工作室动态页 `PunchStudioPage` 旧实现 vs 新实现：happy-dom 挂载页面，覆盖排行榜筛选、成员搜索、成员卡片与社交标签、刷新名录、我的称号及管理工作区跳转；对比 DOM、Store 与调用轨迹 |
 | `test/differential/punchShared.diff.test.ts`（根目录） | LecPunch 共享契约与纯函数 `shared/punch` 旧实现 vs 新实现：覆盖称号升阶与文案、ISO 周/上海考勤周、时长与状态汇总、人工调时格式化、CSV 导出与旧版成员列补齐；对比逐项输出 |
 | `test/differential/scheduleShared.diff.test.ts`（根目录） | 课程表共享领域 `shared/schedule` 旧实现 vs 新实现：覆盖日期/周次/时间工具、作息表扩展、周次位图与文本、西柚排课解析、ICS 导出、分享包与课前提醒；对比逐项输出 |
+| `test/differential/mailTemplates.diff.test.ts`（根目录） | 邮件模板共享引擎 `shared/mailTemplates` 旧实现 vs 新实现：覆盖链接校验、横幅渐变与主题解析、系统模板、富文本/纯文本预览、主题编辑器互转与批量变量合并；对比逐项输出 |
 
 覆盖率现状（`bun test specs/ --coverage`）：
 

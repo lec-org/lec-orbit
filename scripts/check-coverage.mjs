@@ -143,6 +143,13 @@ const targetFiles = [
   'src/shared/schedule/ical.ts',
   'src/shared/schedule/share.ts',
   'src/shared/schedule/reminders.ts',
+  'src/shared/mailTemplates.ts',
+  'src/shared/mailTemplates/links.ts',
+  'src/shared/mailTemplates/banner.ts',
+  'src/shared/mailTemplates/systemTemplates.ts',
+  'src/shared/mailTemplates/render.ts',
+  'src/shared/mailTemplates/variables.ts',
+  'src/shared/mailTemplates/localStore.ts',
 ];
 
 function parseCoverageTable(stdout) {

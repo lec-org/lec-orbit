@@ -89,6 +89,11 @@ const SCHED_SWPU = 'src/shared/schedule/swpuParser.ts';
 const SCHED_ICAL = 'src/shared/schedule/ical.ts';
 const SCHED_SHARE = 'src/shared/schedule/share.ts';
 const SCHED_REMIND = 'src/shared/schedule/reminders.ts';
+const MAIL_LINKS = 'src/shared/mailTemplates/links.ts';
+const MAIL_BANNER = 'src/shared/mailTemplates/banner.ts';
+const MAIL_SYSTEM = 'src/shared/mailTemplates/systemTemplates.ts';
+const MAIL_RENDER = 'src/shared/mailTemplates/render.ts';
+const MAIL_VARS = 'src/shared/mailTemplates/variables.ts';
 
 const mutations = [
   // punch-card-engine
@@ -189,6 +194,11 @@ const mutations = [
   { runner: 'root', testFile: 'test/differential/scheduleShared.diff.test.ts', file: SCHED_ICAL, label: 'ICS 文本未转义逗号', find: ".replace(/,/g, '\\\\,')", replace: ".replace(/,/g, ',')" },
   { runner: 'root', testFile: 'test/differential/scheduleShared.diff.test.ts', file: SCHED_SHARE, label: '分享包格式标识写错', find: "format: 'orbit-schedule-v1',", replace: "format: 'orbit-schedule-v0'," },
   { runner: 'root', testFile: 'test/differential/scheduleShared.diff.test.ts', file: SCHED_REMIND, label: '当前时间线比例偏移', find: 'const ratio = (nowMinutes - cur.start) / Math.max(1, cur.end - cur.start);', replace: 'const ratio = (nowMinutes - cur.start) / Math.max(1, cur.end - cur.start) / 2;' },
+  { runner: 'root', testFile: 'test/differential/mailTemplates.diff.test.ts', file: MAIL_LINKS, label: '绝对链接校验被跳过', find: 'if (isAbsoluteMailUrl(href)) return true;', replace: 'if (isAbsoluteMailUrl(href)) return false;' },
+  { runner: 'root', testFile: 'test/differential/mailTemplates.diff.test.ts', file: MAIL_SYSTEM, label: '默认免责声明文案被改写', find: "export const DEFAULT_DISCLAIMER =\n  '本邮件包含乐程软件工作室（LEC Studio）招新及团队内部通知信息，仅限发送给上述收件人，请妥善保存。如您误收本邮件，请忽略或联系招新负责同学。';", replace: "export const DEFAULT_DISCLAIMER =\n  '本邮件包含乐程软件工作室招新信息。';" },
+  { runner: 'root', testFile: 'test/differential/mailTemplates.diff.test.ts', file: MAIL_SYSTEM, label: 'Offer 主题模板被改写', find: "subjectTemplate: '{{candidateName}}，欢迎你加入乐程软件工作室！',", replace: "subjectTemplate: '{{candidateName}}，欢迎加入乐程！'," },
+  { runner: 'root', testFile: 'test/differential/mailTemplates.diff.test.ts', file: MAIL_RENDER, label: '主题编辑器 HTML 未转义', find: 'const html = escapeHtml(subjectTemplate).replace(', replace: 'const html = subjectTemplate.replace(' },
+  { runner: 'root', testFile: 'test/differential/mailTemplates.diff.test.ts', file: MAIL_VARS, label: '服务端发送变量组装为空', find: 'return mergeTemplateVariableValues(template, userValues, recipientName, batchOverrides);', replace: 'return {};' },
 ];
 
 const cache = new Map();
