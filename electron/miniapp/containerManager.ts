@@ -403,11 +403,19 @@ export class MiniAppContainerManager {
     });
     ipcMain.handle('orbit:sdk:pet:legacy', async event => {
       const inst = officialCaller(event, 'orbit-desktop-pet', 'pet.feed');
+      const session = this.overlaySession;
+      const owner = this.currentUser();
+      const check = () => {
+        if (this.overlaySession !== session || this.currentUser() !== owner ||
+            officialCaller(event, inst.appId, 'pet.feed') !== inst) throw new Error('桌宠会话已更改');
+      };
       if (!await this.confirmOverlay(inst, '将本机内置桌宠当前选中的图片皮肤复制到当前账号？旧文件会保留。')) {
         throw new Error('已取消导入');
       }
-      officialCaller(event, inst.appId, 'pet.feed');
-      return readLegacyPet(app.getPath('userData'), this.deps.getLegacyConfig());
+      check();
+      const result = await readLegacyPet(app.getPath('userData'), this.deps.getLegacyConfig());
+      check();
+      return result;
     });
     ipcMain.handle('orbit:sdk:floating:state', event => floating(event).getState());
     ipcMain.handle('orbit:sdk:floating:refresh', event => floating(event).refreshState());
