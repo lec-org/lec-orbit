@@ -57,6 +57,9 @@ test('多个状态引用同一路径时只读取一次图片', async () => {
     expect(states.happy).toBe(states.idle);
     expect(states.sleep).toBe(states.idle);
     expect(reads.mock.calls.filter(([file]) => String(file).endsWith('a.png'))).toHaveLength(1);
+    const second = await readLegacyPet(dir, config);
+    expect(second.states.idle).not.toBe(states.idle);
+    expect(reads.mock.calls.filter(([file]) => String(file).endsWith('a.png'))).toHaveLength(2);
   } finally {
     reads.mockRestore();
   }

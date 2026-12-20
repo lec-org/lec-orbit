@@ -28,8 +28,14 @@ mock.module('electron', () => ({
 }));
 const { WindowManager } = await import('../electron/windows/windowManager');
 const { TrayManager } = await import('../electron/tray/trayManager');
-Object.assign(globalThis, { window: new EventTarget() });
-await import('../electron/preload');
+const previousWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+Object.defineProperty(globalThis, 'window', { configurable: true, value: new EventTarget() });
+try {
+  await import('../electron/preload');
+} finally {
+  if (previousWindow) Object.defineProperty(globalThis, 'window', previousWindow);
+  else Reflect.deleteProperty(globalThis, 'window');
+}
 
 function setup() {
   const manager = new WindowManager({ get: () => ({}) } as never, {} as never, () => 'test', () => false,
