@@ -6,6 +6,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { overlayPartition, MiniAppContainerManager, registerMiniAppProtocolScheme } from '../../electron/miniapp/containerManager';
 import { OrbitAppManifestSchema } from '../../src/shared/miniapp';
+import { checkFloatingHandoff } from './floating-handoff';
 
 const dir = process.env.ORBIT_OVERLAY_TEST_DIR;
 if (!dir || !process.env.ORBIT_TEST_ROOT || !process.env.ORBIT_TEST_PRELOAD) throw new Error('Missing isolated test paths');
@@ -18,9 +19,11 @@ const finish = (message: string, code: number) => {
   app.exit(code);
 };
 setTimeout(() => finish('Timeout', 1), 12000);
-app.on('window-all-closed', () => {});
+const handoff = process.env.ORBIT_TEST_APP === 'floating-handoff';
+// Only the standalone app tests deliberately close every window between launches.
+if (!handoff) app.on('window-all-closed', () => {});
 app.whenReady().then(async () => {
-  const floating = process.env.ORBIT_TEST_APP === 'floating-ball';
+  const floating = handoff || process.env.ORBIT_TEST_APP === 'floating-ball';
   const appId = floating ? 'orbit-floating-ball' : 'orbit-desktop-pet';
   const installDir = join(dist, appId.slice(6));
   const manifest = OrbitAppManifestSchema.parse(JSON.parse(readFileSync(join(installDir, 'orbit.manifest.json'), 'utf8')));
@@ -102,6 +105,11 @@ app.whenReady().then(async () => {
       foods: [{ id: 'snack', name: '能量小饼干', costCoins: 1 }, { id: 'bento', name: '便当', costCoins: 5 },
         { id: 'feast', name: '豪华大餐', costCoins: 10 }], reaction: { speech: 'Yum', foodId: 'snack', action } });
   };
+  if (handoff) {
+    app.once('before-quit', () => finish('Orbit quit during floating handoff', 1));
+    await checkFloatingHandoff(manager, dir);
+    return finish('PASS Electron ' + process.versions.electron + ' floating handoff', 0);
+  }
   await manager.launch({ appId });
   const win = BrowserWindow.getAllWindows()[0];
   const wc = (win.contentView.children[0] as Electron.WebContentsView).webContents;

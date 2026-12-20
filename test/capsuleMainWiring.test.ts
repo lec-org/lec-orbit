@@ -31,7 +31,7 @@ test('主进程注册文档渠道，只转发主窗口合法提示，退出先�
     whenReady: () => ({ then(run: () => Promise<void>) { startup = run(); } }),
   });
   mock.module('electron', () => ({
-    app, ipcMain, powerMonitor, nativeTheme: new EventEmitter(), globalShortcut: {}, session: {
+    app, ipcMain, powerMonitor, screen: {}, nativeTheme: new EventEmitter(), globalShortcut: {}, session: {
       defaultSession: { webRequest: { onHeadersReceived() {} } },
     },
     BrowserWindow: class {}, WebContentsView: class {}, clipboard: {}, dialog: {}, nativeImage: {}, net: {},
@@ -66,16 +66,14 @@ test('主进程注册文档渠道，只转发主窗口合法提示，退出先�
       onDocStateChanged() {}
       syncTheme() {}
       createMainWindow() {}
-      syncFloatingBallEnabled() {}
-      syncDesktopPetVisibility() {}
-      startHealthReminderTimer() {}
+      floatingBall = {
+        syncFloatingBallEnabled() {}, startHealthReminderTimer() {},
+        resetFloatingPunchSummary() {}, destroyFloatingBallWindow() {},
+      };
       getMainWindow() { return null; }
       onAuthSessionUpdated() {}
-      resetDesktopPetSession() {}
-      resetFloatingPunchSummary() {}
       markQuitting() {}
       blog = { destroy() {} };
-      destroyFloatingBallWindow() {}
     },
   }));
   mock.module('../electron/doc/localDocHost', () => ({

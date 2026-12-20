@@ -2190,8 +2190,8 @@ export class MiniAppContainerManager {
       }
     }
 
-    if (inst.standaloneWindow && !inst.standaloneWindow.isDestroyed()) {
-      const oldWin = inst.standaloneWindow;
+    const oldWin = inst.standaloneWindow;
+    if (oldWin && !oldWin.isDestroyed()) {
       inst.standaloneWindow = null;
       this.closingForReparent.add(oldWin);
       try {
@@ -2199,7 +2199,7 @@ export class MiniAppContainerManager {
       } catch {
         // 忽略
       }
-      oldWin.destroy();
+      if (!inst.overlayDispatch) oldWin.destroy();
     }
 
     try {
@@ -2214,7 +2214,12 @@ export class MiniAppContainerManager {
       void this.deps.packageManager.releaseInstalledDir(appId).catch((error) =>
         console.warn('[orbit:hub] obsolete build cleanup failed', error));
     }
-    this.emitRuntimeChanged();
+    // 让内置窗口先接回显示，避免最后一个悬浮窗销毁时 Electron 提前退出。
+    try {
+      this.emitRuntimeChanged();
+    } finally {
+      if (inst.overlayDispatch && oldWin && !oldWin.isDestroyed()) oldWin.destroy();
+    }
   }
 
   /** 主窗口关闭时回收依附在主窗口上的小程序视图，保留或一并销毁全部容器。 */

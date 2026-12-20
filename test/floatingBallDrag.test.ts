@@ -160,7 +160,7 @@ mock.module('electron', () => ({
   WebContentsView: class {},
 }));
 
-const { WindowManager } = await import('../electron/windows/windowManager');
+const { FloatingBallController } = await import('../electron/windows/floatingBallController');
 
 function createFloatingWindowManager(
   initialPos: { x: number; y: number } | undefined = { x: 100, y: 200 },
@@ -186,15 +186,8 @@ function createFloatingWindowManager(
       return config;
     },
   };
-  const wm = new WindowManager(
-    configStore as never,
-    {} as never,
-    () => 'scope-test',
-    () => true,
-    '',
-    '',
-    {} as never,
-    { htmlPath: 'index.html' },
+  const wm = new FloatingBallController(
+    configStore as never, '', { htmlPath: 'index.html' }, () => null, () => false, () => 'system',
   );
   wm.ensureFloatingBallWindow();
   const win = latestFloatingWin!;
@@ -500,7 +493,7 @@ describe('打卡悬浮窗 DPI 固定尺寸与几何计算', () => {
   });
 });
 
-describe('WindowManager 悬浮窗真实行为测试（延迟 IPC、多屏异 DPI 与防膨胀）', () => {
+describe('FloatingBallController 悬浮窗真实行为测试（延迟 IPC、多屏异 DPI 与防膨胀）', () => {
   beforeEach(() => {
     mockDisplays = [DEFAULT_PRIMARY_DISPLAY];
     getDisplayMatchingCalls = 0;
@@ -1293,18 +1286,51 @@ describe('createFloatingDragController 渲染层行为回归', () => {
     expect(win.getBounds().y).toBe(draggedBounds.y);
   });
 
+  const official = { appId: 'orbit-floating-ball', mode: 'overlay', loading: false } as const;
+
+  it('首次加载保留内置球，接管后重载不重建，加载失败才恢复', () => {
+    const { wm, win } = createFloatingWindowManager();
+    const loading = { ...official, loading: true };
+    wm.syncOfficialBall([loading]);
+    expect(win.destroyed).toBe(false);
+    wm.syncOfficialBall([official]);
+    expect(win.destroyed).toBe(true);
+    wm.syncOfficialBall([loading]);
+    expect(latestFloatingWin).toBe(win);
+    wm.syncOfficialBall([{ ...official, error: '加载失败' }]);
+    const restored = latestFloatingWin!;
+    expect(restored).not.toBe(win);
+    wm.syncOfficialBall([loading]);
+    expect(restored.destroyed).toBe(false);
+    wm.syncOfficialBall([official]);
+    expect(restored.destroyed).toBe(true);
+    wm.markQuitting();
+    wm.syncOfficialBall([]);
+    expect(latestFloatingWin).toBe(restored);
+  });
+
   it('官方悬浮球退出后仅按原设置恢复内置球', () => {
     const { wm, win, config } = createFloatingWindowManager();
     wm.syncFloatingBallVisibility();
     expect(win.visible).toBe(true);
-    wm.setOfficialBallActive(true);
-    expect(win.visible).toBe(false);
-    wm.setOfficialBallActive(false);
-    expect(win.visible).toBe(true);
-    wm.setOfficialBallActive(true);
-    config.floatingBallEnabled = false;
-    wm.setOfficialBallActive(false);
+    wm.syncOfficialBall([official]);
     expect(win.destroyed).toBe(true);
+    wm.syncFloatingBallVisibility();
+    expect(latestFloatingWin).toBe(win);
+    wm.syncOfficialBall([]);
+    const restored = latestFloatingWin!;
+    expect(restored).not.toBe(win);
+    win.visible = false;
+    win.emit('ready-to-show');
+    expect(win.visible).toBe(false);
+    restored.emit('ready-to-show');
+    expect(restored.visible).toBe(true);
+    win.emit('closed');
+    wm.syncOfficialBall([official]);
+    expect(restored.destroyed).toBe(true);
+    config.floatingBallEnabled = false;
+    wm.syncOfficialBall([]);
+    expect(latestFloatingWin).toBe(restored);
   });
 
   it('换号清除旧考勤和健康计时，保留当日统计并等待新快照', () => {
