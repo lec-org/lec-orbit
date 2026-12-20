@@ -42,6 +42,10 @@ const CM_RUNTIME = 'electron/miniapp/containerManager/runtime.ts';
 const CM_MOUNT = 'electron/miniapp/containerManager/mount.ts';
 const CM_CORE = 'electron/miniapp/containerManager/sdk/core.ts';
 const CM_MULTI = 'electron/miniapp/containerManager/sdk/multiplayer.ts';
+const MAIN_STATE = 'electron/main/state.ts';
+const MAIN_QUICK_PUNCH = 'electron/main/quickPunch.ts';
+const MAIN_DOC_IPC = 'electron/main/docIpc.ts';
+const MAIN_SYSTEM_IPC = 'electron/main/systemIpc.ts';
 
 const mutations = [
   // punch-card-engine
@@ -92,6 +96,10 @@ const mutations = [
   { runner: 'root', testFile: 'test/differential/containerManager.diff.test.ts', file: CM_MOUNT, label: 'switchMode 不更新 mode', find: 'inst.mode = nextMode;', replace: 'inst.mode = prevMode;' },
   { runner: 'root', testFile: 'test/differential/containerManager.diff.test.ts', file: CM_CORE, label: 'env:getInfo 返回错误 appId', find: 'appId: inst.appId,', replace: "appId: 'wrong-app'," },
   { runner: 'root', testFile: 'test/differential/containerManager.diff.test.ts', file: CM_MULTI, label: 'storage:set 拒绝所有存档', find: "Buffer.byteLength(serialized, 'utf8') > 64 * 1024", replace: "Buffer.byteLength(serialized, 'utf8') > 0" },
+  { runner: 'root', testFile: 'test/differential/main.diff.test.ts', file: MAIN_STATE, label: 'handleProtocolUrl 传错 challengeId', find: 'challengeId: parsed.challengeId,', replace: "challengeId: 'wrong'," },
+  { runner: 'root', testFile: 'test/differential/main.diff.test.ts', file: MAIN_QUICK_PUNCH, label: '未登录快捷打卡提示被改写', find: "return { ok: false, message: '请先在主窗口登录。' };", replace: "return { ok: false, message: 'wrong' };" },
+  { runner: 'root', testFile: 'test/differential/main.diff.test.ts', file: MAIN_DOC_IPC, label: 'doc deactivate 误调 activateDoc', find: "handle('deactivate', () => state.windowManager.deactivateDoc());", replace: "handle('deactivate', () => state.windowManager.activateDoc());" },
+  { runner: 'root', testFile: 'test/differential/main.diff.test.ts', file: MAIN_SYSTEM_IPC, label: 'storage:setCache 误清空 scope', find: 'state.localDb.setCache(currentScopeKey(), payload.key, payload.value);', replace: 'state.localDb.clearScope(currentScopeKey());' },
 ];
 
 const cache = new Map();

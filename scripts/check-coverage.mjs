@@ -81,6 +81,20 @@ const targetFiles = [
   'electron/miniapp/containerManager/sdk/economy.ts',
   'electron/miniapp/containerManager/sdk/index.ts',
   'electron/miniapp/containerManager/sdk/multiplayer.ts',
+  'electron/main.ts',
+  'electron/main/authIpc.ts',
+  'electron/main/blogIpc.ts',
+  'electron/main/certificate.ts',
+  'electron/main/docIpc.ts',
+  'electron/main/hubIpc.ts',
+  'electron/main/ipc.ts',
+  'electron/main/lifecycle.ts',
+  'electron/main/petFloatingIpc.ts',
+  'electron/main/quickPunch.ts',
+  'electron/main/scheduleIpc.ts',
+  'electron/main/startup.ts',
+  'electron/main/state.ts',
+  'electron/main/systemIpc.ts',
 ];
 
 function parseCoverageTable(stdout) {

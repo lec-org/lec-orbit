@@ -1,7 +1,7 @@
 {
   "note": "由 node scripts/mutation-check.mjs 生成的变异测试基线；所有变异必须被差分测试杀死。",
-  "total": 45,
-  "killed": 45,
+  "total": 49,
+  "killed": 49,
   "survived": [],
   "results": [
     {
@@ -227,6 +227,26 @@
     {
       "file": "electron/miniapp/containerManager/sdk/multiplayer.ts",
       "label": "storage:set 拒绝所有存档",
+      "killed": true
+    },
+    {
+      "file": "electron/main/state.ts",
+      "label": "handleProtocolUrl 传错 challengeId",
+      "killed": true
+    },
+    {
+      "file": "electron/main/quickPunch.ts",
+      "label": "未登录快捷打卡提示被改写",
+      "killed": true
+    },
+    {
+      "file": "electron/main/docIpc.ts",
+      "label": "doc deactivate 误调 activateDoc",
+      "killed": true
+    },
+    {
+      "file": "electron/main/systemIpc.ts",
+      "label": "storage:setCache 误清空 scope",
       "killed": true
     }
   ]

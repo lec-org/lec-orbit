@@ -50,6 +50,7 @@ node scripts/materialize-legacy.mjs --check    # 只校验不写入
 | `test/differential/windowManager.diff.test.ts`（根目录） | WindowManager 旧实现 vs 新实现：mock Electron 环境下的主窗/主题/文档状态与事件桥/授权浮窗/桌宠/悬浮球/文档视图生命周期固定序列；对比每步返回值、文档状态事件、配置写入与 Electron/依赖调用轨迹 |
 | `test/differential/authService.diff.test.ts`（根目录） | AuthService 旧实现 vs 新实现：脚本化 fetch/electron/secrets/deviceStore，覆盖状态与令牌刷新、审批、头像/改密、社交连接、工作室成员与邀请码、登出流程；对比每步结果、网络请求、调用轨迹与状态事件 |
 | `test/differential/containerManager.diff.test.ts`（根目录） | MiniAppContainerManager 旧实现 vs 新实现：mock Electron + 假 packageManager/localDb，覆盖运行时快照/主题布局、launchDevUrl/launchLocalDir/launch installed/overlay、模式切换、SDK IPC handlers、导航隔离、悬浮窗与关闭清理；对比每步结果、调用轨迹与运行时快照 |
+| `test/differential/main.diff.test.ts`（根目录） | Electron main.ts 旧实现 vs 新实现：mock Electron 与本地依赖模块，校验启动注册 IPC 通道集合、关键 IPC handler 调用结果与抛错、doc-bridge 事件、app 生命周期事件、auth 状态监听与退出清理调用轨迹 |
 
 覆盖率现状（`bun test specs/ --coverage`）：
 

@@ -46,6 +46,11 @@ const MAPPINGS = [
     src: 'electron/miniapp/containerManager.ts',
     out: 'test/differential/legacy/containerManager.legacy.ts',
   },
+  {
+    src: 'electron/main.ts',
+    out: 'test/differential/legacy/main.legacy.ts',
+    isolateDeps: true,
+  },
 ];
 
 const legacyBasenames = new Map(
@@ -65,7 +70,7 @@ function rewriteImports(source, mapping) {
       if (specifier.startsWith('./') || specifier.startsWith('../')) {
         const resolved = path.posix.normalize(path.posix.join(sourceDir, specifier));
         const stem = resolved.replace(/\.[^.\/]+$/, '');
-        const mapped = legacyBasenames.get(stem);
+        const mapped = mapping.isolateDeps ? undefined : legacyBasenames.get(stem);
         if (mapped) {
           return `${prefix}${quote}./${mapped}.js${quote}`;
         }
