@@ -770,7 +770,7 @@ export const useOrbitStore = create<OrbitStoreState>((set, get) => ({
     } catch (error) {
       if (authEpoch !== get().authEpoch) return;
       console.error('[orbit:auth] 无法重试恢复登录', error);
-      notifyToast({ tone: 'error', title: '无法重试恢复登录，请再试一次。' });
+      notifyToast({ tone: 'error', title: '无法恢复登录状态，请重试。' });
     } finally {
       set({ authRestoreRetrying: false });
     }

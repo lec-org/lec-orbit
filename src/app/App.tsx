@@ -46,7 +46,7 @@ import { evaluateClassReminder } from '@shared/schedule';
 import { compareOrbitSemver } from '@shared/updateChangelog';
 import { MiniAppBackgroundTray } from '@/components/MiniAppBackgroundTray';
 import { MiniAppLaunchProgressModal } from '@/components/MiniAppLaunchProgressModal';
-import { UpdateChangelogDialog } from '@/components/UpdateChangelogDialog';
+import { getUpdateVersion, UpdateChangelogDialog } from '@/components/UpdateChangelogDialog';
 import { getOrbitClient, isDesktopRuntime } from '@/services/orbitClient';
 import { connectOrbitWebSocket } from '@/services/orbitServerApi';
 import { notifyToast } from '@/services/orbitToast';
@@ -279,7 +279,8 @@ export function App(): JSX.Element {
     });
     const offUpdate = orbit.system.onUpdateStateChanged((info) => {
       setUpdateInfo(info);
-      // 后台静默下载就绪时发出一次温和提示（不突兀弹窗，左下角卡片同步常驻「重启以更新」）
+      const version = getUpdateVersion(info);
+      // 后台下载就绪时只提示一次，安装操作保留在侧栏。
       if (
         info.available &&
         info.latestVersion &&
@@ -289,8 +290,7 @@ export function App(): JSX.Element {
         notifiedVersionRef.current = `ready:${info.latestVersion}`;
         notifyToast({
           tone: 'success',
-          title: `Orbit v${info.latestVersion} 已就绪`,
-          description: '新版本已在后台静默下载完成，可随时在左下角点击重启更新。',
+          title: version ? `Orbit v${version} 已就绪` : 'Orbit 新版本已就绪',
           action: {
             label: info.canAutoInstall ? '重启以更新' : '打开安装包',
             onClick: () => void orbit.system.installUpdate(),
@@ -309,17 +309,12 @@ export function App(): JSX.Element {
         notifiedVersionRef.current = `avail:${info.latestVersion}`;
         const changeCount = info.changelog?.items.length ?? 0;
         const contribCount = info.changelog?.contributors.length ?? 0;
-        const resolveSummaryHint = () => {
-          if (changeCount > 0) {
-            return `包含 ${changeCount} 项改动${contribCount > 0 ? `（${contribCount} 位成员参与）` : ''}，可在左下角查看详情并下载。`;
-          }
-          return '包含最新功能与内置 LecDoc 更新，可在左下角查看详情并下载。';
-        };
-        const summaryHint = resolveSummaryHint();
         notifyToast({
           tone: 'info',
-          title: `发现 Orbit 新版本 v${info.latestVersion}`,
-          description: summaryHint,
+          title: version ? `发现 Orbit 新版本 v${version}` : '发现 Orbit 新版本',
+          description: changeCount > 0
+            ? `${changeCount} 项改动${contribCount > 0 ? ` · ${contribCount} 位成员参与` : ''}`
+            : undefined,
           action: {
             label: '查看更新',
             onClick: () => setUpdateDialogOpen(true),
@@ -1048,16 +1043,18 @@ export function App(): JSX.Element {
       </Fragment>
     );
   });
+  const latestVersion = getUpdateVersion(updateInfo);
   const resolveFooter = () => {
     if (!updateInfo) return null;
+    const readyLabel = latestVersion ? `v${latestVersion} 已就绪` : '新版本已就绪';
     if (sidebarCollapsed) {
       return <button
         type="button"
         className={`${styles.updateRailBtn} orbit-no-drag`}
         title={
           updateInfo.stage === DesktopUpdateStage.Downloaded
-            ? `v${updateInfo.latestVersion} 已就绪，点击重启更新`
-            : `发现新版本 v${updateInfo.latestVersion}，点击查看更新`
+            ? `${readyLabel}，${updateInfo.canAutoInstall ? '重启以更新' : '打开安装包'}`
+            : latestVersion ? `查看 v${latestVersion} 更新详情` : '查看更新详情'
         }
         onClick={() => {
           if (updateInfo.stage === DesktopUpdateStage.Downloaded) {
@@ -1085,9 +1082,10 @@ export function App(): JSX.Element {
           <Button
             variant="secondary"
             size="sm"
+            aria-label="查看更新详情"
             onClick={() => setUpdateDialogOpen(true)}
           >
-            改了啥
+            详情
           </Button>
         </>;
       }
@@ -1111,20 +1109,21 @@ export function App(): JSX.Element {
         <Button
           variant="secondary"
           size="sm"
+          aria-label="查看更新详情"
           onClick={() => setUpdateDialogOpen(true)}
         >
-          改了啥
+          详情
         </Button>
       </>;
     };
     const getUpdateBannerTitle = () => {
       if (updateInfo.stage === DesktopUpdateStage.Downloaded) {
-        return `v${updateInfo.latestVersion} 已就绪`;
+        return readyLabel;
       }
       if (updateInfo.stage === 'downloading') {
-        return `后台更新 v${updateInfo.latestVersion}`;
+        return latestVersion ? `正在下载 v${latestVersion}` : '正在下载新版本';
       }
-      return `新版本 v${updateInfo.latestVersion}`;
+      return latestVersion ? `新版本 v${latestVersion}` : '新版本';
     };
     return <div className={styles.updateCard}>
       <div className={styles.updateCardHead}>
@@ -1284,8 +1283,8 @@ export function App(): JSX.Element {
             <div
               role="separator"
               aria-orientation="vertical"
-              aria-label="左右拖动自由调整侧边栏宽度，双击快速切换"
-              title="左右拖动调整宽度，向左拖可压缩为窄栏（双击快速切换）"
+              aria-label="拖动调整侧栏宽度，双击展开或收起侧栏"
+              title="拖动调整宽度，向左拖可收起侧栏。双击展开或收起。"
               className={`${styles.sidebarResizeHandle} ${
                 sidebarResizing ? styles.sidebarResizeHandleActive : ''
               } orbit-no-drag`}
@@ -1297,7 +1296,7 @@ export function App(): JSX.Element {
           <div className={styles.mainArea}>
             <main className={styles.content}>
               {!ready ? (
-                <div className={styles.loadingState}>正在初始化工作台…</div>
+                <div className={styles.loadingState}>正在加载工作台…</div>
               ) : (
                 <>
                   {activeTab === OrbitNavKey.PunchToday && <PunchTodayPage />}
@@ -1330,7 +1329,7 @@ export function App(): JSX.Element {
             open={updateDialogOpen}
             onOpenChange={setUpdateDialogOpen}
             mode="update"
-            version={updateInfo?.latestVersion ?? updateInfo?.currentVersion ?? '0.2.0'}
+            version={latestVersion}
             previousVersion={updateInfo?.currentVersion}
             publishedAt={updateInfo?.publishedAt}
             releaseUrl={updateInfo?.releaseUrl}

@@ -110,9 +110,9 @@ app.whenReady().then(async () => {
     }; void 0`);
   const groups = [
     ['account', '账号与安全', ['更换头像', '修改密码', '第三方账号绑定', '账户安全中心']],
-    ['appearance', '外观与桌面', ['界面主题', '窗口底板', '底板柔缓流动', '程序坞（Dock）', '狂热打卡符文火焰', '开机自动启动', '最小化到托盘']],
+    ['appearance', '外观与桌面', ['界面主题', '跟随系统', '窗口底板', '底板流动效果', '程序坞（Dock）', '图标大小', '悬停放大', '狂热打卡符文火焰', '开机自动启动', '最小化到托盘']],
     ['reminders', '悬浮球与提醒', ['桌面打卡悬浮球', '饮水提醒', '久坐提醒', '每日饮水目标', '专注日程提醒']],
-    ['pet', '桌宠与推送 Bot', ['启用桌面推送桌宠', '快速投喂', '导入形象包', '新建 Bot', 'Skill 接入']],
+    ['pet', '桌宠与推送 Bot', ['启用桌宠', '投喂小饼干（2 乐币）', '导入形象包', '新建 Bot', '推送 Bot']],
     ['storage', '快捷键与存储', ['全局快捷键', '清理缓存', '更新日志', '检查更新']],
   ];
   await wait(`shown('account') && !!btn('账户安全中心')`);
@@ -159,13 +159,13 @@ app.whenReady().then(async () => {
     await js(`btn('更新日志').click()`);
     await wait(`!!document.querySelector('[title*="点击查看工作室名片"]')`);
     await js(`document.querySelector('[title*="点击查看工作室名片"]').click()`);
-    await wait(`!!btn('去设置页管理绑定')`);
+    await wait(`!!btn('管理账号绑定')`);
     assert.equal(await js(`!!document.querySelector('[role="dialog"]')`), true);
     if (target === 'pet') {
       await capture('contributor');
       await js(`fixture.navigate('settings')`);
     } else {
-      await js(`btn('去设置页管理绑定').click()`);
+      await js(`btn('管理账号绑定').click()`);
     }
     await wait(`shown('${target}') && !document.querySelector('[role="dialog"]')`);
     await js(`choose('storage')`);
@@ -190,6 +190,17 @@ app.whenReady().then(async () => {
   assert.equal(await js(`document.body.textContent.includes('fixture-once-only')`), false);
   await js(`choose('pet')`);
   await wait(`document.body.innerText.includes('fixture-once-only')`);
+  await js(`Object.defineProperty(navigator, 'clipboard', { configurable: true,
+    value: { writeText: async text => { fixture.copied = text; } } }); void 0`);
+  for (const [button, feedback] of [
+    ['复制令牌', '令牌已复制'],
+    ['复制 PowerShell 测试命令', 'PowerShell 测试命令已复制'],
+    ['复制 Bash 测试命令', 'Bash 测试命令已复制'],
+  ]) {
+    await js(`fixture.copied = ''; btn('${button}').click()`);
+    await wait(`document.querySelector('[role="dialog"] [role="status"]')?.textContent === '${feedback}'`);
+    assert.equal(await js(`fixture.copied.includes('fixture-once-only')`), true);
+  }
   await js(`fixture.signIn('B', 'member')`);
   await wait(`!document.body.textContent.includes('fixture-once-only') && bot()?.value === ''`);
   await js('fixture.settings()');

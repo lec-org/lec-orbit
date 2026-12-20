@@ -13,6 +13,13 @@ import { useOrbitStore } from '../../../src/stores/useOrbitStore';
 const bridge = getOrbitClient();
 window.orbit = {
   ...bridge,
+  system: {
+    ...bridge.system,
+    onUpdateStateChanged(listener) {
+      window.fixture.notifyUpdate = listener;
+      return () => { delete window.fixture.notifyUpdate; };
+    },
+  },
   doc: { ...bridge.doc, activate: async () => ({ ...await bridge.doc.getState(), active: true, mounted: true }) },
   blog: {
     ...bridge.blog,

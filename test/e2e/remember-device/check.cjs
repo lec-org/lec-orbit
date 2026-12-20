@@ -26,11 +26,7 @@ app.whenReady().then(async () => {
     await wait(`(${scope}) && (${target}) && !(${target}).disabled`);
     await js(`(${target}).click()`);
   }
-  /** 普通输入框按提示定位，TOTP 分格共用一项原生验证码输入。 */
-  async function fill(placeholder, value) {
-    const selector = placeholder === '6 位 TOTP 验证码'
-      ? 'input[autocomplete=one-time-code]'
-      : `input[placeholder=${JSON.stringify(placeholder)}]`;
+  async function fill(selector, value) {
     await js(`{
       const field = (${login}).querySelector(${JSON.stringify(selector)});
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(field, ${JSON.stringify(value)});
@@ -46,7 +42,7 @@ app.whenReady().then(async () => {
   assert.equal(await js(`Boolean(${password})`), false);
 
   await js("fixture.emit({ restoreStatus: 'unavailable' })");
-  await wait(`${content}?.includes('已保存的登录仍会保留')`);
+  await wait(`${content}?.includes('已保留本机的登录信息')`);
   await click('重新登录');
   await wait(password);
   assert.equal(await js('fixture.state().restoreStatus'), 'unavailable');
@@ -58,7 +54,7 @@ app.whenReady().then(async () => {
   await wait('fixture.restore.length === 1');
   await wait(`${content}?.includes('正在恢复登录…')`);
   await js("fixture.restore[0]({ restoreStatus: 'unavailable' })");
-  await wait(`${content}?.includes('已保存的登录仍会保留')`);
+  await wait(`${content}?.includes('已保留本机的登录信息')`);
   await js("window.dispatchEvent(new Event('online'))");
   await wait('fixture.restore.length === 2');
   await js("fixture.restore[1]({ restoreStatus: 'ended' })");
@@ -67,7 +63,7 @@ app.whenReady().then(async () => {
   await wait(`${content}?.includes('此设备的登录已失效，请重新登录。') && ${password}`);
 
   await js("fixture.emit({ restoreStatus: 'legacy-unreadable' })");
-  await wait(`${content}?.includes('暂时无法读取之前保存的登录。')`);
+  await wait(`${content}?.includes('暂时无法读取已保存的登录信息。')`);
   assert.equal(await js(`Boolean(${password})`), false);
   await click('重新登录');
   await wait(checkbox);
@@ -85,15 +81,15 @@ app.whenReady().then(async () => {
   await js('fixture.emit()');
   await wait(checkbox);
 
-  await fill('用户名或邮箱', 'incorrect-password');
-  await fill('输入密码', 'test-password');
+  await fill('input[autocomplete=username]', 'incorrect-password');
+  await fill('input[autocomplete=current-password]', 'test-password');
   await click('登录');
   await wait('fixture.password.length === 1');
   assert.equal(await js('fixture.password[0].rememberDevice'), false);
 
   for (const [label, target] of [
     ['GitHub', { provider: 'github' }], ['飞书', { provider: 'feishu' }],
-    ['浏览器注册', { firstScreen: 'register' }],
+    ['在浏览器中注册', { firstScreen: 'register' }],
   ]) {
     const index = await js('fixture.external.length');
     await js(`(${checkbox}).click()`);
@@ -107,24 +103,24 @@ app.whenReady().then(async () => {
     await click('取消');
   }
 
-  await fill('用户名或邮箱', 'device-test');
+  await fill('input[autocomplete=username]', 'device-test');
   await click('登录');
-  await wait(`${content}?.includes('验证并完成登录')`);
+  await wait(`${content}?.includes('验证并登录')`);
   assert.equal(await js('fixture.password[1].rememberDevice'), true);
   assert.equal(await js(`Boolean(${checkbox})`), false);
-  await click('改用备用码');
-  await fill('输入备用恢复码', 'RECOVERY-CODE');
-  await click('改用 TOTP 动态码');
+  await click('改用备用恢复码');
+  await fill('input[aria-label="备用恢复码"]', 'RECOVERY-CODE');
+  await click('改用身份验证器');
   assert.equal(await js(`(${login}).querySelector('input[autocomplete=one-time-code]').value`), '');
-  await fill('6 位 TOTP 验证码', '123456');
-  await click('验证并完成登录');
+  await fill('input[autocomplete=one-time-code]', '123456');
+  await click('验证并登录');
   await wait("!document.querySelector('[role=dialog]:not([hidden])') && document.body.textContent.includes('已记住这台设备。')");
   assert.deepEqual(await js('fixture.mfa[0]'), { method: 'totp', code: '123456' });
 
   await click('orbit-test 的账号菜单', 'document.querySelector("aside")');
   const profile = "document.querySelector('[aria-label=个人信息卡]')";
   await click('退出登录', profile);
-  await wait(`${content}?.includes('已退出 Orbit。未能撤销此设备的登录')`);
+  await wait(`${content}?.includes('已退出 Orbit，但未能撤销这台设备的登录')`);
   await click('管理设备登录');
   assert.equal(await js('fixture.opened'), 1);
   assert.equal(await js('fixture.state().authenticated'), false);
@@ -134,14 +130,14 @@ app.whenReady().then(async () => {
   await click('orbit-test 的账号菜单', 'document.querySelector("aside")');
   await click('设置', profile);
   await click('退出登录', 'document.querySelector("main")');
-  await wait(`${content}?.includes('未能清除本机保存的登录。')`);
+  await wait(`${content}?.includes('未能清除本机保存的登录信息。')`);
   assert.equal(await js('fixture.state().authenticated'), false);
   assert.equal(await js(`${content}?.includes('管理设备登录')`), false);
 
   await js("fixture.nextSignOut = 'local-clear-and-device-revoke-failed'; fixture.authenticated()");
   await wait(`!(${login})`);
   await click('退出登录', 'document.querySelector("main")');
-  await wait(`${content}?.includes('未能清除本机保存的登录。') && ${content}?.includes('已退出 Orbit。未能撤销此设备的登录')`);
+  await wait(`${content}?.includes('未能清除本机保存的登录信息。') && ${content}?.includes('已退出 Orbit，但未能撤销这台设备的登录')`);
   await click('管理设备登录');
   assert.equal(await js('fixture.opened'), 2);
   assert.equal(await js('fixture.state().authenticated'), false);
@@ -165,12 +161,12 @@ app.whenReady().then(async () => {
   // 独立重登验证备用码保留完整字符，不经六位数字输入框裁剪。
   await js('fixture.emit()');
   await wait(password);
-  await fill('用户名或邮箱', 'device-test');
-  await fill('输入密码', 'test-password');
+  await fill('input[autocomplete=username]', 'device-test');
+  await fill('input[autocomplete=current-password]', 'test-password');
   await click('登录');
-  await click('改用备用码');
-  await fill('输入备用恢复码', 'RECOVERY-CODE');
-  await click('验证并完成登录');
+  await click('改用备用恢复码');
+  await fill('input[aria-label="备用恢复码"]', 'RECOVERY-CODE');
+  await click('验证并登录');
   await wait('fixture.mfa.length === 2');
   assert.deepEqual(await js('fixture.mfa[1]'), { method: 'backup_code', code: 'RECOVERY-CODE' });
   console.log('设备登录、六位 TOTP 与备用码渲染层验证通过');
