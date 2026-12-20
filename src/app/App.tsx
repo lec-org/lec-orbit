@@ -896,16 +896,20 @@ export function App(): JSX.Element {
   const isMac = getOrbitClient().platform === 'darwin';
 
   useEffect(() => {
+    if (isAuxiliaryWindow || !ready) return;
+    return getOrbitClient().hub.onManageOverlay?.(section => setActiveTab(OrbitNavKey.Settings, section));
+  }, [isAuxiliaryWindow, ready, setActiveTab]);
+
+  useEffect(() => {
     if (isAuxiliaryWindow) return;
     const { pet, system } = getOrbitClient();
-    const offManage = getOrbitClient().hub.onManageOverlay?.(section => setActiveTab(OrbitNavKey.Settings, section));
     const offNav = system.onOpenInbox(() => setActiveTab(OrbitNavKey.Inbox));
     const offWallet = pet.onWalletChanged(() => {
       window.dispatchEvent(new Event('orbit:wallet-changed'));
       const store = useOrbitStore.getState();
       if (store.auth.authenticated) void store.refreshCardGame({ silent: true, afterWrite: true });
     });
-    return () => { offManage?.(); offNav(); offWallet(); };
+    return () => { offNav(); offWallet(); };
   }, [isAuxiliaryWindow, setActiveTab]);
 
   if (standaloneMiniAppId) {

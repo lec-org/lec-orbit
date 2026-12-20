@@ -1391,13 +1391,16 @@ app.whenReady().then(async () => {
   windowManager.onShortcutRecordingChanged = recording => shortcutBindings.toggleMainWindow.setRecording(recording);
   capsuleRegistry?.start();
 
+  ipcMain.on('orbit:hub:manageOverlayReady', (event, ready) => {
+    if (windowManager.acceptsMainFrame(event) && typeof ready === 'boolean') {
+      windowManager.setManageOverlayReady(ready);
+    }
+  });
+
   trayManager = new TrayManager({
     onShowMain: () => windowManager.showMainWindow(),
     onQuickPunch: () => sendToMainWindow('orbit:system:quickPunch'),
-    onManageOverlay: section => {
-      windowManager.showMainWindow();
-      sendToMainWindow('orbit:hub:manageOverlay', section);
-    },
+    onManageOverlay: section => windowManager.openOverlaySettings(section),
     onQuit: () => {
       windowManager.markQuitting();
       app.quit();
