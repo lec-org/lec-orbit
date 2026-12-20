@@ -317,7 +317,7 @@ export class NotificationsService {
             isRead: true,
           },
         });
-        throw new BadRequestException('该组队邀请已过期，请让队友重新发起邀请');
+        throw new BadRequestException('该组队邀请已过期，请让队友重新邀请你');
       }
     }
 

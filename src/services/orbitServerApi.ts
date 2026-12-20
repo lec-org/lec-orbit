@@ -648,7 +648,7 @@ export const orbitServerApi = {
     } catch (err) {
       if (err instanceof Error && err.message.includes('404')) {
         throw new Error(
-          '当前连接的 Orbit 服务端尚未升级工坊接口（HTTP 404）；内置示例与本地调试均可正常使用，发布新版 lec-orbit-server 后即可同步线上作品。',
+          '暂时无法同步线上作品（HTTP 404）。你仍可运行内置示例或使用本地调试。',
         );
       }
       throw err;

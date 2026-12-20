@@ -746,8 +746,8 @@ export class MiniAppsService implements OnModuleDestroy {
       await Promise.all(reviewerIds.map((targetUserId) => this.notifications.createAndPush({
         sourceApp: 'orbit',
         eventType: NotificationKind.HubVersionPending,
-        title: `工坊上新待审核：《${metadata.name}》v${version.version}`,
-        body: `${user.displayName} 提交了 ${metadata.name}（${metadata.engine}），请前往「工坊 → 待审核」试玩并决定是否上架。`,
+        title: `工坊作品待审核：《${metadata.name}》v${version.version}`,
+        body: `${user.displayName} 提交了《${metadata.name}》（${metadata.engine}）。请在「工坊 → 待审核」试玩并决定是否上架。`,
         payload: { appId: app.id, versionId: version.id, version: version.version },
         targetUserId,
       })));
@@ -1372,7 +1372,7 @@ export class MiniAppsService implements OnModuleDestroy {
         : `《${app.name}》v${ver.version} 审核未通过`;
     const body =
       decision === 'approve'
-        ? `审核人：${reviewer.displayName}。全员现在可以在 Orbit 工坊中打开体验！`
+        ? `审核人：${reviewer.displayName}。所有成员都可以在工坊打开这部作品。`
         : `审核人：${reviewer.displayName}。意见：${note}`;
 
     void this.notifications.createAndPush({
