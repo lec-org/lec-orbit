@@ -1,8 +1,44 @@
 import { test, expect } from 'bun:test';
 import { dockBounds, overlayCommand } from '../electron/miniapp/overlayGeometry';
+import { setupDom } from './helpers/queryDom';
 
 const area = { x: -1200, y: -300, width: 1200, height: 900 };
 const compact = { x: -450, y: 150, width: 80, height: 80 };
+
+test('older hosts keep manual docking and compact mode without hiding the handle', async () => {
+  setupDom();
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: window.localStorage });
+  document.body.innerHTML = '<button id="drag"></button><button id="dock"></button><button id="refresh"></button><span id="elapsed"></span><output id="status"></output>';
+  const sizes: number[][] = [];
+  Object.defineProperty(window, 'orbitSDK', { value: {
+    overlay: { snapToEdge: async () => 'left', resize: async (...size: number[]) => sizes.push(size) },
+    env: { getTheme: async () => 'auto', onThemeChange: () => () => {} },
+  } });
+  localStorage.setItem('dock.autoHide', 'true');
+  const { compact } = await import('../official-apps/overlay.js');
+  const { installDock } = await import('../official-apps/floating-ball/dock.js');
+  compact(document.querySelector('#elapsed'));
+  installDock();
+  const checkbox = document.querySelector<HTMLInputElement>('.dock-options input')!;
+  expect(checkbox.disabled).toBe(true);
+  expect(checkbox.checked).toBe(false);
+  document.getElementById('dock')!.click();
+  await Promise.resolve();
+  expect(document.body.dataset.edge).toBe('left');
+  const toggle = document.getElementById('toggle')!;
+  toggle.click();
+  await Promise.resolve();
+  toggle.blur();
+  document.body.dispatchEvent(new Event('pointerleave'));
+  await Bun.sleep(500);
+  expect(document.body.classList.contains('tucked')).toBe(false);
+  toggle.click();
+  await Promise.resolve();
+  expect(sizes).toEqual([[80, 80], [296, 300]]);
+  expect(localStorage.getItem('dock.autoHide')).toBe('true');
+  window.dispatchEvent(new Event('pagehide'));
+  localStorage.removeItem('dock.autoHide');
+});
 
 test('tucked native window exposes just a 24 DIP handle and restores its original edge', () => {
   for (const edge of ['left', 'right', 'top', 'bottom'] as const) {

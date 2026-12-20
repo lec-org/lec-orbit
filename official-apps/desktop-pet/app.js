@@ -6,12 +6,13 @@ import { CompanionEngine } from './animation/companionEngine.ts';
 
 const motion = matchMedia('(prefers-reduced-motion: reduce)');
 const face = document.querySelector('svg');
+const eyes = { left: byId('left'), right: byId('right') };
 const engine = new CompanionEngine({
   reducedMotion: motion.matches,
   onRender(frame) {
     for (const side of ['left', 'right']) {
-      if (frame[side + 'Path']) byId(side).setAttribute('d', frame[side + 'Path']);
-      byId(side).setAttribute('transform', frame[side + 'Transform']);
+      if (frame[side + 'Path']) eyes[side].setAttribute('d', frame[side + 'Path']);
+      eyes[side].setAttribute('transform', frame[side + 'Transform']);
     }
   },
 });

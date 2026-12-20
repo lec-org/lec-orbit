@@ -28,6 +28,21 @@ test('single image or extracted directory works without MIME hints', async () =>
   expect((await readPack([json, file])).id).toBe('momo');
 });
 
+test('ZIP and directory imports tolerate system metadata and preserve feed dialogue', async () => {
+  const dialogues = { feed: { snack: ['谢谢饼干'] } };
+  const entries = [
+    { name: 'cat/pet.json', content: JSON.stringify({ ...manifest, dialogues }) },
+    { name: 'cat/img/a.png', content: png },
+    { name: 'cat/.DS_Store', content: 'metadata' },
+    { name: 'cat/img/Thumbs.db', content: 'cache' },
+  ];
+  const zip = new File([buildTestZip(entries)], 'cat.zip');
+  const folder = entries.map(({ name, content }) => new File([content], name));
+  for (const files of [[zip], folder]) expect((await readPack(files)).dialogues).toEqual(dialogues);
+  const extra = new File([buildTestZip([...entries, { name: 'cat/other.db', content: '' }])], 'extra.zip');
+  await expect(readPack([extra])).rejects.toThrow('仅支持');
+});
+
 test('reject sandbox, reserved IDs, traversal, external and mislabeled assets', async () => {
   for (const zip of [
     archive({ type: 'sandbox', entry: 'index.html' }),

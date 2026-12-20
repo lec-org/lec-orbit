@@ -210,6 +210,12 @@ export class MiniAppContainerManager {
     }
   }
 
+  hasOfficialPetBubbles(): boolean {
+    const inst = this.instances.get('orbit-desktop-pet');
+    return !!inst?.overlayDispatch && !inst.loading && !inst.error &&
+      inst.manifest.permissions.scopes.includes('events.bot');
+  }
+
   deliverBotMessage(message: import('../../src/shared/pet').DesktopPetMessageEvent): boolean {
     const inst = this.instances.get('orbit-desktop-pet');
     if (message.silent || inst?.botMessages !== true || !this.currentUser() || inst.loading || inst.error) return false;

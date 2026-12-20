@@ -4,6 +4,7 @@ import { computeBubbleDurationMs, enqueuePetBubble, resolveMoodForLevel } from '
 export function mountBubbles(packs, engine) {
   const toggle = byId('bot');
   const bubble = byId('bubble');
+  const expand = byId('toggle');
   const body = document.body;
   let queue = [];
   let timer;
@@ -11,7 +12,9 @@ export function mountBubbles(packs, engine) {
     clearTimeout(timer);
     const item = queue[0];
     body.classList.toggle('has-message', !!item);
-    bubble.hidden = !item || document.hidden || body.classList.contains('compact');
+    const compact = body.classList.contains('compact');
+    if (compact) expand.ariaLabel = item ? '展开，有未读消息' : '展开';
+    bubble.hidden = !item || document.hidden || compact;
     bubble.textContent = '';
     if (bubble.hidden) {
       if (!packs.custom && !document.hidden) engine.setMood('idle');

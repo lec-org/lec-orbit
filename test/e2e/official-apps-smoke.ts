@@ -69,6 +69,7 @@ app.whenReady().then(async () => {
   let balance = 2;
   let lostKey = '';
   let rejectFeed = false;
+  let action = 'nibble';
   globalThis.fetch = async (url, init) => {
     const path = new URL(String(url)).pathname;
     if (path.endsWith('/overlay-release')) return Response.json({ sha256 });
@@ -95,7 +96,7 @@ app.whenReady().then(async () => {
     }
     return Response.json({ profile: { userId: 'test', level: 2, satiety: 12 + feeds }, coinBalance: balance, alreadyProcessed,
       foods: [{ id: 'snack', name: '能量小饼干', costCoins: 1 }, { id: 'bento', name: '便当', costCoins: 5 },
-        { id: 'feast', name: '豪华大餐', costCoins: 10 }], reaction: { speech: 'Yum' } });
+        { id: 'feast', name: '豪华大餐', costCoins: 10 }], reaction: { speech: 'Yum', foodId: 'snack', action } });
   };
   await manager.launch({ appId });
   const win = BrowserWindow.getAllWindows()[0];
@@ -160,17 +161,27 @@ app.whenReady().then(async () => {
     await until('document.getElementById("left").getAttribute("d") && document.getElementById("right").getAttribute("d")');
     await until('document.querySelector("#foods button") !== null');
     const note = { title: '新消息', bubbleText: '<b>第一条</b>', url: 'https://example.org/' };
+    assert(manager.hasOfficialPetBubbles());
     assert(!manager.deliverBotMessage(note));
     await run('document.querySelector("#bot").click()');
     await until('document.querySelector("#bot").ariaPressed === "true"');
     assert(!manager.deliverBotMessage({ ...note, silent: true }));
+    await run('document.querySelector("#toggle").click()');
+    await until('document.querySelector("#toggle").ariaLabel === "展开"');
     assert(manager.deliverBotMessage(note));
     assert(manager.deliverBotMessage({ title: '第二条' }));
+    await until('document.querySelector("#toggle").ariaLabel === "展开，有未读消息"');
+    assert(await run('document.querySelector("#bubble").hidden'));
+    await run('document.querySelector("#toggle").click()');
     await until('document.querySelector("#bubble").textContent === "<b>第一条</b>"');
     assert.equal(await run('document.querySelector("#bubble").children.length'), 0);
     await run('document.querySelector("#bubble").click()');
     await until('document.querySelector("#bubble").textContent === "第二条"');
     await run('document.querySelector("#bubble").click()');
+    await run('document.querySelector("#toggle").click()');
+    await until('document.querySelector("#toggle").ariaLabel === "展开"');
+    await run('document.querySelector("#toggle").click()');
+    await until('document.querySelector("#toggle").ariaLabel === "收起"');
     await run('document.querySelector("#foods button").click()');
     await until('document.getElementById("status").textContent === "Yum"');
     assert.equal(feeds, 1);
@@ -212,12 +223,76 @@ app.whenReady().then(async () => {
       input.dispatchEvent(new Event('change'));
     })()`);
     await until('document.querySelector(".pet-stage img")?.naturalWidth === 16');
+    assert.equal(await run('document.querySelector("#pet-packs output").textContent'), '已切换皮肤');
     await run('document.getElementById("pet-packs").close()');
     const loaded = new Promise(resolve => wc.once('did-finish-load', resolve));
     wc.reload();
     await loaded;
     assert(!manager.deliverBotMessage({ title: '刷新后需重新授权' }));
     await until('document.querySelector(".pet-stage img")?.naturalWidth === 16');
+    await run('document.getElementById("pet-skins").click()');
+    await until('!document.querySelector("#pet-packs fieldset").disabled');
+    await run('document.querySelector("#remove").click(); document.querySelector("#remove").click()');
+    await until('document.querySelector("#pet-packs output").textContent === "已删除"');
+    assert(await run('!!document.querySelector(".pet-stage svg #left") && document.querySelector("#pet-packs select").length === 1'));
+    await run('document.getElementById("pet-packs").close()');
+    rejectFeed = false;
+    lostKey = '';
+    balance = 4;
+    manager.notifyOfficialPetWalletChanged();
+    await until('!!document.querySelector("#foods button:enabled")');
+    wc.debugger.attach();
+    const reduceMotion = async (value: string) => {
+      await wc.debugger.sendCommand('Emulation.setEmulatedMedia', {
+        features: [{ name: 'prefers-reduced-motion', value }],
+      });
+      await until(`matchMedia('(prefers-reduced-motion: ${value})').matches`);
+    };
+    await reduceMotion('no-preference');
+    // Keep real Web Animations alive so slow CI cannot miss a 420 ms reaction.
+    await run(`window.reactions = [];
+      window.originalAnimate = Element.prototype.animate;
+      Element.prototype.animate = function (...args) {
+        const animation = window.originalAnimate.apply(this, args);
+        animation.playbackRate = 0.01;
+        window.reactions.push(animation);
+        return animation;
+      }; void 0`);
+    for (const [name, transform] of [['nibble', 'scale'], ['jump', 'translateY'], ['spin', 'rotate']]) {
+      action = name;
+      await run('document.querySelector("#foods button").click()');
+      await until('document.querySelector("#status").textContent === "Yum"');
+      const frames: string[] = await run('window.reactions.at(-1).effect.getKeyframes().map(f => f.transform)');
+      assert(frames[1].startsWith(transform + '('), `${name}: ${frames}`);
+    }
+    assert.equal(await run('window.reactions.length'), 3);
+    assert.equal(await run('window.reactions.at(-1).playState'), 'running');
+    await reduceMotion('reduce');
+    await until('window.reactions.at(-1).playState === "idle"');
+    await run('document.querySelector("#foods button").click()');
+    await until('document.querySelector("#balance").textContent.includes("余额 0")');
+    assert.equal(await run('window.reactions.length'), 3);
+    await run('Element.prototype.animate = window.originalAnimate; void 0');
+    wc.debugger.detach();
+    await run(`(() => {
+      document.querySelector('#pet-skins').click();
+      const input = document.querySelector('#pet-packs input[webkitdirectory]');
+      const canvas = document.createElement('canvas');
+      const files = new DataTransfer();
+      files.items.add(new File([JSON.stringify({ manifestVersion: 1, id: 'momo', name: '桃桃',
+        states: { idle: 'a.png' }, dialogues: { feed: { snack: ['谢谢饼干'] } } })], 'pet.json'));
+      const bytes = Uint8Array.from(atob(canvas.toDataURL().split(',')[1]), c => c.charCodeAt(0));
+      files.items.add(new File([bytes], 'a.png'));
+      input.files = files.files;
+      input.dispatchEvent(new Event('change'));
+    })()`);
+    await until('document.querySelector("#pet-packs select").value === "momo"');
+    await run('document.querySelector("#pet-packs").close()');
+    balance = 1;
+    manager.notifyOfficialPetWalletChanged();
+    await until('!!document.querySelector("#foods button:enabled")');
+    await run('document.querySelector("#foods button").click()');
+    await until('document.querySelector("#status").textContent === "谢谢饼干"');
   }
   if (floating) {
     await run(`document.querySelector('#healthToggle').click();
@@ -265,8 +340,37 @@ app.whenReady().then(async () => {
     assert.equal(await next.executeJavaScript('typeof window.orbitSDK.floating.getState'), 'function');
     assert(!next.isCrashed());
     assert.equal(await next.executeJavaScript('document.querySelector("#hydration").value'), 250);
+    // UTC-12 and UTC+14 always have different local dates, regardless of test time.
+    next.debugger.attach();
+    const zone = (timezoneId: string) => next.debugger.sendCommand('Emulation.setTimezoneOverride', { timezoneId });
+    await zone('Etc/GMT+12');
+    const saved = await next.executeJavaScript(`document.querySelector('#healthToggle').click();
+      document.querySelector('#stand').click(); localStorage.getItem('orbit.health.v1')`);
+    await zone('Pacific/Kiritimati');
+    await next.executeJavaScript('document.querySelector("#undo").click()');
+    assert.equal(await next.executeJavaScript('document.querySelector("#status").textContent'), '今天暂无可撤销记录');
+    assert.equal(await next.executeJavaScript('localStorage.getItem("orbit.health.v1")'), saved);
+    await next.executeJavaScript('document.querySelector("#drink").click()');
+    assert.equal(await next.executeJavaScript('document.querySelector("#hydration").value'), 250);
+    await zone('Etc/GMT+12');
+    await next.executeJavaScript('window.dispatchEvent(new Event("focus"))');
+    assert.equal(await next.executeJavaScript('document.querySelector("#hydration").value'), 0);
+    assert(await next.executeJavaScript('document.querySelector("#undo").disabled'));
+    next.debugger.detach();
   }
   manager.closeOverlays();
   assert(win.isDestroyed());
+  if (!floating) {
+    assert(!manager.hasOfficialPetBubbles());
+    // Older packages can feed the pet but never declared the message capability.
+    manifest.permissions.scopes = manifest.permissions.scopes.filter(scope => scope !== 'events.bot');
+    await manager.launch({ appId });
+    const legacy = (BrowserWindow.getAllWindows()[0].contentView.children[0] as Electron.WebContentsView).webContents;
+    if (legacy.isLoading()) await new Promise(resolve => legacy.once('did-stop-loading', resolve));
+    assert.equal(manager.getRuntimeSnapshot().apps[0].loading, false);
+    assert(!manager.hasOfficialPetBubbles());
+    assert(!manager.deliverBotMessage({ title: '交给内置桌宠' }));
+    manager.closeOverlays();
+  }
   finish('PASS Electron ' + process.versions.electron + ' ' + appId, 0);
 }).catch(error => finish(String(error.stack), 1));

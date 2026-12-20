@@ -3,6 +3,7 @@ import { OrbitPetPackManifestSchema, BUILTIN_DEFAULT_PET_PACK_ID } from '../../s
 
 const MB = 1024 * 1024;
 const raster = /\.(png|jpe?g|webp|gif)$/i;
+const systemMetadata = /(^|\/)(\.DS_Store|Thumbs\.db)$/i;
 
 function safePath(name) {
   const path = name.replaceAll('\\', '/').replace(/^\.\//, '');
@@ -16,10 +17,15 @@ async function unpack(file) {
   const files = new Map();
   let total = 0;
   let count = 0;
+  let skipped = 0;
   const zip = new Unzip(entry => {
     if (entry.name.endsWith('/')) return;
     const name = safePath(entry.name);
     if (++count > 120 || files.has(name)) throw Error('重复文件或文件超过 120 个');
+    if (systemMetadata.test(name)) {
+      skipped++;
+      return;
+    }
     if (!raster.test(name) && !/(^|\/)pet\.json$/.test(name)) throw Error('仅支持 pet.json 和图片文件');
     const limit = raster.test(name) ? 3 * MB : MB;
     const chunks = [];
@@ -43,7 +49,7 @@ async function unpack(file) {
   for (let i = 0; i < bytes.length; i += 4096) {
     zip.push(bytes.subarray(i, i + 4096), i + 4096 >= bytes.length);
   }
-  if (files.size !== count) throw Error('ZIP 文件不完整');
+  if (files.size + skipped !== count) throw Error('ZIP 文件不完整');
   return files;
 }
 
@@ -72,6 +78,7 @@ export async function readPack(files) {
     assets = new Map();
     for (const file of files) {
       const path = safePath(file.webkitRelativePath || file.name);
+      if (systemMetadata.test(path)) continue;
       if (assets.has(path)) throw Error('重复文件');
       assets.set(path, file);
     }
@@ -159,12 +166,13 @@ export function setupPacks(face, setBuiltin) {
   function display(mood) {
     URL.revokeObjectURL(url);
     if (current) {
+      setBuiltin(false);
       url = URL.createObjectURL(current.states[mood] || current.states.idle);
       img.src = url;
       img.alt = current.name;
     }
     stage.replaceChildren(current ? img : face);
-    setBuiltin(!current);
+    if (!current) setBuiltin(true);
   }
 
   function resetMenu() {

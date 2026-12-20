@@ -109,8 +109,9 @@ export function mountHealth(sdk, report) {
   }
 
   function rollDay() {
-    if (state.date !== dayKey()) {
-      state = healthForDay(state);
+    const today = dayKey();
+    if (state.date !== today) {
+      state = healthForDay(state, today);
       render();
     }
   }
@@ -153,7 +154,11 @@ export function mountHealth(sdk, report) {
   for (const id of ['drink', 'stand', 'undo']) {
     el(id).onclick = () => {
       rollDay();
-      if (save(recordHealth(state, id))) {
+      if (id === 'undo' && !state.undo) {
+        report('今天暂无可撤销记录');
+        return;
+      }
+      if (save(recordHealth(state, id, state.date))) {
         report(id === 'undo' ? '已撤销' : id === 'drink' && state.ml >= state.goal ? '已达到今日饮水目标' : '已记录');
       }
     };
@@ -180,12 +185,17 @@ export function mountHealth(sdk, report) {
     rollDay();
     const midnight = new Date();
     midnight.setHours(24, 0, 0, 0);
-    timer = setTimeout(syncDay, Math.max(1, midnight.getTime() - Date.now()));
+    // A visible panel may cross a date boundary when the system time zone changes.
+    timer = setTimeout(syncDay, Math.min(60_000, Math.max(1, midnight.getTime() - Date.now())));
   }
   document.addEventListener('visibilitychange', syncDay);
+  window.addEventListener('focus', syncDay);
+  const offResume = sdk.lifecycle.onResume(syncDay);
   window.addEventListener('pagehide', () => {
     clearTimeout(timer);
     document.removeEventListener('visibilitychange', syncDay);
+    window.removeEventListener('focus', syncDay);
+    offResume();
   }, { once: true });
   syncDay();
 }

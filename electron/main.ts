@@ -1588,8 +1588,7 @@ app.whenReady().then(async () => {
   miniAppContainerManager.registerSdkIpcHandlers();
   miniAppContainerManager.reminders.start();
   miniAppContainerManager.onRuntimeChanged((snapshot) => {
-    windowManager.setOfficialPetActive(snapshot.apps.some(item =>
-      item.appId === 'orbit-desktop-pet' && item.mode === 'overlay' && !item.loading && !item.error));
+    windowManager.setOfficialPetActive(miniAppContainerManager.hasOfficialPetBubbles());
     windowManager.setOfficialBallActive(snapshot.apps.some(item =>
       item.appId === 'orbit-floating-ball' && item.mode === 'overlay' && !item.loading && !item.error));
     sendToMainWindow('orbit:hub:runtimeChanged', snapshot);
