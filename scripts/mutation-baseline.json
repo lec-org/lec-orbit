@@ -1,7 +1,7 @@
 {
   "note": "由 node scripts/mutation-check.mjs 生成的变异测试基线；所有变异必须被差分测试杀死。",
-  "total": 23,
-  "killed": 23,
+  "total": 29,
+  "killed": 29,
   "survived": [],
   "results": [
     {
@@ -117,6 +117,36 @@
     {
       "file": "src/modules/punch/titles/streak.ts",
       "label": "extractNonOverlappingStreakKeys 轮次条件 === → >",
+      "killed": true
+    },
+    {
+      "file": "electron/storage/localDb/schedules.ts",
+      "label": "createSchedule setActive 默认值 true→false",
+      "killed": true
+    },
+    {
+      "file": "electron/storage/localDb/cache.ts",
+      "label": "clearScope 误删 doc_recents 而非 kv_cache",
+      "killed": true
+    },
+    {
+      "file": "electron/storage/localDb/miniapps.ts",
+      "label": "getAppPref 空记录返回 pinned",
+      "killed": true
+    },
+    {
+      "file": "electron/storage/localDb/cache.ts",
+      "label": "listDocRecents 丢弃 query 过滤",
+      "killed": true
+    },
+    {
+      "file": "electron/storage/localDb/calendar.ts",
+      "label": "upsertCalendarTask 未完成时写入 completedAt",
+      "killed": true
+    },
+    {
+      "file": "electron/storage/localDb/schedules.ts",
+      "label": "createSchedule id 截断长度 12→10",
       "killed": true
     }
   ]

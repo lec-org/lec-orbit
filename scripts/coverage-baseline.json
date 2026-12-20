@@ -112,6 +112,103 @@
       "functions": 100,
       "lines": 100,
       "uncoveredLines": []
+    },
+    "electron/storage/localDb.ts": {
+      "functions": 100,
+      "lines": 97.56,
+      "uncoveredLines": [
+        101,
+        116
+      ]
+    },
+    "electron/storage/localDb/cache.ts": {
+      "functions": 100,
+      "lines": 97.92,
+      "uncoveredLines": [
+        74,
+        75
+      ]
+    },
+    "electron/storage/localDb/calendar.ts": {
+      "functions": 97.37,
+      "lines": 99.67,
+      "uncoveredLines": [
+        340
+      ]
+    },
+    "electron/storage/localDb/calendarSubscriptions.ts": {
+      "functions": 100,
+      "lines": 99.67,
+      "uncoveredLines": [
+        260
+      ]
+    },
+    "electron/storage/localDb/capsule.ts": {
+      "functions": 100,
+      "lines": 98.57,
+      "uncoveredLines": [
+        109
+      ]
+    },
+    "electron/storage/localDb/courses.ts": {
+      "functions": 100,
+      "lines": 94.21,
+      "uncoveredLines": [
+        104,
+        265,
+        266,
+        267,
+        268,
+        269,
+        270,
+        271,
+        272,
+        273,
+        274,
+        275,
+        276,
+        277
+      ]
+    },
+    "electron/storage/localDb/miniapps.ts": {
+      "functions": 96.3,
+      "lines": 96.67,
+      "uncoveredLines": [
+        83,
+        112,
+        113,
+        192,
+        193,
+        224,
+        225
+      ]
+    },
+    "electron/storage/localDb/schedules.ts": {
+      "functions": 100,
+      "lines": 98.7,
+      "uncoveredLines": [
+        71,
+        72,
+        389,
+        390
+      ]
+    },
+    "electron/storage/localDb/schema.ts": {
+      "functions": 100,
+      "lines": 100,
+      "uncoveredLines": []
+    },
+    "electron/storage/localDb/timetables.ts": {
+      "functions": 100,
+      "lines": 98.9,
+      "uncoveredLines": [
+        90
+      ]
+    },
+    "electron/storage/localDb/types.ts": {
+      "functions": 100,
+      "lines": 100,
+      "uncoveredLines": []
     }
   }
 }

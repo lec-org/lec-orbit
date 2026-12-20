@@ -30,6 +30,10 @@ const MAPPINGS = [
     src: 'server/src/modules/punch/punch-title-engine.ts',
     out: 'server/specs/differential/legacy/punch-title-engine.legacy.ts',
   },
+  {
+    src: 'electron/storage/localDb.ts',
+    out: 'test/differential/legacy/localDb.legacy.ts',
+  },
 ];
 
 const legacyBasenames = new Map(
@@ -62,8 +66,6 @@ function rewriteImports(source, mapping) {
   );
 }
 
-mkdirSync(path.join(root, 'server/specs/differential/legacy'), { recursive: true });
-
 let failed = false;
 for (const mapping of MAPPINGS) {
   const source = execFileSync('git', ['show', `${ref}:${mapping.src}`], {
@@ -74,6 +76,7 @@ for (const mapping of MAPPINGS) {
   const header = `// AUTO-GENERATED from ${ref}:${mapping.src} by scripts/materialize-legacy.mjs\n// 仅用于差分测试（legacy oracle）；拆分验收通过后请删除本文件。\n`;
   const transformed = header + rewriteImports(source, mapping);
   const targetPath = path.join(root, mapping.out);
+  mkdirSync(path.dirname(targetPath), { recursive: true });
   if (checkMode) {
     const existing = existsSync(targetPath) ? readFileSync(targetPath, 'utf8') : '';
     if (existing !== transformed) {

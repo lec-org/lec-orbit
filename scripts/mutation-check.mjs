@@ -22,6 +22,10 @@ const CARD_DRAW = 'src/modules/punch/cards/random.ts';
 const TITLE_TIME = 'src/modules/punch/titles/time.ts';
 const TITLE_RECEIPTS = 'src/modules/punch/titles/receipts.ts';
 const TITLE_STREAK = 'src/modules/punch/titles/streak.ts';
+const LOCAL_DB_SCHEDULES = 'electron/storage/localDb/schedules.ts';
+const LOCAL_DB_CACHE = 'electron/storage/localDb/cache.ts';
+const LOCAL_DB_MINIAPPS = 'electron/storage/localDb/miniapps.ts';
+const LOCAL_DB_CALENDAR = 'electron/storage/localDb/calendar.ts';
 
 const mutations = [
   // punch-card-engine
@@ -49,29 +53,45 @@ const mutations = [
   { file: TITLE_RECEIPTS, label: 'extractAngelDevilEventFromReceipt card-12 别名失效', find: "const isAngel = id === 'sr-angel' || id === 'card-12' || name === '天使卡';", replace: "const isAngel = id === 'sr-angel' || id === 'card-99' || name === '天使卡';" },
   { file: TITLE_RECEIPTS, label: 'hasSsrPityInReceipt 判断条件放宽', find: "return result.action === 'draw' && result.ssrPity === true;", replace: "return result.action === 'draw' || result.ssrPity === true;" },
   { file: TITLE_STREAK, label: 'extractNonOverlappingStreakKeys 轮次条件 === → >', find: 'if (runLen === minLen) {', replace: 'if (runLen > minLen) {' },
+  // electron/storage/localDb.ts
+  { runner: 'localDb', file: LOCAL_DB_SCHEDULES, label: 'createSchedule setActive 默认值 true→false', find: 'const setActive = input.setActive ?? true;', replace: 'const setActive = input.setActive ?? false;' },
+  { runner: 'localDb', file: LOCAL_DB_CACHE, label: 'clearScope 误删 doc_recents 而非 kv_cache', find: "this.db!.prepare('DELETE FROM kv_cache WHERE scope = ?').run(scope);", replace: "this.db!.prepare('DELETE FROM doc_recents WHERE scope = ?').run(scope);" },
+  { runner: 'localDb', file: LOCAL_DB_MINIAPPS, label: 'getAppPref 空记录返回 pinned', find: 'if (!row) return { appId };', replace: 'if (!row) return { appId, pinned: true };' },
+  { runner: 'localDb', file: LOCAL_DB_CACHE, label: 'listDocRecents 丢弃 query 过滤', find: 'return recentDocPages(this.docVisits(scope), getOrbitEndpoints().docWebUrl, query, limit);', replace: 'return recentDocPages(this.docVisits(scope), getOrbitEndpoints().docWebUrl, undefined, limit);' },
+  { runner: 'localDb', file: LOCAL_DB_CALENDAR, label: 'upsertCalendarTask 未完成时写入 completedAt', find: 'completedAt: completed ? (existing?.completedAt ?? now) : null,', replace: 'completedAt: completed ? (existing?.completedAt ?? now) : now,' },
+  { runner: 'localDb', file: LOCAL_DB_SCHEDULES, label: 'createSchedule id 截断长度 12→10', find: 'const id = `sched_${crypto.randomUUID().slice(0, 12)}`;', replace: 'const id = `sched_${crypto.randomUUID().slice(0, 10)}`;' },
 ];
 
 const cache = new Map();
-function readSource(rel) {
-  if (!cache.has(rel)) cache.set(rel, readFileSync(path.join(serverDir, rel), 'utf8'));
-  return cache.get(rel);
+function resolveMutationFile(mutation) {
+  return mutation.runner === 'localDb'
+    ? path.join(orbitRoot, mutation.file)
+    : path.join(serverDir, mutation.file);
+}
+function readSource(filePath) {
+  if (!cache.has(filePath)) cache.set(filePath, readFileSync(filePath, 'utf8'));
+  return cache.get(filePath);
 }
 
 const results = [];
 for (const mutation of mutations) {
-  const source = readSource(mutation.file);
+  const filePath = resolveMutationFile(mutation);
+  const source = readSource(filePath);
   const occurrences = source.split(mutation.find).length - 1;
   if (occurrences !== 1) {
     console.error(`❌ 变异定位失败（期望 1 处，实际 ${occurrences} 处）：${mutation.label}`);
     process.exit(2);
   }
   const mutated = source.replace(mutation.find, mutation.replace);
-  const target = path.join(serverDir, mutation.file);
-  writeFileSync(target, mutated, 'utf8');
+  writeFileSync(filePath, mutated, 'utf8');
   let killed = false;
   try {
-    const proc = spawnSync('bun', ['test', 'specs/differential/'], {
-      cwd: serverDir,
+    const runCwd = mutation.runner === 'localDb' ? orbitRoot : serverDir;
+    const runArgs = mutation.runner === 'localDb'
+      ? ['test', 'test/differential/localDb.diff.test.ts']
+      : ['test', 'specs/differential/'];
+    const proc = spawnSync('bun', runArgs, {
+      cwd: runCwd,
       encoding: 'utf8',
       env: { ...process.env, NO_COLOR: '1', FORCE_COLOR: '0' },
       maxBuffer: 50 * 1024 * 1024,
@@ -81,7 +101,7 @@ for (const mutation of mutations) {
       console.log(`  存活变异详情：${mutation.label}\n${proc.stdout}\n${proc.stderr}`);
     }
   } finally {
-    writeFileSync(target, source, 'utf8');
+    writeFileSync(filePath, source, 'utf8');
   }
   results.push({ file: mutation.file, label: mutation.label, killed });
   console.log(`${killed ? '🔪 已杀死' : '⚠️ 存活'}  ${mutation.file} · ${mutation.label}`);

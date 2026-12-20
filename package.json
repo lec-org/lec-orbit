@@ -28,7 +28,7 @@
     "docs:build": "bun run --cwd docs --bun build",
     "docs:preview": "bun run --cwd docs --bun preview",
     "fn:dev": "bun run sdk/orbit-fn-dev.ts",
-    "test:diff": "cd server && bun test specs/differential/",
+    "test:diff": "bun test server/specs/differential/ test/differential/localDb.diff.test.ts",
     "coverage:check": "node scripts/check-coverage.mjs",
     "mutation:check": "node scripts/mutation-check.mjs",
     "legacy:check": "node scripts/materialize-legacy.mjs --check",

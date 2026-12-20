@@ -41,6 +41,17 @@ const targetFiles = [
   'src/modules/punch/titles/schedule.ts',
   'src/modules/punch/titles/streak.ts',
   'src/modules/punch/titles/time.ts',
+  'electron/storage/localDb.ts',
+  'electron/storage/localDb/cache.ts',
+  'electron/storage/localDb/calendar.ts',
+  'electron/storage/localDb/calendarSubscriptions.ts',
+  'electron/storage/localDb/capsule.ts',
+  'electron/storage/localDb/courses.ts',
+  'electron/storage/localDb/miniapps.ts',
+  'electron/storage/localDb/schedules.ts',
+  'electron/storage/localDb/schema.ts',
+  'electron/storage/localDb/timetables.ts',
+  'electron/storage/localDb/types.ts',
 ];
 
 function parseCoverageTable(stdout) {
@@ -73,9 +84,9 @@ function parseCoverageTable(stdout) {
   return result;
 }
 
-function runCoverage() {
-  const proc = spawnSync('bun', ['test', 'specs/', '--coverage'], {
-    cwd: serverDir,
+function runCoverageCommand(cwd, args) {
+  const proc = spawnSync('bun', args, {
+    cwd,
     encoding: 'utf8',
     env: { ...process.env, NO_COLOR: '1', FORCE_COLOR: '0' },
     maxBuffer: 50 * 1024 * 1024,
@@ -83,13 +94,21 @@ function runCoverage() {
   if (proc.status !== 0) {
     process.stderr.write(proc.stdout ?? '');
     process.stderr.write(proc.stderr ?? '');
-    throw new Error(`bun test specs/ --coverage 失败，退出码 ${proc.status}`);
+    throw new Error(`bun ${args.join(' ')} 失败，退出码 ${proc.status}`);
   }
   // bun test 在非 TTY 下把覆盖率表输出到 stderr，这里合并解析。
   return parseCoverageTable(`${proc.stdout ?? ''}\n${proc.stderr ?? ''}`);
 }
 
-const actualAll = runCoverage();
+const coverageGroups = [
+  { cwd: serverDir, args: ['test', 'specs/', '--coverage'] },
+  { cwd: orbitRoot, args: ['test', 'test/differential/localDb.diff.test.ts', '--coverage'] },
+];
+
+const actualAll = new Map();
+for (const group of coverageGroups) {
+  for (const [file, entry] of runCoverageCommand(group.cwd, group.args)) actualAll.set(file, entry);
+}
 const actual = {};
 for (const file of targetFiles) {
   const entry = actualAll.get(file);
