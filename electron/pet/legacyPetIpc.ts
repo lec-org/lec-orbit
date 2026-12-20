@@ -1,7 +1,6 @@
 import { type BrowserWindow, dialog, ipcMain, shell } from 'electron';
 import { z } from 'zod';
 import { DesktopPetMessageSchema, OrbitPetPackManifestSchema } from '../../src/shared/pet';
-import { FloatingPositionSchema } from '../../src/shared/ipc';
 import type { MiniAppContainerManager } from '../miniapp/containerManager';
 import type { WindowManager } from '../windows/windowManager';
 import type { LegacyPetWindow } from './legacyPetWindow';
@@ -82,18 +81,6 @@ export function registerLegacyPetIpc(
   ipcMain.handle('orbit:pet:saveAnchorX', (event, raw) => {
     assertPetIpcSender(event, 'pet');
     return pet.savePetAnchorX(z.number().finite().parse(raw));
-  });
-  ipcMain.handle('orbit:pet:startDrag', (event, raw) => {
-    assertPetIpcSender(event, 'pet');
-    FloatingPositionSchema.parse(raw);
-  });
-  ipcMain.handle('orbit:pet:dragMove', (event, raw) => {
-    assertPetIpcSender(event, 'pet');
-    FloatingPositionSchema.parse(raw);
-  });
-  ipcMain.handle('orbit:pet:endDrag', (event) => {
-    assertPetIpcSender(event, 'pet');
-    // 兼容旧渲染器，透明舞台不随拖动移动。
   });
   ipcMain.handle('orbit:pet:openInbox', (event) => {
     assertPetIpcSender(event, 'pet');

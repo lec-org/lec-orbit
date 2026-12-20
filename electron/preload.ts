@@ -233,9 +233,6 @@ const bridge: OrbitBridge = {
       ipcRenderer.on('orbit:pet:cursor', wrapped);
       return () => ipcRenderer.removeListener('orbit:pet:cursor', wrapped);
     },
-    startDrag: (cursor) => ipcRenderer.invoke('orbit:pet:startDrag', cursor),
-    dragMove: (cursor) => ipcRenderer.invoke('orbit:pet:dragMove', cursor),
-    endDrag: () => ipcRenderer.invoke('orbit:pet:endDrag'),
     openInbox: () => ipcRenderer.invoke('orbit:pet:openInbox'),
     openSettings: () => ipcRenderer.invoke('orbit:pet:openSettings'),
     openExternalUrl: (url) => ipcRenderer.invoke('orbit:pet:openExternalUrl', url),
