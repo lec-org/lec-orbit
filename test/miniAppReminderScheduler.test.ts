@@ -155,3 +155,43 @@ describe('MiniAppReminderScheduler', () => {
     scheduler.schedule('b', spec);
   });
 });
+
+test('接管状态跟随账号、取消、缓存可用性、卸载代次及重启', () => {
+  const { session, folder } = setup();
+  let ids: string[] = [];
+  let available = true;
+  const scheduler = new MiniAppReminderScheduler(path.dirname(folder), () => session.user,
+    () => {}, () => 0, undefined, () => available, () => { ids = scheduler.activeIds('ball'); });
+  scheduler.start();
+  try {
+    scheduler.schedule('other', { ...spec, id: 'sit' });
+    scheduler.schedule('ball', { ...spec, id: 'water' });
+    expect(ids).toEqual(['water']);
+    scheduler.cancel('ball', 'water');
+    expect(ids).toEqual([]);
+    scheduler.schedule('ball', { ...spec, id: 'sit' });
+    scheduler.stop();
+    expect(ids).toEqual([]);
+    scheduler.start();
+    expect(ids).toEqual(['sit']);
+    session.user = 'two';
+    scheduler.refresh();
+    expect(ids).toEqual([]);
+    session.user = 'one';
+    scheduler.refresh();
+    expect(ids).toEqual(['sit']);
+    available = false;
+    scheduler.tick();
+    expect(ids).toEqual([]);
+    available = true;
+    scheduler.tick();
+    expect(ids).toEqual(['sit']);
+    scheduler.invalidateApp('ball');
+    expect(ids).toEqual([]);
+    scheduler.schedule('ball', { ...spec, id: 'water' });
+    scheduler.cancelAll('ball');
+    expect(ids).toEqual([]);
+  } finally {
+    scheduler.stop();
+  }
+});

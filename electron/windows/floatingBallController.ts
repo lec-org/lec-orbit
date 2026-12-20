@@ -106,6 +106,10 @@ export class FloatingBallController {
     this.healthTimer.stop();
   }
 
+  setExternalReminders(ids: readonly string[]): void {
+    this.healthTimer.setExternalReminders(ids);
+  }
+
   getFloatingState(): FloatingBallState {
     const cfg = this.configStore.get();
     const extraSec =

@@ -176,12 +176,33 @@ export class HealthReminderTimer {
     this.savePersisted();
   }
 
+  private externalWater = false;
+  private externalSit = false;
+
+  /** 只暂停由小程序接管的计时，保留用户开关、当天记录和原有进度。 */
+  setExternalReminders(ids: readonly string[]): void {
+    const water = ids.includes('water');
+    const sit = ids.includes('sit');
+    if (this.externalWater === water && this.externalSit === sit) return;
+    this.externalWater = water;
+    this.externalSit = sit;
+    this.emitChange();
+  }
+
+  private get waterEnabled(): boolean {
+    return !this.externalWater && this.config.hydrationReminderEnabled;
+  }
+
+  private get sitEnabled(): boolean {
+    return !this.externalSit && this.config.sedentaryReminderEnabled;
+  }
+
   /** 读取当前浮窗健康与超时提醒完整快照。 */
   getSnapshot(): FloatingHealthSnapshot {
     this.ensureCurrentDate(false);
     return {
       dateKey: this.dateKey,
-      waterEnabled: this.config.hydrationReminderEnabled,
+      waterEnabled: this.waterEnabled,
       waterIntervalSec: this.config.hydrationReminderMinutes * 60,
       waterElapsedSec: this.waterElapsedSec,
       waterDismissed: this.waterDismissed,
@@ -189,7 +210,7 @@ export class HealthReminderTimer {
       waterGoalMl: this.config.hydrationDailyGoalMl,
       waterCupMl: this.config.hydrationCupMl,
       lastDrinkText: this.lastDrinkText,
-      sitEnabled: this.config.sedentaryReminderEnabled,
+      sitEnabled: this.sitEnabled,
       sitIntervalSec: this.config.sedentaryReminderMinutes * 60,
       sitElapsedSec: this.sitElapsedSec,
       sitDismissed: this.sitDismissed,
@@ -210,7 +231,7 @@ export class HealthReminderTimer {
     if (this.checkoutAlertActive && !this.checkoutAlertDismissed) return true;
     const waterInterval = this.config.hydrationReminderMinutes * 60;
     if (
-      this.config.hydrationReminderEnabled &&
+      this.waterEnabled &&
       !this.isWaterGoalReached() &&
       this.waterElapsedSec >= waterInterval &&
       !this.waterDismissed
@@ -218,7 +239,7 @@ export class HealthReminderTimer {
       return true;
     }
     const sitInterval = this.config.sedentaryReminderMinutes * 60;
-    if (this.config.sedentaryReminderEnabled && this.sitElapsedSec >= sitInterval && !this.sitDismissed) {
+    if (this.sitEnabled && this.sitElapsedSec >= sitInterval && !this.sitDismissed) {
       return true;
     }
     return false;
@@ -318,7 +339,7 @@ export class HealthReminderTimer {
       changed = true;
     }
 
-    if (this.config.hydrationReminderEnabled && !this.isWaterGoalReached()) {
+    if (this.waterEnabled && !this.isWaterGoalReached()) {
       const wasDue = this.waterElapsedSec >= waterLimit;
       if (!wasDue) {
         this.waterElapsedSec = Math.min(waterLimit, this.waterElapsedSec + deltaSec);
@@ -335,7 +356,7 @@ export class HealthReminderTimer {
       }
     }
 
-    if (this.config.sedentaryReminderEnabled) {
+    if (this.sitEnabled) {
       const wasDue = this.sitElapsedSec >= sitLimit;
       if (!wasDue) {
         this.sitElapsedSec = Math.min(sitLimit, this.sitElapsedSec + deltaSec);

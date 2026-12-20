@@ -1484,6 +1484,7 @@ app.whenReady().then(async () => {
     getScopeKey: currentScopeKey,
     getAuthState: () => authService.getState(),
     getOrbitApiToken: () => authService.getApiToken('orbit'),
+    onExternalReminders: ids => windowManager.floatingBall.setExternalReminders(ids),
     getLegacyConfig: () => configStore.get(),
     getMainWindow: () => windowManager.getMainWindow(),
     getFloatingState: () => windowManager.floatingBall.getFloatingState(),
@@ -1525,6 +1526,7 @@ app.whenReady().then(async () => {
     windowManager.onAuthSessionUpdated(state.authenticated);
     if (identityChanged) {
       miniAppContainerManager.closeOverlays();
+      miniAppContainerManager.reminders.refresh();
       legacyPet.resetDesktopPetSession();
       const summary = windowManager.floatingBall.resetFloatingPunchSummary(state.authenticated, lastAuth.authenticated);
       trayManager.updatePunchSummary(summary);

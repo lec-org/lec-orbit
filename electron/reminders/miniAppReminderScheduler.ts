@@ -33,7 +33,27 @@ export class MiniAppReminderScheduler {
     private readonly now: () => number = Date.now,
     private readonly onCorrupt?: () => void,
     private readonly isAvailable: (appId: string) => boolean = () => true,
+    private readonly onChanged?: () => void,
   ) {}
+
+  /** 同步当前账号可实际投递的提醒；其他账号或旧安装代次不应压制宿主提醒。 */
+  activeIds(appId: string): string[] {
+    const userId = this.getUserId();
+    if (!userId || !this.timer) return [];
+    try {
+      const entries = this.load(userId).entries.filter(e => e.appId === appId);
+      if (!entries.length || !this.isAvailable(appId)) return [];
+      const generation = this.getGeneration(appId);
+      return entries.filter(e => e.generation === generation).map(e => e.reminder.id);
+    } catch {
+      console.warn('[miniapp] 无法读取有效提醒，保留宿主提醒');
+      return [];
+    }
+  }
+
+  refresh(): void {
+    this.onChanged?.();
+  }
 
   start(): void {
     if (this.timer) return;
@@ -44,12 +64,14 @@ export class MiniAppReminderScheduler {
         console.warn('[miniapp] 提醒调度失败，下个周期重试');
       }
     }, 10_000);
+    this.refresh();
   }
 
   stop(): void {
     clearInterval(this.timer);
     this.timer = undefined;
     this.active = undefined;
+    this.refresh();
   }
 
   private load(userId: string) {
@@ -108,6 +130,7 @@ export class MiniAppReminderScheduler {
   /** 只在显式卸载时换代；无需读取或改写其他账号的存档。 */
   invalidateApp(appId: string): void {
     this.writeJson(this.generationFile(appId), randomUUID());
+    this.refresh();
   }
 
   schedule(appId: string, raw: unknown): void {
@@ -120,6 +143,7 @@ export class MiniAppReminderScheduler {
     if (entries.filter(e => e.appId === appId).length >= 8) throw new Error('每个应用最多可设置 8 个提醒');
     entries.push({ appId, reminder, generation, dueAt: this.now() + reminder.intervalMinutes * 60_000 });
     this.save(state, entries);
+    this.refresh();
   }
 
   cancel(appId: string, id: unknown): void {
@@ -134,9 +158,11 @@ export class MiniAppReminderScheduler {
     const state = this.current();
     const entries = state.entries.filter(e => e.appId !== appId || (id !== undefined && e.reminder.id !== id));
     if (entries.length !== state.entries.length) this.save(state, entries);
+    this.refresh();
   }
 
   tick(): void {
+    this.refresh();
     const userId = this.getUserId();
     if (!userId) {
       this.active = undefined;

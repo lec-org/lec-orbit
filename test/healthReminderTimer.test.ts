@@ -297,3 +297,28 @@ describe('HealthReminderTimer', () => {
     expect(dueEvents.map((e) => e.kind)).toEqual(['sit', 'water', 'water', 'sit']);
   });
 });
+
+test('小程序按项接管计时，保留记录、签退预警和原始开关', () => {
+  const events: string[] = [];
+  const timer = new HealthReminderTimer({ hydrationReminderMinutes: 15, sedentaryReminderMinutes: 15 }, {
+    onReminderDue: event => events.push(event.kind),
+  });
+  timer.completeAction('water');
+  timer.completeAction('sit');
+  timer.updatePunchStatus(true, 0);
+  timer.setExternalReminders(['water']);
+  timer.tick(900);
+  expect(events).toEqual(['sit']);
+  timer.setExternalReminders(['water', 'sit']);
+  expect(timer.hasActiveAlert()).toBe(false);
+  expect(timer.getSnapshot()).toMatchObject({
+    waterEnabled: false, sitEnabled: false, waterMl: ML_PER_DRINK, standCount: 1, waterElapsedSec: 0,
+  });
+  timer.updatePunchStatus(true, CHECKOUT_URGENT_SECONDS);
+  expect(timer.hasActiveAlert()).toBe(true);
+  timer.updateConfig({ sedentaryReminderEnabled: false });
+  timer.setExternalReminders([]);
+  expect(timer.getSnapshot()).toMatchObject({ waterEnabled: true, sitEnabled: false });
+  timer.tick(900);
+  expect(events).toEqual(['sit', 'water']);
+});

@@ -104,7 +104,7 @@ test('主进程注册文档渠道，只转发主窗口合法提示，退出先�
     registerMiniAppProtocolScheme() {},
     MiniAppContainerManager: class {
       reminders = {
-        start() {}, stop() {},
+        start() {}, stop() {}, refresh() {},
         invalidateApp(id: string) { miniAppLifecycle.push('提醒换代 ' + id); },
       };
       registerSdkIpcHandlers() {}

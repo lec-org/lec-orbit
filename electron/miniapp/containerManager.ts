@@ -131,6 +131,7 @@ export interface ContainerManagerDeps {
   showMainWindow: () => void;
   mainPreloadPath: string;
   miniAppPreloadPath: string;
+  onExternalReminders?: (ids: readonly string[]) => void;
   getLegacyConfig: () => import('../../src/shared/ipc').OrbitConfig;
   notifyPetWalletChanged: () => void;
   rendererEntry: { devUrl?: string; htmlPath: string; iconPath?: string };
@@ -195,7 +196,8 @@ export class MiniAppContainerManager {
     appId: 'orbit-floating-ball', appName: '悬浮球', tone: 'warning',
     message: '本地提醒存档损坏，原文件已备份。请重新设置提醒。',
   }), (appId) => appId === 'orbit-floating-ball' &&
-    this.deps.packageManager.getInstalled(appId)?.manifest.permissions.scopes.includes('reminders.schedule') === true);
+    this.deps.packageManager.getInstalled(appId)?.manifest.permissions.scopes.includes('reminders.schedule') === true,
+    () => this.deps.onExternalReminders?.(this.reminders.activeIds('orbit-floating-ball')));
 
   private async confirmOverlay(inst: RunningMiniAppInstance, message: string): Promise<boolean> {
     const win = inst.standaloneWindow;
