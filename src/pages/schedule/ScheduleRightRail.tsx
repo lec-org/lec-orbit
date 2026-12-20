@@ -431,7 +431,7 @@ export function ScheduleRightRail({
 
   const renderTaskList = () => {
     if (taskGroups.openCount === 0 && taskGroups.completed.length === 0) {
-      return <Empty size="sm" title="暂无待办任务" description="在下方输入即可快速记一条" />;
+      return <Empty size="sm" title="暂无待办任务" />;
     }
     return <>
       {taskGroups.overdueOrToday.length > 0 && (
@@ -648,7 +648,7 @@ export function ScheduleRightRail({
               <Input
                 aria-label="快速添加待办" value={quickTitle}
                 onValueChange={setQuickTitle}
-                placeholder="快速记一条待办到收集箱，回车创建"
+                placeholder="输入待办，按回车添加到收集箱"
               />
               <Button
                 type="submit"
@@ -771,7 +771,7 @@ export function ScheduleRightRail({
                         <Button variant="ghost" size="sm"
                           type="button"
                           className={styles.railLayerBtn}
-                          title="立即刷新同步"
+                          title="立即同步"
                           aria-label={`刷新${sub.name}`}
                           disabled={isSyncing}
                           onClick={() => onRefreshSubscription(sub.id)}

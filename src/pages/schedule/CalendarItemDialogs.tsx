@@ -637,7 +637,7 @@ export function EventTaskEditorDialog({
       } catch {
         if (cancelled) return;
         setFreeBusyMembers(buildLocalFallbackTimelinesRef.current(evStartDate, fallbackTargetIds));
-        setFreeBusyFallback('当前处于本地预览模式（已展示本机课表与工作室共享日程，服务端升级后自动拉取全员课表）');
+        setFreeBusyFallback('暂时无法获取成员的忙闲信息。当前仅显示本机的课表、个人日程和工作室共享日程。');
       } finally {
         if (!cancelled) setFreeBusyLoading(false);
       }
@@ -853,7 +853,7 @@ export function EventTaskEditorDialog({
       const renderTimeConflicts = () => {
         if (conflictAnalysis.conflictNames.length === 0) {
           return <span>
-            当前时段全员空闲（已核对 {visibleTimelineMembers.length} 人）
+            所选时段未发现冲突（已核对时间轴上的 {visibleTimelineMembers.length} 人）
           </span>;
         }
         return <>
@@ -864,7 +864,7 @@ export function EventTaskEditorDialog({
           </span>
           {conflictAnalysis.suggestions.length > 0 && (
             <div className={styles.conflictSlotRow}>
-              <span>推荐共同空闲：</span>
+              <span>建议的空闲时段：</span>
               {conflictAnalysis.suggestions.map((slot) => (
                 <Button variant="ghost" size="sm"
                   key={`${slot.startTime}-${slot.endTime}`}
@@ -1119,7 +1119,7 @@ export function EventTaskEditorDialog({
         <div className={styles.settingRow}>
           <div className={styles.settingMeta}>
             <span className={styles.settingTitle}>全天日程</span>
-            <span className={styles.settingDesc}>开启后以胶囊条展示在日期顶部，支持跨多天</span>
+            <span className={styles.settingDesc}>可跨多天，显示在日期顶部。</span>
           </div>
           <Switch aria-label="全天日程" checked={evAllDay} onCheckedChange={setEvAllDay} />
         </div>
@@ -1229,7 +1229,7 @@ export function EventTaskEditorDialog({
 
       <div className={styles.fieldRow}>
         <div className={styles.field}>
-          <span className={styles.fieldLabel}>截止日期（留空则为无日期收集箱）</span>
+          <span className={styles.fieldLabel}>截止日期（留空则放入收集箱）</span>
           <DatePicker
             value={tskDueDate}
             clearable
@@ -1314,7 +1314,7 @@ export function EventTaskEditorDialog({
                 icon={<Users size={13} />}
                 onClick={() => setTimelineExpanded((v) => !v)}
               >
-                {showTimelineSplit ? '收起时间对比' : '对比大家时间'}
+                {showTimelineSplit ? '收起时间轴' : '对比参与人时间'}
               </Button>
             )}
             {onSwitchToAddCourse && (
@@ -1428,11 +1428,7 @@ export function EventTaskEditorDialog({
       title={
         resolveOrbitModalDialogTitle()
       }
-      description={
-        showTimelineSplit
-          ? '按年级或单独挑选参与人，右侧实时对比大家的课表与日程，点击空闲时间格即可快速排期。'
-          : '统一管理个人日程、工作室会议、全天事件与带截止时间的待办任务。'
-      }
+      description={showTimelineSplit ? '点击右侧时间轴上的空白处，可调整日程时间。' : undefined}
       footer={footerNode}
     >
       <div className={showTimelineSplit ? styles.eventSplitLayout : styles.eventSingleLayout}>
@@ -1587,7 +1583,7 @@ export function CategoryEditorDialog({
       });
       onOpenChange(false);
     } catch (err) {
-      setError(err instanceof Error ? err.message : '拉取订阅日历失败，请检查链接是否可访问');
+      setError(err instanceof Error ? err.message : '同步订阅日历失败，请检查链接能否打开');
     } finally {
       setBusy(false);
     }
@@ -1642,12 +1638,12 @@ export function CategoryEditorDialog({
 
   const resolveDialogDesc = () => {
     if (tab === 'subscribe') {
-      return '订阅外部 .ics / webcal:// 日历（支持 Apple 日历、校历、赛事安排），自动只读同步。';
+      return '可通过 .ics 或 webcal:// 订阅 Apple 日历、校历和赛事安排。日程会自动同步，只能查看。';
     }
     if (tab === 'import') {
-      return '从本机导入 .ics 文件生成独立本地日历，导入后的日程可自由编辑。';
+      return '导入后会新建一个本地日历，其中的日程可以编辑。';
     }
-    return '新建本地日程分类（如比赛、社团、面试），新建日程时可选归属并在图层中独立显隐或删除。';
+    return '新建日程时可以选择所属日历。自建日历可以单独显示、隐藏或删除。';
   };
   const dialogDesc = resolveDialogDesc();
 
@@ -1656,7 +1652,7 @@ export function CategoryEditorDialog({
       return '例如：中国传统节日与节气 / 学校校历';
     }
     if (tab === 'import') {
-      return '留空则使用 .ics 内部日历名';
+      return '留空则使用 .ics 文件中的日历名称';
     }
     return '例如：竞赛项目 / 社团活动 / 面试安排';
   };
@@ -1700,7 +1696,7 @@ export function CategoryEditorDialog({
 
               {!editingSubscription && (
                 <div className={styles.field}>
-                  <span className={styles.fieldLabel}>常用公开订阅快捷填入</span>
+                  <span className={styles.fieldLabel}>选择公开日历，自动填写订阅信息</span>
                   <div className={styles.inlineRow}>
                     {PRESET_SUBSCRIPTIONS.map((preset) => (
                       <Button
@@ -1726,13 +1722,13 @@ export function CategoryEditorDialog({
 
           {editingSubscription?.kind === CalendarSubscriptionSource.CnHoliday && (
             <Callout tone="info">
-              全员默认订阅的中国法定节假日与调休源，首次进入自动拉取并持久化到本地，之后每 7 天自动同步更新；放假日自动标「休」并跳过上课提醒，补班日标「班」。
+              所有成员默认订阅中国法定节假日与调休安排。首次打开时自动保存到本机，之后每 7 天同步一次。放假日标「休」，不发送上课提醒；补班日标「班」。
             </Callout>
           )}
 
           <Field className={styles.field}>
             <FieldLabel className={styles.fieldLabel}>
-              {tab === 'import' ? '导入后日历名称（留空自动读取文件）' : '日历名称 *'}
+              {tab === 'import' ? '日历名称（选填）' : '日历名称 *'}
             </FieldLabel>
             <Input
               value={name}
@@ -1767,7 +1763,7 @@ export function CategoryEditorDialog({
                 size="sm"
                 icon={<Trash2 size={13} />}
                 aria-busy={busy} disabled={busy}
-                onClick={() => confirm('删除日历', '该日历分组将删除，其中的日程将移入个人日程。', handleDelete)}
+                onClick={() => confirm('删除日历', '删除此日历后，其中的日程将移至「个人日程」。', handleDelete)}
               >
                 删除日历
               </Button>
@@ -1780,7 +1776,7 @@ export function CategoryEditorDialog({
                 aria-busy={busy} disabled={busy}
                 onClick={() => confirm('退订日历', '将删除该订阅及已同步的日程。', handleDelete)}
               >
-                退订删除
+                退订并删除
               </Button>
             )}
             {editingSubscription?.isBuiltin && (
@@ -1892,7 +1888,6 @@ export function DayDetailDialog({
       onOpenChange={onOpenChange}
       size="md"
       title={`${dateStr}${weekLabel ? ` · ${weekLabel}` : ''}`}
-      description={`共 ${courses.length} 节课程 · ${events.length} 条日程 · ${tasks.length} 项任务`}
     >
       <div className={styles.dialogContainer}>
         <div className={styles.dialogBody}>
@@ -2016,7 +2011,7 @@ export function DayDetailDialog({
           {courses.length === 0 && events.length === 0 && tasks.length === 0 && (
             <Callout tone="info">
               <CalendarDays size={14} style={{ verticalAlign: -2, marginRight: 6 }} />
-              这一天暂时没有安排，可以在下方快捷新建日程或任务。
+              当天暂无安排。
             </Callout>
           )}
         </div>

@@ -11,11 +11,7 @@ import { SegmentedControl } from '@lec-space/ui/segmented-control';
 import { Select } from '@lec-space/ui/plain-select';
 import { Tag } from '@lec-space/ui/tag';
 import { ExternalLink, RefreshCw, RotateCcw } from 'lucide-react';
-import {
-  SWPU_SSO_LOGIN_URL,
-  getWeekdayName,
-  type SwpuNetworkMode,
-} from '@shared/schedule';
+import { getWeekdayName, type SwpuNetworkMode } from '@shared/schedule';
 import { notifyToast } from '@/services/orbitToast';
 import { useScheduleStore } from '@/stores/useScheduleStore';
 import styles from './Schedule.module.css';
@@ -127,7 +123,7 @@ export function SwpuImportDialog({ open, onOpenChange }: SwpuImportDialogProps):
           <div className={styles.settingMeta}>
             <span className={styles.settingTitle}>教务网络模式</span>
             <span className={styles.settingDesc}>
-              默认与浏览器一致（跟随系统）；若本机抓包代理拦截导致打不开可切直连或 WebVPN
+              默认跟随系统。若本机代理拦截了教务网站，可改用直连或 WebVPN。
             </span>
           </div>
           <SegmentedControl
@@ -147,7 +143,7 @@ export function SwpuImportDialog({ open, onOpenChange }: SwpuImportDialogProps):
             icon={<ExternalLink size={14} />}
             onClick={() => void handleOpenLogin(false)}
           >
-            {importState.open ? '聚焦教务登录窗' : '打开西柚教务登录'}
+            {importState.open ? '切换到教务登录窗口' : '打开西柚教务登录'}
           </Button>
           <Button
             variant="default"
@@ -156,31 +152,27 @@ export function SwpuImportDialog({ open, onOpenChange }: SwpuImportDialogProps):
             aria-busy={importState.stage === 'fetching'}
             onClick={() => void fetchSwpuSchedule(selectedTerm || undefined)}
           >
-            重新抓取
+            重新获取课表
           </Button>
           <Button
             variant="default"
             icon={<RotateCcw size={14} />}
             onClick={() => void handleOpenLogin(true)}
           >
-            切换学号重登
+            换个学号登录
           </Button>
         </div>
 
-        <div className={styles.hintText}>
-          入口地址：<code>{SWPU_SSO_LOGIN_URL.slice(0, 68)}…</code>
-          <br />
-          当前状态：{importState.message}
-        </div>
+        <div className={styles.hintText}>{importState.message}</div>
 
-        {importState.stage === 'fetching' && <Skeleton height={48} aria-label="正在抓取教务课表" />}
+        {importState.stage === 'fetching' && <Skeleton height={48} aria-label="正在从教务系统获取课表" />}
         {importState.error && <Callout tone="danger">{importState.error}</Callout>}
 
         {preview && (
           <>
             <div className={styles.fieldRow}>
               <div className={styles.field}>
-                <span className={styles.fieldLabel}>选择学期（切换即自动重拉）</span>
+                <span className={styles.fieldLabel}>学期（切换后自动获取课表）</span>
                 <Select
                   options={preview.terms.map((t) => ({
                     value: t.code,
@@ -208,7 +200,7 @@ export function SwpuImportDialog({ open, onOpenChange }: SwpuImportDialogProps):
                 <div className={styles.settingMeta}>
                   <span className={styles.settingTitle}>导入方式</span>
                   <span className={styles.settingDesc}>
-                    可新建为独立课表，或直接覆盖当前「{activeDetail.schedule.name}」
+                    当前课表：「{activeDetail.schedule.name}」
                   </span>
                 </div>
                 <SegmentedControl
@@ -216,7 +208,7 @@ export function SwpuImportDialog({ open, onOpenChange }: SwpuImportDialogProps):
                   onValueChange={(v) => setImportMode(v as 'create' | 'replace')}
                   options={[
                     { value: 'create', label: '新建课表' },
-                    { value: 'replace', label: '覆盖当前' },
+                    { value: 'replace', label: '覆盖当前课表' },
                   ]}
                 />
               </div>
@@ -279,7 +271,9 @@ export function SwpuImportDialog({ open, onOpenChange }: SwpuImportDialogProps):
       size="lg"
       transitionKey={sourceTab}
       title="导入课程表"
-      description="首期原生适配西南石油大学金智教务（登录态仅留在你本机隔离会话中，Orbit 不触碰也不存储教务密码）。"
+      description={sourceTab === 'swpu'
+        ? '西南石油大学金智教务的登录状态仅保留在本机的独立会话中。Orbit 不会读取或保存教务密码。'
+        : undefined}
     >
       <div className={styles.dialogContainer}>
         <div className={styles.dialogBody}>

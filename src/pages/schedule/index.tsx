@@ -696,7 +696,7 @@ export function SchedulePage(): JSX.Element {
     notifyToast({
       tone: 'info',
       title: `已删除日历「${cat.name}」`,
-      description: '该日历下原有日程已安全移入「个人日程」。',
+      description: '其中的日程已移至「个人日程」。',
     });
   };
 
@@ -1110,7 +1110,7 @@ export function SchedulePage(): JSX.Element {
                   void handleRefreshSubscriptionQuick(sub.id);
                 }}
               >
-                刷新同步
+                立即同步
               </Button>
               <Button
                 variant="default"
@@ -1266,7 +1266,7 @@ export function SchedulePage(): JSX.Element {
       variant="default"
       size="sm"
       icon={rightRailOpen ? <PanelRightClose size={15} /> : <PanelRightOpen size={15} />}
-      aria-label={rightRailOpen ? '收起右侧联动栏' : '展开右侧联动栏'}
+      aria-label={rightRailOpen ? '收起右侧月历与议程' : '展开右侧月历与议程'}
       title={rightRailOpen ? '收起右侧月历与议程' : '展开右侧月历与议程'}
       onClick={toggleRightRail}
     />
@@ -1301,8 +1301,8 @@ export function SchedulePage(): JSX.Element {
     if (!activeDetail) {
       return <div className={styles.emptyState}>
         <Empty
-          title="导入西南石油大学课表"
-          description="登录西南石油大学统一身份认证即可一键导入本学期课程、成都校区作息与开学日期，并与日程、待办任务统一呈现。"
+          title="还没有课表"
+          description="通过西南石油大学统一身份认证后，可导入本学期课程、成都校区作息和开学日期。"
         >
           <div className={styles.emptyActions}>
             <Button
@@ -1310,7 +1310,7 @@ export function SchedulePage(): JSX.Element {
               icon={<Download size={15} />}
               onClick={() => setImportDialogOpen(true)}
             >
-              一键导入西柚课表
+              导入西柚课表
             </Button>
             <Button
               variant="default"
@@ -1722,7 +1722,7 @@ export function SchedulePage(): JSX.Element {
                       }}
                     >
                       <FolderKanban size={17} />
-                      <span>已添课程 ({activeDetail.courses.length})</span>
+                      <span>课程列表（{activeDetail.courses.length}）</span>
                     </Button>
                     <Button variant="ghost" size="sm"
                       type="button"
@@ -1875,7 +1875,7 @@ export function SchedulePage(): JSX.Element {
           notifyToast({
             tone: 'info',
             title: `已删除日历「${target?.name ?? ''}」`,
-            description: '原日程已安全迁回「个人日程」。',
+            description: '其中的日程已移至「个人日程」。',
           });
         }}
         onSaveSubscription={async (input) => {
@@ -1913,18 +1913,18 @@ export function SchedulePage(): JSX.Element {
           if (!open) dismissImportSuccessNotice();
         }}
         size="sm"
-        title="导课成功"
+        title="课表已导入"
       >
         <div className={styles.dialogContainer}>
           <div className={styles.dialogBody}>
             <p className={styles.hintText} style={{ margin: 0, fontSize: 13.5 }}>
-              已导入「{importSuccessNotice?.scheduleName}」（共{' '}
+              「{importSuccessNotice?.scheduleName}」共{' '}
               <strong>{importSuccessNotice?.courseCount ?? 0}</strong> 门课程，
-              <strong>{importSuccessNotice?.meetingCount ?? 0}</strong> 条排课）。
+              <strong>{importSuccessNotice?.meetingCount ?? 0}</strong> 条排课。
               <br />
-              当前默认开学第一周第一天为{' '}
+              开学日期默认为{' '}
               <strong>{importSuccessNotice?.startDate.replace(/-/g, '/')}</strong>
-              ，可在课表设置里随时调节。
+              ，可在课表设置中修改。
             </p>
           </div>
           <div className={styles.dialogFooter}>

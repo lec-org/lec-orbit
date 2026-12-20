@@ -120,9 +120,9 @@ export function AttendeeTimelinePanel({
   const resolveAttendeeTimelinePanel = () => {
     if (members.length === 0) {
       if (loading) {
-        return <Skeleton height={128} aria-label="正在加载参与人忙闲" />;
+        return <Skeleton height={128} aria-label="正在加载参与人的忙闲信息" />;
       }
-      return <Empty title="暂无可显示的参与人时间轴" description="在左侧按年级批量添加或单独搜索成员，即可实时对比大家的空余时间。" />;
+      return <Empty title="暂无可显示的参与人" description="可按年级添加参与人，也可以搜索并单独添加成员。" />;
     }
     return <ScrollArea render={<div ref={scrollRef} />} className={styles.fbScrollArea} viewportClassName={styles.fbViewport} orientation="both">
       <div
