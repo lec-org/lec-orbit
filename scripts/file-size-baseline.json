@@ -46,7 +46,6 @@
     "src/pages/settings/Settings.module.css": 887,
     "src/services/orbitServerApi.ts": 1113,
     "src/services/punchApi.ts": 1165,
-    "src/shared/homeWidgets.ts": 834,
     "src/shared/mailTemplates.ts": 1406,
     "src/shared/punch.ts": 1150,
     "src/shared/schedule.ts": 1029

@@ -53,6 +53,7 @@ node scripts/materialize-legacy.mjs --check    # 只校验不写入
 | `test/differential/main.diff.test.ts`（根目录） | Electron main.ts 旧实现 vs 新实现：mock Electron 与本地依赖模块，校验启动注册 IPC 通道集合、关键 IPC handler 调用结果与抛错、doc-bridge 事件、app 生命周期事件、auth 状态监听与退出清理调用轨迹 |
 | `test/differential/useOrbitStore.diff.test.ts`（根目录） | Zustand `useOrbitStore` 旧实现 vs 新实现：mock window.orbit/外部 API/toast/launchHubApp，覆盖 session nav、bootstrap 与账号切换、导航/弹窗/文档/博客/工坊/系统设置、考勤刷新与签到签退/浮窗提交/心跳、称号通知、Orbit 实时事件与房间邀请、权限补齐/恢复登录/登出；对比每步结果、Store 快照与外部调用轨迹 |
 | `test/differential/settingsPage.diff.test.tsx`（根目录） | 设置页 `SettingsPage` 旧实现 vs 新实现：happy-dom 中挂载真实页面与子组件，mock window.orbit/toast，覆盖账号/外观/提醒/桌宠/存储分组切换、桌面偏好的保存与恢复默认、更新检查与下载、头像/改密弹窗校验、未登录入口及 Windows 自启同步；对比每步 DOM、Store 快照与外部调用轨迹 |
+| `test/differential/homeWidgets.diff.test.ts`（根目录） | 首页自由小组件看板引擎 `homeWidgets` 旧实现 vs 新实现：覆盖全部导出 API、预设布局投影、恶意/损坏存档清洗、拖拽缩放添加删除边界，以及固定种子随机编辑序列；对比逐项输出 |
 
 覆盖率现状（`bun test specs/ --coverage`）：
 

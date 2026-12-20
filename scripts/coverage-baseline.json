@@ -3661,6 +3661,48 @@
       "functions": 28.57,
       "lines": 100,
       "uncoveredLines": []
+    },
+    "src/shared/homeWidgets.ts": {
+      "functions": 100,
+      "lines": 100,
+      "uncoveredLines": []
+    },
+    "src/shared/homeWidgets/catalog.ts": {
+      "functions": 100,
+      "lines": 100,
+      "uncoveredLines": []
+    },
+    "src/shared/homeWidgets/constants.ts": {
+      "functions": 100,
+      "lines": 100,
+      "uncoveredLines": []
+    },
+    "src/shared/homeWidgets/edit.ts": {
+      "functions": 100,
+      "lines": 95.2,
+      "uncoveredLines": [
+        99,
+        136,
+        137,
+        138,
+        139,
+        140
+      ]
+    },
+    "src/shared/homeWidgets/geometry.ts": {
+      "functions": 100,
+      "lines": 100,
+      "uncoveredLines": []
+    },
+    "src/shared/homeWidgets/layout.ts": {
+      "functions": 100,
+      "lines": 100,
+      "uncoveredLines": []
+    },
+    "src/shared/homeWidgets/presets.ts": {
+      "functions": 100,
+      "lines": 100,
+      "uncoveredLines": []
     }
   }
 }

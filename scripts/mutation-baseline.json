@@ -1,7 +1,7 @@
 {
   "note": "由 node scripts/mutation-check.mjs 生成的变异测试基线；所有变异必须被差分测试杀死。",
-  "total": 69,
-  "killed": 69,
+  "total": 75,
+  "killed": 75,
   "survived": [],
   "results": [
     {
@@ -347,6 +347,36 @@
     {
       "file": "src/pages/settings/AccountDialogs.tsx",
       "label": "改密弹窗提交被阻断",
+      "killed": true
+    },
+    {
+      "file": "src/shared/homeWidgets/constants.ts",
+      "label": "布局存储版本号错误",
+      "killed": true
+    },
+    {
+      "file": "src/shared/homeWidgets/catalog.ts",
+      "label": "专注打卡组件标题被改写",
+      "killed": true
+    },
+    {
+      "file": "src/shared/homeWidgets/presets.ts",
+      "label": "默认预设名称被改写",
+      "killed": true
+    },
+    {
+      "file": "src/shared/homeWidgets/geometry.ts",
+      "label": "行高宽高比偏移",
+      "killed": true
+    },
+    {
+      "file": "src/shared/homeWidgets/layout.ts",
+      "label": "同基准列数快速路径被移除",
+      "killed": true
+    },
+    {
+      "file": "src/shared/homeWidgets/edit.ts",
+      "label": "必选组件可被删除",
       "killed": true
     }
   ]

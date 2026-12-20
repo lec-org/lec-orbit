@@ -65,6 +65,12 @@ const SETTINGS_APPEARANCE = 'src/pages/settings/AppearanceSettingsPanel.tsx';
 const SETTINGS_REMINDERS = 'src/pages/settings/RemindersSettingsPanel.tsx';
 const SETTINGS_STORAGE = 'src/pages/settings/StorageSettingsPanel.tsx';
 const SETTINGS_DIALOGS = 'src/pages/settings/AccountDialogs.tsx';
+const HOME_CONSTANTS = 'src/shared/homeWidgets/constants.ts';
+const HOME_CATALOG = 'src/shared/homeWidgets/catalog.ts';
+const HOME_PRESETS = 'src/shared/homeWidgets/presets.ts';
+const HOME_GEOMETRY = 'src/shared/homeWidgets/geometry.ts';
+const HOME_LAYOUT = 'src/shared/homeWidgets/layout.ts';
+const HOME_EDIT = 'src/shared/homeWidgets/edit.ts';
 
 const mutations = [
   // punch-card-engine
@@ -139,6 +145,12 @@ const mutations = [
   { runner: 'root', testFile: 'test/differential/settingsPage.diff.test.tsx', file: SETTINGS_REMINDERS, label: '悬浮球开关取反', find: 'onCheckedChange={(checked) => void safeUpdateConfig({ floatingBallEnabled: checked })}', replace: 'onCheckedChange={(checked) => void safeUpdateConfig({ floatingBallEnabled: !checked })}' },
   { runner: 'root', testFile: 'test/differential/settingsPage.diff.test.tsx', file: SETTINGS_STORAGE, label: '更新日志按钮误开清缓存', find: 'onClick={() => onOpenChangelog()}', replace: 'onClick={() => onOpenClearCache()}' },
   { runner: 'root', testFile: 'test/differential/settingsPage.diff.test.tsx', file: SETTINGS_DIALOGS, label: '改密弹窗提交被阻断', find: '<form className={styles.dialogForm} onSubmit={onSubmit}>', replace: '<form className={styles.dialogForm} onSubmit={(event) => event.preventDefault()}>' },
+  { runner: 'root', testFile: 'test/differential/homeWidgets.diff.test.ts', file: HOME_CONSTANTS, label: '布局存储版本号错误', find: 'export const HOME_GRID_STORAGE_VERSION = 2;', replace: 'export const HOME_GRID_STORAGE_VERSION = 3;' },
+  { runner: 'root', testFile: 'test/differential/homeWidgets.diff.test.ts', file: HOME_CATALOG, label: '专注打卡组件标题被改写', find: "title: '专注打卡',", replace: "title: '打卡'," },
+  { runner: 'root', testFile: 'test/differential/homeWidgets.diff.test.ts', file: HOME_PRESETS, label: '默认预设名称被改写', find: "name: '均衡默认',", replace: "name: '均衡'," },
+  { runner: 'root', testFile: 'test/differential/homeWidgets.diff.test.ts', file: HOME_GEOMETRY, label: '行高宽高比偏移', find: 'const CELL_ASPECT_RATIO = 0.86;', replace: 'const CELL_ASPECT_RATIO = 0.87;' },
+  { runner: 'root', testFile: 'test/differential/homeWidgets.diff.test.ts', file: HOME_LAYOUT, label: '同基准列数快速路径被移除', find: 'if (cols === doc.baseCols) {', replace: 'if (false) {' },
+  { runner: 'root', testFile: 'test/differential/homeWidgets.diff.test.ts', file: HOME_EDIT, label: '必选组件可被删除', find: 'if (def?.required) {', replace: 'if (false) {' },
 ];
 
 const cache = new Map();

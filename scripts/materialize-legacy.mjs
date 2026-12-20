@@ -61,6 +61,11 @@ const MAPPINGS = [
     out: 'test/differential/legacy/settingsPage.legacy.tsx',
     isolateDeps: true,
   },
+  {
+    src: 'src/shared/homeWidgets.ts',
+    out: 'test/differential/legacy/homeWidgets.legacy.ts',
+    isolateDeps: true,
+  },
 ];
 
 const legacyBasenames = new Map(

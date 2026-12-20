@@ -116,6 +116,13 @@ const targetFiles = [
   'src/pages/settings/RemindersSettingsPanel.tsx',
   'src/pages/settings/StorageSettingsPanel.tsx',
   'src/pages/settings/AccountDialogs.tsx',
+  'src/shared/homeWidgets.ts',
+  'src/shared/homeWidgets/catalog.ts',
+  'src/shared/homeWidgets/constants.ts',
+  'src/shared/homeWidgets/edit.ts',
+  'src/shared/homeWidgets/geometry.ts',
+  'src/shared/homeWidgets/layout.ts',
+  'src/shared/homeWidgets/presets.ts',
 ];
 
 function parseCoverageTable(stdout) {
