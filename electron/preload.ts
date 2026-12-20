@@ -247,6 +247,7 @@ const bridge: OrbitBridge = {
     onMessage: (listener) => {
       const wrapped = (_event: Electron.IpcRendererEvent, value: Parameters<typeof listener>[0]) => listener(value);
       ipcRenderer.on('orbit:pet:message', wrapped);
+      ipcRenderer.send('orbit:pet:messagesReady');
       return () => ipcRenderer.removeListener('orbit:pet:message', wrapped);
     },
     onWalletChanged: (listener) => {

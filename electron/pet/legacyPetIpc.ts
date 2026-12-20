@@ -6,6 +6,10 @@ import type { MiniAppContainerManager } from '../miniapp/containerManager';
 import type { WindowManager } from '../windows/windowManager';
 import type { LegacyPetWindow } from './legacyPetWindow';
 
+function matchesMainFrame(event: Electron.IpcMainEvent | Electron.IpcMainInvokeEvent, win: BrowserWindow | null): boolean {
+  return !!win && !win.isDestroyed() && event.sender === win.webContents && event.senderFrame === win.webContents.mainFrame;
+}
+
 export function registerLegacyPetIpc(
   pet: LegacyPetWindow,
   windows: Pick<WindowManager, 'getMainWindow' | 'openMainToTab'>,
@@ -17,19 +21,11 @@ export function registerLegacyPetIpc(
     event: Electron.IpcMainInvokeEvent,
     role: 'main' | 'pet' | 'mainOrPet',
   ): void => {
-    const matchesMainFrame = (win: BrowserWindow | null) =>
-      Boolean(
-        win &&
-          !win.isDestroyed() &&
-          event.sender === win.webContents &&
-          event.senderFrame === win.webContents.mainFrame,
-      );
     const allowed =
-      (role === 'main' && matchesMainFrame(windows.getMainWindow())) ||
-      (role === 'pet' && matchesMainFrame(pet.getPetWindow())) ||
+      (role === 'main' && matchesMainFrame(event, windows.getMainWindow())) ||
+      (role === 'pet' && matchesMainFrame(event, pet.getPetWindow())) ||
       (role === 'mainOrPet' &&
-        (matchesMainFrame(windows.getMainWindow()) ||
-          matchesMainFrame(pet.getPetWindow())));
+        (matchesMainFrame(event, windows.getMainWindow()) || matchesMainFrame(event, pet.getPetWindow())));
     if (!allowed) {
       throw new Error('拒绝来自未授权窗口或子帧的桌宠 IPC 调用');
     }
@@ -66,6 +62,9 @@ export function registerLegacyPetIpc(
     if (!message.silent && !apps.deliverBotMessage(message)) {
       pet.pushDesktopPetMessage(message);
     }
+  });
+  ipcMain.on('orbit:pet:messagesReady', event => {
+    if (matchesMainFrame(event, pet.getPetWindow())) pet.markMessagesReady();
   });
   ipcMain.handle('orbit:pet:notifyBubbleIdle', (event) => {
     assertPetIpcSender(event, 'pet');

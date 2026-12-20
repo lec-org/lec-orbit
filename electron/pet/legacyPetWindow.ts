@@ -15,6 +15,7 @@ export class LegacyPetWindow {
   private petManager?: PetPackManager;
   private petWindow: BrowserWindow | null = null;
   private petReady = false;
+  private messagesReady = false;
   private petIgnoreMouse = false;
   private petCursorTimer?: ReturnType<typeof setInterval>;
   private petPeekVisible = false;
@@ -163,6 +164,7 @@ export class LegacyPetWindow {
       });
     }
     this.petReady = false;
+    this.messagesReady = false;
     this.setPetIgnoreMouseEvents(true);
     const syncCursor = () => this.syncDesktopPetCursorGaze();
     win.on('show', syncCursor);
@@ -193,9 +195,7 @@ export class LegacyPetWindow {
       this.petReady = true;
       this.syncDesktopPetVisibility();
       this.emitDesktopPetState();
-      for (const message of this.petPendingMessages.splice(0)) {
-        safeSendToWindow(win, 'orbit:pet:message', message);
-      }
+      this.flushPendingMessages();
     });
     win.once('closed', () => {
       // 无论当前 petWindow 是否已被新窗口替换，都先解绑本窗口注册的 screen 监听器，防止监听器泄漏
@@ -204,6 +204,7 @@ export class LegacyPetWindow {
       screen.off('display-metrics-changed', syncBounds);
       if (this.petWindow !== win) return;
       this.petWindow = null;
+      this.messagesReady = false;
       this.petReady = this.petIgnoreMouse = this.petPeekVisible = false;
       syncCursor();
       this.petPendingMessages = [];
@@ -252,17 +253,28 @@ export class LegacyPetWindow {
     if (!this.petWindow.isVisible()) this.petWindow.showInactive();
   }
 
+  // ready-to-show 可能早于懒加载页面订阅消息，两者都就绪后再投递。
+  markMessagesReady(): void {
+    this.messagesReady = true;
+    this.flushPendingMessages();
+  }
+
+  private flushPendingMessages(): void {
+    if (!this.petReady || !this.messagesReady) return;
+    for (const message of this.petPendingMessages.splice(0)) {
+      safeSendToWindow(this.petWindow, 'orbit:pet:message', message);
+    }
+  }
+
   pushDesktopPetMessage(message: DesktopPetMessageEvent): void {
     const cfg = this.configStore.get();
     if (this.officialPetActive || this.isQuitting || !this.isAuthenticated() || !cfg.desktopPetEnabled) return;
     if (cfg.desktopPetDisplayMode === 'on_push') this.petPeekVisible = true;
     const wasVisible = this.petWindow?.isVisible();
     if (!wasVisible) this.syncDesktopPetVisibility();
-    if (!this.petReady) this.petPendingMessages.push(message);
-    else {
-      safeSendToWindow(this.petWindow, 'orbit:pet:message', message);
-      if (!wasVisible) this.emitDesktopPetState();
-    }
+    this.petPendingMessages.push(message);
+    this.flushPendingMessages();
+    if (this.petReady && !wasVisible) this.emitDesktopPetState();
   }
 
   handlePetBubbleIdle(): void {
