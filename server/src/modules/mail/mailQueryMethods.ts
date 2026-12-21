@@ -1,24 +1,7 @@
-import { MailVariableKind, MailDeliveryState } from '../../common/business-enums.js';
-import { createHash, randomUUID } from 'node:crypto';
-import { BadRequestException, ConflictException, Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
-import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, Repository } from 'typeorm';
-import type { EntityManager } from 'typeorm';
-import { APP_CONFIG } from '../../config/env.config.js';
-import type { AppConfig } from '../../config/env.config.js';
-import { MailMessageEntity } from './entities/mail-message.entity.js';
-import type { MailMessageStatus } from './entities/mail-message.entity.js';
-import { MailTemplateEntity } from './entities/mail-template.entity.js';
-import { buildMailTemplateDescriptor, DEFAULT_DISCLAIMER, getDefaultTagForTemplate, getSystemMailTemplate, renderDynamicMailTemplate, SYSTEM_MAIL_TEMPLATES } from './mail-templates.js';
-import type { MailActor, MailMessageDetailDto, MailMessageSummaryDto, MailStatusCounts, MailTemplateDescriptor, MailTemplateId, RenderedMailTemplate, SaveMailTemplateInput } from './mail.types.js';
-import { MAIL_PROVIDER, MailDeliveryUncertainError } from './providers/mail-provider.interface.js';
-import type { MailProvider } from './providers/mail-provider.interface.js';
-import { mailService_enqueueBatch } from './mailQueueMethods.js';
-import { mailService_dispatchClaimedMessage } from './mailDeliveryMethods.js';
-import { mailService_sanitizeTemplatePayload, mailService_createTemplate } from './mailTemplateMethods.js';
+import type { MailMessageSummaryDto, MailStatusCounts } from './mail.types.js';
 import type { MailService } from './mail.service.js';
-import { computeRetryDelaySeconds, sanitizeHeaderText, sanitizeMailTag, mapRawRowToEntity, SUMMARY_FIELDS, toSummaryDto } from './mailShared.js';
-import type { EnqueueMailInput, ListMailMessagesQuery, DispatchBatchReport, RawMailRow } from './mailShared.js';
+import { SUMMARY_FIELDS, toSummaryDto } from './mailShared.js';
+import type { EnqueueMailInput, ListMailMessagesQuery, DispatchBatchReport } from './mailShared.js';
 export { deriveStableBatchId } from './mailShared.js';
 export type { EnqueueMailInput, EnqueueBatchRecipient, EnqueueBatchInput, ListMailMessagesQuery, DispatchBatchReport } from './mailShared.js';
 

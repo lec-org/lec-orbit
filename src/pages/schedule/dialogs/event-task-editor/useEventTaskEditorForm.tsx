@@ -1,9 +1,8 @@
 import { isStudioCaptain } from '@shared/permissions';
-import { CalendarItemKind, CalendarSubscriptionSource } from '../../../../shared/business-enums';
+import { CalendarItemKind } from '../../../../shared/business-enums';
 import { CalendarEventSource } from '@shared/business-enums';
 import { CalendarRecurrenceType, AttendeeReply, BusyBlockKind } from '../../../../shared/calendar-enums';
-import { MeetingSettingsFields, meetingFormValues } from '../../MeetingSettingsFields';
-import { Field, FieldLabel } from '@lec-space/ui/field';
+import { meetingFormValues } from '../../MeetingSettingsFields';
 import { useScheduleConfirmation } from '../../useScheduleConfirmation';
 /**
  * 统一日历业务弹窗集合：
@@ -11,19 +10,7 @@ import { useScheduleConfirmation } from '../../useScheduleConfirmation';
  * 2. CategoryEditorDialog（新建自定义日历分组）
  * 3. DayDetailDialog（月视图点击某日「+N 项」或「N 节课」弹出当日完整时间线）
  */
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type JSX } from 'react';
-import { Avatar } from '@lec-space/ui/avatar';
-import { Button } from '@lec-space/ui/plain-button';
-import { Checkbox } from '@lec-space/ui/plain-checkbox';
-import { OrbitColorSwatchPicker, OrbitModalDialog } from '@/components/ui';
-import { DatePicker } from '@lec-space/ui/date-picker';
-import { Input, Textarea } from '@lec-space/ui/input';
-import { Callout } from '@lec-space/ui/callout';
-import { SegmentedControl } from '@lec-space/ui/segmented-control';
-import { Select } from '@lec-space/ui/plain-select';
-import { Switch } from '@lec-space/ui/plain-switch';
-import { Tag } from '@lec-space/ui/tag';
-import { TimeInput } from '@lec-space/ui/time-input';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   CalendarDays,
   ChevronDown,
@@ -61,8 +48,6 @@ import {
   type UpsertCalendarTaskInput,
 } from '@shared/calendar';
 import { sliceFreeBusyEventForDate } from '@shared/freeBusy';
-import type { StudioMemberCard } from '@shared/ipc';
-import type { ScheduleCourseWithMeetings, ScheduleDetail } from '@shared/schedule';
 import {
   orbitServerApi,
   type FreeBusyBlockDTO,
@@ -75,7 +60,6 @@ import {
   parseHmToMinutes,
 } from '../../AttendeeTimelinePanel';
 import styles from '../../Schedule.module.css';
-import { REMINDER_OPTIONS, validateStudioMeetingSettings, buildStudioMeetingSettingsPayload } from '../../calendarMeetingSettings';
 import type { EventTaskEditorDialogProps } from '../../calendarDialogsShared';
 export type { ItemEditorDraft, EditorCurrentUser } from '../../calendarDialogsShared';
 

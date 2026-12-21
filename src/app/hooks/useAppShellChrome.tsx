@@ -1,6 +1,5 @@
-import { canAccessAdminWorkspace, orbitRoleLabel } from '@shared/permissions';
+import { orbitRoleLabel } from '@shared/permissions';
 import { DesktopUpdateStage, PunchReceiptState } from '../../shared/business-enums';
-import { AttendeeReply } from '../../shared/calendar-enums';
 import { OrbitNavKey, WorkspaceDisplayMode } from '../../shared/business-enums';
 /** Orbit 桌面主壳：左上角头像信息卡、精简侧栏导航、卡牌工坊、内嵌文档与悬浮球/授权子窗路由。 */
 import {
@@ -15,18 +14,15 @@ import {
   type JSX,
   type ReactNode,
 } from 'react';
-import { OrbitCommandPalette } from '@/components/OrbitCommandPalette';
-import { OrbitBackdrop, useBackdropFlow } from '@/components/ui/OrbitBackdrop';
+import { useBackdropFlow } from '@/components/ui/OrbitBackdrop';
 import { backdropPresets, resolveBackdropPreset } from '@/components/ui/backdropPresets';
-import { OrbitGlassDropdownMenu } from '@/components/ui/OrbitOverlayLayer';
-import { GlassDropdownMenuTrigger, GlassDropdownMenuContent, GlassDropdownMenuItem } from '@lec-space/ui/dropdown-menu';
-import { GlassDock, GlassDockItem, GlassDockSeparator } from '@lec-space/ui/dock';
-import { GlassSidebar, GlassSidebarContent, GlassSidebarFooter, GlassSidebarItem } from '@lec-space/ui/sidebar';
+import { GlassDropdownMenuTrigger } from '@lec-space/ui/dropdown-menu';
+import { GlassDockItem, GlassDockSeparator } from '@lec-space/ui/dock';
+import { GlassSidebarItem } from '@lec-space/ui/sidebar';
 import { SidebarTooltip } from '@/components/SidebarTooltip';
 import { Avatar } from '@lec-space/ui/avatar';
 import { Badge } from '@lec-space/ui/plain-badge';
 import { Button } from '@lec-space/ui/plain-button';
-import { Tag } from '@lec-space/ui/tag';
 import {
   Bell,
   BookOpen,
@@ -38,37 +34,10 @@ import {
   Users,
 } from '@lec-space/icons';
 import { ChevronDown, PanelLeftClose, PanelLeftOpen, Compass, Gamepad2, GraduationCap, ShieldCheck, Sparkles, Terminal, X } from 'lucide-react';
-import { formatReadableDuration, getCurrentIsoWeek } from '@shared/punch';
-import { DEFAULT_WEEK_TARGET_SECONDS } from '@shared/punch';
-import { evaluateFocusReminder } from '@shared/reminders';
-import { evaluateCalendarReminders } from '@shared/calendar';
-import { evaluateClassReminder } from '@shared/schedule';
-import { compareOrbitSemver } from '@shared/updateChangelog';
 import { MiniAppBackgroundTray } from '@/components/MiniAppBackgroundTray';
-import { MiniAppLaunchProgressModal } from '@/components/MiniAppLaunchProgressModal';
-import { getUpdateVersion, UpdateChangelogDialog } from '@/components/UpdateChangelogDialog';
+import { getUpdateVersion } from '@/components/UpdateChangelogDialog';
 import { getOrbitClient, isDesktopRuntime } from '@/services/orbitClient';
-import { connectOrbitWebSocket } from '@/services/orbitServerApi';
-import { notifyToast } from '@/services/orbitToast';
-import { OrbitUIProvider } from '@/components/ui/OrbitUIProvider';
-import { useCalendarStore } from '@/stores/useCalendarStore';
-import { useHubLaunchStore } from '@/stores/useHubLaunchStore';
 import { useOrbitStore, type OrbitNavTab } from '@/stores/useOrbitStore';
-import { useScheduleStore } from '@/stores/useScheduleStore';
-import { ApprovePage } from '@/pages/approve';
-import { DocWorkspacePage } from '@/pages/doc-workspace';
-import { HubPage } from '@/pages/hub';
-import { MiniAppSidepanelHost } from '@/pages/hub/MiniAppSidepanelHost';
-import { MiniAppStandaloneShell } from '@/pages/hub/MiniAppStandaloneShell';
-import { InboxPage } from '@/pages/inbox';
-import { LoginModal } from '@/pages/login';
-import { ProductNavPage } from '@/pages/product-nav';
-import { PunchCardsPage } from '@/pages/punch-cards';
-import { PunchGrowthPage } from '@/pages/punch-growth';
-import { StudioHubWorkspace } from '@/pages/punch-studio/StudioHubWorkspace';
-import { PunchTodayPage } from '@/pages/punch-today';
-import { SchedulePage } from '@/pages/schedule';
-import { SettingsPage } from '@/pages/settings';
 import styles from '../App.module.css';
 
 import { useAppPart1 } from './useAppLifecycle';

@@ -1,4 +1,3 @@
-import { SegmentedControl } from '@lec-space/ui/segmented-control';
 import { useOrbitOverlay } from '@/components/ui';
 /**
  * LecPunch 今日专注主屏（自由小组件单屏看板）：
@@ -16,15 +15,7 @@ import {
   type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
 } from 'react';
-import { Avatar } from '@lec-space/ui/avatar';
-import { Button, IconButton } from '@lec-space/ui/plain-button';
-import { GlassToolbar } from '@lec-space/ui/toolbar';
-import { Card } from '@lec-space/ui/plain-card';
-import { Tag } from '@lec-space/ui/tag';
-import { PopoverContent } from '@lec-space/ui/plain-popover';
-import { OrbitPopover } from '@/components/ui/OrbitOverlayLayer';
 import { useUndo } from '@lec-space/ui/undo';
-import { RefreshCw, ShieldCheck } from '@lec-space/icons';
 import {
   Award,
   Check,
@@ -65,8 +56,7 @@ import {
   type HomeWidgetPlacement,
 } from '@shared/homeWidgets';
 import { dutyWeek, type DutySchedule } from '@shared/duty';
-import { MemberProfileDialog, type MemberProfileSeed } from '@/components/MemberProfileDialog';
-import { TitleBadgeList } from '@/components/TitleBadge';
+import { type MemberProfileSeed } from '@/components/MemberProfileDialog';
 import { getOrbitClient } from '@/services/orbitClient';
 import { orbitServerApi } from '@/services/orbitServerApi';
 import { dutyRefreshFailure } from '@/services/dutySync';
@@ -74,8 +64,6 @@ import { notifyToast } from '@/services/orbitToast';
 import { useOrbitStore } from '@/stores/useOrbitStore';
 import { useScheduleStore } from '@/stores/useScheduleStore';
 import { useCalendarStore } from '@/stores/useCalendarStore';
-import { HomeWidgetContent, type HomeWidgetRenderContext } from '../HomeWidgetCards';
-import { HomeWidgetDrawer } from '../HomeWidgetDrawer';
 import styles from '../PunchToday.module.css';
 import { useResolvedTheme, readStoredLayout, saveStoredLayout } from '../punchTodayShared';
 import type { DragInteraction } from '../punchTodayShared';

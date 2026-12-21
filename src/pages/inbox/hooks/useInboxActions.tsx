@@ -1,25 +1,12 @@
 import { hasOrbitPermission, OrbitPermission } from '@shared/permissions';
 import { PunchReceiptState } from '../../../shared/business-enums';
-import { openMeetingDocument } from '@/services/meetingDocument';
-import { ApprovalState, NotificationKind, OrbitNavKey } from '../../../shared/business-enums';
-import { GlassButton } from '@lec-space/ui/button';
 /** 统一通知与公告中心：左侧「应用图标 + 名称」竖向频道列表，右侧实时消息流 / 审批卡片 / 富文本公告与 IM 全员已读回执。 */
-import { OrbitModalDialog } from '@/components/ui/OrbitModalDialog';
-import { SubmitReportDialog } from '@/components/SubmitReportDialog';
-import { useEffect, useMemo, useRef, useState, type ChangeEvent, type JSX, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { Avatar } from '@lec-space/ui/avatar';
-import { Badge } from '@lec-space/ui/plain-badge';
-import { Button, IconButton } from '@lec-space/ui/plain-button';
-import { Card } from '@lec-space/ui/plain-card';
+import { Button } from '@lec-space/ui/plain-button';
 import { Empty } from '@lec-space/ui/empty';
-import { Input } from '@lec-space/ui/input';
-import { Callout } from '@lec-space/ui/callout';
 import { SegmentedControl } from '@lec-space/ui/segmented-control';
-import { activateSwitchOnEnter } from '@/components/ui/switchKeyboard';
-import { GlassSwitch } from '@lec-space/ui/switch';
-import { Switch } from '@lec-space/ui/plain-switch';
 import { Tag } from '@lec-space/ui/tag';
-import { BookOpen, Check, Clock3, Trash2 } from '@lec-space/icons';
 import {
   ArrowRight,
   ArrowUpRight,
@@ -56,11 +43,7 @@ import {
   Bot,
   X,
 } from 'lucide-react';
-import { parseBotPayload } from '@/services/botPayload';
-import { parseBlogUrl } from '@shared/blogUrl';
-import { MemberMention, MemberMentionList, type MemberMentionHint } from '@/components/MemberMention';
-import { MemberProfileDialog, type MemberProfileSeed } from '@/components/MemberProfileDialog';
-import { getOrbitClient } from '@/services/orbitClient';
+import { type MemberProfileSeed } from '@/components/MemberProfileDialog';
 import {
   orbitServerApi,
   type OrbitAnnouncement,
@@ -69,16 +52,12 @@ import {
 } from '@/services/orbitServerApi';
 import { notifyToast } from '@/services/orbitToast';
 import { useOrbitStore } from '@/stores/useOrbitStore';
-import { getKnownAppDisplayName, parseNotificationReleaseDetail } from '../releaseMeta';
-import { OrbitAlertDialog, OrbitContextMenu, OrbitGlassPopover } from '@/components/ui';
-import { ContextMenuTrigger, ContextMenuItem, ContextMenuContent } from '@lec-space/ui/context-menu';
-import { GlassPopoverTrigger, GlassPopoverContent } from '@lec-space/ui/popover';
+import { parseNotificationReleaseDetail } from '../releaseMeta';
 import { Progress, ProgressTrack, ProgressIndicator } from '@lec-space/ui/progress';
 import { Statistic } from '@lec-space/ui/statistic';
 import { Skeleton } from '@lec-space/ui/skeleton';
-import { Field, FieldLabel, FieldError } from '@lec-space/ui/field';
 import { validateAnnouncementLink } from '../announcementLink';
-import { APP_CHANNELS, type AppChannelMeta, type ChannelKey } from '../inboxChannels';
+import { APP_CHANNELS, type ChannelKey } from '../inboxChannels';
 import styles from '../Inbox.module.css';
 import { normalizeSourceChannel } from '../inboxShared';
 
