@@ -60,7 +60,7 @@ function workspace(manager: CapsuleManager, clock?: ReturnType<typeof capsuleClo
   const health = new CapsuleHealth(manager, clock);
   const wm = new WindowManager({ get: () => ({ docHibernateMinutes: 15 }) } as never,
     { recordDocVisit() {} } as never, () => '甲', () => false, '', '', host, { htmlPath: '' }, undefined,
-    { getSharedSession: () => ({} as never), canAutoBridgeDocSignIn: () => false }, undefined, manager, health);
+    { getSharedSession: () => ({} as never), canAutoBridgeDocSignIn: () => false }, manager, health);
   Object.assign(wm, { mainWindow: {
     isDestroyed: () => false, isMinimized: () => false, isVisible: () => true,
     contentView: { children: [], addChildView() {}, removeChildView() {} },
@@ -290,7 +290,7 @@ test('原生恢复页显示下载进度、重试、升级与显式远端入口�
     expect(browser).toHaveBeenCalledTimes(1);
     await update({ capsuleUpgrade: true, capsuleRemoteAllowed: false });
     expect(page.el.textContent).not.toContain('在浏览器中打开');
-    await click('检查更新 Orbit');
+    await click('检查 Orbit 更新');
     expect(upgrade).toHaveBeenCalledTimes(1);
   } finally {
     await page.unmount();

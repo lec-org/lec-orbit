@@ -54,7 +54,7 @@ export async function loadRecordsSince(start: string, fetchPage: (page: number) 
     const previousSize = records.size;
     for (const row of rows) records.set(row.id, row);
     if (rows.length < 100 || punchDay(rows[rows.length - 1].checkInTime) < start) break;
-    if (records.size === previousSize) throw new Error('打卡明细分页未前进，请重试');
+    if (records.size === previousSize) throw new Error('无法加载更多打卡明细，请重试');
   }
   return [...records.values()];
 }

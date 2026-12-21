@@ -142,7 +142,7 @@ export function LedgerAdminPanel() {
       };
       return <AdminQueryState {...entries}>
         {renderLedgerEntries()}
-        {entries.data?.length === 500 && <Callout tone="info">这里显示最近 500 笔匹配流水，可缩小日期范围查看历史记录。</Callout>}
+        {entries.data?.length === 500 && <Callout tone="info">只显示符合条件的最近 500 笔流水。要查看更早的记录，请缩小日期范围。</Callout>}
       </AdminQueryState>;
     }
     const renderLedgerSummary = () => {
@@ -173,7 +173,7 @@ export function LedgerAdminPanel() {
       {section === 'entries' && <label>流水状态<Select options={statuses} value={status} onValueChange={(value) => { if (value !== null) setStatus(value); }} /></label>}
       <label>分类<Input value={category} onValueChange={setCategory} maxLength={64} /></label>
     </div>
-    {!validRange && <Callout tone="danger">结束日期须晚于或等于开始日期。</Callout>}
+    {!validRange && <Callout tone="danger">结束日期不能早于开始日期。</Callout>}
     <div className={surfaceStyles.adminToolbar}>
       <GlassButton material="tinted" className={surfaceStyles.adminPrimary} size="sm" onClick={() => setEditor(true)}>新增记账</GlassButton>
       <Button size="sm" disabled={action.busy} onClick={() => void action.run(async () => {
@@ -259,7 +259,7 @@ function LedgerEditor({ busy, onClose, onSave }: { busy: boolean; onClose: () =>
         event.currentTarget.value = '';
         if (!file) return;
         if (file.size === 0 || file.size > 2 * 1024 * 1024 || file.name.length > 160 || file.type.length > 80) {
-          notifyToast({ tone: 'error', title: '凭证为空或大小、文件名超出限制' });
+          notifyToast({ tone: 'error', title: '凭证文件为空、文件过大或文件名过长' });
           return;
         }
         const reader = new FileReader();

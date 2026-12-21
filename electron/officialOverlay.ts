@@ -1,4 +1,9 @@
 import { getOrbitEndpoints } from '../src/shared/env';
+import { compareSemVer } from './capsules/capsulePolicy';
+
+export function checkOverlayVersion(host: string, minimum?: string) {
+  if (minimum && compareSemVer(host, minimum) < 0) throw new Error(`此应用至少需要 Orbit ${minimum}，请先更新客户端`);
+}
 
 export async function verifyOfficialOverlay(appId: string, sha256: string, token: string | null, signal?: AbortSignal): Promise<void> {
   signal?.throwIfAborted();

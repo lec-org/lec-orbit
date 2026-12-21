@@ -174,7 +174,7 @@ export function MyBlogDialog({ open, onOpenChange }: {
     const blogUrl = parseBlogUrl(form.blogUrl);
     const rssUrl = form.rssUrl.trim();
     if (!blogUrl || (rssUrl && !parseBlogUrl(rssUrl))) {
-      setError('博客主页和订阅地址需要填写有效的 HTTP 或 HTTPS 地址。');
+      setError('博客主页和选填的订阅地址都须使用有效的 HTTP 或 HTTPS 链接。');
       return;
     }
     setBusy('save');
@@ -294,7 +294,7 @@ export function MyBlogDialog({ open, onOpenChange }: {
       ) : (
         <>
           {myBlog?.blogMode === 'HOSTED' && (
-            <Callout tone="warning">切换为外部博客后托管主页会暂下线，已有原生文章与草稿会保留，随时可切回恢复。</Callout>
+            <Callout tone="warning">切换到外部博客后，托管主页将暂时下线，站内文章和草稿都会保留。随时切回工作室托管即可恢复主页。</Callout>
           )}
           <Field disabled={fieldsDisabled}>
             <FieldLabel required>博客主页 URL</FieldLabel>
@@ -353,11 +353,11 @@ export function MyBlogDialog({ open, onOpenChange }: {
             <Input type="url" maxLength={512} value={form.rssUrl}
               onValueChange={(rssUrl) => setForm({ ...form, rssUrl })} />
           </Field>
-          <Switch label="未填订阅地址时自动探测首页" disabled={fieldsDisabled || Boolean(form.rssUrl.trim())} checked={form.autoDiscoverRss}
+          <Switch label="未填订阅地址时，自动从博客首页查找" disabled={fieldsDisabled || Boolean(form.rssUrl.trim())} checked={form.autoDiscoverRss}
             onCheckedChange={(autoDiscoverRss) => setForm({ ...form, autoDiscoverRss })} />
           {myBlog?.blogMode !== 'HOSTED' && myBlog?.rssUrl && (
             <div className={styles.syncBox}>
-              <span>上次同步 {myBlog.lastSyncedAt ? new Date(myBlog.lastSyncedAt).toLocaleString('zh-CN') : '尚未同步'}</span>
+              <span>{myBlog.lastSyncedAt ? `上次同步：${new Date(myBlog.lastSyncedAt).toLocaleString('zh-CN')}` : '尚未同步'}</span>
               <Button variant="secondary" size="sm" icon={<RefreshCw size={14} />} disabled={hidden || Boolean(busy)}
                 aria-busy={busy === 'sync'} onClick={() => void syncNow()}>
                 立即同步文章
@@ -411,7 +411,7 @@ export function MyBlogDialog({ open, onOpenChange }: {
       }
     >
       <OrbitAlertDialog open={confirmDelete} onOpenChange={setConfirmDelete} title="解绑博客"
-        description={myBlog?.blogMode === 'HOSTED' ? '托管主页将从目录下线，已创作的文章会保留。' : '解绑会清理已同步的文章。'}
+        description={myBlog?.blogMode === 'HOSTED' ? '解绑后，博客目录将不再显示托管主页，已有文章会保留。' : '解绑后会删除已同步的文章。'}
         confirmLabel="确认解绑" onConfirm={unbind} />
       {resolveMyBlogDialog()}
     </OrbitModalDialog>

@@ -27,7 +27,7 @@ interface MemberComboboxProps {
 
 export function MemberCombobox({
   label,
-  placeholder = '搜索成员姓名、Handle 或届别…',
+  placeholder = '搜索姓名、用户名或入学年份',
   value,
   options,
   disabled = false,

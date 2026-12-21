@@ -95,7 +95,7 @@ type ChannelKey =
 interface AppChannelMeta {
   id: ChannelKey;
   name: string;
-  subtitle: string;
+  hint?: string;
   icon: ReactNode;
   accentClass: string;
   group: 'overview' | 'apps';
@@ -105,7 +105,6 @@ const APP_CHANNELS: readonly AppChannelMeta[] = [
   {
     id: 'ALL',
     name: '全部消息',
-    subtitle: '聚合所有应用动态',
     icon: <Inbox size={15} />,
     accentClass: 'iconAll',
     group: 'overview',
@@ -113,19 +112,19 @@ const APP_CHANNELS: readonly AppChannelMeta[] = [
   {
     id: 'announcements',
     name: '工作室公告',
-    subtitle: '工作室发布 · 已读回执',
+    hint: '工作室发布 · 已读回执',
     icon: <Megaphone size={15} />,
     accentClass: 'iconAnn',
     group: 'overview',
   },
   {
-    id: 'orbit-bot', name: '推送 Bot', subtitle: '个人 Bot · 桌宠推送',
+    id: 'orbit-bot', name: '推送 Bot', hint: '个人 Bot · 桌宠推送',
     icon: <Bot size={15} />, accentClass: 'iconBot', group: 'apps',
   },
   {
     id: 'lec-doc',
     name: '乐程云文档',
-    subtitle: 'LecDoc · 权限审批',
+    hint: 'LecDoc · 权限审批',
     icon: <BookOpen size={15} />,
     accentClass: 'iconDoc',
     group: 'apps',
@@ -133,7 +132,7 @@ const APP_CHANNELS: readonly AppChannelMeta[] = [
   {
     id: 'lec-punch',
     name: '考勤打卡',
-    subtitle: 'LecPunch · 考核提醒',
+    hint: 'LecPunch · 考核提醒',
     icon: <Clock3 size={15} />,
     accentClass: 'iconPunch',
     group: 'apps',
@@ -141,7 +140,7 @@ const APP_CHANNELS: readonly AppChannelMeta[] = [
   {
     id: 'lec-blog',
     name: '成员博客',
-    subtitle: '博客文章更新',
+    hint: '博客文章更新',
     icon: <Rss size={15} />,
     accentClass: 'iconBlog',
     group: 'apps',
@@ -149,7 +148,7 @@ const APP_CHANNELS: readonly AppChannelMeta[] = [
   {
     id: 'lec-drive',
     name: '云盘素材',
-    subtitle: 'LecDrive · 资源更新',
+    hint: 'LecDrive · 资源更新',
     icon: <HardDrive size={15} />,
     accentClass: 'iconDrive',
     group: 'apps',
@@ -157,7 +156,7 @@ const APP_CHANNELS: readonly AppChannelMeta[] = [
   {
     id: 'lec-oj',
     name: '在线判题',
-    subtitle: 'LecOJ · 题库与竞赛',
+    hint: 'LecOJ · 题库与竞赛',
     icon: <Code2 size={15} />,
     accentClass: 'iconOj',
     group: 'apps',
@@ -165,7 +164,7 @@ const APP_CHANNELS: readonly AppChannelMeta[] = [
   {
     id: 'lec-sso',
     name: '统一身份',
-    subtitle: 'LecSSO · 安全提醒',
+    hint: 'LecSSO · 安全提醒',
     icon: <ShieldCheck size={15} />,
     accentClass: 'iconSso',
     group: 'apps',
@@ -173,12 +172,14 @@ const APP_CHANNELS: readonly AppChannelMeta[] = [
   {
     id: 'orbit',
     name: 'Orbit 伴程',
-    subtitle: '客户端更新与提醒',
+    hint: '客户端更新与提醒',
     icon: <img src="./icon.png" alt="" style={{ width: '100%', height: '100%', display: 'block' }} />,
     accentClass: 'iconOrbit',
     group: 'apps',
   },
 ];
+
+const MARK_ALL_READ_LABEL = '全部标为已读（仅限所有频道的 Orbit 通知，不包括工作室公告和本地考勤消息）';
 
 const SOURCE_LABELS: Record<string, string> = {
   'orbit-bot': '推送 Bot',
@@ -355,7 +356,7 @@ function InboxContent(): JSX.Element {
       if (receiptRequest.current !== request) return;
       notifyToast({
         tone: 'error',
-        title: '获取已读清单失败',
+        title: '无法加载公告阅读回执',
         description: err instanceof Error ? err.message : '请稍后重试。',
       });
       closeReceipts();
@@ -373,11 +374,10 @@ function InboxContent(): JSX.Element {
       if (receiptRequest.current !== request) return;
       notifyToast({
         tone: 'success',
-        title: '提醒已发送',
-        description:
+        title:
           res.remindedCount > 0
-            ? `已向 ${res.remindedCount} 位未读成员发送 Orbit 提醒。`
-            : '全员均已阅读该公告，无需提醒。',
+            ? `已通过 Orbit 提醒 ${res.remindedCount} 位未读成员查看公告`
+            : '本次未发送公告提醒',
       });
     } catch (err) {
       if (receiptRequest.current !== request) return;
@@ -456,7 +456,7 @@ function InboxContent(): JSX.Element {
     try {
       const url = await orbitServerApi.uploadAnnouncementImage(file);
       execEditorCmd('insertImage', url);
-      notifyToast({ tone: 'success', title: '图片已上传至统一 RustFS', description: url });
+      notifyToast({ tone: 'success', title: '公告图片已上传', description: url });
     } catch (err) {
       setEditorError(err instanceof Error ? err.message : '上传插图失败');
     } finally {
@@ -501,7 +501,7 @@ function InboxContent(): JSX.Element {
   const handleDeleteAnnouncement = async (id: string) => {
     await orbitServerApi.deleteAnnouncement(id);
     if (viewingAnn?.id === id) setViewingAnn(null);
-    notifyToast({ tone: 'info', title: '公告已撤回删除' });
+    notifyToast({ tone: 'info', title: '公告已撤回' });
     await refreshOrbitCenter({ afterWrite: true });
   };
 
@@ -518,7 +518,7 @@ function InboxContent(): JSX.Element {
     try {
       await orbitServerApi.markAllNotificationsRead();
       await refreshOrbitCenter({ afterWrite: true });
-      notifyToast({ tone: 'success', title: '已全部标为已读' });
+      notifyToast({ tone: 'success', title: '已将所有 Orbit 通知标为已读' });
     } catch (err) {
       notifyToast({
         tone: 'error',
@@ -537,11 +537,8 @@ function InboxContent(): JSX.Element {
       await orbitServerApi.handleNotificationAction(notif.id, decision);
       notifyToast({
         tone: decision === 'approve' ? 'success' : 'info',
-        title: decision === 'approve' ? '已同意编辑权限' : '已拒绝该申请',
-        description:
-          decision === 'approve'
-            ? '已自动为对方授予云文档编辑权并回推通知。'
-            : '已通知申请人审批结果。',
+        title: decision === 'approve' ? '已授予云文档编辑权限' : '已拒绝编辑申请',
+        description: '已通知申请人审批结果。',
       });
       await refreshOrbitCenter({ afterWrite: true });
     } catch (err) {
@@ -634,12 +631,7 @@ function InboxContent(): JSX.Element {
     if (receiptsData) {
       const renderReceiptMembers = () => {
         if ((receiptsTab === 'read' ? receiptsData.read : receiptsData.unread).length === 0) {
-          return <Empty
-            title={receiptsTab === 'read' ? '暂无人阅读' : '全员均已读'}
-            description={
-              receiptsTab === 'read' ? '等待成员打开查阅' : '所有工作室成员均已确认该公告'
-            }
-          />;
+          return <Empty title={receiptsTab === 'read' ? '还没有人阅读' : '全员已读'} />;
         }
         return (receiptsTab === 'read' ? receiptsData.read : receiptsData.unread).map((m) => (
           <div key={m.userId} className={styles.receiptRow}>
@@ -705,14 +697,7 @@ function InboxContent(): JSX.Element {
       const renderAnnouncements = () => {
         if (orbitAnnouncements.length === 0) {
           return <Card>
-            <Empty
-              title="暂无工作室公告"
-              description={
-                canManageAnnouncements
-                  ? '点击右上角「发布公告」，可使用富文本编辑并追踪全员已读/未读回执。'
-                  : '工作室发布新公告后会第一时间推送到这里。'
-              }
-            />
+            <Empty title="暂无工作室公告" />
           </Card>;
         }
         return orbitAnnouncements.map((ann) => (
@@ -789,10 +774,7 @@ function InboxContent(): JSX.Element {
     }
     if (visibleNotifications.length === 0) {
       return <Card>
-        <Empty
-          title={`「${currentMeta.name}」暂无消息`}
-          description="该应用发版更新、权限申请或实时动态会第一时间推送到这里。"
-        />
+        <Empty title={unreadOnly ? `「${currentMeta.name}」暂无未读消息` : `「${currentMeta.name}」暂无消息`} />
       </Card>;
     }
     return <div>
@@ -1094,16 +1076,14 @@ function InboxContent(): JSX.Element {
               <Button variant="ghost" size="sm"
                 key={ch.id}
                 type="button"
+                title={ch.hint}
                 className={`${styles.channelItem} ${
                   activeChannel === ch.id ? styles.channelItemActive : ''
                 }`}
                 onClick={() => setActiveChannel(ch.id)}
               >
                 <span className={`${styles.appIcon} ${styles[ch.accentClass]}`}>{ch.icon}</span>
-                <span className={styles.channelText}>
-                  <span className={styles.channelName}>{ch.name}</span>
-                  <span className={styles.channelSub}>{ch.subtitle}</span>
-                </span>
+                <span className={styles.channelName}>{ch.name}</span>
                 {count > 0 && <Badge count={count} />}
               </Button>
             );
@@ -1118,16 +1098,14 @@ function InboxContent(): JSX.Element {
               <Button variant="ghost" size="sm"
                 key={ch.id}
                 type="button"
+                title={ch.hint}
                 className={`${styles.channelItem} ${
                   activeChannel === ch.id ? styles.channelItemActive : ''
                 }`}
                 onClick={() => setActiveChannel(ch.id)}
               >
                 <span className={`${styles.appIcon} ${styles[ch.accentClass]}`}>{ch.icon}</span>
-                <span className={styles.channelText}>
-                  <span className={styles.channelName}>{ch.name}</span>
-                  <span className={styles.channelSub}>{ch.subtitle}</span>
-                </span>
+                <span className={styles.channelName}>{ch.name}</span>
                 {count > 0 && <Badge count={count} />}
               </Button>
             );
@@ -1142,10 +1120,7 @@ function InboxContent(): JSX.Element {
             <span className={`${styles.appIcon} ${styles.appIconLg} ${styles[currentMeta.accentClass]}`}>
               {currentMeta.icon}
             </span>
-            <div>
-              <h1 className={styles.heading}>{currentMeta.name}</h1>
-              <p className={styles.subheading}>{currentMeta.subtitle}</p>
-            </div>
+            <h1 className={styles.heading}>{currentMeta.name}</h1>
           </div>
 
           <div className={styles.headerActions} onKeyDownCapture={activateSwitchOnEnter}>
@@ -1170,9 +1145,11 @@ function InboxContent(): JSX.Element {
                     material="tinted"
                     size="sm"
                     iconPosition="start" icon={<CheckCheck size={14} />}
+                    title={MARK_ALL_READ_LABEL}
+                    aria-label={MARK_ALL_READ_LABEL}
                     onClick={() => void handleMarkAllRead()}
                   >
-                    全部已读
+                    全部标为已读
                   </GlassButton>
                 )}
               </>
@@ -1182,7 +1159,7 @@ function InboxContent(): JSX.Element {
 
         {!orbitServerOnline && (
           <Callout tone="info">
-            Orbit 实时通知服务暂未连接，当前优先展示已同步的本地考勤消息。
+            暂时无法连接 Orbit 实时通知服务，仍可查看已同步到本机的考勤消息。
           </Callout>
         )}
 
@@ -1249,7 +1226,7 @@ function InboxContent(): JSX.Element {
               return <div className={styles.changelogEmpty}>
                 <p>{viewingNotif.body}</p>
                 <span>
-                  该次历史发布未附带提交正文，点击下方「查看本次 Commit」或「对比版本 Diff」可在 GitHub 查看完整代码改动与提交说明。
+                  本次发布未附提交说明。
                 </span>
               </div>;
             };
@@ -1336,7 +1313,7 @@ function InboxContent(): JSX.Element {
                       onSelectMember={setProfileSeed}
                     />
                     <span className={styles.contributorHint}>
-                      已按 LecSSO 绑定的 GitHub 账号自动关联工作室成员，点击可查看个人名片
+                      Orbit 根据 LecSSO 绑定的 GitHub 账号识别工作室成员。点击成员可查看名片。
                     </span>
                   </div>
                 </div>
@@ -1405,7 +1382,7 @@ function InboxContent(): JSX.Element {
                     icon={<GitCompareArrows size={13} />}
                     onClick={() => void getOrbitClient().system.openExternal(detail.compareUrl!)}
                   >
-                    对比版本 Diff
+                    对比版本差异
                   </Button>
                 )}
                 {detail.commitUrl && (
@@ -1415,7 +1392,7 @@ function InboxContent(): JSX.Element {
                     icon={<GitCommitHorizontal size={13} />}
                     onClick={() => void getOrbitClient().system.openExternal(detail.commitUrl!)}
                   >
-                    查看本次 Commit
+                    查看本次提交
                   </Button>
                 )}
                 {detail.devtronUrl && hasOrbitPermission(auth, OrbitPermission.CapsulePublish) && (
@@ -1537,7 +1514,7 @@ function InboxContent(): JSX.Element {
         title="公告阅读回执"
         description={
           receiptsData
-            ? `共 ${receiptsData.totalCount} 位工作室成员 · ${receiptsData.readCount} 人已读，${receiptsData.unreadCount} 人未读`
+            ? `共 ${receiptsData.totalCount} 位工作室成员`
             : '正在加载成员阅读回执…'
         }
       >
@@ -1555,7 +1532,7 @@ function InboxContent(): JSX.Element {
             {editingId ? '编辑工作室公告' : '发布工作室公告'}
           </span>
         }
-        description="支持富文本排版与配图（直传统一 RustFS），发布后实时推送给全体成员并开启已读追踪。"
+        description="选好图片后会立即上传。公告发布后会推送给全体成员，并自动记录阅读情况。"
       >
         <div className={styles.editorWrap}>
           <Input
@@ -1638,7 +1615,7 @@ function InboxContent(): JSX.Element {
             onBlur={rememberSelection}
             contentEditable
             suppressContentEditableWarning
-            data-placeholder="在这里撰写公告正文，支持直接格式化与插入图片…"
+            data-placeholder="输入公告正文"
           />
 
           {editorError && <Callout tone="danger">{editorError}</Callout>}
@@ -1660,7 +1637,7 @@ function InboxContent(): JSX.Element {
       </OrbitModalDialog>
 
       <OrbitAlertDialog requireSlideToConfirm open={canManageAnnouncements && Boolean(withdrawTarget)} title={'撤回《' + (withdrawTarget?.title ?? '') + '》'}
-        description="撤回后所有成员将不可见且无法恢复。" confirmLabel="撤回公告"
+        description="撤回后，所有成员都将看不到这条公告。此操作无法撤销。" confirmLabel="撤回公告"
         onOpenChange={(open) => { if (!open) setWithdrawTarget(null); }}
         onConfirm={async () => { if (withdrawTarget) await handleDeleteAnnouncement(withdrawTarget.id); }} />
 

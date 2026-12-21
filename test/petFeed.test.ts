@@ -52,9 +52,21 @@ afterEach(() => {
   }
 });
 
-async function attempt() {
-  await expect(mountFeed()('bento')).rejects.toBe(failure);
+async function attempt(price = 7) {
+  await expect(mountFeed()('bento', price)).rejects.toBe(failure);
 }
+
+test('412 retires the pending key before a new price is confirmed', async () => {
+  await attempt();
+  failure = new OrbitHttpError('price changed', 412);
+  await attempt();
+  expect(keys[1]).toBe(keys[0]);
+  expect(storage.size).toBe(0);
+  failure = undefined;
+  await mountFeed()('bento', 9);
+  expect(keys[2]).not.toBe(keys[1]);
+  expect(orbitServerApi.feedPet).toHaveBeenCalledWith('bento', keys[2], 9);
+});
 
 for (const status of [undefined, 408, 429, 500]) {
   test(`fresh mount reuses pending feed after ${status ?? 'timeout'}`, async () => {
@@ -81,7 +93,7 @@ test('desktop auth resolves the same account and isolates other subjects', async
 test('success and definitive 400 both retire the pending key', async () => {
   await attempt();
   failure = undefined;
-  await mountFeed()('bento');
+  await mountFeed()('bento', 7);
   expect(keys[1]).toBe(keys[0]);
   failure = new OrbitHttpError('invalid', 400);
   await attempt();

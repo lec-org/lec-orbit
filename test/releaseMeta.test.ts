@@ -88,6 +88,8 @@ describe('parseNotificationReleaseDetail', () => {
 
     const detail = parseNotificationReleaseDetail(current, [current, previous]);
     expect(detail.isRelease).toBe(true);
+    expect(detail.environment).toBe('未注明发布环境');
+    expect(parseNotificationReleaseDetail({ ...current, payload: { environment: '测试环境' } }, []).environment).toBe('测试环境');
     expect(detail.shortSha).toBe('748e4b80');
     expect(detail.previousShortSha).toBe('50d43920');
     expect(detail.compareUrl).toBe('https://github.com/lec-org/lec-sso/compare/50d43920...748e4b80');

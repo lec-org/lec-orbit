@@ -122,8 +122,8 @@ export function CourseListDialog({
       open={open}
       onOpenChange={onOpenChange}
       size="md"
-      title={`已添课程 · 共 ${detail.courses.length} 门`}
-      description={`当前课表「${detail.schedule.name}」，点击任意课程可查看或修改上课时间段。`}
+      title={`「${detail.schedule.name}」的课程`}
+      description="点击课程可查看或修改上课时间。"
     >
       <div className={styles.dialogContainer}>
         <div className={styles.dialogBody}>
@@ -196,7 +196,7 @@ export function CourseListDialog({
             );
           })}
           {detail.courses.length === 0 && (
-            <Callout tone="info">当前课表暂无课程，可点击下方「添加课程」或从西柚教务一键导入。</Callout>
+            <Callout tone="info">这张课表还没有课程，可以手动添加或从西柚教务导入。</Callout>
           )}
         </div>
 
@@ -343,7 +343,6 @@ export function TimetableEditorDialog({
       onOpenChange={onOpenChange}
       size="md"
       title="编辑时间表"
-      description="24 小时制，开启「固定上课时长」后修改上课时间会自动联动下课时间。"
     >
       <div className={styles.dialogContainer}>
         <div className={styles.dialogBody}>
@@ -355,14 +354,14 @@ export function TimetableEditorDialog({
         <div className={styles.settingRow}>
           <div className={styles.settingMeta}>
             <span className={styles.settingTitle}>固定上课时长</span>
-            <span className={styles.settingDesc}>修改开始时间时自动按每节时长推算结束时间</span>
+            <span className={styles.settingDesc}>修改上课时间后，按每节课的时长自动调整下课时间。</span>
           </div>
           <Switch checked={fixedDurationEnabled} onCheckedChange={setFixedDurationEnabled} />
         </div>
 
         <div className={styles.settingRow}>
           <div className={styles.settingMeta}>
-            <span className={styles.settingTitle}>每节课上课时长</span>
+            <span className={styles.settingTitle}>每节课时长</span>
             <span className={styles.settingDesc}>西南石油大学标准单节时长为 45 分钟</span>
           </div>
           <div className={styles.inlineRow}>
@@ -381,7 +380,7 @@ export function TimetableEditorDialog({
           <span className={styles.fieldLabel}>共 {slots.length} 节（24 小时制）</span>
           <div className={styles.inlineRow}>
             <Button variant="default" size="sm" icon={<RotateCcw size={13} />} onClick={handleResetSwpu}>
-              西柚默认预设
+              使用西柚默认时间表
             </Button>
             <Button
               variant="default"
@@ -551,8 +550,7 @@ export function ScheduleSettingsDialog({
       open={open}
       onOpenChange={onOpenChange}
       size="md"
-      title="课表数据与设置"
-      description="配置开学日期、当前周、作息时间表、节假日与课前提醒。"
+      title="课表设置"
     >
       <div className={styles.dialogContainer}>
         <div className={styles.dialogBody}>
@@ -594,7 +592,7 @@ export function ScheduleSettingsDialog({
             />
           </div>
           <div className={styles.field}>
-            <span className={styles.fieldLabel}>当前周（修改自动反推开学日期）</span>
+            <span className={styles.fieldLabel}>当前周（修改后会自动调整开学日期）</span>
             <Select
               options={Array.from({ length: totalWeeks }, (_, i) => ({
                 value: String(i + 1),
@@ -609,7 +607,6 @@ export function ScheduleSettingsDialog({
         <div className={styles.settingRow}>
           <div className={styles.settingMeta}>
             <span className={styles.settingTitle}>每周起始日</span>
-            <span className={styles.settingDesc}>调整周视图第一列显示周一或周日</span>
           </div>
           <SegmentedControl
             value={String(weekStartDay)}
@@ -647,7 +644,7 @@ export function ScheduleSettingsDialog({
         <div className={styles.settingRow}>
           <div className={styles.settingMeta}>
             <span className={styles.settingTitle}>课前系统提醒</span>
-            <span className={styles.settingDesc}>节假日自动静默，上课前发送系统桌面通知</span>
+            <span className={styles.settingDesc}>上课前发送桌面通知，节假日不提醒。</span>
           </div>
           <div className={styles.inlineRow}>
             {reminderEnabled && (
@@ -670,7 +667,7 @@ export function ScheduleSettingsDialog({
         </div>
 
         <div className={styles.field}>
-          <span className={styles.fieldLabel}>节假日（表头显示「休」并自动跳过当日提醒与 .ics 导出）</span>
+          <span className={styles.fieldLabel}>节假日（表头标「休」，当天的课程不提醒，也不导出到 .ics）</span>
           <div className={styles.sectionRangeRow} style={{ gridTemplateColumns: 'minmax(0, 1fr) auto' }}>
             <DatePicker
               value={newHolidayDate}
@@ -807,7 +804,6 @@ export function ScheduleListDialog({
       onOpenChange={onOpenChange}
       size="sm"
       title="管理课表"
-      description="支持创建与切换多张课表（如不同学期、辅修或双学位课表）。"
     >
       <div className={styles.dialogBody}>
         <div className={styles.inlineRow}>
@@ -906,7 +902,7 @@ export function ShareScheduleDialog({
         notifyToast({
           tone: 'success',
           title: '已复制课表分享内容',
-          description: '好友在 Orbit 课表「导入 → 粘贴分享口令 / JSON」中粘贴即可同步整张课表。',
+          description: '好友可在 Orbit 的「导入西柚课表」中选择「粘贴分享口令 / JSON」，粘贴后导入整张课表。',
         });
         onOpenChange(false);
       } else {
@@ -930,7 +926,7 @@ export function ShareScheduleDialog({
           <div className={styles.settingMeta}>
             <span className={styles.settingTitle}>导出标准日历 (.ics)</span>
             <span className={styles.settingDesc}>
-              按单双周、跳周与节假日精准展开，可导入 Apple 日历 / 飞书日历 / Outlook
+              按单双周和跳周安排导出，跳过节假日。可导入 Apple 日历、飞书日历或 Outlook。
             </span>
           </div>
           <Button
@@ -947,7 +943,7 @@ export function ShareScheduleDialog({
         <div className={styles.settingRow}>
           <div className={styles.settingMeta}>
             <span className={styles.settingTitle}>复制分享文本给同班同学</span>
-            <span className={styles.settingDesc}>包含完整课程、时间段与作息时间表，免登录教务秒同步</span>
+            <span className={styles.settingDesc}>包含全部课程、上课时间段和作息时间表。同学无需登录教务系统即可导入。</span>
           </div>
           <Button
             variant="default"

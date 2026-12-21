@@ -315,7 +315,6 @@ export function MailCanvasEditor({
           <div className={styles.canvasPreviewInner}>
             <MailPreviewPane
               title={draft.name.trim() || '模板成稿预览'}
-              subtitle="以下为各变量代入示例值后的真实渲染效果"
               preview={renderedPreview}
               recipientLabel="陈同学 <student@qq.com>"
             />
@@ -497,7 +496,7 @@ export function MailCanvasEditor({
                         className={styles.varCatalogMain}
                         onMouseDown={(e) => e.preventDefault()}
                         onClick={() => insertVariableAtCurrentFocus(v.key)}
-                        title={`点击插入「${v.label}」到光标处`} aria-label={`点击插入「${v.label}」到光标处`}
+                        title={`在光标处插入「${v.label}」`} aria-label={`在光标处插入「${v.label}」`}
                       >
                         <div className={styles.varCatalogTop}>
                           <span className={styles.ttVarDot} />
@@ -520,7 +519,7 @@ export function MailCanvasEditor({
                           className={styles.varMicroIconBtn}
                           disabled={idx === 0}
                           onClick={() => moveVariable(idx, -1)}
-                          title="上移" aria-label="上移"
+                          title="上移" aria-label={`上移变量「${v.label || v.key}」`}
                         >
                           <ArrowUp size={11} />
                         </Button>
@@ -529,7 +528,7 @@ export function MailCanvasEditor({
                           className={styles.varMicroIconBtn}
                           disabled={idx === draft.variables.length - 1}
                           onClick={() => moveVariable(idx, 1)}
-                          title="下移" aria-label="下移"
+                          title="下移" aria-label={`下移变量「${v.label || v.key}」`}
                         >
                           <ArrowDown size={11} />
                         </Button>
@@ -537,7 +536,7 @@ export function MailCanvasEditor({
                           type="button"
                           className={styles.varMicroIconBtn}
                           onClick={() => openEditVariableDialog(v.key)}
-                          title="配置该变量属性" aria-label="配置该变量属性"
+                          title={`编辑变量「${v.label || v.key}」`} aria-label={`编辑变量「${v.label || v.key}」`}
                         >
                           <SlidersHorizontal size={12} />
                         </Button>

@@ -63,21 +63,21 @@ export function ApprovePage({ initialChallengeId }: ApprovePageProps): JSX.Eleme
     try {
       if (action === 'approve' && detail.riskLevel === 'high') {
         const verified = await orbit.approve.promptBiometric(
-          `批准高敏应用「${detail.appName}」的 LecSSO 登录请求`,
+          `确认使用 LecSSO 登录「${detail.appName}」`,
         );
         if (!verified) {
-          setError('未通过系统生物识别验证，已取消本次批准。');
+          setError('生物识别未通过，已取消本次授权。');
           setSubmitting(false);
           return;
         }
       }
       await orbit.approve.decide(detail.challengeId, action);
-      setDoneText(action === 'approve' ? '已批准登录，浏览器即将自动进入…' : '已拒绝本次登录请求。');
+      setDoneText(action === 'approve' ? '已允许登录，请返回浏览器。' : '已拒绝本次登录请求。');
       window.setTimeout(() => {
         void orbit.approve.closeWindow();
       }, 1100);
     } catch (err) {
-      setError(err instanceof Error ? err.message : '提交授权决定失败。');
+      setError(err instanceof Error ? err.message : '无法提交授权结果。');
     } finally {
       setSubmitting(false);
     }
@@ -104,7 +104,7 @@ export function ApprovePage({ initialChallengeId }: ApprovePageProps): JSX.Eleme
       </Card>;
     }
     if (doneText) {
-      return <Card title="操作已完成">
+      return <Card>
         <p className={styles.doneText}>{doneText}</p>
       </Card>;
     }
@@ -114,12 +114,12 @@ export function ApprovePage({ initialChallengeId }: ApprovePageProps): JSX.Eleme
         description={detail.clientHost ? `来源站点：${detail.clientHost}` : '正在请求使用你的 LecSSO 身份登录'}
         action={
           <Tag tone={detail.riskLevel === 'high' ? 'warning' : 'brand'}>
-            {detail.riskLevel === 'high' ? '高敏管理入口' : '常规应用'}
+            {detail.riskLevel === 'high' ? '敏感操作' : '常规应用'}
           </Tag>
         }
       >
         <div className={styles.confirmBox}>
-          <span className={styles.confirmLabel}>请核对浏览器页面显示的确认码</span>
+          <span className={styles.confirmLabel}>请核对下方确认码是否与浏览器中显示的一致</span>
           <strong className={styles.confirmCode}>{detail.confirmCode}</strong>
         </div>
 
@@ -143,7 +143,7 @@ export function ApprovePage({ initialChallengeId }: ApprovePageProps): JSX.Eleme
 
         {detail.riskLevel === 'high' && (
           <p className={styles.highRiskNote}>
-            此入口涉及发布或身份管理，点击「确认登录」后将调用系统 Touch ID / 生物识别二次核验。
+            此应用涉及发布或身份管理。确认登录后，还需通过 Touch ID 等系统生物识别验证。
           </p>
         )}
 
@@ -173,7 +173,7 @@ export function ApprovePage({ initialChallengeId }: ApprovePageProps): JSX.Eleme
     <div className={styles.root}>
       <div className={`${styles.dragBar} orbit-drag`}>
         <span className={styles.title}>
-          <ShieldCheck size={16} /> Orbit · 全机 LecSSO 授权确认
+          <ShieldCheck size={16} /> Orbit · 确认 LecSSO 登录
         </span>
         <button
           type="button"

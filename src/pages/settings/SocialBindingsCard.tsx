@@ -62,15 +62,9 @@ function buildIdentityPresentation(item: SocialConnectionItem): {
   primary: string;
   secondary: string | null;
   profileUrl: string | null;
-} {
+} | null {
   const id = item.identity;
-  if (!item.linked || !id) {
-    return {
-      primary: `绑定后可直接使用 ${item.name} 在 LecSSO 登录页快捷登录`,
-      secondary: null,
-      profileUrl: null,
-    };
-  }
+  if (!item.linked || !id) return null;
 
   if (item.target === 'github') {
     const handle = id.username ? `@${id.username}` : null;
@@ -167,16 +161,17 @@ export function SocialBindingsCard({ active }: { active: boolean }): JSX.Element
 
   const resolveSocialBindingsCard = () => {
     if (loading && items.length === 0) {
-      return <div className={styles.socialEmpty}>正在同步 LecSSO 第三方账号绑定状态…</div>;
+      return <div className={styles.socialEmpty}>正在加载绑定状态…</div>;
     }
     if (items.length === 0 && !error) {
       return <div className={styles.socialEmpty}>
-        当前暂未启用第三方社交连接器，管理员在 LecSSO 控制台配置后将自动展示在此处。
+        暂无可绑定的第三方账号
       </div>;
     }
     return items.map((item) => {
       const view = buildIdentityPresentation(item);
       const renderSocialLink = () => {
+        if (!view) return null;
         if (view.profileUrl) {
           return <button
             type="button"
@@ -188,7 +183,7 @@ export function SocialBindingsCard({ active }: { active: boolean }): JSX.Element
             <ArrowUpRight size={12} />
           </button>;
         }
-        return <span className={item.linked ? styles.socialPrimaryText : styles.socialSub}>
+        return <span className={styles.socialPrimaryText}>
           {view.primary}
         </span>;
       };
@@ -203,12 +198,12 @@ export function SocialBindingsCard({ active }: { active: boolean }): JSX.Element
                   {item.linked ? '已绑定' : '未绑定'}
                 </Tag>
               </div>
-              <div className={styles.socialMetaLine}>
+              {view && <div className={styles.socialMetaLine}>
                 {renderSocialLink()}
                 {view.secondary && (
                   <span className={styles.socialSub}>{view.secondary}</span>
                 )}
-              </div>
+              </div>}
             </div>
           </div>
           <div className={styles.accountActions}>
@@ -238,7 +233,7 @@ export function SocialBindingsCard({ active }: { active: boolean }): JSX.Element
                 icon={<Link2 size={13} />}
                 onClick={() => void openSocialAction(item, 'add')}
               >
-                立即绑定
+                绑定
               </Button>
             )}
           </div>
@@ -251,7 +246,7 @@ export function SocialBindingsCard({ active }: { active: boolean }): JSX.Element
       <header className={styles.groupHeader}>
         <div>
           <h2 className={styles.groupTitle} id="social-bindings-title">第三方账号绑定</h2>
-          <p className={styles.settingDesc}>绑定后可在 LecSSO 登录页快捷登录</p>
+          <p className={styles.settingDesc}>绑定后可用第三方账号登录 LecSSO。</p>
         </div>
         <div className={styles.accountActions}>
           <Button

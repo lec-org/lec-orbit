@@ -1,10 +1,10 @@
 import { z } from 'zod';
-import type { FloatingBallState, QuickPunchRequest, FloatingPunchResult } from '../src/shared/ipc';
+import type { TrayPunchSummary, QuickPunchRequest, FloatingPunchResult } from '../src/shared/ipc';
 
 interface OfficialFloatingDeps {
   getUserId: () => string | null;
   confirm: (message: string) => Promise<boolean>;
-  getFloatingState: () => FloatingBallState;
+  getFloatingState: () => TrayPunchSummary;
   submitPunch: (action: QuickPunchRequest['action']) => Promise<FloatingPunchResult> | FloatingPunchResult;
   showMainWindow: () => void;
 }
@@ -14,9 +14,13 @@ export class OfficialFloating {
 
   constructor(private readonly deps: OfficialFloatingDeps) {}
 
-  static summary(state: FloatingBallState) {
-    const { checkedIn, elapsedSeconds, weekSeconds, weekTargetSeconds, networkAllowed, authenticated, statusLabel } = state;
-    return { checkedIn, elapsedSeconds, weekSeconds, weekTargetSeconds, networkAllowed, authenticated, statusLabel };
+  static summary(state: TrayPunchSummary) {
+    const { checkedIn, elapsedSeconds, todaySeconds, weekSeconds, weekTargetSeconds, networkAllowed, authenticated, statusLabel } = state;
+    return { checkedIn, elapsedSeconds, todaySeconds, weekSeconds, weekTargetSeconds, networkAllowed, authenticated, statusLabel };
+  }
+
+  summarize(state: TrayPunchSummary) {
+    return OfficialFloating.summary(state);
   }
 
   getState() {

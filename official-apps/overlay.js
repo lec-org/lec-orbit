@@ -4,8 +4,22 @@ export function report(text) {
   byId('status').textContent = text;
 }
 
+// 默认同步 Orbit 宿主主题（若应用自身通过 dock.js 管理自定义主题，则覆盖 data-theme）
+if (!document.documentElement.dataset.theme && sdk?.env?.getTheme) {
+  const applyHostTheme = value => {
+    if (value === 'light' || value === 'dark') {
+      document.documentElement.dataset.theme = value;
+    } else {
+      delete document.documentElement.dataset.theme;
+    }
+  };
+  sdk.env.getTheme().then(applyHostTheme).catch(() => {});
+  const offHostTheme = sdk.env.onThemeChange?.(applyHostTheme);
+  window.addEventListener('pagehide', () => offHostTheme?.(), { once: true });
+}
+
 window.addEventListener('keydown', event => {
-  if (event.key === 'Escape') void sdk.overlay.close();
+  if (event.key === 'Escape' && !event.defaultPrevented && !document.querySelector('dialog[open]')) void sdk.overlay.close();
 });
 
 const drag = byId('drag');

@@ -443,7 +443,7 @@ export function parseNotificationReleaseDetail(
     isRelease,
     appName,
     displayName: readStr(sources, 'displayName') ?? spec?.displayName ?? appName,
-    environment: readStr(sources, 'environment', 'envName', 'env') ?? '校园生产环境',
+    environment: readStr(sources, 'environment', 'envName', 'env') ?? '未注明发布环境',
     version,
     dockerImage: readStr(sources, 'dockerImage', 'dockerImageUrl', 'image'),
     gitHash,

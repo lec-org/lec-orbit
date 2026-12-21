@@ -67,7 +67,7 @@ export function MemberMention({
       return `${displayName}${matched?.social.github?.username ? ` · GitHub @${matched.social.github.username}` : ''}（点击查看工作室名片）`;
     }
     if (fallbackGithubUrl) {
-      return `GitHub @${githubLogin}（未绑定 LecSSO，点击打开 GitHub 主页）`;
+      return `GitHub @${githubLogin}（打开 GitHub 主页）`;
     }
     return displayName;
   };

@@ -170,7 +170,7 @@ export function DocWorkspacePage(): JSX.Element {
     if (submitScope !== scope) return;
     const targetPageKey = activeRequestPageKey;
     if (!targetPageKey) {
-      setReqError('请先打开具体文档页面再申请编辑权限。');
+      setReqError('请先打开要编辑的文档，再申请编辑权限。');
       return;
     }
     const session = reqSessionRef.current;
@@ -227,7 +227,7 @@ export function DocWorkspacePage(): JSX.Element {
               {!download && (
                 <Button variant="primary" type="button" disabled={refreshing}
                   onClick={docState.capsuleUpgrade ? checkOrbit : refreshDoc}>
-                  {docState.capsuleUpgrade ? '检查更新 Orbit' : '重试'}
+                  {docState.capsuleUpgrade ? '检查 Orbit 更新' : '重试'}
                 </Button>
               )}
               {docState.capsuleRemoteAllowed && (
@@ -247,8 +247,8 @@ export function DocWorkspacePage(): JSX.Element {
           <div className={styles.placeholder}>
             <p className={styles.placeholderTitle}>
               {docState.overlayHidden
-                ? '文档视图已临时避让当前弹窗'
-                : 'LecDoc 仅在 Electron 桌面运行时通过 WebContentsView 内嵌渲染'}
+                ? '文档已暂时隐藏'
+                : '仅 Orbit 桌面版支持在应用内打开 LecDoc 云文档'}
             </p>
             <p className={styles.placeholderSub}>
               {docState.overlayHidden
@@ -268,13 +268,12 @@ export function DocWorkspacePage(): JSX.Element {
         }}
         size="sm"
         title="申请云文档编辑权限"
-        description={`将向《${activeRequestTitle}》作者的 Orbit 推送实时审批卡片，对方同意后立即生效。`}
+        description={`《${activeRequestTitle}》的作者会在 Orbit 收到申请。作者同意后，你就能立即编辑这篇文档。`}
       >
         <form onSubmit={handleSubmitEditRequest} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <Field disabled={reqSubmitting}>
             <FieldLabel>申请理由（选填）</FieldLabel>
             <Textarea
-              placeholder="简述申请编辑的理由（选填）"
               value={reqReason}
               onValueChange={setReqReason}
             />

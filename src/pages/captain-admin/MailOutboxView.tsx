@@ -27,7 +27,7 @@ const STATUS_LABEL: Record<OrbitMailStatus, string> = {
   sending: '发送中',
   sent: '已发送',
   failed: '等待重试',
-  dead: '死信失败',
+  dead: '已停止重试',
   cancelled: '已取消',
 };
 
@@ -182,7 +182,7 @@ const loadMessages = useCallback(async () => {
     } catch (err) {
       notifyToast({
         tone: 'error',
-        title: '取消失败',
+        title: '取消发送邮件失败',
         description: err instanceof Error ? err.message : '请稍后重试',
       });
     } finally {
@@ -192,15 +192,11 @@ const loadMessages = useCallback(async () => {
 
   const renderOutbox = () => {
     if (isLocalFallback) {
-      return <Empty
-        title="线上发信服务尚未部署"
-        description="当前为本地草稿离线模式，发件箱投递记录将在服务端部署并恢复连通后自动展示。"
-      />;
+      return <Empty title="本地预览模式下无法查看发件箱" />;
     }
     if (messages.length === 0) {
       return <Empty
         title={loading ? '正在加载发件箱…' : '暂无发信记录'}
-        description="发出的招新 Offer、面试通知与公告邮件都会在此留痕，并支持一键重投失败邮件。"
       />;
     }
     return <div className={styles.messageList}>
@@ -257,7 +253,7 @@ const loadMessages = useCallback(async () => {
                 disabled={Boolean(busyActionId) || busyActionId === msg.id}
                 onClick={() => void handleCancel(msg.id)}
               >
-                取消
+                取消发送
               </Button>
             )}
           </div>

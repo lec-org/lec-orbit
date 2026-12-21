@@ -15,17 +15,6 @@ import {
   SWPU_CHENGDU_DEFAULT_SLOTS,
 } from '@shared/schedule';
 
-import { BUILTIN_DEFAULT_PET_PACK, type DesktopPetWindowState } from '../shared/pet';
-
-async function browserPetState(): Promise<DesktopPetWindowState> {
-  return {
-    enabled: fallbackConfig.desktopPetEnabled, visible: false, pack: BUILTIN_DEFAULT_PET_PACK,
-    scale: fallbackConfig.desktopPetScale, petTheme: fallbackConfig.desktopPetTheme,
-    roamEnabled: fallbackConfig.desktopPetRoamEnabled, anchorX: fallbackConfig.desktopPetAnchorX,
-    displayMode: fallbackConfig.desktopPetDisplayMode, theme: fallbackConfig.theme,
-  };
-}
-
 let fallbackConfig: OrbitConfig = OrbitConfigSchema.parse({});
 
 const fallbackAuth: AuthState = {
@@ -56,17 +45,17 @@ const browserFallback: OrbitBridge = {
     openDeviceSessions: async () => undefined,
     signInWithPassword: async () => ({
       status: 'error',
-      message: '当前处于纯浏览器预览模式，请通过 pnpm dev 启动 Electron 客户端完成 LecSSO 登录。',
+      message: '浏览器预览不支持登录，请在 Orbit 桌面端登录 LecSSO。',
       canFallbackWeb: false,
     }),
     verifyMfa: async () => ({
       status: 'error',
-      message: '当前未连接到桌面主进程。',
+      message: '请在 Orbit 桌面端完成两步验证。',
       canFallbackWeb: false,
     }),
     signInWithEmbeddedWindow: async () => ({
       status: 'error',
-      message: '请通过 Electron 桌面端打开浏览器快捷登录。',
+      message: '请从 Orbit 桌面端发起浏览器登录。',
       canFallbackWeb: false,
     }),
     cancelExternalSignIn: async () => undefined,
@@ -151,7 +140,7 @@ const browserFallback: OrbitBridge = {
       scannedAt: Date.now(),
       rounds: 1,
       networks: [],
-      error: '仅 Electron 桌面端支持读取周边 Wi-Fi 环境指纹。',
+      error: '请在 Orbit 桌面端采集周边 Wi-Fi 信号。',
     }),
     openLocationSettings: async () => false,
     getUpdateState: async () => ({ currentVersion: '0.1.0', available: false, checked: false, stage: DesktopUpdateStage.Idle }),
@@ -163,85 +152,23 @@ const browserFallback: OrbitBridge = {
     onCommandPaletteRequested: () => () => undefined,
     onQuickPunchRequested: () => () => undefined,
     reportQuickPunchResult: () => undefined,
-    onHealthReminderDue: () => () => undefined,
+    onOpenInbox: () => () => undefined,
   },
   approve: {
     getChallenge: async () => {
-      throw new Error('仅 Electron 桌面端支持全机 SSO 授权弹窗。');
+      throw new Error('请在 Orbit 桌面端处理 LecSSO 登录请求。');
     },
     decide: async () => {
-      throw new Error('仅 Electron 桌面端支持全机 SSO 授权弹窗。');
+      throw new Error('请在 Orbit 桌面端处理 LecSSO 登录请求。');
     },
     closeWindow: async () => undefined,
     onChallengeReceived: () => () => undefined,
     promptBiometric: async () => true,
   },
   pet: {
-    getState: browserPetState,
-    listPacks: async () => [BUILTIN_DEFAULT_PET_PACK],
-    importPack: async () => ({ ok: false, message: '请在 Orbit 桌面端管理桌宠包。' }),
-    removePack: async () => ({ ok: false, message: '请在 Orbit 桌面端管理桌宠包。' }),
-    selectPack: browserPetState,
     pushMessage: async () => undefined,
-    notifyBubbleIdle: async () => undefined,
     notifyWalletChanged: async () => undefined,
-    setIgnoreMouseEvents: async () => undefined,
-    saveAnchorX: async () => undefined,
-    onCursor: () => () => undefined,
-    startDrag: async () => undefined,
-    dragMove: async () => undefined,
-    endDrag: async () => undefined,
-    openInbox: async () => undefined,
-    openSettings: async () => undefined,
-    openExternalUrl: async () => undefined,
-    onStateChanged: () => () => undefined,
-    onMessage: () => () => undefined,
     onWalletChanged: () => () => undefined,
-    onNavigateMain: () => () => undefined,
-  },
-  floating: {
-    getState: async () => ({
-      checkedIn: false,
-      elapsedSeconds: 0,
-      weekTargetSeconds: 28 * 3600,
-      statusLabel: '未打卡',
-      expanded: false,
-      theme: 'system',
-      visual: 'companion',
-      ballTheme: 'auto',
-      health: {
-        dateKey: '',
-        waterEnabled: true,
-        waterIntervalSec: 45 * 60,
-        waterElapsedSec: 0,
-        waterDismissed: false,
-        waterMl: 0,
-        waterGoalMl: 2000,
-        waterCupMl: 250,
-        lastDrinkText: null,
-        sitEnabled: true,
-        sitIntervalSec: 60 * 60,
-        sitElapsedSec: 0,
-        sitDismissed: false,
-        standCount: 0,
-        lastStandText: null,
-        checkoutAlertActive: false,
-        checkoutAlertDismissed: false,
-      },
-    }),
-    setExpanded: async () => undefined,
-    setIgnoreMouseEvents: async () => undefined,
-    startDrag: async () => undefined,
-    dragMove: async () => undefined,
-    endDrag: async () => undefined,
-    moveTo: async () => undefined,
-    snapToEdge: async () => undefined,
-    submitPunch: async () => ({ ok: false, message: '仅 Electron 桌面端支持浮窗快捷打卡。' }),
-    openMain: async () => undefined,
-    completeHealthAction: async () => undefined,
-    dismissAlert: async () => undefined,
-    onStateChanged: () => () => undefined,
-    onCursorGaze: () => () => undefined,
   },
   hub: {
     listBuiltins: async () => [],
@@ -249,11 +176,11 @@ const browserFallback: OrbitBridge = {
     getRuntimeSnapshot: async () => ({ apps: [] }),
     prepare: async (input) => {
       if (!input.remoteBundle) return null;
-      throw new Error('工坊容器仅在 Orbit 桌面客户端中运行。');
+      throw new Error('请在 Orbit 桌面端打开工坊作品。');
     },
     cancelLaunch: async () => false,
     launch: async () => {
-      throw new Error('工坊容器仅在 Orbit 桌面客户端中运行。');
+      throw new Error('请在 Orbit 桌面端打开工坊作品。');
     },
     launchLocalDir: async () => {
       throw new Error('本地目录调试仅在 Orbit 桌面客户端中可用。');
@@ -273,7 +200,7 @@ const browserFallback: OrbitBridge = {
     pickLocalDir: async () => ({ ok: false, cancelled: true }),
     pickZipFile: async () => ({ ok: false, cancelled: true }),
     readZipFileBase64: async () => {
-      throw new Error('仅 Electron 桌面端支持读取本地构建包。');
+      throw new Error('请在 Orbit 桌面端读取本地构建包。');
     },
     getAppPref: async (appId) => ({ appId }),
     setAppPref: async (appId, patch) => ({ appId, ...patch }),
@@ -310,7 +237,7 @@ const browserFallback: OrbitBridge = {
     deleteSchedule: async () => undefined,
     clearCourses: async () => undefined,
     upsertCourse: async () => {
-      throw new Error('课程表仅在 Electron 桌面端支持本地持久化。');
+      throw new Error('请在 Orbit 桌面端将课表保存到本机。');
     },
     deleteCourses: async () => undefined,
     listTimetables: async () => [
@@ -335,16 +262,16 @@ const browserFallback: OrbitBridge = {
     openSwpuImport: async () => ({
       ...INITIAL_SWPU_IMPORT_STATE,
       stage: 'error',
-      error: '教务导入仅在 Electron 桌面客户端中可用。',
+      error: '请在 Orbit 桌面端从教务系统导入课表。',
     }),
     fetchSwpuSchedule: async () => INITIAL_SWPU_IMPORT_STATE,
     closeSwpuImport: async () => INITIAL_SWPU_IMPORT_STATE,
     applySwpuImport: async () => {
-      throw new Error('教务导入仅在 Electron 桌面客户端中可用。');
+      throw new Error('请在 Orbit 桌面端从教务系统导入课表。');
     },
     exportIcs: async () => ({ ok: false, message: '请在桌面客户端中导出日历。' }),
-    exportShareJson: async () => ({ ok: false, message: '请在桌面客户端中导出分享。' }),
-    importShareJson: async () => ({ ok: false, message: '请在桌面客户端中导入分享。' }),
+    exportShareJson: async () => ({ ok: false, message: '请在 Orbit 桌面端导出课表分享文件。' }),
+    importShareJson: async () => ({ ok: false, message: '请在 Orbit 桌面端导入课表分享文件。' }),
     onImportStateChanged: () => () => undefined,
   },
   calendar: {
@@ -398,10 +325,10 @@ const browserFallback: OrbitBridge = {
     toggleTask: async () => null,
     deleteTask: async () => undefined,
     saveSubscription: async () => {
-      throw new Error('订阅日历仅在 Electron 桌面客户端中可用。');
+      throw new Error('请在 Orbit 桌面端管理订阅日历。');
     },
     refreshSubscription: async () => {
-      throw new Error('订阅日历仅在 Electron 桌面客户端中可用。');
+      throw new Error('请在 Orbit 桌面端管理订阅日历。');
     },
     setSubscriptionVisible: async () => undefined,
     deleteSubscription: async () => undefined,

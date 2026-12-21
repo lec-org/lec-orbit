@@ -234,7 +234,7 @@ test('部分考勤读取失败保留旧字段，鉴权失败只展示一次重�
   expect(state().points).toEqual({balance:77});
   expect(state().teamRanking).toEqual(f.values.fetchTeamWeeklyRanking);
   expect(notify).toHaveBeenCalledTimes(1);
-  expect(notify.mock.calls[0][0]).toMatchObject({tone:'error', title:'LecPunch 鉴权失败（401）', description:'需要重新登录', action:{label:'重新登录'}});
+  expect(notify.mock.calls[0][0]).toMatchObject({tone:'error', title:'无法验证考勤登录状态', description:'需要重新登录', action:{label:'重新登录'}});
 });
 
 

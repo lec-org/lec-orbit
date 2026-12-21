@@ -10,6 +10,9 @@ test('主进程注册文档渠道，只转发主窗口合法提示，退出先�
     },
   });
   const miniAppLifecycle: string[] = [];
+  const broadcasts: unknown[] = [];
+  const messages: unknown[] = [];
+  let walletChanges = 0;
   const powerMonitor = new EventEmitter();
   const mainFrame = {};
   const docFrame = {};
@@ -31,7 +34,7 @@ test('主进程注册文档渠道，只转发主窗口合法提示，退出先�
     whenReady: () => ({ then(run: () => Promise<void>) { startup = run(); } }),
   });
   mock.module('electron', () => ({
-    app, ipcMain, powerMonitor, nativeTheme: new EventEmitter(), globalShortcut: {}, session: {
+    app, ipcMain, powerMonitor, screen: {}, nativeTheme: new EventEmitter(), globalShortcut: {}, session: {
       defaultSession: { webRequest: { onHeadersReceived() {} } },
     },
     BrowserWindow: class {}, WebContentsView: class {}, clipboard: {}, dialog: {}, nativeImage: {}, net: {},
@@ -55,9 +58,8 @@ test('主进程注册文档渠道，只转发主窗口合法提示，退出先�
   mock.module('../electron/windows/windowManager', () => ({
     WindowManager: class {
       constructor(...args: unknown[]) {
-        expect(args.at(-3)).toBe(manager);
-        expect(args.at(-2)).toBe(health);
-        expect(args.at(-1)).toBeFunction();
+        expect(args.at(-2)).toBe(manager);
+        expect(args.at(-1)).toBe(health);
         calls.push('接入窗口');
       }
       acceptsMainFrame(event: unknown) { return event === mainFrame; }
@@ -66,16 +68,10 @@ test('主进程注册文档渠道，只转发主窗口合法提示，退出先�
       onDocStateChanged() {}
       syncTheme() {}
       createMainWindow() {}
-      syncFloatingBallEnabled() {}
-      syncDesktopPetVisibility() {}
-      startHealthReminderTimer() {}
       getMainWindow() { return null; }
       onAuthSessionUpdated() {}
-      resetDesktopPetSession() {}
-      resetFloatingPunchSummary() {}
       markQuitting() {}
       blog = { destroy() {} };
-      destroyFloatingBallWindow() {}
     },
   }));
   mock.module('../electron/doc/localDocHost', () => ({
@@ -105,8 +101,11 @@ test('主进程注册文档渠道，只转发主窗口合法提示，退出先�
   mock.module('../electron/miniapp/containerManager', () => ({
     registerMiniAppProtocolScheme() {},
     MiniAppContainerManager: class {
+      broadcastFloatingState(state: unknown) { broadcasts.push(state); }
+      deliverBotMessage(message: unknown) { messages.push(message); }
+      notifyOfficialPetWalletChanged() { walletChanges++; }
       reminders = {
-        start() {}, stop() {},
+        start() {}, stop() {}, refresh() { miniAppLifecycle.push('刷新提醒'); },
         invalidateApp(id: string) { miniAppLifecycle.push('提醒换代 ' + id); },
       };
       registerSdkIpcHandlers() {}
@@ -131,7 +130,7 @@ test('主进程注册文档渠道，只转发主窗口合法提示，退出先�
   }));
   mock.module('../electron/schedule/swpuImporter', () => ({ SwpuScheduleImporter: class { destroy() {} async resetForSignOut() {} } }));
   mock.module('../electron/tray/trayManager', () => ({
-    TrayManager: class { init() {} setFloatingBallEnabled() {} updatePunchSummary() {} dispose() {} },
+    TrayManager: class { init() {} updatePunchSummary() {} dispose() {} },
   }));
   mock.module('../electron/updater/releaseUpdater', () => ({
     OrbitUpdater: class { onStateChanged() {} startAutoCheck() {} stopAutoCheck() {} },
@@ -139,6 +138,20 @@ test('主进程注册文档渠道，只转发主窗口合法提示，退出先�
 
   await import('../electron/main');
   await startup;
+  expect([...handlers.keys()].filter(key => key.startsWith('orbit:floating:'))).toEqual([]);
+  expect([...handlers.keys()].filter(key => key.startsWith('orbit:pet:')).sort()).toEqual([
+    'orbit:pet:notifyWalletChanged', 'orbit:pet:pushMessage',
+  ]);
+  const push = handlers.get('orbit:pet:pushMessage')!;
+  const wallet = handlers.get('orbit:pet:notifyWalletChanged')!;
+  expect(() => push(docFrame, { title: '消息' })).toThrow();
+  expect(() => wallet(docFrame)).toThrow();
+  expect(() => push(mainFrame, {})).toThrow();
+  push(mainFrame, { title: '静默', silent: true });
+  push(mainFrame, { title: '消息' });
+  wallet(mainFrame);
+  expect(messages).toEqual([expect.objectContaining({ title: '消息' })]);
+  expect(walletChanges).toBe(1);
   expect(calls).toEqual(['注册 lec-doc', '启动宿主', '接入窗口', '启动']);
   expect(listeners()).toEqual([1, 1, 1, 1]);
   const context = { pageSlug: 'AbC123xYz9', pageTitle: '中'.repeat(254) + '🌏文档', spaceName: '组'.repeat(140) };
@@ -155,12 +168,13 @@ test('主进程注册文档渠道，只转发主窗口合法提示，退出先�
   expect(miniAppLifecycle).toEqual([
     '关窗 demo-game', '卸载 demo-game',
     '关窗 orbit-floating-ball', '提醒换代 orbit-floating-ball', '卸载 orbit-floating-ball',
-    '关闭全部', '清缓存',
+    '关闭全部', '清缓存', '刷新提醒',
   ]);
   calls.length = 0;
   emitAuth({ authenticated: true, profile: { subject: '甲' } });
   emitAuth({ authenticated: true, profile: { subject: '甲' } });
   emitAuth({ authenticated: true, profile: { subject: '乙' } });
+  expect(broadcasts).toHaveLength(2);
   emitAuth({ authenticated: false });
   expect(calls).toEqual(Array(3).fill('关闭悬浮窗'));
   const hint = { channel: 'lec-doc', policySeq: 8 };

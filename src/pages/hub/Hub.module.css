@@ -23,12 +23,6 @@
   color: var(--lg-fg);
 }
 
-.subheading {
-  margin: 4px 0 0;
-  font-size: 13px;
-  color: var(--lg-fg-muted);
-}
-
 .headerActions {
   display: flex;
   align-items: center;

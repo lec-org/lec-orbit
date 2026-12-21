@@ -43,16 +43,6 @@
   background: rgba(220, 38, 38, 0.1);
 }
 
-.mfaBanner {
-  margin: 0;
-  padding: 10px 12px;
-  border-radius: 10px;
-  font-size: 13px;
-  line-height: 1.5;
-  color: var(--orbit-text);
-  background: rgba(10, 132, 255, 0.1);
-}
-
 .actions {
   display: flex;
   flex-direction: column;

@@ -433,7 +433,7 @@ export function PunchStudioPage(): JSX.Element {
         description={
           memberQuery.trim()
             ? '试试清空搜索词或切换其他届别'
-            : '点击右上角「刷新名录」重新同步'
+            : '点击「刷新名录」重试'
         }
       />;
     }
@@ -498,7 +498,7 @@ export function PunchStudioPage(): JSX.Element {
                         fallback={Array.from(member.name || member.username || '成员')[0]} size="sm"
                       />
                       {online && (
-                        <span className={styles.memberOnlineDot} title="正在工作室专注中" />
+                        <span className={styles.memberOnlineDot} title="已签到，尚未签退" />
                       )}
                     </div>
                     <div className={styles.memberCardMeta}>
@@ -586,7 +586,7 @@ export function PunchStudioPage(): JSX.Element {
           }
           return '该年级本周暂无达标成员';
         }
-        return '暂无本周排行数据';
+        return '本周暂无排名';
       };
       return <Empty
         title={
@@ -639,7 +639,7 @@ export function PunchStudioPage(): JSX.Element {
               <span className={styles.avatarAnchor}>
                 <Avatar src={item.avatar} alt={item.realName || item.displayName}
                   fallback={Array.from(item.realName || item.displayName)[0]} size="sm" />
-                {online && <span className={styles.onlineDotSm} title="正在工作室专注中" />}
+                {online && <span className={styles.onlineDotSm} title="已签到，尚未签退" />}
               </span>
               <strong className={styles.rankName}>{item.displayName}</strong>
               <span className={styles.rankDuration}>{formatReadableDuration(item.totalDurationSeconds)}</span>
@@ -785,7 +785,7 @@ export function PunchStudioPage(): JSX.Element {
                 <OrbitSearchField
                   aria-label="搜索工作室成员" value={memberQuery}
                   onValueChange={setMemberQuery}
-                  placeholder="搜姓名 / Handle / GitHub…"
+                  placeholder="搜索姓名、用户名或 GitHub 账号…"
                 />
               </div>
             </div>

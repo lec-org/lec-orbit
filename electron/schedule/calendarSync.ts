@@ -79,7 +79,7 @@ export async function syncCnHolidaysData(
   }
 
   if (merged.size === 0) {
-    throw new Error('在线节假日源暂不可达，请检查网络后点击同步重试');
+    throw new Error('暂时无法获取节假日数据，请检查网络后重新同步');
   }
 
   return {
@@ -100,7 +100,7 @@ export async function fetchIcsSubscription(rawUrl: string): Promise<{
     checkSsrf: true,
   });
   if (!res.ok) {
-    throw new Error(`拉取订阅日历失败（HTTP ${res.status}）`);
+    throw new Error(`同步订阅日历失败（HTTP ${res.status}）`);
   }
   const text = res.text;
   if (!text.includes('BEGIN:VCALENDAR') && !text.includes('BEGIN:VEVENT')) {

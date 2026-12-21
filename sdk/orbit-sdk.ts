@@ -248,7 +248,14 @@ export interface OrbitSDK {
     cancel(id: string): Promise<void>;
     onDue(listener: (input: OrbitReminder) => void): () => void;
   };
+  events?: {
+    enableBotMessages(enabled: boolean): Promise<boolean>;
+    onBotMessage(listener: (message: { title: string; bubbleText: string; level?: string; mood?: string }) => void): () => void;
+  };
   pet?: {
+    enableLegacyScript?(id: string): Promise<{ id: string; name: string; entryUrl: string } | null>;
+    disableLegacyScript?(): Promise<void>;
+    readLegacyPet?(): Promise<{ imageOnly?: boolean; id: string; name: string; dialogues?: unknown; states: Record<string, Uint8Array> }>;
     getPetProfile(): Promise<{ profile: { userId: string; level: number; satiety: number }; coinBalance: number;
       foods: Array<{ id: string; name: string; costCoins: number }> }>;
     onWalletChanged(listener: () => void): () => void;
@@ -259,6 +266,7 @@ export interface OrbitSDK {
     >;
   };
   floating?: {
+    readLegacyHealth?(): Promise<{ goal: number; cup: number; water: number; sit: number } | null>;
     getState(): Promise<OrbitAttendanceSummary>;
     /** 用户主动刷新：重新检测工作室网络并同步考勤。 */
     refreshState(): Promise<OrbitAttendanceSummary>;
@@ -270,6 +278,8 @@ export interface OrbitSDK {
     close(): Promise<void>;
     startDrag(): Promise<void>;
     endDrag(): Promise<void>;
+    /** 收起或还原贴边窗口，收起后保留可交互的边缘把手。 */
+    setTucked(tucked: boolean): Promise<void>;
     snapToEdge(): Promise<'left' | 'right' | 'top' | 'bottom'>;
     setClickThrough(ignore: boolean): Promise<void>;
     resize(width: number, height: number): Promise<void>;
@@ -351,6 +361,10 @@ function createBrowserFallbackSDK(): OrbitSDK {
       cancel: async () => {},
       onDue: () => () => {},
     },
+    events: {
+      enableBotMessages: async () => false,
+      onBotMessage: () => () => {},
+    },
     pet: {
       onWalletChanged: () => () => {},
       getPetProfile: async () => { throw new Error('需要 Orbit 桌面端'); },
@@ -367,6 +381,7 @@ function createBrowserFallbackSDK(): OrbitSDK {
       close: async () => {},
       startDrag: async () => {},
       endDrag: async () => {},
+      setTucked: async () => {},
       snapToEdge: async () => 'right',
       setClickThrough: async () => {},
       resize: async () => {},

@@ -133,15 +133,6 @@
   gap: 12px;
 }
 
-.sectionTitle {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--lg-fg-muted);
-}
-
 .socialCards {
   display: flex;
   flex-direction: column;

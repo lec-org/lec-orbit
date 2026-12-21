@@ -42,7 +42,7 @@ import styles from './CaptainAdmin.module.css';
 type MailTopView = 'compose' | 'templates' | 'outbox';
 
 const PROVIDER_LABEL: Record<string, string> = {
-  'dry-run': '预演模式（不真发）',
+  'dry-run': '预演模式',
   smtp: '阿里云 DirectMail SMTP',
   'aliyun-dm': '阿里云 DirectMail OpenAPI',
 };
@@ -117,9 +117,7 @@ function MailAdminPanelContent({ onImmersiveChange }: MailAdminPanelProps): JSX.
       if (permissionDenied(statusResult.reason)) setCounts(null);
       const err = statusResult.reason;
       if (statusIs404) {
-        setServiceNotice(
-          '当前连接的线上服务端尚未升级 MailModule，模板编辑暂存本机、可完整预览排版；升级后将提示一键同步至云端。',
-        );
+        setServiceNotice('暂时无法获取邮件服务状态。');
       } else if (err instanceof OrbitHttpError && err.status === 403) {
         setServiceNotice('当前账号没有邮件管理权限。');
       } else {
@@ -208,8 +206,8 @@ function MailAdminPanelContent({ onImmersiveChange }: MailAdminPanelProps): JSX.
       } else {
         notifyToast({
           tone: 'error',
-          title: `已同步 ${synced} 份，仍有 ${remaining.length} 份失败`,
-          description: lastError instanceof Error ? lastError.message : '请稍后重试剩余草稿',
+          title: `已同步 ${synced} 份模板草稿，${remaining.length} 份同步失败`,
+          description: lastError instanceof Error ? lastError.message : '请稍后重新同步剩余草稿',
         });
       }
       await loadAll(true, synced > 0);
@@ -312,7 +310,7 @@ function MailAdminPanelContent({ onImmersiveChange }: MailAdminPanelProps): JSX.
     if (isLocalTemplateFallback) {
       return '本地预览模式';
     }
-    return '服务不可用';
+    return '状态未知';
   };
   const resolveTone = () => {
     if (!status) {
@@ -371,7 +369,7 @@ function MailAdminPanelContent({ onImmersiveChange }: MailAdminPanelProps): JSX.
 
               {status && (
                 <span className={styles.statusMeta}>
-                  {status.fromAddress} · 24h 已发 {status.sentLast24Hours}
+                  {status.fromAddress} · 近 24 小时已发 {status.sentLast24Hours} 封
                 </span>
               )}
             </div>
@@ -389,15 +387,15 @@ function MailAdminPanelContent({ onImmersiveChange }: MailAdminPanelProps): JSX.
           </div>
 
           {serviceNotice && <Callout tone="info">{serviceNotice}</Callout>}
-          {readOnly && <Callout tone="info">受控测试账号仅可查看及预览邮件模板。发信和发件箱不可用。</Callout>}
+          {readOnly && <Callout tone="info">受控测试账号只能查看和预览邮件模板，不能发信或查看发件箱。</Callout>}
           {!readOnly && !isLocalTemplateFallback && pendingLocalDrafts.length > 0 && (
             <Callout
               tone="info"
               action={<Button size="sm" disabled={migratingDrafts} onClick={() => void handleMigrateLocalDrafts()}>{migratingDrafts ? '同步中…' : `同步 ${pendingLocalDrafts.length} 份本地草稿至云端`}</Button>}
             >
-              检测到本机尚有 {pendingLocalDrafts.length} 份离线期间编辑的模板草稿（
+              本机有 {pendingLocalDrafts.length} 份模板草稿（
               {pendingLocalDrafts.map((d) => d.name).join('、')}
-              ），云端服务已恢复连通，可一键上传同步，或
+              ），可同步到云端或
               <Button
                 type="button"
                 className={styles.linkBtn}
@@ -407,10 +405,10 @@ function MailAdminPanelContent({ onImmersiveChange }: MailAdminPanelProps): JSX.
                   if (migratingDrafts) return;
                   clearLocalDraftTemplates(draftScope);
                   setPendingLocalDrafts([]);
-                  notifyToast({ tone: 'info', title: '已忽略并清理本地暂存草稿' });
+                  notifyToast({ tone: 'info', title: '已将本地草稿从待同步列表中移除' });
                 }}
               >
-                忽略并清理
+                删除本地草稿
               </Button>
               。
             </Callout>
@@ -451,8 +449,8 @@ function MailAdminPanelContent({ onImmersiveChange }: MailAdminPanelProps): JSX.
       )}
 
       <OrbitAlertDialog open={!readOnly && Boolean(overwriteConfirmDrafts)} busy={migratingDrafts}
-        title="确认覆盖云端同名模板" confirmLabel="确认覆盖并同步"
-        description={'以下本地草稿在云端已存在同名模板：' + (overwriteConfirmDrafts ?? []).map(d => '「' + d.name + '」(' + d.code + ')').join('、') + '。继续同步将会覆盖云端版本。'}
+        title="确认覆盖云端模板" confirmLabel="确认覆盖并同步"
+        description={'继续同步会用本地草稿覆盖以下编码相同的云端模板：' + (overwriteConfirmDrafts ?? []).map(d => '「' + d.name + '」(' + d.code + ')').join('、') + '。'}
         onOpenChange={(open) => { if (!open && !migratingDrafts) setOverwriteConfirmDrafts(null); }}
         onConfirm={() => { setOverwriteConfirmDrafts(null); void executeMigrateLocalDrafts(); }} />
     </div>

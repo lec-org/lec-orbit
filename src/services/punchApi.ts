@@ -295,9 +295,9 @@ function mapNetworkStatus(
         return undefined;
       }
       if (wifiFingerprintEnabled) {
-        return scan?.error || '未识别到工作室周边 Wi-Fi 环境指纹。';
+        return scan?.error || '未能通过工作室网络验证。';
       }
-      return '当前出口网络未在工作室考勤白名单中。';
+      return '当前网络不在工作室的考勤白名单中。';
     };
     return data.reason || getNetworkCheckReason();
   };

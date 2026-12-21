@@ -38,7 +38,7 @@ export function SettingsNavigation({ value, onChange }: {
           onChange(categories[next]!.value);
         }}>
         <Icon size={17} aria-hidden="true" />
-        <span>{label}<small>{detail}</small></span>
+        <span>{label}</span>
       </button>
     ))}
   </div>;

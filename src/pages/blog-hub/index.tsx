@@ -116,7 +116,7 @@ function MemberStrip({ members, selectedId, loading, onRead }: {
 }
 
 function viewError(error: unknown): void {
-  notifyToast({ tone: 'error', title: '无法操作博客视图', description: error instanceof Error ? error.message : undefined });
+  notifyToast({ tone: 'error', title: '博客操作失败', description: error instanceof Error ? error.message : undefined });
 }
 
 export function BlogHubPage(): JSX.Element {
@@ -290,11 +290,10 @@ function BlogWorkspace(): JSX.Element {
         }
         if (!selectedBlogUserId) {
           return <Empty icon={<BookOpen size={30} />}
-            title={memberBlogs.length ? '选择一位成员开始浏览' : '还没有成员绑定博客'}
-            description={memberBlogs.length ? '选择上方的成员即可阅读博客。' : '点击「开通 / 绑定博客」添加你的个人站点。'} />;
+            title={memberBlogs.length ? '选择上方的成员查看博客' : '暂无成员博客'} />;
         }
         if (blogState.overlayHidden && desktop) {
-          return <Empty title="浏览已暂停" description="关闭弹层即可回到原来的页面。" />;
+          return <Empty title="浏览已暂停" description="关闭弹窗后会自动返回原页面。" />;
         }
         if (!desktop) {
           return <Empty icon={<ExternalLink size={25} />} title="在浏览器中阅读博客">
@@ -365,7 +364,7 @@ function BlogWorkspace(): JSX.Element {
             </div>
           </div>
         )}
-        <div ref={hostRef} className={styles.viewport} aria-label="博客阅读视口">
+        <div ref={hostRef} className={styles.viewport} aria-label="博客阅读区">
           {renderSelectedBlogFeed()}
         </div>
       </div>;
@@ -448,7 +447,7 @@ function BlogWorkspace(): JSX.Element {
         <DrawerContent className={styles.postsDrawer}>
           <DrawerHeader className={styles.drawerHeader}>
             <DrawerTitle className={styles.drawerTitle}>{postsAuthor ? `${memberName(postsAuthor)}的文章` : '成员文章'}</DrawerTitle>
-            <DrawerClose variant="icon" aria-label="关闭文章抽屉" />
+            <DrawerClose variant="icon" aria-label="关闭文章列表" />
           </DrawerHeader>
           {postsAuthor && <ScrollArea key={postsAuthor.userId} className={styles.postScroll}>
             <BlogPostList authorId={postsAuthor.userId} onRead={readPost} />

@@ -44,8 +44,8 @@ export function OrbitCommandPalette({ sidebarCollapsed, toggleSidebar }: OrbitCo
 
   const groups = getOrbitCommands(auth, recents, sidebarCollapsed, toggleSidebar);
   return (
-    <CommandPalette open={open} onOpenChange={setOpen} shortcut={false} label="工作台命令面板">
-      <CommandInput aria-label="搜索命令或文档" placeholder="搜索页面、最近文档或快捷动作…" />
+    <CommandPalette open={open} onOpenChange={setOpen} shortcut={false} label="快捷命令">
+      <CommandInput aria-label="搜索页面、最近文档或快捷动作" placeholder="搜索页面、最近文档或快捷动作…" />
       <CommandList>
         {groups.filter((group) => group.items.length > 0).map(({ label, items }) => (
           <CommandGroup key={label}>

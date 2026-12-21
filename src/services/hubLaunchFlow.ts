@@ -113,15 +113,15 @@ export async function launchHubApp(input: MiniAppLaunchInput, details: LaunchDet
       } else if (!sameTarget) {
         notifyToast({
           tone: 'warning',
-          title: `《${details.appName}》正在加载其他构建（v${activeTarget?.version ?? task?.version ?? ''}）`,
-          description: '受邀房间对应构建版本不同，请先等待当前加载完成或中止后再进房。',
+          title: `《${details.appName}》正在加载 v${activeTarget?.version ?? task?.version ?? ''}`,
+          description: '邀请对应的版本不同。请等当前版本加载完成，或中止加载后再加入房间。',
         });
       }
     } else if (!sameTarget) {
       notifyToast({
         tone: 'info',
         title: `《${details.appName}》正在加载 v${activeTarget?.version ?? task?.version ?? ''}`,
-        description: '请先等待当前版本加载完成或中止后，再切换启动其他版本。',
+        description: '请等加载完成，或中止加载后再切换版本。',
       });
     }
     if (task && task.status !== AppLaunchState.Cancelled) {
@@ -271,7 +271,6 @@ async function runLaunch(input: MiniAppLaunchInput, details: LaunchDetails, getH
         notifyToast({
           tone: 'success',
           title: `《${appName}》已加载完成`,
-          description: '点击立即进入游戏',
           action: {
             label: '立即进入',
             onClick: () => {
@@ -341,7 +340,6 @@ async function runLaunch(input: MiniAppLaunchInput, details: LaunchDetails, getH
       notifyToast({
         tone: 'success',
         title: `《${app.name || appName}》已加载完成`,
-        description: '已在后台启动就绪，点击立即进入',
         action: {
           label: '立即进入',
           onClick: () => {

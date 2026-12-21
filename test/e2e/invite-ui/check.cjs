@@ -75,7 +75,7 @@ app.whenReady().then(async () => {
   await js(`fixture.denied=''; fixture.remount()`);
   await expand();
   await js(`fixture.empty=true; btn('刷新列表').click()`);
-  await wait(`document.body.innerText.includes('暂无已创建的邀请码')`);
+  await wait(`document.body.innerText.includes('暂无邀请码')`);
   await js(`fixture.failCopy=false; fill(0,'切换账号'); document.querySelector('form').requestSubmit()`);
   await wait(`fixture.requests.length === 3`);
   await js(`fixture.unmount(); fixture.release()`);

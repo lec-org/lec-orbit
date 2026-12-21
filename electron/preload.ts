@@ -18,16 +18,10 @@ import type {
   DocBounds,
   DocEditRequestEvent,
   DocViewState,
-  FloatingAlertKind,
-  FloatingBallState,
-  FloatingCursorGaze,
-  FloatingHealthKind,
-  HealthReminderDueEvent,
   MfaVerifyInput,
   OrbitBridge,
   OrbitConfigPatch,
   PasswordSignInInput,
-  FloatingPunchAction,
   QuickPunchRequest,
   QuickPunchResultPayload,
   TrayPunchSummary,
@@ -196,11 +190,10 @@ const bridge: OrbitBridge = {
     reportQuickPunchResult: (payload: QuickPunchResultPayload) => {
       ipcRenderer.send('orbit:system:quickPunchResult', payload);
     },
-    onHealthReminderDue: (listener) => {
-      const wrapped = (_event: Electron.IpcRendererEvent, payload: HealthReminderDueEvent) =>
-        listener(payload);
-      ipcRenderer.on('orbit:system:healthReminderDue', wrapped);
-      return () => ipcRenderer.removeListener('orbit:system:healthReminderDue', wrapped);
+    onOpenInbox: (listener) => {
+      const wrapped = () => listener();
+      ipcRenderer.on('orbit:system:openInbox', wrapped);
+      return () => ipcRenderer.removeListener('orbit:system:openInbox', wrapped);
     },
   },
   approve: {
@@ -218,80 +211,24 @@ const bridge: OrbitBridge = {
     promptBiometric: (reason: string) => ipcRenderer.invoke('orbit:approve:promptBiometric', reason),
   },
   pet: {
-    getState: () => ipcRenderer.invoke('orbit:pet:getState'),
-    listPacks: () => ipcRenderer.invoke('orbit:pet:listPacks'),
-    importPack: () => ipcRenderer.invoke('orbit:pet:importPack'),
-    removePack: (packId) => ipcRenderer.invoke('orbit:pet:removePack', packId),
-    selectPack: (packId) => ipcRenderer.invoke('orbit:pet:selectPack', packId),
     pushMessage: (message) => ipcRenderer.invoke('orbit:pet:pushMessage', message),
-    notifyBubbleIdle: () => ipcRenderer.invoke('orbit:pet:notifyBubbleIdle'),
     notifyWalletChanged: () => ipcRenderer.invoke('orbit:pet:notifyWalletChanged'),
-    setIgnoreMouseEvents: (ignore) => ipcRenderer.invoke('orbit:pet:setIgnoreMouseEvents', ignore),
-    saveAnchorX: anchorX => ipcRenderer.invoke('orbit:pet:saveAnchorX', anchorX),
-    onCursor: listener => {
-      const wrapped = (_event: Electron.IpcRendererEvent, value: Parameters<typeof listener>[0]) => listener(value);
-      ipcRenderer.on('orbit:pet:cursor', wrapped);
-      return () => ipcRenderer.removeListener('orbit:pet:cursor', wrapped);
-    },
-    startDrag: (cursor) => ipcRenderer.invoke('orbit:pet:startDrag', cursor),
-    dragMove: (cursor) => ipcRenderer.invoke('orbit:pet:dragMove', cursor),
-    endDrag: () => ipcRenderer.invoke('orbit:pet:endDrag'),
-    openInbox: () => ipcRenderer.invoke('orbit:pet:openInbox'),
-    openSettings: () => ipcRenderer.invoke('orbit:pet:openSettings'),
-    openExternalUrl: (url) => ipcRenderer.invoke('orbit:pet:openExternalUrl', url),
-    onStateChanged: (listener) => {
-      const wrapped = (_event: Electron.IpcRendererEvent, value: Parameters<typeof listener>[0]) => listener(value);
-      ipcRenderer.on('orbit:pet:stateChanged', wrapped);
-      return () => ipcRenderer.removeListener('orbit:pet:stateChanged', wrapped);
-    },
-    onMessage: (listener) => {
-      const wrapped = (_event: Electron.IpcRendererEvent, value: Parameters<typeof listener>[0]) => listener(value);
-      ipcRenderer.on('orbit:pet:message', wrapped);
-      return () => ipcRenderer.removeListener('orbit:pet:message', wrapped);
-    },
     onWalletChanged: (listener) => {
       const wrapped = (_event: Electron.IpcRendererEvent) => listener();
       ipcRenderer.on('orbit:pet:walletChanged', wrapped);
       return () => ipcRenderer.removeListener('orbit:pet:walletChanged', wrapped);
     },
-    onNavigateMain: (listener) => {
-      const wrapped = (_event: Electron.IpcRendererEvent, value: Parameters<typeof listener>[0]) => listener(value);
-      ipcRenderer.on('orbit:pet:navigateMain', wrapped);
-      return () => ipcRenderer.removeListener('orbit:pet:navigateMain', wrapped);
-    },
-  },
-  floating: {
-    getState: () => ipcRenderer.invoke('orbit:floating:getState'),
-    setExpanded: (expanded: boolean) => ipcRenderer.invoke('orbit:floating:setExpanded', expanded),
-    setIgnoreMouseEvents: (ignore: boolean) =>
-      ipcRenderer.invoke('orbit:floating:setIgnoreMouseEvents', ignore),
-    startDrag: (point) => ipcRenderer.invoke('orbit:floating:startDrag', point),
-    dragMove: (point) => ipcRenderer.invoke('orbit:floating:dragMove', point),
-    endDrag: (commit = true, point, visualOffset) =>
-      ipcRenderer.invoke('orbit:floating:endDrag', { commit, point, visualOffset }),
-    setTucked: (tucked: boolean) => ipcRenderer.invoke('orbit:floating:setTucked', tucked),
-    moveTo: (x: number, y: number) => ipcRenderer.invoke('orbit:floating:moveTo', { x, y }),
-    snapToEdge: (visualOffset) => ipcRenderer.invoke('orbit:floating:snapToEdge', visualOffset),
-    submitPunch: (action: FloatingPunchAction) => ipcRenderer.invoke('orbit:floating:submitPunch', action),
-    openMain: () => ipcRenderer.invoke('orbit:floating:openMain'),
-    completeHealthAction: (kind: FloatingHealthKind) =>
-      ipcRenderer.invoke('orbit:floating:completeHealthAction', kind),
-    dismissAlert: (kind: FloatingAlertKind) =>
-      ipcRenderer.invoke('orbit:floating:dismissAlert', kind),
-    onStateChanged: (listener) => {
-      const wrapped = (_event: Electron.IpcRendererEvent, state: FloatingBallState) =>
-        listener(state);
-      ipcRenderer.on('orbit:floating:stateChanged', wrapped);
-      return () => ipcRenderer.removeListener('orbit:floating:stateChanged', wrapped);
-    },
-    onCursorGaze: (listener) => {
-      const wrapped = (_event: Electron.IpcRendererEvent, delta: FloatingCursorGaze) =>
-        listener(delta);
-      ipcRenderer.on('orbit:floating:cursorGaze', wrapped);
-      return () => ipcRenderer.removeListener('orbit:floating:cursorGaze', wrapped);
-    },
   },
   hub: {
+    onManageOverlay: listener => {
+      const wrapped = (_: Electron.IpcRendererEvent, section: 'pet' | 'reminders') => listener(section);
+      ipcRenderer.on('orbit:hub:manageOverlay', wrapped);
+      ipcRenderer.send('orbit:hub:manageOverlayReady', true);
+      return () => {
+        ipcRenderer.removeListener('orbit:hub:manageOverlay', wrapped);
+        ipcRenderer.send('orbit:hub:manageOverlayReady', false);
+      };
+    },
     listBuiltins: () => ipcRenderer.invoke('orbit:hub:listBuiltins'),
     listInstalled: () => ipcRenderer.invoke('orbit:hub:listInstalled'),
     getRuntimeSnapshot: () => ipcRenderer.invoke('orbit:hub:getRuntimeSnapshot'),

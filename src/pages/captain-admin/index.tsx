@@ -25,7 +25,6 @@ import {
   KeyRound,
   Mail,
   Rocket,
-  ShieldCheck,
   Users,
   Wifi,
 } from 'lucide-react';
@@ -53,8 +52,8 @@ interface AdminModuleEntry {
   id: CaptainAdminSection;
   title: string;
   navLabel: string;
-  subtitle: string;
   description: string;
+  panelNote?: string;
   accent: string;
   icon: ReactNode;
   navIcon: ReactNode;
@@ -113,39 +112,20 @@ export function CaptainAdminPage(): JSX.Element {
     return <div className={styles.page}><Empty title="暂无管理权限" /></div>;
   }
 
-  const resolveBadgeTone = () => {
-    if (mailStatus) {
-      if (mailStatus.provider === 'dry-run') {
-        return 'warning';
-      }
-      return 'success';
-    }
-    return 'brand';
-  };
-  const resolveBadgeText = () => {
-    if (mailStatus) {
-      if (mailStatus.provider === 'dry-run') {
-        return '预演模式';
-      }
-      return '已连通';
-    }
-    return '新上线';
-  };
+  const isDryRun = mailStatus?.provider === 'dry-run';
   const mailModule: AdminModuleEntry = {
     id: CaptainPanelKey.Mail,
     title: '招新发信与邮件中心',
     navLabel: '招新发信',
-    subtitle: '阿里云 DirectMail · 模板预览 · 批量队列',
-    description:
-      '向新生发送正式 Offer 函、笔面试通知与阶段结果；支持表格粘贴批量入队、幂等防重发、实时预览与死信重投。',
+    description: '预览并批量发送录取函、笔面试通知和阶段结果，查看投递记录。',
     accent: 'var(--lg-brand)',
     icon: <Mail size={20} />,
     navIcon: <Mail size={16} />,
-    badgeText: resolveBadgeText(),
-    badgeTone: resolveBadgeTone(),
+    badgeText: isDryRun ? '预演模式' : mailStatus?.configured ? '正式发信' : undefined,
+    badgeTone: isDryRun ? 'warning' : 'success',
     metaText: mailStatus
-      ? `24h 已发 ${mailStatus.sentLast24Hours} 封 · 排队 ${mailStatus.counts.pending} · 死信 ${mailStatus.counts.dead}`
-      : '支持 Offer / 面试 / 结果 / 通知 4 套官方模板',
+      ? `近 24 小时已发 ${mailStatus.sentLast24Hours} 封 · 排队中 ${mailStatus.counts.pending} 封 · 已停止重试 ${mailStatus.counts.dead} 封`
+      : undefined,
   };
 
   const allModules: AdminModuleEntry[] = [
@@ -153,8 +133,7 @@ export function CaptainAdminPage(): JSX.Element {
       id: CaptainPanelKey.Attendance,
       title: '考勤与调时',
       navLabel: '考勤与调时',
-      subtitle: '调时流水 · 打卡记录 · CSV',
-      description: '调整本周打卡时长，核查成员记录并导出考勤数据。',
+      description: '调整本周打卡时长，核查打卡记录，导出考勤数据（CSV）。',
       accent: 'var(--lg-brand)',
       icon: <Clock3 size={20} />,
       navIcon: <Clock3 size={16} />,
@@ -163,7 +142,6 @@ export function CaptainAdminPage(): JSX.Element {
       id: CaptainPanelKey.WeeklyReports,
       title: '周报审阅',
       navLabel: '周报审阅',
-      subtitle: '周次 · 提交状态 · 调时明细',
       description: '查看全员周报提交情况、日报篇数和调时明细。',
       accent: 'var(--lg-success)',
       icon: <ClipboardList size={20} />,
@@ -173,8 +151,7 @@ export function CaptainAdminPage(): JSX.Element {
       id: CaptainPanelKey.Members,
       title: '成员与准入',
       navLabel: '成员与准入',
-      subtitle: '正式成员 · 学号准入名单',
-      description: '管理成员资料、角色与状态，维护按学号登记的准入名单。',
+      description: '管理成员资料、角色和状态，按学号维护准入名单。',
       accent: 'var(--lg-brand)',
       icon: <Users size={20} />,
       navIcon: <Users size={16} />,
@@ -183,8 +160,8 @@ export function CaptainAdminPage(): JSX.Element {
       id: CaptainPanelKey.Events,
       title: '团队活动',
       navLabel: '团队活动',
-      subtitle: '活动时间 · 状态管理',
       description: '新建和编辑团队活动，同步到工作室动态。',
+      panelNote: '活动会同步到工作室动态。',
       accent: 'var(--lg-warning)',
       icon: <CalendarDays size={20} />,
       navIcon: <CalendarDays size={16} />,
@@ -193,36 +170,27 @@ export function CaptainAdminPage(): JSX.Element {
       id: CaptainPanelKey.Wifi,
       title: '网络策略',
       navLabel: '网络策略',
-      subtitle: '打卡白名单 · IP 策略 · Wi-Fi 指纹',
-      description: '管理异地打卡测试白名单，配置 IP 和 Wi-Fi 检查规则，诊断当前网络。',
+      description: '管理异地打卡测试白名单，设置 IP 和 Wi-Fi 指纹规则，诊断当前网络。',
       accent: 'var(--lg-brand)',
       icon: <Wifi size={20} />,
       navIcon: <Wifi size={16} />,
-      badgeText: '考勤风控',
-      badgeTone: 'brand',
-      metaText: '多点采样合并 · 自动过滤手机热点',
     },
     {
       id: CaptainPanelKey.Duty,
       title: '值日排班管理',
       navLabel: '值日排班',
-      subtitle: '每周轮换小组 · 乐观锁防冲突',
-      description:
-        '配置工作室每周值日生分组与轮换顺序，自动按周一循环生效并同步到全员桌面工作台。',
+      description: '设置值日小组和轮换顺序，每周一自动换组。',
+      panelNote: '排班会同步到所有成员的工作台。',
       accent: 'var(--lg-brand)',
       icon: <CalendarClock size={20} />,
       navIcon: <CalendarClock size={16} />,
-      badgeText: '可编辑',
-      badgeTone: 'success',
-      metaText: '按行分组 · 支持多设备并发版本核对',
     },
     mailModule,
     {
       id: CaptainPanelKey.Reports,
       title: '反馈处理',
       navLabel: '反馈处理',
-      subtitle: '反馈分页 · 图片附件 · 处理结果',
-      description: '查阅成员提交的问题并记录处理结果。',
+      description: '查看成员反馈和图片附件，记录处理结果。',
       accent: 'var(--orbit-accent)',
       icon: <MessageSquare size={20} />,
       navIcon: <MessageSquare size={16} />,
@@ -231,8 +199,7 @@ export function CaptainAdminPage(): JSX.Element {
       id: CaptainPanelKey.Ledger,
       title: '队内账本',
       navLabel: '队内账本',
-      subtitle: '明细 · 收支趋势 · CSV',
-      description: '登记团队收支、管理凭证和冲正流水。',
+      description: '登记收支、管理凭证、冲正流水，查看收支趋势或导出明细（CSV）。',
       accent: 'var(--orbit-accent)',
       icon: <Receipt size={20} />,
       navIcon: <Receipt size={16} />,
@@ -241,8 +208,7 @@ export function CaptainAdminPage(): JSX.Element {
       id: CaptainPanelKey.Economy,
       title: '乐币管理',
       navLabel: '乐币管理',
-      subtitle: '应用凭证 · 争议订单 · 活动发奖',
-      description: '管理工坊经济权限、处理争议订单和发放乐币。',
+      description: '管理工坊应用的乐币权限和凭证，处理争议订单，发放活动奖励。',
       accent: 'var(--orbit-accent)',
       icon: <Coins size={20} />,
       navIcon: <Coins size={16} />,
@@ -257,7 +223,7 @@ export function CaptainAdminPage(): JSX.Element {
       id: 'announcements',
       permission: OrbitPermission.AnnouncementManage,
       title: '团队公告发布与回执',
-      desc: '前往通知中心发布置顶公告、查看未读成员与一键提醒',
+      desc: '置顶公告，提醒未读者',
       icon: <Bell size={16} />,
       inAppTab: OrbitNavKey.Inbox,
     },
@@ -265,7 +231,7 @@ export function CaptainAdminPage(): JSX.Element {
       id: 'hub-review',
       permission: OrbitPermission.MiniappReview,
       title: '工坊应用审核队列',
-      desc: '审核成员提交的小程序与小游戏构建包及云函数源码',
+      desc: '审核应用包和云函数源码',
       icon: <Gamepad2 size={16} />,
       inAppTab: OrbitNavKey.Hub,
     },
@@ -273,7 +239,7 @@ export function CaptainAdminPage(): JSX.Element {
       id: 'sso-admin',
       permission: OrbitPermission.PunchMemberManage,
       title: 'LecSSO 身份控制台',
-      desc: '管理工作室成员、招新转正与角色分配',
+      desc: '办理转正，分配角色',
       icon: <KeyRound size={16} />,
       externalUrl: 'https://sso-admin.lecspace.top',
     },
@@ -281,7 +247,7 @@ export function CaptainAdminPage(): JSX.Element {
       id: 'devtron',
       permission: OrbitPermission.CapsulePublish,
       title: 'Devtron 发布平台',
-      desc: '查看校园 K3s 构建流水线、健康检查与版本回滚',
+      desc: '构建、健康检查与回滚',
       icon: <Rocket size={16} />,
       externalUrl: 'https://devtron.lecspace.top/dashboard/',
     },
@@ -362,11 +328,8 @@ export function CaptainAdminPage(): JSX.Element {
             <header className={styles.subContentHeader}>
               <div>
                 <h1 className={styles.subContentTitle}>{activeMeta.title}</h1>
-                <p className={styles.subContentDesc}>{activeMeta.description}</p>
+                {activeMeta.panelNote && <p className={styles.subContentDesc}>{activeMeta.panelNote}</p>}
               </div>
-              <Tag tone="warning" icon={<ShieldCheck size={13} />}>
-                管理中心
-              </Tag>
             </header>
           )}
 
@@ -393,23 +356,12 @@ export function CaptainAdminPage(): JSX.Element {
   return (
     <div className={styles.page}>
       <header className={styles.header}>
-        <div>
-          <div className={styles.headingRow}>
-            <h1 className={styles.heading}>管理中心</h1>
-            <Tag tone="warning" icon={<ShieldCheck size={13} />}>
-              已授权
-            </Tag>
-          </div>
-          <p className={styles.subheading}>
-            选择要管理的工作区。
-          </p>
-        </div>
+        <h1 className={styles.heading}>管理中心</h1>
       </header>
 
       <section className={styles.section} aria-label="核心管理模块">
         <div className={styles.sectionHead}>
-          <h2 className={styles.sectionTitle}>内置管理工作区</h2>
-          <span className={styles.sectionCaption}>点击卡片展开对应二级导航</span>
+          <h2 className={styles.sectionTitle}>管理功能</h2>
         </div>
 
         <div className={styles.hubGrid}>
@@ -437,7 +389,6 @@ export function CaptainAdminPage(): JSX.Element {
                       <Tag tone={item.badgeTone ?? 'brand'}>{item.badgeText}</Tag>
                     )}
                   </div>
-                  <span className={styles.hubCardSub}>{item.subtitle}</span>
                 </div>
                 <ArrowUpRight size={16} className={styles.hubArrow} aria-hidden="true" />
               </div>
@@ -452,8 +403,7 @@ export function CaptainAdminPage(): JSX.Element {
 
       {shortcuts.length > 0 && <section className={styles.section} aria-label="其他管理入口">
         <div className={styles.sectionHead}>
-          <h2 className={styles.sectionTitle}>其他管理快捷入口</h2>
-          <span className={styles.sectionCaption}>快速跳转应用内模块或外部控制台</span>
+          <h2 className={styles.sectionTitle}>快捷入口</h2>
         </div>
 
         <div className={styles.shortcutGrid}>

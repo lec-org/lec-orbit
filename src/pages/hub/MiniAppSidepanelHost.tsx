@@ -225,9 +225,9 @@ export function MiniAppSidepanelHost({ app }: Props): JSX.Element {
       return app.error;
     }
     if (app.overlayHidden) {
-      return '右侧小程序已临时避让当前弹窗';
+      return '应用已暂时隐藏';
     }
-    return '工坊容器仅在 Electron 桌面运行时渲染';
+    return '请在 Orbit 桌面端打开作品';
   };
   return (
     <aside

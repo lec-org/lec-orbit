@@ -154,7 +154,7 @@ export function CardConversionForm({
 
       <dl className={styles.conversionSummary}>
         <div>
-          <dt>成功产物</dt>
+          <dt>成功后获得</dt>
           <dd><span className={`${styles.rarityChip} ${styles[`rarityChip${rule.outputRarity}`]}`}>{rule.outputRarity}</span> 随机 {fuse ? 1 : 2} 张</dd>
         </div>
         <div>
@@ -173,10 +173,10 @@ export function CardConversionForm({
 
       <p className={styles.conversionNote}>
         {fuse ? '失败时随机保留一张材料，消耗另一张。' : '失败时保留原卡。'}
-        {selectedCost > 0 ? '完成判定后，无论成功或失败都会扣除所选档位加成费用。' : '本次免费。'}
+        {selectedCost > 0 ? '判定结束后，无论成败，都会扣除所选档位的加成费用。' : '本次免费。'}
       </p>
       {insufficientBalance && (
-        <Callout tone="info">可用乐币 {balance}，{TIER_LABELS[activeOption.tier]}加成需要 {selectedCost} 乐币。</Callout>
+        <Callout tone="info">{TIER_LABELS[activeOption.tier]}加成需要 {selectedCost} 乐币，当前可用 {balance} 乐币。</Callout>
       )}
       {starved && <Callout tone="info">兵粮寸断期间无法融卡或拆卡。</Callout>}
       {error && <Callout tone="danger">{error}</Callout>}
@@ -252,12 +252,12 @@ export function BatchFuseForm({
             {materials.map((card) => <li key={card.id}>{card.name} ×{card.quantity}</li>)}
           </ul>
         </div>
-        <p className={styles.conversionNote}>优先投入持有量最多的卡牌。每组失败时随机返还一张材料，消耗另一张。</p>
+        <p className={styles.conversionNote}>优先使用背包里数量最多的卡牌。每组融卡失败时，随机返还一张材料，消耗另一张。</p>
         <dl className={styles.conversionSummary}>
           <div><dt>单组成功率</dt><dd>{activeOption.rate}%</dd></div>
           <div>
             <dt>预计产出</dt>
-            <dd>随机 {selected.rule.outputRarity} {count === 1 ? '1' : `1～${count}`} 张（至少一组成功时）</dd>
+            <dd>至少一组成功时，随机获得 {count === 1 ? '1' : `1～${count}`} 张 {selected.rule.outputRarity} 卡牌</dd>
           </div>
           <div><dt>总费用</dt><dd>{totalCost} 乐币</dd></div>
         </dl>
@@ -341,15 +341,15 @@ export function CardConversionPending({
   return (
     <div className={styles.conversionForm}>
       <Callout tone="info">
-        {label}待确认。关闭面板、刷新页面或重启应用后仍会保留。请先确认这笔操作，再发起新的融卡、拆卡或批量融卡。
+        本次{label}的结果尚未确认。关闭面板、刷新页面或重启应用后，记录仍会保留。请先确认结果，再融卡、拆卡或批量融卡。
         {missing && (expired
-          ? ' 已超过 24 小时的重试期限。仍可查询原回执，或放弃待确认记录。'
+          ? ' 已超过 24 小时，不能再重试。你仍可查询原回执或放弃待确认记录。'
           : ' 暂无回执，可以使用原编号重试结算。')}
       </Callout>
       {error && <Callout tone="danger">{error}</Callout>}
       <OrbitAlertDialog open={missing && confirmAbandon} onOpenChange={setConfirmAbandon}
-        title="放弃待确认记录" description="原请求若已进入结算仍可能扣卡或扣费。放弃后，本机将无法再按原编号找回回执。"
-        confirmLabel="确认放弃待确认记录" onConfirm={onAbandon} />
+        title="放弃待确认记录" description="如果这笔操作已开始结算，仍可能扣卡或扣费。放弃后，本机将无法再用原编号找回回执。"
+        confirmLabel="确认放弃记录" onConfirm={onAbandon} />
         <div className={styles.conversionRecoveryActions}>
           <Button variant="default" size="sm" aria-busy={busy} disabled={busy} onClick={onCheck}>查询结果</Button>
           {missing && (
