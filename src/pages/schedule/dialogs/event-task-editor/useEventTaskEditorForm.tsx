@@ -1,10 +1,10 @@
 import { isStudioCaptain } from '@shared/permissions';
-import { CalendarItemKind, CalendarSubscriptionSource } from '../../shared/business-enums';
+import { CalendarItemKind, CalendarSubscriptionSource } from '../../../../shared/business-enums';
 import { CalendarEventSource } from '@shared/business-enums';
-import { CalendarRecurrenceType, AttendeeReply, BusyBlockKind } from '../../shared/calendar-enums';
-import { MeetingSettingsFields, meetingFormValues } from './MeetingSettingsFields';
+import { CalendarRecurrenceType, AttendeeReply, BusyBlockKind } from '../../../../shared/calendar-enums';
+import { MeetingSettingsFields, meetingFormValues } from '../../MeetingSettingsFields';
 import { Field, FieldLabel } from '@lec-space/ui/field';
-import { useScheduleConfirmation } from './useScheduleConfirmation';
+import { useScheduleConfirmation } from '../../useScheduleConfirmation';
 /**
  * 统一日历业务弹窗集合：
  * 1. EventTaskEditorDialog（创建 / 编辑日程或待办任务，支持顶部一键切换类型）
@@ -73,11 +73,11 @@ import {
   findCommonFreeSlots,
   hasConflictInRange,
   parseHmToMinutes,
-} from './AttendeeTimelinePanel';
-import styles from './Schedule.module.css';
-import { REMINDER_OPTIONS, validateStudioMeetingSettings, buildStudioMeetingSettingsPayload } from './calendarMeetingSettings';
-import type { EventTaskEditorDialogProps } from './calendarDialogsShared';
-export type { ItemEditorDraft, EditorCurrentUser } from './calendarDialogsShared';
+} from '../../AttendeeTimelinePanel';
+import styles from '../../Schedule.module.css';
+import { REMINDER_OPTIONS, validateStudioMeetingSettings, buildStudioMeetingSettingsPayload } from '../../calendarMeetingSettings';
+import type { EventTaskEditorDialogProps } from '../../calendarDialogsShared';
+export type { ItemEditorDraft, EditorCurrentUser } from '../../calendarDialogsShared';
 
 export function useEventTaskEditorDialogPart1({
   open,

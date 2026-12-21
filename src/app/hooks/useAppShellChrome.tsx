@@ -1,7 +1,7 @@
 import { canAccessAdminWorkspace, orbitRoleLabel } from '@shared/permissions';
-import { DesktopUpdateStage, PunchReceiptState } from '../shared/business-enums';
-import { AttendeeReply } from '../shared/calendar-enums';
-import { OrbitNavKey, WorkspaceDisplayMode } from '../shared/business-enums';
+import { DesktopUpdateStage, PunchReceiptState } from '../../shared/business-enums';
+import { AttendeeReply } from '../../shared/calendar-enums';
+import { OrbitNavKey, WorkspaceDisplayMode } from '../../shared/business-enums';
 /** Orbit 桌面主壳：左上角头像信息卡、精简侧栏导航、卡牌工坊、内嵌文档与悬浮球/授权子窗路由。 */
 import {
   Fragment,
@@ -69,11 +69,11 @@ import { StudioHubWorkspace } from '@/pages/punch-studio/StudioHubWorkspace';
 import { PunchTodayPage } from '@/pages/punch-today';
 import { SchedulePage } from '@/pages/schedule';
 import { SettingsPage } from '@/pages/settings';
-import styles from './App.module.css';
+import styles from '../App.module.css';
 
-import { useAppPart1 } from './AppAppPart1';
-import { SIDEBAR_MIN_EXPANDED_WIDTH, SIDEBAR_MAX_EXPANDED_WIDTH, SIDEBAR_COLLAPSE_ENTER_X, SIDEBAR_COLLAPSE_EXIT_X, clampSidebarExpandedWidth, saveSidebarPrefs } from './appShared';
-import type { NavItem, SidebarPrefs } from './appShared';
+import { useAppPart1 } from './useAppLifecycle';
+import { SIDEBAR_MIN_EXPANDED_WIDTH, SIDEBAR_MAX_EXPANDED_WIDTH, SIDEBAR_COLLAPSE_ENTER_X, SIDEBAR_COLLAPSE_EXIT_X, clampSidebarExpandedWidth, saveSidebarPrefs } from '../appShared';
+import type { NavItem, SidebarPrefs } from '../appShared';
 
 export function useAppPart2(prev: ReturnType<typeof useAppPart1>) {
   const { approveMatch, approveChallengeId, miniAppWinMatch, standaloneMiniAppId, isAuxiliaryWindow, ready, activeTab, config, auth, canAccessAdmin, authEpoch, attendance, weeklyStats, notifications, orbitNotifications, orbitAnnouncements, loginModalOpen, updateInfo, updateBannerDismissed, hubRuntime, docCanCoverTooltip, blogCanCoverTooltip, bootstrap, setActiveTab, setCaptainAdminSection, setAuthState, retryAuthRestore, signOut, setDocState, setHubRuntime, setBlogState, setUpdateInfo, dismissUpdateBanner, setLoginModalOpen, toggleCheckInOut, applyOrbitWsEvent, syncStaleData, sendAttendanceHeartbeat, isCheckedIn, updateConfig, profileMenuOpen, setProfileMenuOpen, sidebarPrefs, setSidebarPrefs, sidebarResizing, setSidebarResizing, shellRef, sidebarPrefsRef, dockBaseSize, dockMagnification, collapsedSidebarWidth, sidebarCollapsed, sidebarWidth, updateDialogOpen, setUpdateDialogOpen, whatsNewState, setWhatsNewState, notifiedVersionRef, whatsNewCheckedRef, systemDark, setSystemDark } = prev;

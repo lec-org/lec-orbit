@@ -74,12 +74,12 @@ import { notifyToast } from '@/services/orbitToast';
 import { useOrbitStore } from '@/stores/useOrbitStore';
 import { useScheduleStore } from '@/stores/useScheduleStore';
 import { useCalendarStore } from '@/stores/useCalendarStore';
-import { HomeWidgetContent, type HomeWidgetRenderContext } from './HomeWidgetCards';
-import { HomeWidgetDrawer } from './HomeWidgetDrawer';
-import styles from './PunchToday.module.css';
+import { HomeWidgetContent, type HomeWidgetRenderContext } from '../HomeWidgetCards';
+import { HomeWidgetDrawer } from '../HomeWidgetDrawer';
+import styles from '../PunchToday.module.css';
 
-import { usePunchTodayPagePart1 } from './indexPunchTodayPagePart1';
-import type { DragInteraction } from './punchTodayShared';
+import { usePunchTodayPagePart1 } from './usePunchTodayState';
+import type { DragInteraction } from '../punchTodayShared';
 
 export function usePunchTodayPagePart2(prev: ReturnType<typeof usePunchTodayPagePart1>) {
   const { auth, config, attendance, networkStatus, teamActive, frenzyActive, weeklyStats, cardGame, points, teamRanking, myTitles, toggleCheckInOut, refreshNetworkStatus, openTitleCabinet, updateConfig, setLoginModalOpen, setActiveTab, scheduleLoaded, scheduleLoading, scheduleLoadError, scheduleDetail, loadScheduleAll, calendarLoaded, calendarLoading, calendarLoadError, calendarEvents, studioEvents, calendarTasks, loadCalendarSnapshot, toggleCalendarTask, resolvedTheme, storageKey, storedLayout, setStoredLayout, editMode, setEditMode, drawerOpen, setDrawerOpen, editSnapshotRef, undoRevision, resetUndo, recordUndo, undo, handleCloseDrawer, boardRef, gridMetrics, setGridMetrics, commitLayout, handleEnterEditMode, handleCancelEditMode, handleFinishEditMode, schedulePreloadKeyRef, calendarPreloadKeyRef, calendarPreloadKey, handleRetrySchedule, handleRetryCalendar, editModeRef, resolvedLayout, dragState, setDragState, dragStateRef, nowMs, setNowMs, schedule, dutyMessage, setDuty, duty, busy, setBusy, punchPending, recheckingEnv, setRecheckingEnv, selectedMember, setSelectedMember, profileSeed, setProfileSeed, memberOpen, setMemberOpen, memberAnchor, setMemberAnchor, clockMs, summary, liveSessionSeconds, todayTotalSeconds, weekTargetSeconds, weekTotalSeconds, weekPercent, subject, handleRecheckEnvironment, handleTogglePunch, openMemberDetail, isDragging, gridMetricsRef, commitLayoutRef } = prev;

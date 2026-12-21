@@ -27,12 +27,12 @@ import { MemberCombobox, type MemberComboboxOption } from '@/components/MemberCo
 import { notifyToast } from '@/services/orbitToast';
 import { punchApi } from '@/services/punchApi';
 import { useOrbitStore } from '@/stores/useOrbitStore';
-import { CardActivityList } from './CardActivityList';
-import { BatchFuseForm, CardConversionForm, CardConversionPending } from './CardConversionForm';
-import { getCardConversionScope, useCardConversion } from './useCardConversion';
-import styles from './PunchCards.module.css';
-import { RARITY_ORDER, CardArtwork } from './punchCardsShared';
-import type { CardsTab, RarityFilter } from './punchCardsShared';
+import { CardActivityList } from '../CardActivityList';
+import { BatchFuseForm, CardConversionForm, CardConversionPending } from '../CardConversionForm';
+import { getCardConversionScope, useCardConversion } from '../useCardConversion';
+import styles from '../PunchCards.module.css';
+import { RARITY_ORDER, CardArtwork } from '../punchCardsShared';
+import type { CardsTab, RarityFilter } from '../punchCardsShared';
 
 export function usePunchCardsPagePart1() {
   const auth = useOrbitStore((s) => s.auth);

@@ -122,7 +122,7 @@ describe('PR #27 评审修复回归测试', () => {
   });
 
   it('首页自由看板拖拽配对伴随栏避让、闭包释放指针捕获且在岗浮层滚动自动关闭', () => {
-    const punchToday = ['index.tsx', 'indexPunchTodayPagePart1.tsx', 'indexPunchTodayPagePart2.tsx']
+    const punchToday = ['index.tsx', 'hooks/usePunchTodayState.tsx', 'hooks/usePunchTodayLayout.tsx']
       .map((name) => readFileSync(resolve(rootDir, 'src/pages/punch-today', name), 'utf8')).join('\n');
     expect(punchToday).toContain('useOrbitOverlay(isDragging)');
     expect(punchToday).toContain('const capturedPointerId = dragStateRef.current?.pointerId ?? null;');

@@ -88,8 +88,8 @@ export function InboxPage(): JSX.Element {
   return <InboxContent key={scope} />;
 }
 
-import { useInboxContentPart1 } from './indexInboxContentPart1';
-import { useInboxContentPart2 } from './indexInboxContentPart2';
+import { useInboxContentPart1 } from './hooks/useInboxActions';
+import { useInboxContentPart2 } from './hooks/useInboxView';
 import { resolveSourceVisual, BotMetadata, sourceTagLabel } from './inboxShared';
 
 function InboxContent(): JSX.Element {

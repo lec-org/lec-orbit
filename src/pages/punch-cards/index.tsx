@@ -33,7 +33,7 @@ import { BatchFuseForm, CardConversionForm, CardConversionPending } from './Card
 import { getCardConversionScope, useCardConversion } from './useCardConversion';
 import styles from './PunchCards.module.css';
 
-import { usePunchCardsPagePart1 } from './indexPunchCardsPagePart1';
+import { usePunchCardsPagePart1 } from './hooks/usePunchCardsController';
 import { RARITY_LABEL, handleMemberKeys, CardArtwork } from './punchCardsShared';
 import type { CardsTab, RarityFilter } from './punchCardsShared';
 

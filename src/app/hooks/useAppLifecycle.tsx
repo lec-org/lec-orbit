@@ -1,7 +1,7 @@
 import { canAccessAdminWorkspace, orbitRoleLabel } from '@shared/permissions';
-import { DesktopUpdateStage, PunchReceiptState } from '../shared/business-enums';
-import { AttendeeReply } from '../shared/calendar-enums';
-import { OrbitNavKey, WorkspaceDisplayMode } from '../shared/business-enums';
+import { DesktopUpdateStage, PunchReceiptState } from '../../shared/business-enums';
+import { AttendeeReply } from '../../shared/calendar-enums';
+import { OrbitNavKey, WorkspaceDisplayMode } from '../../shared/business-enums';
 /** Orbit 桌面主壳：左上角头像信息卡、精简侧栏导航、卡牌工坊、内嵌文档与悬浮球/授权子窗路由。 */
 import {
   Fragment,
@@ -69,9 +69,9 @@ import { StudioHubWorkspace } from '@/pages/punch-studio/StudioHubWorkspace';
 import { PunchTodayPage } from '@/pages/punch-today';
 import { SchedulePage } from '@/pages/schedule';
 import { SettingsPage } from '@/pages/settings';
-import styles from './App.module.css';
-import { readInitialSidebarPrefs } from './appShared';
-import type { SidebarPrefs } from './appShared';
+import styles from '../App.module.css';
+import { readInitialSidebarPrefs } from '../appShared';
+import type { SidebarPrefs } from '../appShared';
 
 export function useAppPart1() {
   const approveMatch = window.location.hash.match(/^#approve\/([^/?#]+)/);

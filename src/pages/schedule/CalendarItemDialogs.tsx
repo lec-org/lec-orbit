@@ -78,10 +78,10 @@ import styles from './Schedule.module.css';
 import { REMINDER_OPTIONS, validateStudioMeetingSettings, buildStudioMeetingSettingsPayload } from './calendarMeetingSettings';
 export { validateStudioMeetingSettings, buildStudioMeetingSettingsPayload } from './calendarMeetingSettings';
 
-import { useEventTaskEditorDialogPart1 } from './CalendarItemDialogsEventTaskEditorDialogPart1';
-import { useEventTaskEditorDialogPart2 } from './CalendarItemDialogsEventTaskEditorDialogPart2';
-import { useEventTaskEditorDialogPart3 } from './CalendarItemDialogsEventTaskEditorDialogPart3';
-import { useEventTaskEditorDialogPart4 } from './CalendarItemDialogsEventTaskEditorDialogPart4';
+import { useEventTaskEditorDialogPart1 } from './dialogs/event-task-editor/useEventTaskEditorForm';
+import { useEventTaskEditorDialogPart2 } from './dialogs/event-task-editor/useEventTaskEditorSubmit';
+import { useEventTaskEditorDialogPart3 } from './dialogs/event-task-editor/EventTaskEditorForm';
+import { useEventTaskEditorDialogPart4 } from './dialogs/event-task-editor/EventTaskEditorFooter';
 import type { EventTaskEditorDialogProps } from './calendarDialogsShared';
 export type { ItemEditorDraft, EditorCurrentUser } from './calendarDialogsShared';
 

@@ -51,7 +51,7 @@ import { punchApi } from '@/services/punchApi';
 import { useOrbitStore } from '@/stores/useOrbitStore';
 import styles from './PunchGrowth.module.css';
 
-import { GrowthDrawerPanel, Status, type GrowthDrawerKind } from './GrowthDrawerParts';
+import { GrowthDrawerPanel, Status, type GrowthDrawerKind } from './GrowthDrawerPanel';
 
 const fetchHistory = () => punchApi.fetchMyWeeklyHistory(12);
 const todayIso = () => punchDay(new Date().toISOString());

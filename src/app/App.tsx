@@ -71,8 +71,8 @@ import { SchedulePage } from '@/pages/schedule';
 import { SettingsPage } from '@/pages/settings';
 import styles from './App.module.css';
 
-import { useAppPart1 } from './AppAppPart1';
-import { useAppPart2 } from './AppAppPart2';
+import { useAppPart1 } from './hooks/useAppLifecycle';
+import { useAppPart2 } from './hooks/useAppShellChrome';
 import { CaptainAdminPage, OrbitDock } from './appShared';
 
 export function App(): JSX.Element {

@@ -1,10 +1,10 @@
-import { CalendarItemKind } from '../../shared/business-enums';
-import { AttendeeReply } from '../../shared/calendar-enums';
-import { CalendarEventSource, CalendarViewKey } from '../../shared/business-enums';
+import { CalendarItemKind } from '../../../shared/business-enums';
+import { AttendeeReply } from '../../../shared/calendar-enums';
+import { CalendarEventSource, CalendarViewKey } from '../../../shared/business-enums';
 import { hasOrbitPermission, OrbitPermission } from '@shared/permissions';
-import { MeetingOccurrenceCard } from './MeetingOccurrenceCard';
+import { MeetingOccurrenceCard } from '../MeetingOccurrenceCard';
 import { Card } from '@lec-space/ui/plain-card';
-import { useScheduleConfirmation } from './useScheduleConfirmation';
+import { useScheduleConfirmation } from '../useScheduleConfirmation';
 import { GlassDropdownMenuContent, GlassDropdownMenuItem, GlassDropdownMenuTrigger } from '@lec-space/ui/dropdown-menu';
 import { GlassPopoverContent, GlassPopoverTrigger } from '@lec-space/ui/popover';
 import { OrbitGlassDropdownMenu, OrbitGlassPopover } from '@/components/ui';
@@ -22,7 +22,7 @@ import { useEffect, useMemo, useState, type JSX } from 'react';
 import { Button, CloseButton } from '@lec-space/ui/plain-button';
 import { OrbitModalDialog } from '@/components/ui';
 import { Empty } from '@lec-space/ui/empty';
-import { calendarDates, OrbitScheduleCalendar, type ScheduleCalendarView, type ScheduleEvent, type ScheduleSlotSelection } from './OrbitScheduleCalendar';
+import { calendarDates, OrbitScheduleCalendar, type ScheduleCalendarView, type ScheduleEvent, type ScheduleSlotSelection } from '../OrbitScheduleCalendar';
 import { GlassButtonGroup, GlassButtonGroupItem } from '@lec-space/ui/button-group';
 import { GlassTabs } from '@lec-space/ui/tabs';
 import { Slider } from '@lec-space/ui/plain-slider';
@@ -83,18 +83,18 @@ import {
   EventTaskEditorDialog,
   type CategoryEditorDraft,
   type ItemEditorDraft,
-} from './CalendarItemDialogs';
-import { CourseEditorDialog } from './CourseEditorDialog';
+} from '../CalendarItemDialogs';
+import { CourseEditorDialog } from '../CourseEditorDialog';
 import {
   CourseListDialog,
   ScheduleListDialog,
   ScheduleSettingsDialog,
   ShareScheduleDialog,
   TimetableEditorDialog,
-} from './ScheduleManageDialogs';
-import { ScheduleRightRail } from './ScheduleRightRail';
-import { SwpuImportDialog } from './SwpuImportDialog';
-import styles from './Schedule.module.css';
+} from '../ScheduleManageDialogs';
+import { ScheduleRightRail } from '../ScheduleRightRail';
+import { SwpuImportDialog } from '../SwpuImportDialog';
+import styles from '../Schedule.module.css';
 
 export function useSchedulePagePart1() {
   const { confirm, dialog } = useScheduleConfirmation();

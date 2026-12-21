@@ -96,10 +96,10 @@ import { ScheduleRightRail } from './ScheduleRightRail';
 import { SwpuImportDialog } from './SwpuImportDialog';
 import styles from './Schedule.module.css';
 
-import { useSchedulePagePart1 } from './indexSchedulePagePart1';
-import { useSchedulePagePart2 } from './indexSchedulePagePart2';
-import { useSchedulePagePart3 } from './indexSchedulePagePart3';
-import { useSchedulePagePart4 } from './indexSchedulePagePart4';
+import { useSchedulePagePart1 } from './hooks/useSchedulePageState';
+import { useSchedulePagePart2 } from './hooks/useSchedulePageActions';
+import { useSchedulePagePart3 } from './hooks/useSchedulePageEventPopover';
+import { useSchedulePagePart4 } from './hooks/useSchedulePageView';
 
 export function SchedulePage(): JSX.Element {
   const part1 = useSchedulePagePart1();

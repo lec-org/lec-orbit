@@ -1,6 +1,6 @@
 import { hasOrbitPermission, OrbitPermission } from '@shared/permissions';
-import { MiniAppInstallStage, MiniAppKind, MiniAppPublicationState } from '../../shared/business-enums';
-import { AppLaunchState, AppReviewState, WorkspaceDisplayMode } from '../../shared/business-enums';
+import { MiniAppInstallStage, MiniAppKind, MiniAppPublicationState } from '../../../shared/business-enums';
+import { AppLaunchState, AppReviewState, WorkspaceDisplayMode } from '../../../shared/business-enums';
 import { GlassButton } from '@lec-space/ui/button';
 /**
  * Orbit「工坊（Hub）」页面：
@@ -77,23 +77,23 @@ import { orbitQueries, queryKey } from '@/services/queryCache';
 import {
   MiniAppEngagementDialog,
   type MiniAppEngagementTarget,
-} from './MiniAppEngagementDialog';
+} from '../MiniAppEngagementDialog';
 import {
   MiniAppFunctionsDialog,
   type MiniAppFunctionsDialogTarget,
-} from './MiniAppFunctionsDialog';
+} from '../MiniAppFunctionsDialog';
 import {
   findMissingFunctionRoutes,
   parseManifestFunctionsPreview,
   readSelectedGitHubFunctionFiles,
   type SelectedGitHubFunctionFile,
-} from './githubFunctionsHelper';
-import styles from './Hub.module.css';
+} from '../githubFunctionsHelper';
+import styles from '../Hub.module.css';
 
-import { useHubWorkspacePart1 } from './indexHubWorkspacePart1';
-import { useHubWorkspacePart2 } from './indexHubWorkspacePart2';
-import { useHubWorkspacePart3 } from './indexHubWorkspacePart3';
-import { getPendingRelease, getCardVersion, canLaunchVersion, InstallProgress } from './hubWorkspaceShared';
+import { useHubWorkspacePart1 } from './useHubWorkspaceState';
+import { useHubWorkspacePart2 } from './useHubUploadActions';
+import { useHubWorkspacePart3 } from './useHubWorkspacePanels';
+import { getPendingRelease, getCardVersion, canLaunchVersion, InstallProgress } from '../hubWorkspaceShared';
 export function useHubWorkspacePart4(prev: ReturnType<typeof useHubWorkspacePart1> & ReturnType<typeof useHubWorkspacePart2> & ReturnType<typeof useHubWorkspacePart3>) {
   const { auth, canReview, canManageApps, hubRuntime, hubBuiltins, hubInstalled, hubCatalog, hubPresence, hubLoading, hubError, refreshHubData, refreshHubLocal, pollHubPresence, refreshHubPresence, launchingAppIds, installProgressByAppId, launchTasks, tab, setTab, engineFilter, setEngineFilter, query, setQuery, devOpen, setDevOpen, devTab, setDevTab, pickedDirPath, setPickedDirPath, pickedDirManifest, setPickedDirManifest, devDirMode, setDevDirMode, devUrl, setDevUrl, devUrlName, setDevUrlName, devUrlAppId, setDevUrlAppId, devUrlMode, setDevUrlMode, devUrlIso, setDevUrlIso, uploadOpen, setUploadOpen, uploadTarget, setUploadTarget, uploadSource, setUploadSource, zipInfo, setZipInfo, uploadChannel, setUploadChannel, workshopAction, setWorkshopAction, workshopActionSubmitting, setWorkshopActionSubmitting, workshopActionError, setWorkshopActionError, uploadChangelog, setUploadChangelog, directPublish, setDirectPublish, uploadSubmitting, setUploadSubmitting, uploadErr, setUploadErr, ghUrl, setGhUrl, ghSha256, setGhSha256, ghIconUrl, setGhIconUrl, ghManifestText, setGhManifestText, ghFnFiles, setGhFnFiles, ghFnLoading, setGhFnLoading, ghFnReadSeqRef, ghFnLoadingRef, ghFnFilesInputRef, ghFnDirInputRef, ghManifestFunctions, ghMissingRoutes, ghFnTotalBytes, fnDialogTarget, setFnDialogTarget, engagementTarget, setEngagementTarget, profileSeed, setProfileSeed, leaderboardSort, setLeaderboardSort, leaderboardType, setLeaderboardType, defaultItems, defaultBoard, filteredItems, setLeaderboardItems, leaderboardItems, leaderboardLoading, setLeaderboardLoading, prevRunningCountRef, previousBoard, leaderboardRequest, loadLeaderboard, workspaceApp, pendingCount, unifiedCards, filteredCards, handleLaunchCard, handlePickLocalDir, handleLaunchLocalDir, handleLaunchDevUrl, invalidateGitHubFnSelection, handleUploadOpenChange, handleUploadSourceChange, openUploadDialog, handleSelectGitHubFnFiles, handlePickZip, handleSubmitUpload, approveVersion, openWorkshopAction, submitWorkshopAction, handleClearCache, resolveSegItems, segItems, getSubmissionLabel, renderUploadSource, renderDeveloperTools, canLaunchShortcut, renderLeaderboard, renderPresence } = prev;
   const resolveHubWorkspace = () => {

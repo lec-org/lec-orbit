@@ -1,10 +1,10 @@
 import { isStudioCaptain } from '@shared/permissions';
-import { CalendarItemKind, CalendarSubscriptionSource } from '../../shared/business-enums';
+import { CalendarItemKind, CalendarSubscriptionSource } from '../../../../shared/business-enums';
 import { CalendarEventSource } from '@shared/business-enums';
-import { CalendarRecurrenceType, AttendeeReply, BusyBlockKind } from '../../shared/calendar-enums';
-import { MeetingSettingsFields, meetingFormValues } from './MeetingSettingsFields';
+import { CalendarRecurrenceType, AttendeeReply, BusyBlockKind } from '../../../../shared/calendar-enums';
+import { MeetingSettingsFields, meetingFormValues } from '../../MeetingSettingsFields';
 import { Field, FieldLabel } from '@lec-space/ui/field';
-import { useScheduleConfirmation } from './useScheduleConfirmation';
+import { useScheduleConfirmation } from '../../useScheduleConfirmation';
 /**
  * 统一日历业务弹窗集合：
  * 1. EventTaskEditorDialog（创建 / 编辑日程或待办任务，支持顶部一键切换类型）
@@ -73,14 +73,14 @@ import {
   findCommonFreeSlots,
   hasConflictInRange,
   parseHmToMinutes,
-} from './AttendeeTimelinePanel';
-import styles from './Schedule.module.css';
-import { REMINDER_OPTIONS, validateStudioMeetingSettings, buildStudioMeetingSettingsPayload } from './calendarMeetingSettings';
+} from '../../AttendeeTimelinePanel';
+import styles from '../../Schedule.module.css';
+import { REMINDER_OPTIONS, validateStudioMeetingSettings, buildStudioMeetingSettingsPayload } from '../../calendarMeetingSettings';
 
-import { useEventTaskEditorDialogPart1 } from './CalendarItemDialogsEventTaskEditorDialogPart1';
-import { useEventTaskEditorDialogPart2 } from './CalendarItemDialogsEventTaskEditorDialogPart2';
-import { useEventTaskEditorDialogPart3 } from './CalendarItemDialogsEventTaskEditorDialogPart3';
-export type { ItemEditorDraft, EditorCurrentUser } from './calendarDialogsShared';
+import { useEventTaskEditorDialogPart1 } from './useEventTaskEditorForm';
+import { useEventTaskEditorDialogPart2 } from './useEventTaskEditorSubmit';
+import { useEventTaskEditorDialogPart3 } from './EventTaskEditorForm';
+export type { ItemEditorDraft, EditorCurrentUser } from '../../calendarDialogsShared';
 
 export function useEventTaskEditorDialogPart4(prev: ReturnType<typeof useEventTaskEditorDialogPart1> & ReturnType<typeof useEventTaskEditorDialogPart2> & ReturnType<typeof useEventTaskEditorDialogPart3>) {
   const { open, onOpenChange, draft, categories, canManageCalendar, studioMembers, currentUser, activeScheduleDetail, localEvents, studioEvents, onSaveEvent, onDeleteEvent, onSaveTask, onDeleteTask, onSwitchToAddCourse, confirm, dialog, isEditing, kind, setKind, meetingSettings, setMeetingSettings, evTitle, setEvTitle, evCalendarId, setEvCalendarId, evAllDay, setEvAllDay, evStartDate, setEvStartDate, evEndDate, setEvEndDate, evStartTime, setEvStartTime, evEndTime, setEvEndTime, evLocation, setEvLocation, evReminder, setEvReminder, evDesc, setEvDesc, selectedGrades, setSelectedGrades, selectedUserIds, setSelectedUserIds, hiddenUserIds, setHiddenUserIds, expandedGrades, setExpandedGrades, memberSearch, setMemberSearch, memberSearchOpen, setMemberSearchOpen, timelineExpanded, setTimelineExpanded, freeBusyLoading, setFreeBusyLoading, freeBusyMembers, setFreeBusyMembers, freeBusyFallback, setFreeBusyFallback, freeBusyReloadTick, setFreeBusyReloadTick, tskTitle, setTskTitle, tskDueDate, setTskDueDate, tskDueTime, setTskDueTime, tskPriority, setTskPriority, tskCompleted, setTskCompleted, tskReminder, setTskReminder, tskDesc, setTskDesc, error, setError, saving, setSaving, deleting, setDeleting, normalizedMembers, memberById, gradeGroups, categoriesRef, resolvedAttendeeIds, showTimelineSplit, searchCandidates, buildLocalFallbackTimelines, buildLocalFallbackTimelinesRef, apiQueryUserIds, visibleTimelineMembers, conflictAnalysis, toggleGrade, selectAllActiveMembers, addIndividualUser, removeIndividualUser, toggleHideUser, toggleHideGrade, categoryOptions, handleSubmit, selectedGradeMemberSet, standaloneUsers, resolveFormContent } = prev;

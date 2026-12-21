@@ -95,10 +95,10 @@ export function HubPage(): JSX.Element {
   return <HubWorkspace key={scope} scope={scope} />;
 }
 
-import { useHubWorkspacePart1 } from './indexHubWorkspacePart1';
-import { useHubWorkspacePart2 } from './indexHubWorkspacePart2';
-import { useHubWorkspacePart3 } from './indexHubWorkspacePart3';
-import { useHubWorkspacePart4 } from './indexHubWorkspacePart4';
+import { useHubWorkspacePart1 } from './hooks/useHubWorkspaceState';
+import { useHubWorkspacePart2 } from './hooks/useHubUploadActions';
+import { useHubWorkspacePart3 } from './hooks/useHubWorkspacePanels';
+import { useHubWorkspacePart4 } from './hooks/useHubWorkspaceView';
 import { workshopActionLabels, describeWorkshopAction, MiniAppWorkspaceHost } from './hubWorkspaceShared';
 import type { HubFilterTab, LeaderboardSort, LeaderboardTypeFilter, EngineFilter } from './hubWorkspaceShared';
 

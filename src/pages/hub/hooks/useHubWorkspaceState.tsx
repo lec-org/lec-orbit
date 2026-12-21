@@ -1,6 +1,6 @@
 import { hasOrbitPermission, OrbitPermission } from '@shared/permissions';
-import { MiniAppInstallStage, MiniAppKind, MiniAppPublicationState } from '../../shared/business-enums';
-import { AppLaunchState, AppReviewState, WorkspaceDisplayMode } from '../../shared/business-enums';
+import { MiniAppInstallStage, MiniAppKind, MiniAppPublicationState } from '../../../shared/business-enums';
+import { AppLaunchState, AppReviewState, WorkspaceDisplayMode } from '../../../shared/business-enums';
 import { GlassButton } from '@lec-space/ui/button';
 /**
  * Orbit「工坊（Hub）」页面：
@@ -77,20 +77,20 @@ import { orbitQueries, queryKey } from '@/services/queryCache';
 import {
   MiniAppEngagementDialog,
   type MiniAppEngagementTarget,
-} from './MiniAppEngagementDialog';
+} from '../MiniAppEngagementDialog';
 import {
   MiniAppFunctionsDialog,
   type MiniAppFunctionsDialogTarget,
-} from './MiniAppFunctionsDialog';
+} from '../MiniAppFunctionsDialog';
 import {
   findMissingFunctionRoutes,
   parseManifestFunctionsPreview,
   readSelectedGitHubFunctionFiles,
   type SelectedGitHubFunctionFile,
-} from './githubFunctionsHelper';
-import styles from './Hub.module.css';
-import { getPendingRelease, getCardVersion, canLaunchVersion } from './hubWorkspaceShared';
-import type { HubFilterTab, LeaderboardSort, LeaderboardTypeFilter, EngineFilter, WorkshopWork, WorkshopAction, UnifiedHubCard } from './hubWorkspaceShared';
+} from '../githubFunctionsHelper';
+import styles from '../Hub.module.css';
+import { getPendingRelease, getCardVersion, canLaunchVersion } from '../hubWorkspaceShared';
+import type { HubFilterTab, LeaderboardSort, LeaderboardTypeFilter, EngineFilter, WorkshopWork, WorkshopAction, UnifiedHubCard } from '../hubWorkspaceShared';
 
 export function useHubWorkspacePart1({ scope }: { scope: string }) {
   const auth = useOrbitStore((s) => s.auth);

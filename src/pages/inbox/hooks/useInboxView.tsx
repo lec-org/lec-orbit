@@ -1,7 +1,7 @@
 import { hasOrbitPermission, OrbitPermission } from '@shared/permissions';
-import { PunchReceiptState } from '../../shared/business-enums';
+import { PunchReceiptState } from '../../../shared/business-enums';
 import { openMeetingDocument } from '@/services/meetingDocument';
-import { ApprovalState, NotificationKind, OrbitNavKey } from '../../shared/business-enums';
+import { ApprovalState, NotificationKind, OrbitNavKey } from '../../../shared/business-enums';
 import { GlassButton } from '@lec-space/ui/button';
 /** 统一通知与公告中心：左侧「应用图标 + 名称」竖向频道列表，右侧实时消息流 / 审批卡片 / 富文本公告与 IM 全员已读回执。 */
 import { OrbitModalDialog } from '@/components/ui/OrbitModalDialog';
@@ -69,7 +69,7 @@ import {
 } from '@/services/orbitServerApi';
 import { notifyToast } from '@/services/orbitToast';
 import { useOrbitStore } from '@/stores/useOrbitStore';
-import { getKnownAppDisplayName, parseNotificationReleaseDetail } from './releaseMeta';
+import { getKnownAppDisplayName, parseNotificationReleaseDetail } from '../releaseMeta';
 import { OrbitAlertDialog, OrbitContextMenu, OrbitGlassPopover } from '@/components/ui';
 import { ContextMenuTrigger, ContextMenuItem, ContextMenuContent } from '@lec-space/ui/context-menu';
 import { GlassPopoverTrigger, GlassPopoverContent } from '@lec-space/ui/popover';
@@ -77,12 +77,12 @@ import { Progress, ProgressTrack, ProgressIndicator } from '@lec-space/ui/progre
 import { Statistic } from '@lec-space/ui/statistic';
 import { Skeleton } from '@lec-space/ui/skeleton';
 import { Field, FieldLabel, FieldError } from '@lec-space/ui/field';
-import { validateAnnouncementLink } from './announcementLink';
-import { APP_CHANNELS, type AppChannelMeta, type ChannelKey } from './inboxChannels';
-import styles from './Inbox.module.css';
+import { validateAnnouncementLink } from '../announcementLink';
+import { APP_CHANNELS, type AppChannelMeta, type ChannelKey } from '../inboxChannels';
+import styles from '../Inbox.module.css';
 
-import { useInboxContentPart1 } from './indexInboxContentPart1';
-import { resolveSourceVisual, BotMetadata, sourceTagLabel } from './inboxShared';
+import { useInboxContentPart1 } from './useInboxActions';
+import { resolveSourceVisual, BotMetadata, sourceTagLabel } from '../inboxShared';
 
 export function useInboxContentPart2(prev: ReturnType<typeof useInboxContentPart1>) {
   const { auth, canManageAnnouncements, punchNotifications, ackPunchNotification, orbitServerOnline, orbitAnnouncements, orbitNotifications, refreshOrbitCenter, studioMembers, refreshStudioMembers, setActiveTab, openBlogTarget, acceptHubRoomInvite, denyHubRoomInvite, activeChannel, setActiveChannel, unreadOnly, setUnreadOnly, busyActionId, setBusyActionId, profileSeed, setProfileSeed, viewingAnn, setViewingAnn, viewingNotif, setViewingNotif, receiptsOpen, setReceiptsOpen, receiptsLoading, setReceiptsLoading, receiptsData, setReceiptsData, receiptsTab, setReceiptsTab, reminding, setReminding, editorOpen, setEditorOpen, editingId, setEditingId, editorTitle, setEditorTitle, editorPinned, setEditorPinned, editorSaving, setEditorSaving, editorUploadingImg, setEditorUploadingImg, editorError, setEditorError, editorRef, withdrawTarget, setWithdrawTarget, linkOpen, setLinkOpen, linkDraft, setLinkDraft, linkError, setLinkError, editorRange, fileInputRef, receiptRequest, closeReceipts, openReceiptsModal, handleRemindUnread, openEditor, execEditorCmd, rememberSelection, insertLink, handleImageFilePicked, handleSaveAnnouncement, handleDeleteAnnouncement, handleMarkOrbitNotifRead, handleMarkAllRead, handleApprovalDecision, allNotifications, unreadByChannel, visibleNotifications, releaseDetailById, currentMeta, overviewChannels, appChannels, renderReceipts } = prev;

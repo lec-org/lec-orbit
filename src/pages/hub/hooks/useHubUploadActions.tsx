@@ -1,6 +1,6 @@
 import { hasOrbitPermission, OrbitPermission } from '@shared/permissions';
-import { MiniAppInstallStage, MiniAppKind, MiniAppPublicationState } from '../../shared/business-enums';
-import { AppLaunchState, AppReviewState, WorkspaceDisplayMode } from '../../shared/business-enums';
+import { MiniAppInstallStage, MiniAppKind, MiniAppPublicationState } from '../../../shared/business-enums';
+import { AppLaunchState, AppReviewState, WorkspaceDisplayMode } from '../../../shared/business-enums';
 import { GlassButton } from '@lec-space/ui/button';
 /**
  * Orbit「工坊（Hub）」页面：
@@ -77,22 +77,22 @@ import { orbitQueries, queryKey } from '@/services/queryCache';
 import {
   MiniAppEngagementDialog,
   type MiniAppEngagementTarget,
-} from './MiniAppEngagementDialog';
+} from '../MiniAppEngagementDialog';
 import {
   MiniAppFunctionsDialog,
   type MiniAppFunctionsDialogTarget,
-} from './MiniAppFunctionsDialog';
+} from '../MiniAppFunctionsDialog';
 import {
   findMissingFunctionRoutes,
   parseManifestFunctionsPreview,
   readSelectedGitHubFunctionFiles,
   type SelectedGitHubFunctionFile,
-} from './githubFunctionsHelper';
-import styles from './Hub.module.css';
+} from '../githubFunctionsHelper';
+import styles from '../Hub.module.css';
 
-import { useHubWorkspacePart1 } from './indexHubWorkspacePart1';
-import { workshopActionLabels, getPendingRelease } from './hubWorkspaceShared';
-import type { WorkshopAction, UnifiedHubCard } from './hubWorkspaceShared';
+import { useHubWorkspacePart1 } from './useHubWorkspaceState';
+import { workshopActionLabels, getPendingRelease } from '../hubWorkspaceShared';
+import type { WorkshopAction, UnifiedHubCard } from '../hubWorkspaceShared';
 export function useHubWorkspacePart2(prev: ReturnType<typeof useHubWorkspacePart1>) {
   const { auth, canReview, canManageApps, hubRuntime, hubBuiltins, hubInstalled, hubCatalog, hubPresence, hubLoading, hubError, refreshHubData, refreshHubLocal, pollHubPresence, refreshHubPresence, launchingAppIds, installProgressByAppId, launchTasks, tab, setTab, engineFilter, setEngineFilter, query, setQuery, devOpen, setDevOpen, devTab, setDevTab, pickedDirPath, setPickedDirPath, pickedDirManifest, setPickedDirManifest, devDirMode, setDevDirMode, devUrl, setDevUrl, devUrlName, setDevUrlName, devUrlAppId, setDevUrlAppId, devUrlMode, setDevUrlMode, devUrlIso, setDevUrlIso, uploadOpen, setUploadOpen, uploadTarget, setUploadTarget, uploadSource, setUploadSource, zipInfo, setZipInfo, uploadChannel, setUploadChannel, workshopAction, setWorkshopAction, workshopActionSubmitting, setWorkshopActionSubmitting, workshopActionError, setWorkshopActionError, uploadChangelog, setUploadChangelog, directPublish, setDirectPublish, uploadSubmitting, setUploadSubmitting, uploadErr, setUploadErr, ghUrl, setGhUrl, ghSha256, setGhSha256, ghIconUrl, setGhIconUrl, ghManifestText, setGhManifestText, ghFnFiles, setGhFnFiles, ghFnLoading, setGhFnLoading, ghFnReadSeqRef, ghFnLoadingRef, ghFnFilesInputRef, ghFnDirInputRef, ghManifestFunctions, ghMissingRoutes, ghFnTotalBytes, fnDialogTarget, setFnDialogTarget, engagementTarget, setEngagementTarget, profileSeed, setProfileSeed, leaderboardSort, setLeaderboardSort, leaderboardType, setLeaderboardType, defaultItems, defaultBoard, filteredItems, setLeaderboardItems, leaderboardItems, leaderboardLoading, setLeaderboardLoading, prevRunningCountRef, previousBoard, leaderboardRequest, loadLeaderboard, workspaceApp, pendingCount, unifiedCards, filteredCards, handleLaunchCard, handlePickLocalDir, handleLaunchLocalDir, handleLaunchDevUrl, invalidateGitHubFnSelection, handleUploadOpenChange, handleUploadSourceChange, openUploadDialog, handleSelectGitHubFnFiles, handlePickZip } = prev;
   const handleSubmitUpload = async (e: FormEvent) => {

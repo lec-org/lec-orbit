@@ -74,11 +74,11 @@ import { notifyToast } from '@/services/orbitToast';
 import { useOrbitStore } from '@/stores/useOrbitStore';
 import { useScheduleStore } from '@/stores/useScheduleStore';
 import { useCalendarStore } from '@/stores/useCalendarStore';
-import { HomeWidgetContent, type HomeWidgetRenderContext } from './HomeWidgetCards';
-import { HomeWidgetDrawer } from './HomeWidgetDrawer';
-import styles from './PunchToday.module.css';
-import { useResolvedTheme, readStoredLayout, saveStoredLayout } from './punchTodayShared';
-import type { DragInteraction } from './punchTodayShared';
+import { HomeWidgetContent, type HomeWidgetRenderContext } from '../HomeWidgetCards';
+import { HomeWidgetDrawer } from '../HomeWidgetDrawer';
+import styles from '../PunchToday.module.css';
+import { useResolvedTheme, readStoredLayout, saveStoredLayout } from '../punchTodayShared';
+import type { DragInteraction } from '../punchTodayShared';
 
 export function usePunchTodayPagePart1() {
   const auth = useOrbitStore((s) => s.auth);

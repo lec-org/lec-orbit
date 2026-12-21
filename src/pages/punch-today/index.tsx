@@ -78,8 +78,8 @@ import { HomeWidgetContent, type HomeWidgetRenderContext } from './HomeWidgetCar
 import { HomeWidgetDrawer } from './HomeWidgetDrawer';
 import styles from './PunchToday.module.css';
 
-import { usePunchTodayPagePart1 } from './indexPunchTodayPagePart1';
-import { usePunchTodayPagePart2 } from './indexPunchTodayPagePart2';
+import { usePunchTodayPagePart1 } from './hooks/usePunchTodayState';
+import { usePunchTodayPagePart2 } from './hooks/usePunchTodayLayout';
 
 export function PunchTodayPage(): JSX.Element {
   const part1 = usePunchTodayPagePart1();
