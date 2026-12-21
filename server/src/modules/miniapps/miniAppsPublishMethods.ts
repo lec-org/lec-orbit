@@ -39,7 +39,7 @@ import {
   type MiniAppManifest,
   type RawFunctionFileInput,
 } from './miniapp-validator.util.js';
-import { miniAppsService_mirrorGitHubVersion, miniAppsService_list, miniAppsService_persistVersion, miniAppsService_importFromGitHub } from './miniAppsServiceMethods.js';
+import { miniAppsService_mirrorGitHubVersion, miniAppsService_list, miniAppsService_persistVersion, miniAppsService_importFromGitHub } from './miniAppsCatalogMethods.js';
 import type { MiniAppsService } from './miniapps.service.js';
 import { GitHubMirrorPermanentError } from './miniappsShared.js';
 import { REVIEW_CLOSED, GITHUB_MIRROR_KEY_PREFIX, toVersionDTO, isPendingRelease, canViewPrivateApps, versionMetadata, toCatalogDTO } from './miniappsShared.js';

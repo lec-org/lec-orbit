@@ -86,7 +86,7 @@ import {
 import { addShanghaiDays, shanghaiDayStartMs } from './punch-title-engine.js';
 import { PunchTitlesService } from './punch-titles.service.js';
 import { PunchUsersService } from './punch-users.service.js';
-import { punchCardsService_buildView, punchCardsService_loadEvents, punchCardsService_buildContext, punchCardsService_refreshTeamState } from './punchCardsMethods.js';
+import { punchCardsService_buildView, punchCardsService_loadEvents, punchCardsService_buildContext, punchCardsService_refreshTeamState } from './punchCardsGameState.js';
 import type { PunchCardsService } from './punch-cards.service.js';
 import { CardActionSchema, sha256Hex, stableDigest, cardActionHash, cardConversionScope } from './punchCardsShared.js';
 import type { CardNoticePerson, CardNoticeCard, CardReceiptGift, CardReceiptDefense, CardReceiptInteraction } from './punchCardsShared.js';

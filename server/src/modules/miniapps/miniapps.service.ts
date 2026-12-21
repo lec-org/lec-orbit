@@ -39,8 +39,8 @@ import {
   type MiniAppManifest,
   type RawFunctionFileInput,
 } from './miniapp-validator.util.js';
-import { miniAppsService_mirrorGitHubVersion, miniAppsService_list, miniAppsService_persistVersion, miniAppsService_importFromGitHub } from './miniAppsServiceMethods.js';
-import { miniAppsService_uploadBundle, miniAppsService_reviewVersion, miniAppsService_cleanupStaleGitHubMirrors, miniAppsService_getDetail } from './miniAppsServiceMethods2.js';
+import { miniAppsService_mirrorGitHubVersion, miniAppsService_list, miniAppsService_persistVersion, miniAppsService_importFromGitHub } from './miniAppsCatalogMethods.js';
+import { miniAppsService_uploadBundle, miniAppsService_reviewVersion, miniAppsService_cleanupStaleGitHubMirrors, miniAppsService_getDetail } from './miniAppsPublishMethods.js';
 import { GitHubMirrorPermanentError } from './miniappsShared.js';
 import { KV_MAX_VALUE_BYTES, KV_MAX_TOTAL_BYTES, REVIEW_CLOSED, REVIEW_PENDING, GITHUB_MIRROR_IDLE_TIMEOUT_MS, GITHUB_MIRROR_MAX_CONCURRENCY, GITHUB_MIRROR_MAX_QUEUE_SIZE, GITHUB_MIRROR_SHUTDOWN_WAIT_MS, GITHUB_MIRROR_MAX_REDIRECTS, isPendingRelease, canDeleteGame, isDeletableGame, versionMetadata } from './miniappsShared.js';
 import type { MiniAppCatalogDTO } from './miniappsShared.js';

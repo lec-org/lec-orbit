@@ -13,7 +13,7 @@ import { CalendarOccurrenceEntity } from './entities/calendar-occurrence.entity.
 import { StudioCalendarEventEntity } from './entities/studio-calendar-event.entity.js';
 import { MeetingDocStatus } from './calendar.enums.js';
 import { addDays, chinaNow, daysBetween, meetingDetails, occursOn, originalDates } from './recurrence.js';
-import { calendarOccurrenceService_apply } from './calendarOccurrenceMethods.js';
+import { calendarOccurrenceService_apply } from './calendarOccurrenceApply.js';
 import { isEligibleForAutoRetry, resolveMeetingMemberName, effectiveTimes, occurrenceInfo } from './calendarOccurrenceShared.js';
 import type { OccurrenceChange, LockedEventMutator, ExternalDocSyncTask, ExternalSyncOutcome } from './calendarOccurrenceShared.js';
 export { DOC_RETRY_BACKOFF_MINUTES, MAX_AUTO_DOC_RETRIES, computeNextDocRetry, resolveMeetingMemberName, effectiveTimes, occurrenceInfo } from './calendarOccurrenceShared.js';

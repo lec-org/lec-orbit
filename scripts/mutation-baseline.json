@@ -582,7 +582,7 @@
       "killed": true
     },
     {
-      "file": "src/modules/miniapps/miniAppsServiceMethods.ts",
+      "file": "src/modules/miniapps/miniAppsCatalogMethods.ts",
       "label": "永久回源错误误用瞬态 5 分钟冷却",
       "status": "killed",
       "killed": true

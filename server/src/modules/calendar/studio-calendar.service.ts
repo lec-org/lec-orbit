@@ -24,7 +24,7 @@ import {
 import { AttendeeReply, BusyBlockKind, CalendarRecurrenceType } from './calendar.enums.js';
 import { addDays, applySettings, calendarSettings, type CalendarSettings } from './recurrence.js';
 import { CalendarOccurrenceService, occurrenceInfo } from './calendar-occurrence.service.js';
-import { studioCalendarService_update } from './studioCalendarMethods.js';
+import { studioCalendarService_update } from './studioCalendarUpdate.js';
 import { dedupeStrings, dedupeGrades, toDto, expandScheduleSnapshotForDate, MAX_FREEBUSY_MEMBERS, sliceEventForDate, isTargetedStudioEvent, isMemberInStudioEvent } from './studioCalendarShared.js';
 import type { StudioCalendarEventDTO, CreateStudioCalendarEventInput, UpdateStudioCalendarEventInput, FreeBusyBlockDTO, MemberFreeBusyTimelineDTO, QueryFreeBusyInput, UpsertFreeBusySnapshotInput } from './studioCalendarShared.js';
 export { expandScheduleSnapshotForDate, sliceEventForDate, isMemberInStudioEvent } from './studioCalendarShared.js';

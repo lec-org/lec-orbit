@@ -5436,7 +5436,7 @@
         "4ab70e18a10601949c73963a0eef9818c434f15b"
       ]
     },
-    "src/modules/calendar/calendarOccurrenceMethods.ts": {
+    "src/modules/calendar/calendarOccurrenceApply.ts": {
       "functions": 100,
       "lines": 90.85,
       "uncoveredLines": [
@@ -5556,7 +5556,7 @@
         "c86921348582d941d78c69809d139394b8109ea6"
       ]
     },
-    "src/modules/calendar/studioCalendarMethods.ts": {
+    "src/modules/calendar/studioCalendarUpdate.ts": {
       "functions": 100,
       "lines": 94.96,
       "uncoveredLines": [
@@ -7770,7 +7770,7 @@
         "2778e9da0f69310de6101b36f7348da02f71d635"
       ]
     },
-    "src/modules/economy/economyLedgerMethods.ts": {
+    "src/modules/economy/economyLedgerEscrowMethods.ts": {
       "functions": 0,
       "lines": 6.31,
       "uncoveredLines": [
@@ -8940,7 +8940,7 @@
         "6ccad09d79ef98a0c721b2a9f20891048edbc9f7"
       ]
     },
-    "src/modules/miniapps/miniAppsServiceMethods.ts": {
+    "src/modules/miniapps/miniAppsCatalogMethods.ts": {
       "functions": 72,
       "lines": 87.44,
       "uncoveredLines": [
@@ -9052,7 +9052,7 @@
         "79fff9103f25f2f7f582489ec60376373291ce56"
       ]
     },
-    "src/modules/miniapps/miniAppsServiceMethods2.ts": {
+    "src/modules/miniapps/miniAppsPublishMethods.ts": {
       "functions": 92.31,
       "lines": 85.86,
       "uncoveredLines": [
@@ -11598,7 +11598,7 @@
         "40e9ba4fdcb437b65b3aa19390ceadfff8f894ea"
       ]
     },
-    "src/modules/punch/punchCardsMethods.ts": {
+    "src/modules/punch/punchCardsGameState.ts": {
       "functions": 0,
       "lines": 2.67,
       "uncoveredLines": [
@@ -12262,7 +12262,7 @@
         "79a9502ca6e78d1bf3b7f7046fb69a7510ff5669"
       ]
     },
-    "src/modules/punch/punchCardsMethods2.ts": {
+    "src/modules/punch/punchCardsActionMethods.ts": {
       "functions": 0,
       "lines": 2.53,
       "uncoveredLines": [
@@ -13042,7 +13042,7 @@
         "479fc7c06b96a0acf32bee5c77ee38370a6414c9"
       ]
     },
-    "src/modules/punch/punchCardsMethods3.ts": {
+    "src/modules/punch/punchCardsEntertainmentMethods.ts": {
       "functions": 0,
       "lines": 6.82,
       "uncoveredLines": [
@@ -13132,7 +13132,7 @@
         "6b35a8057be4d21eb68040e6e6febbd9db073a2e"
       ]
     },
-    "src/modules/punch/punchStatsMethods.ts": {
+    "src/modules/punch/punchStatsRankingMethods.ts": {
       "functions": 92.31,
       "lines": 61.11,
       "uncoveredLines": [
@@ -13676,7 +13676,7 @@
         "5e549c37b0c6237a166845964229eea6b1028b3b"
       ]
     },
-    "src/modules/punch/punchTitlesMethods.ts": {
+    "src/modules/punch/punchTitlesCardData.ts": {
       "functions": 71.43,
       "lines": 71.15,
       "uncoveredLines": [

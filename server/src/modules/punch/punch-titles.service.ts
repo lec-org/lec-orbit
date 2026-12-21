@@ -68,7 +68,7 @@ import {
   type TitleEngineSession,
 } from './punch-title-engine.js';
 import { PunchUsersService } from './punch-users.service.js';
-import { punchTitlesService_loadCardTitleDataBundle } from './punchTitlesMethods.js';
+import { punchTitlesService_loadCardTitleDataBundle } from './punchTitlesCardData.js';
 import { TEAM_CACHE_TTL_MS, EquipTitleSchema, ToggleTitleVisibilitySchema } from './punchTitlesShared.js';
 import type { CachedTeamTitles, CardTitleDataBundle } from './punchTitlesShared.js';
 

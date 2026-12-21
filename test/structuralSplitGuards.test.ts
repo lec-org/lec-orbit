@@ -13,15 +13,15 @@ const SPLIT_FAMILIES: Array<{ name: string; files: string[] }> = [
   { name: 'punch-today', files: ['src/pages/punch-today/index.tsx', 'src/pages/punch-today/hooks/usePunchTodayState.tsx', 'src/pages/punch-today/hooks/usePunchTodayLayout.tsx', 'src/pages/punch-today/punchTodayShared.tsx'] },
   { name: 'schedule', files: ['src/pages/schedule/index.tsx', 'src/pages/schedule/hooks/useSchedulePageState.tsx', 'src/pages/schedule/hooks/useSchedulePageActions.tsx', 'src/pages/schedule/hooks/useSchedulePageEventPopover.tsx', 'src/pages/schedule/hooks/useSchedulePageView.tsx', 'src/pages/schedule/schedulePageShared.tsx'] },
   { name: 'calendar-dialogs', files: ['src/pages/schedule/CalendarItemDialogs.tsx', 'src/pages/schedule/dialogs/event-task-editor/useEventTaskEditorForm.tsx', 'src/pages/schedule/dialogs/event-task-editor/useEventTaskEditorSubmit.tsx', 'src/pages/schedule/dialogs/event-task-editor/EventTaskEditorForm.tsx', 'src/pages/schedule/dialogs/event-task-editor/EventTaskEditorFooter.tsx', 'src/pages/schedule/calendarCategoryDialog.tsx', 'src/pages/schedule/calendarDialogsShared.tsx'] },
-  { name: 'miniapps service', files: ['server/src/modules/miniapps/miniapps.service.ts', 'server/src/modules/miniapps/miniAppsServiceMethods.ts', 'server/src/modules/miniapps/miniAppsServiceMethods2.ts', 'server/src/modules/miniapps/miniappsShared.ts'] },
-  { name: 'punch cards service', files: ['server/src/modules/punch/punch-cards.service.ts', 'server/src/modules/punch/punchCardsMethods.ts', 'server/src/modules/punch/punchCardsMethods2.ts', 'server/src/modules/punch/punchCardsMethods3.ts', 'server/src/modules/punch/punchCardsShared.ts'] },
-  { name: 'team ops', files: ['server/src/modules/punch/punch-team-ops.controller.ts', 'server/src/modules/punch/punchTeamOpsMethods.ts', 'server/src/modules/punch/punchTeamOpsMethods2.ts', 'server/src/modules/punch/punchTeamOpsMethods3.ts', 'server/src/modules/punch/punchTeamOpsShared.ts'] },
-  { name: 'calendar occurrence', files: ['server/src/modules/calendar/calendar-occurrence.service.ts', 'server/src/modules/calendar/calendarOccurrenceMethods.ts', 'server/src/modules/calendar/calendarOccurrenceShared.ts'] },
-  { name: 'mail service', files: ['server/src/modules/mail/mail.service.ts', 'server/src/modules/mail/mailMethods.ts', 'server/src/modules/mail/mailMethods2.ts', 'server/src/modules/mail/mailMethods3.ts', 'server/src/modules/mail/mailShared.ts'] },
-  { name: 'engagement', files: ['server/src/modules/miniapps/miniapps-engagement.service.ts', 'server/src/modules/miniapps/miniAppsEngagementMethods.ts', 'server/src/modules/miniapps/miniappsEngagementShared.ts'] },
-  { name: 'studio calendar', files: ['server/src/modules/calendar/studio-calendar.service.ts', 'server/src/modules/calendar/studioCalendarMethods.ts', 'server/src/modules/calendar/studioCalendarShared.ts'] },
-  { name: 'titles service', files: ['server/src/modules/punch/punch-titles.service.ts', 'server/src/modules/punch/punchTitlesMethods.ts', 'server/src/modules/punch/punchTitlesShared.ts'] },
-  { name: 'stats service', files: ['server/src/modules/punch/punch-stats-assessment.service.ts', 'server/src/modules/punch/punchStatsMethods.ts', 'server/src/modules/punch/punchStatsShared.ts'] },
+  { name: 'miniapps service', files: ['server/src/modules/miniapps/miniapps.service.ts', 'server/src/modules/miniapps/miniAppsCatalogMethods.ts', 'server/src/modules/miniapps/miniAppsPublishMethods.ts', 'server/src/modules/miniapps/miniappsShared.ts'] },
+  { name: 'punch cards service', files: ['server/src/modules/punch/punch-cards.service.ts', 'server/src/modules/punch/punchCardsGameState.ts', 'server/src/modules/punch/punchCardsActionMethods.ts', 'server/src/modules/punch/punchCardsEntertainmentMethods.ts', 'server/src/modules/punch/punchCardsShared.ts'] },
+  { name: 'team ops', files: ['server/src/modules/punch/punch-team-ops.controller.ts', 'server/src/modules/punch/punchTeamOpsReportMethods.ts', 'server/src/modules/punch/punchTeamOpsLedgerMethods.ts', 'server/src/modules/punch/punchTeamOpsNotificationMethods.ts', 'server/src/modules/punch/punchTeamOpsShared.ts'] },
+  { name: 'calendar occurrence', files: ['server/src/modules/calendar/calendar-occurrence.service.ts', 'server/src/modules/calendar/calendarOccurrenceApply.ts', 'server/src/modules/calendar/calendarOccurrenceShared.ts'] },
+  { name: 'mail service', files: ['server/src/modules/mail/mail.service.ts', 'server/src/modules/mail/mailQueueMethods.ts', 'server/src/modules/mail/mailDeliveryMethods.ts', 'server/src/modules/mail/mailTemplateMethods.ts', 'server/src/modules/mail/mailQueryMethods.ts', 'server/src/modules/mail/mailShared.ts'] },
+  { name: 'engagement', files: ['server/src/modules/miniapps/miniapps-engagement.service.ts', 'server/src/modules/miniapps/miniAppsStatsMethods.ts', 'server/src/modules/miniapps/miniAppsRoomInviteMethods.ts', 'server/src/modules/miniapps/miniAppsPresenceMethods.ts', 'server/src/modules/miniapps/miniappsEngagementShared.ts'] },
+  { name: 'studio calendar', files: ['server/src/modules/calendar/studio-calendar.service.ts', 'server/src/modules/calendar/studioCalendarUpdate.ts', 'server/src/modules/calendar/studioCalendarShared.ts'] },
+  { name: 'titles service', files: ['server/src/modules/punch/punch-titles.service.ts', 'server/src/modules/punch/punchTitlesCardData.ts', 'server/src/modules/punch/punchTitlesShared.ts'] },
+  { name: 'stats service', files: ['server/src/modules/punch/punch-stats-assessment.service.ts', 'server/src/modules/punch/punchStatsRankingMethods.ts', 'server/src/modules/punch/punchStatsShared.ts'] },
   { name: 'localDocHost', files: ['electron/doc/localDocHost.ts', 'electron/doc/localDocHostHandlers.ts', 'electron/doc/localDocHostShared.ts'] },
   { name: 'releaseUpdater', files: ['electron/updater/releaseUpdater.ts', 'electron/updater/releaseUpdaterOperations.ts', 'electron/updater/releaseUpdaterShared.ts'] },
   { name: 'home widget cards', files: ['src/pages/punch-today/HomeWidgetCards.tsx', 'src/pages/punch-today/widgets/DutyRosterWidget.tsx', 'src/pages/punch-today/widgets/FocusReminderWidget.tsx', 'src/pages/punch-today/homeWidgetShared.tsx'] },
@@ -74,14 +74,14 @@ describe('拆分结构防回归检查', () => {
 
     const mailEntrySource = readFileSync(path.join(ROOT, 'server/src/modules/mail/mail.service.ts'), 'utf8');
     expect(mailEntrySource).toContain("export { computeRetryDelaySeconds } from './mailShared.js';");
-    const mailMethodsSource = readFileSync(path.join(ROOT, 'server/src/modules/mail/mailMethods.ts'), 'utf8');
-    expect(mailMethodsSource).toContain("import { computeRetryDelaySeconds } from './mailShared.js';");
+    const mailMethodsSource = readFileSync(path.join(ROOT, 'server/src/modules/mail/mailDeliveryMethods.ts'), 'utf8');
+    expect(mailMethodsSource).toMatch(/import \{[^}]*computeRetryDelaySeconds[^}]*\} from '\.\/mailShared\.js';/);
     expect(mailMethodsSource).not.toMatch(/function computeRetryDelaySeconds\b/);
 
     const miniappFiles = [
       'server/src/modules/miniapps/miniapps.service.ts',
-      'server/src/modules/miniapps/miniAppsServiceMethods.ts',
-      'server/src/modules/miniapps/miniAppsServiceMethods2.ts',
+      'server/src/modules/miniapps/miniAppsCatalogMethods.ts',
+      'server/src/modules/miniapps/miniAppsPublishMethods.ts',
       'server/src/modules/miniapps/miniappsShared.ts',
     ];
     const errorClassDefinitions = miniappFiles.flatMap((file) =>

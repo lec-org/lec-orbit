@@ -47,7 +47,8 @@ import {
   type SpendCoinInput,
   type TipCoinInput,
 } from './economy.types.js';
-import { economyGatewayService_acceptWager, economyGatewayService_createWager, economyGatewayService_tipCoin, economyGatewayService_executeWagerSettleCore, economyGatewayService_spendCoin } from './economyGatewayMethods.js';
+import { economyGatewayService_acceptWager, economyGatewayService_createWager, economyGatewayService_executeWagerSettleCore } from './economyGatewayWagerMethods.js';
+import { economyGatewayService_tipCoin, economyGatewayService_spendCoin } from './economyGatewayCoinMethods.js';
 
 @Injectable()
 export class EconomyGatewayService {

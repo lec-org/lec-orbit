@@ -28,7 +28,7 @@ import {
   type InternalSpendInput,
   type WalletSummaryDTO,
 } from './economy.types.js';
-import { economyLedgerService_settleEscrowWagerTx } from './economyLedgerMethods.js';
+import { economyLedgerService_settleEscrowWagerTx } from './economyLedgerEscrowMethods.js';
 
 @Injectable()
 export class EconomyLedgerService {

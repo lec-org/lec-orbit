@@ -1,110 +1,85 @@
-import { LedgerDirection, PunchNotificationKind, ReceiptFilter } from '../../common/business-enums.js';
-import { LedgerEntryState, PunchMemberState, TeamEventState } from '../../common/business-enums.js';
-/**
- * 团队协作运维模块（PostgreSQL TypeORM 版）：
- * 完整承接 LecPunch 的团队活动 (/team-events/*)、财务账本 (/team-ledger/*)、
- * 反馈举报 (/reports*)、站内通知 (/notifications/*) 与局域网会议 (/meet/token)。
- */
+import { LedgerDirection, PunchNotificationKind, ReceiptFilter, LedgerEntryState, PunchMemberState, TeamEventState } from '../../common/business-enums.js';
 import { createHash, createHmac, randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import {
-  BadRequestException,
-  Body,
-  ConflictException,
-  Controller,
-  ForbiddenException,
-  Get,
-  Header,
-  Inject,
-  Logger,
-  NotFoundException,
-  OnModuleDestroy,
-  OnModuleInit,
-  Param,
-  Patch,
-  Post,
-  Query,
-  Req,
-  Res,
-  UnsupportedMediaTypeException,
-  UploadedFiles,
-  UseGuards,
-  UseInterceptors,
-} from '@nestjs/common';
+import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, Header, Inject, Logger, NotFoundException, OnModuleDestroy, OnModuleInit, Param, Patch, Post, Query, Req, Res, UnsupportedMediaTypeException, UploadedFiles, UseGuards, UseInterceptors } from '@nestjs/common';
 import { FilesInterceptor } from '@nestjs/platform-node';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Raw, Repository } from 'typeorm';
 import { z } from 'zod';
 import { collectOverview } from '../../common/overview.js';
-import { APP_CONFIG, type AppConfig } from '../../config/env.config.js';
+import { APP_CONFIG } from '../../config/env.config.js';
+import type { AppConfig } from '../../config/env.config.js';
 import { hasPermission, OrbitPermission } from '../auth/auth.types.js';
 import { S3StorageService } from '../storage/s3-storage.service.js';
-import {
-  PunchNotificationEntity,
-  PunchNotificationReceiptEntity,
-  PunchReportEntity,
-  PunchTeamEventEntity,
-  PunchTeamLedgerEntryEntity,
-  type PunchReportImageMeta,
-} from './entities/punch-collab.entities.js';
+import { PunchNotificationEntity, PunchNotificationReceiptEntity, PunchReportEntity, PunchTeamEventEntity, PunchTeamLedgerEntryEntity } from './entities/punch-collab.entities.js';
+import type { PunchReportImageMeta } from './entities/punch-collab.entities.js';
 import { PunchUserEntity } from './entities/punch-core.entities.js';
-import {
-  RequirePunchPermissions,
-  PunchAuthGuard,
-  PunchCurrentUser,
-  type PunchAuthUser,
-} from './punch-auth.guard.js';
+import { RequirePunchPermissions, PunchAuthGuard, PunchCurrentUser } from './punch-auth.guard.js';
+import type { PunchAuthUser } from './punch-auth.guard.js';
 import { newObjectIdHex } from './punch-shared.util.js';
-import { punchTeamOpsController_createReport, punchTeamOpsController_reverseLedger, punchTeamOpsController_ledgerTrend, punchTeamOpsController_createAdminNotice } from './punchTeamOpsMethods.js';
 import type { PunchTeamOpsController } from './punch-team-ops.controller.js';
-import { excludeTestLedgerAuthor } from './punchTeamOpsShared.js';
+import { ReverseLedgerSchema, CreateReportSchema, AdminNoticeSchema, ALLOWED_REPORT_IMAGE_TYPES, matchesImageMagic, excludeTestLedgerAuthor, formatShanghaiBucket, CreateLedgerSchema } from './punchTeamOpsShared.js';
+import type { UploadedBinaryFile, SseSubscriber } from './punchTeamOpsShared.js';
+import { punchTeamOpsController_createReport } from './punchTeamOpsReportMethods.js';
+import { punchTeamOpsController_reverseLedger, punchTeamOpsController_ledgerTrend, punchTeamOpsController_ledgerSummary } from './punchTeamOpsLedgerMethods.js';
 
-export async function punchTeamOpsController_ledgerSummary(this: PunchTeamOpsController, user: PunchAuthUser, rawFrom?: string, rawTo?: string, rawStatus?: string) {
-    const qb = this.ledgerRepo
-      .createQueryBuilder('e')
-      .where('e.team_id = :teamId', { teamId: user.teamId });
-    if (!user.isTestAccount) {
-      qb.andWhere(excludeTestLedgerAuthor('e.created_by'));
+
+export async function punchTeamOpsController_createAdminNotice(this: PunchTeamOpsController, user: PunchAuthUser, rawBody: unknown) {
+    if (user.isTestAccount) {
+      throw new ForbiddenException('受控测试账号不可向正式成员群发全员通知');
+    }
+    const input = AdminNoticeSchema.parse(rawBody);
+    const deliveryKey = input.requestKey
+      ? `notice:${user.teamId}:${user.userId}:${input.requestKey}`
+      : null;
+    const requestHash = createHash('sha256')
+      .update(
+        JSON.stringify({
+          title: input.title,
+          message: input.message,
+          audience: input.audience,
+        }),
+      )
+      .digest('hex');
+
+    if (deliveryKey) {
+      const existing = await this.notifRepo.findOne({ where: { deliveryKey } });
+      if (existing) {
+        if (existing.requestHash && existing.requestHash !== requestHash) {
+          throw new ConflictException('同一请求标识不能发送不同的群发通知');
+        }
+        return existing;
+      }
     }
 
-    if (rawStatus === 'voided') {
-      qb.andWhere('e.status = :status', { status: 'voided' });
-    } else if (rawStatus !== 'all') {
-      qb.andWhere('e.status = :status', { status: 'active' });
-    }
-    if (rawFrom) {
-      const fromDate = new Date(rawFrom);
-      if (!Number.isNaN(fromDate.getTime())) qb.andWhere('e.occurred_at >= :from', { from: fromDate });
-    }
-    if (rawTo) {
-      const toDate = new Date(rawTo);
-      if (!Number.isNaN(toDate.getTime())) qb.andWhere('e.occurred_at <= :to', { to: toDate });
-    }
-
-    // 直接在数据库侧执行 SQL 聚合，避免加载 proof_file_base64 大字段导致全表 OOM
-    const agg = await qb
-      .select("COALESCE(SUM(CASE WHEN e.type = 'income' THEN e.amount_cents ELSE 0 END), 0)", 'incomeCents')
-      .addSelect("COALESCE(SUM(CASE WHEN e.type = 'expense' THEN e.amount_cents ELSE 0 END), 0)", 'expenseCents')
-      .addSelect('COUNT(*)', 'entryCount')
-      .getRawOne<{
-        incomeCents?: string | number;
-        expenseCents?: string | number;
-        entryCount?: string | number;
-      }>();
-
-    const incomeCents = Number(agg?.incomeCents ?? 0);
-    const expenseCents = Number(agg?.expenseCents ?? 0);
-    const entryCount = Number(agg?.entryCount ?? 0);
-    const netCents = incomeCents - expenseCents;
-    return {
-      incomeCents,
-      expenseCents,
-      netCents,
-      balanceCents: netCents,
-      entryCount,
-      count: entryCount,
-    };
+    const id = newObjectIdHex();
+    const members = await this.userRepo.find({ where: { teamId: user.teamId, status: PunchMemberState.Active } });
+    const recipientUserIds = members.filter((m) => Boolean(m.logtoUserId)).map((m) => m.id);
+    const rec = this.notifRepo.create({
+      id,
+      teamId: user.teamId,
+      userId: null,
+      audience: input.audience,
+      recipientUserIds,
+      deliveryKey,
+      requestHash,
+      type: PunchNotificationKind.AdminNotice,
+      title: input.title,
+      message: input.message,
+      payload: { noticeId: randomUUID() },
+      sourceType: 'admin_notice',
+      sourceId: input.requestKey ?? id,
+      createdBy: user.userId,
+      acknowledgedAt: null,
+      createdAt: new Date(),
+    });
+    const saved = await this.notifRepo.save(rec);
+    this.broadcastNotificationChange(user.teamId, {
+      permission: input.audience === 'team_admin' ? OrbitPermission.PunchNoticeSend : undefined,
+    });
+    return saved;
   }
+
 export async function punchTeamOpsController_ackNotification(this: PunchTeamOpsController, user: PunchAuthUser, notificationId: string) {
     const cleanId = notificationId.trim();
     const notice = await this.scopedNotifications(user).andWhere('n.id = :id', { id: cleanId }).getOne();
@@ -146,6 +121,7 @@ export async function punchTeamOpsController_ackNotification(this: PunchTeamOpsC
       acknowledgedAt: effectiveAck.toISOString(),
     };
   }
+
 export async function punchTeamOpsController_getNoticeReadStatus(this: PunchTeamOpsController, user: PunchAuthUser, notificationId: string) {
     const notice = await this.notifRepo.findOne({
       where: {
@@ -186,6 +162,7 @@ export async function punchTeamOpsController_getNoticeReadStatus(this: PunchTeam
       };
     });
   }
+
 export async function punchTeamOpsController_queryScopedNotificationsWithAck(this: PunchTeamOpsController, user: PunchAuthUser, opts?: { status?: `${ReceiptFilter}`; limit?: number; before?: string }) {
     const scoped = await this.scopedNotifications(user)
       .orderBy('n.created_at', 'DESC')
@@ -236,4 +213,43 @@ export async function punchTeamOpsController_queryScopedNotificationsWithAck(thi
 
     const limit = Math.min(Math.max(opts?.limit ?? 80, 1), 100);
     return merged.slice(0, limit);
+  }
+
+export function punchTeamOpsController_streamNotifications(this: PunchTeamOpsController, user: PunchAuthUser, req: IncomingMessage, res: ServerResponse) {
+    res.setHeader('Content-Type', 'text/event-stream');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('Connection', 'keep-alive');
+    res.setHeader('X-Accel-Buffering', 'no');
+    res.flushHeaders?.();
+
+    let closed = false;
+    const writeEvent = (event: string, data: unknown) => {
+      if (closed || res.writableEnded) return;
+      res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+    };
+
+    const subscriber: SseSubscriber = { user, send: writeEvent };
+    this.sseSubscribers.add(subscriber);
+
+    const cleanup = () => {
+      if (closed) return;
+      closed = true;
+      clearInterval(heartbeat);
+      clearTimeout(maxLifetime);
+      this.sseSubscribers.delete(subscriber);
+      if (!res.writableEnded) res.end();
+    };
+
+    const heartbeat = setInterval(() => {
+      if (closed) return;
+      writeEvent('heartbeat', {});
+    }, 30_000);
+    heartbeat.unref();
+
+    // 最长保持 1 小时连接后由前端 EventSource 自动重连刷新鉴权态
+    const maxLifetime = setTimeout(cleanup, 3600 * 1000);
+    maxLifetime.unref();
+
+    req.on('close', cleanup);
+    writeEvent('connected', {});
   }

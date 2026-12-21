@@ -36,9 +36,12 @@ import type {
   SaveMailTemplateInput,
 } from './mail.types.js';
 import { MAIL_PROVIDER, MailDeliveryUncertainError, type MailProvider } from './providers/mail-provider.interface.js';
-import { mailService_enqueueBatch, mailService_dispatchClaimedMessage, mailService_sanitizeTemplatePayload, mailService_createTemplate } from './mailMethods.js';
-import { mailService_upsertTemplate, mailService_processQueueBatch, mailService_getStatus, mailService_prepareOutboxRow, mailService_claimNextMessage, mailService_listMessages } from './mailMethods2.js';
-import { mailService_retryMessage, mailService_writeDeliveredReceipt } from './mailMethods3.js';
+import { mailService_enqueueBatch, mailService_processQueueBatch, mailService_prepareOutboxRow, mailService_claimNextMessage } from './mailQueueMethods.js';
+import { mailService_dispatchClaimedMessage, mailService_retryMessage, mailService_writeDeliveredReceipt } from './mailDeliveryMethods.js';
+import { mailService_sanitizeTemplatePayload, mailService_createTemplate, mailService_upsertTemplate } from './mailTemplateMethods.js';
+import { mailService_getStatus, mailService_listMessages } from './mailQueryMethods.js';
+
+
 import { computeRetryDelaySeconds } from './mailShared.js';
 import { UNCERTAIN_DELIVERY_PREFIX, sanitizeHeaderText, mapRawRowToEntity, SUMMARY_FIELDS, toSummaryDto, toDetailDto, emptyCounts } from './mailShared.js';
 import type { EnqueueMailInput, EnqueueBatchInput, ListMailMessagesQuery, DispatchBatchReport, RawMailRow, PendingSentWrite } from './mailShared.js';

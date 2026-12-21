@@ -92,7 +92,7 @@ const MAIL_BANNER = 'src/shared/mailTemplates/banner.ts';
 const MAIL_SYSTEM = 'src/shared/mailTemplates/systemTemplates.ts';
 const MAIL_RENDER = 'src/shared/mailTemplates/render.ts';
 const MAIL_VARS = 'src/shared/mailTemplates/variables.ts';
-const SERVER_MINIAPPS_METHODS = 'src/modules/miniapps/miniAppsServiceMethods.ts';
+const SERVER_MINIAPPS_METHODS = 'src/modules/miniapps/miniAppsCatalogMethods.ts';
 const SERVER_MAIL_SHARED = 'src/modules/mail/mailShared.ts';
 const CALENDAR_MEETING_SETTINGS = 'src/pages/schedule/calendarMeetingSettings.ts';
 
