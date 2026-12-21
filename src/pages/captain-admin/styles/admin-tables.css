@@ -1,137 +1,3 @@
-
-
-.colorFallbackTip {
-  font-size: 11px;
-  color: var(--lg-fg-muted);
-}
-
-.colorFallbackTip code {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-}
-
-
-/* ── 多色渐变表达式与多色标控件样式 ── */
-
-.bannerColorPopover {
-  width: 304px;
-}
-
-.colorExprField {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.colorExprLabel {
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--lg-fg-muted);
-}
-
-.bannerColorPopover .colorExprLabel {
-  color: var(--lg-fg-muted);
-}
-
-.canvasPaperLight .bannerColorPopover .colorExprLabel {
-  color: var(--lg-fg-muted);
-}
-
-.colorExprTextarea {
-  width: 100%;
-  padding: 8px 8px;
-  border-radius: 7px;
-  border: 1px solid var(--lg-border);
-  background: var(--lg-surface-elevated);
-  color: var(--lg-fg);
-  font-size: 11.5px;
-  line-height: 1.45;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  resize: vertical;
-  outline: none;
-}
-
-.colorExprTextarea:focus {
-  border-color: var(--lg-brand);
-}
-
-.bannerColorPopover .colorExprTextarea {
-  border-color: color-mix(in srgb, var(--lg-fg-muted) 28%, transparent);
-  background: color-mix(in srgb, var(--lg-fg-muted) 25%, transparent);
-  color: var(--lg-fg);
-}
-
-.canvasPaperLight .bannerColorPopover .colorExprTextarea {
-  border-color: var(--lg-border-strong);
-  background: var(--lg-muted);
-  color: var(--lg-fg);
-}
-
-.colorExprError {
-  font-size: 11px;
-  color: var(--lg-danger);
-}
-
-.colorAngleRow {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.colorAngleGroup {
-  display: inline-flex;
-  gap: 4px;
-  flex: 1;
-}
-
-.colorAngleBtn {
-  flex: 1;
-  height: 24px;
-  border-radius: 6px;
-  border: 1px solid var(--lg-border);
-  background: transparent;
-  color: var(--lg-fg-muted);
-  font-size: 11px;
-  cursor: pointer;
-}
-
-.bannerColorPopover .colorAngleBtn {
-  border-color: color-mix(in srgb, var(--lg-fg-muted) 25%, transparent);
-  color: var(--lg-fg-muted);
-}
-
-.canvasPaperLight .bannerColorPopover .colorAngleBtn {
-  border-color: var(--lg-border-strong);
-  color: var(--lg-fg-muted);
-}
-
-.colorAngleBtnActive,
-.bannerColorPopover .colorAngleBtnActive,
-.canvasPaperLight .bannerColorPopover .colorAngleBtnActive {
-  border-color: var(--lg-brand);
-  background: color-mix(in srgb, var(--lg-brand) 16%, transparent);
-  color: var(--lg-brand);
-  font-weight: 600;
-}
-
-.colorAddStopBtn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  height: 26px;
-  border-radius: 7px;
-  border: 1px dashed var(--lg-border);
-  background: transparent;
-  color: var(--lg-brand);
-  font-size: 11.5px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.colorAddStopBtn:hover {
-  background: color-mix(in srgb, var(--lg-brand) 10%, transparent);
-}
-
 /* 队长工作区的表格与独有布局。 */
 .networkSections {
   min-width: 0;
@@ -351,4 +217,23 @@
 .memberIdentity:hover {
   background: color-mix(in srgb, var(--lg-brand) 10%, var(--lg-well));
   color: var(--lg-brand);
+}
+.memberCellStack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+}
+.reportTime { display: block; margin-top: 5px; color: var(--lg-fg-muted); font-size: 11px; }
+.splitShell :is(button, a, select, [role="option"], [role="radio"], [role="switch"], [role="combobox"]):not(:disabled, [aria-disabled="true"]) { cursor: pointer; }
+.rowAction, .rowDanger {
+  --row-tint: var(--lg-brand);
+  background: color-mix(in srgb, var(--row-tint) 10%, var(--lg-surface));
+  border-color: color-mix(in srgb, var(--row-tint) 18%, transparent);
+  color: var(--row-tint);
+  box-shadow: none;
+}
+.rowDanger { --row-tint: var(--lg-danger); }
+:is(.rowAction, .rowDanger):hover:not(:disabled) {
+  background: color-mix(in srgb, var(--row-tint) 18%, var(--lg-surface));
 }

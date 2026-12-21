@@ -1,3 +1,4 @@
-@import './styles/Settings-1.css';
-@import './styles/Settings-2.css';
-@import './styles/Settings-3.css';
+@import './styles/layout.css';
+@import './styles/dialogs.css';
+@import './styles/wifi-settings.css';
+@import './styles/appearance.css';

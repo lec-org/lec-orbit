@@ -1,4 +1,7 @@
-@import './styles/Hub-1.css';
-@import './styles/Hub-2.css';
-@import './styles/Hub-3.css';
-@import './styles/Hub-4.css';
+@import './styles/layout.css';
+@import './styles/dialogs.css';
+@import './styles/presence.css';
+@import './styles/workspace.css';
+@import './styles/leaderboard.css';
+@import './styles/leaderboard-detail.css';
+@import './styles/github-functions.css';

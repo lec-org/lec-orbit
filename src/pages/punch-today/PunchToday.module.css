@@ -1,5 +1,5 @@
-@import './styles/PunchToday-1.css';
-@import './styles/PunchToday-2.css';
-@import './styles/PunchToday-3.css';
-@import './styles/PunchToday-4.css';
-@import './styles/PunchToday-5.css';
+@import './styles/layout.css';
+@import './styles/punch-widget.css';
+@import './styles/duty-widget.css';
+@import './styles/agenda-widgets.css';
+@import './styles/overlays.css';
