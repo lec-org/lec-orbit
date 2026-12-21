@@ -22,8 +22,8 @@ const SPLIT_FAMILIES: Array<{ name: string; files: string[] }> = [
   { name: 'studio calendar', files: ['server/src/modules/calendar/studio-calendar.service.ts', 'server/src/modules/calendar/studioCalendarMethods.ts', 'server/src/modules/calendar/studioCalendarShared.ts'] },
   { name: 'titles service', files: ['server/src/modules/punch/punch-titles.service.ts', 'server/src/modules/punch/punchTitlesMethods.ts', 'server/src/modules/punch/punchTitlesShared.ts'] },
   { name: 'stats service', files: ['server/src/modules/punch/punch-stats-assessment.service.ts', 'server/src/modules/punch/punchStatsMethods.ts', 'server/src/modules/punch/punchStatsShared.ts'] },
-  { name: 'localDocHost', files: ['electron/doc/localDocHost.ts', 'electron/doc/localDocHostMethods.ts', 'electron/doc/localDocHostShared.ts'] },
-  { name: 'releaseUpdater', files: ['electron/updater/releaseUpdater.ts', 'electron/updater/releaseUpdaterMethods.ts', 'electron/updater/releaseUpdaterShared.ts'] },
+  { name: 'localDocHost', files: ['electron/doc/localDocHost.ts', 'electron/doc/localDocHostHandlers.ts', 'electron/doc/localDocHostShared.ts'] },
+  { name: 'releaseUpdater', files: ['electron/updater/releaseUpdater.ts', 'electron/updater/releaseUpdaterOperations.ts', 'electron/updater/releaseUpdaterShared.ts'] },
   { name: 'home widget cards', files: ['src/pages/punch-today/HomeWidgetCards.tsx', 'src/pages/punch-today/widgets/DutyRosterWidget.tsx', 'src/pages/punch-today/widgets/FocusReminderWidget.tsx', 'src/pages/punch-today/homeWidgetShared.tsx'] },
 ];
 

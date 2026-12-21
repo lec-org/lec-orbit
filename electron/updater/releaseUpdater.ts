@@ -31,7 +31,7 @@ import {
   type ParsedLatestManifest,
   type ReleaseAssetInfo,
 } from './manifest';
-import { orbitUpdater_getVersionChangelog, orbitUpdater_download } from './releaseUpdaterMethods';
+import { orbitUpdater_getVersionChangelog, orbitUpdater_download } from './releaseUpdaterOperations';
 import { execFileAsync, GITHUB_REPO, LATEST_RELEASE_API, LATEST_RELEASE_PAGE, LATEST_DOWNLOAD_BASE, EXPECTED_MAC_BUNDLE_ID, AUTO_CHECK_INITIAL_DELAY_MS, AUTO_CHECK_INTERVAL_MS, AUTO_CHECK_RETRY_DELAY_MS, RESUME_CHECK_THROTTLE_MS, pickPlatformAsset } from './releaseUpdaterShared';
 import type { GitHubReleasePayload, StagedMacUpdate, OrbitUpdaterOptions } from './releaseUpdaterShared';
 export type { OrbitUpdaterOptions } from './releaseUpdaterShared';

@@ -25,7 +25,7 @@ import {
   type BundledDocPublicConfig,
   type OrbitDocTheme,
 } from './docRoute';
-import { localDocHost_serveStaticFile, localDocHost_handleUpgrade } from './localDocHostMethods';
+import { localDocHost_serveStaticFile, localDocHost_handleUpgrade } from './localDocHostHandlers';
 import { MIME_TYPES, isBackendProxyPath, resolveBundledDocDistDir, sanitizeSetCookieForLocalhost, parseSetCookieForSession, isUnlistedAsset, isNavigation } from './localDocHostShared';
 import type { LocalDocHostMode, LocalDocHostOptions, CapsuleBinding } from './localDocHostShared';
 export type { LocalDocHostMode, LocalDocHostOptions } from './localDocHostShared';
