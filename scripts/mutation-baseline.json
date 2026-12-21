@@ -438,13 +438,13 @@
       "killed": true
     },
     {
-      "file": "src/pages/punch-growth/GrowthDrawerParts.tsx",
+      "file": "src/pages/punch-growth/GrowthDrawerPanel.tsx",
       "label": "历史周下钻标题错误",
       "status": "killed",
       "killed": true
     },
     {
-      "file": "src/pages/punch-growth/GrowthDrawerParts.tsx",
+      "file": "src/pages/punch-growth/GrowthDrawerPanel.tsx",
       "label": "看全部误关闭侧栏",
       "status": "killed",
       "killed": true
