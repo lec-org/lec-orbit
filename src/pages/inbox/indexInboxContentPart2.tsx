@@ -91,14 +91,7 @@ export function useInboxContentPart2(prev: ReturnType<typeof useInboxContentPart
       const renderAnnouncements = () => {
         if (orbitAnnouncements.length === 0) {
           return <Card>
-            <Empty
-              title="暂无工作室公告"
-              description={
-                canManageAnnouncements
-                  ? '点击右上角「发布公告」，可使用富文本编辑并追踪全员已读/未读回执。'
-                  : '工作室发布新公告后会第一时间推送到这里。'
-              }
-            />
+            <Empty title="暂无工作室公告" />
           </Card>;
         }
         return orbitAnnouncements.map((ann) => (
@@ -175,10 +168,7 @@ export function useInboxContentPart2(prev: ReturnType<typeof useInboxContentPart
     }
     if (visibleNotifications.length === 0) {
       return <Card>
-        <Empty
-          title={`「${currentMeta.name}」暂无消息`}
-          description="该应用发版更新、权限申请或实时动态会第一时间推送到这里。"
-        />
+        <Empty title={unreadOnly ? `「${currentMeta.name}」暂无未读消息` : `「${currentMeta.name}」暂无消息`} />
       </Card>;
     }
     return <div>

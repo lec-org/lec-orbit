@@ -325,8 +325,8 @@ export class MiniAppsService implements OnModuleDestroy {
       await Promise.all(reviewerIds.map((targetUserId) => this.notifications.createAndPush({
         sourceApp: 'orbit',
         eventType: NotificationKind.HubVersionPending,
-        title: `工坊上新待审核：《${metadata.name}》v${version.version}`,
-        body: `${user.displayName} 提交了 ${metadata.name}（${metadata.engine}），请前往「工坊 → 待审核」试玩并决定是否上架。`,
+        title: `工坊作品待审核：《${metadata.name}》v${version.version}`,
+        body: `${user.displayName} 提交了《${metadata.name}》（${metadata.engine}）。请在「工坊 → 待审核」试玩并决定是否上架。`,
         payload: { appId: app.id, versionId: version.id, version: version.version },
         targetUserId,
       })));

@@ -331,7 +331,7 @@ export function usePunchTodayPagePart2(prev: ReturnType<typeof usePunchTodayPage
     } else if (res.reason) {
       notifyToast({
         tone: 'info',
-        title: '核心组件已锁定',
+        title: '无法移除小组件',
         description: res.reason,
       });
     }
@@ -343,7 +343,7 @@ export function usePunchTodayPagePart2(prev: ReturnType<typeof usePunchTodayPage
       notifyToast({
         tone: 'success',
         title: `已添加「${HOME_WIDGET_CATALOG[id].title}」`,
-        description: '可直接拖动调整位置，或拖动右下角手柄缩放尺寸。',
+        description: '拖动小组件可调整位置，拖动右下角可调整大小。',
       });
     } else {
       notifyToast({
@@ -431,8 +431,8 @@ export function usePunchTodayPagePart2(prev: ReturnType<typeof usePunchTodayPage
   const resolvePunchTodayPage = () => {
     if (editMode) {
       return <GlassToolbar role="toolbar" aria-label="自定义布局工具" className={styles.editToolbar}>
-        <span className={styles.gridSpecBadge} title="列数随窗口宽度调整，布局可向下延展">
-          <LayoutGrid size={13} /> {gridMetrics.cols} 列 · 自由延展
+        <span className={styles.gridSpecBadge}>
+          <LayoutGrid size={13} /> {gridMetrics.cols} 列
         </span>
         <div role="group" aria-label="调整布局" className={styles.editGroup}>
           <Button variant="ghost" size="sm" shape="pill" icon={<Plus size={13} />} onClick={() => setDrawerOpen(true)}>
@@ -464,12 +464,12 @@ export function usePunchTodayPagePart2(prev: ReturnType<typeof usePunchTodayPage
           }
           if (networkStatus.wifiFingerprintEnabled) {
             if (networkStatus.allowed) {
-              return `工作室环境（${networkStatus.matchedCount ?? 0} 信号）`;
+              return `工作室环境（${networkStatus.matchedCount ?? 0} 个信号点）`;
             }
-            return '未在工作室环境内（点此重扫）';
+            return '未识别到工作室环境（点击重新检测）';
           }
           if (networkStatus.allowed) {
-            return '允许签到网络';
+            return '当前网络允许签到';
           }
           return '当前网络禁止签到';
         };
@@ -501,7 +501,7 @@ export function usePunchTodayPagePart2(prev: ReturnType<typeof usePunchTodayPage
           </Tag>
         </Button>;
       }
-      return <Tag tone="neutral">同步网络策略中</Tag>;
+      return <Tag tone="neutral">正在获取网络状态…</Tag>;
     };
     return <>
       {renderNetworkStatus()}

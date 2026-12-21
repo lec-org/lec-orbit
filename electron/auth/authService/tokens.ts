@@ -202,7 +202,7 @@ export const tokensRepo = {
           }
           return null;
         }
-        const endedEpoch = ++this.authEpoch;
+        const endedEpoch = this.advanceSession();
         this.tokenCache.clear();
         this.sessionPermissions = null;
         this.profile = null;

@@ -1,7 +1,7 @@
 import { MiniAppInstallStage, MiniAppKind } from '../../../../src/shared/business-enums';
-import { OfficialFloating } from '../../../officialFloating';
-import type { FloatingBallState, QuickPunchRequest, FloatingPunchResult } from '../../../../src/shared/ipc';
-import { OfficialPet } from '../../../officialPet';
+import type { OfficialFloating } from '../../../officialFloating';
+import type { TrayPunchSummary, QuickPunchRequest, FloatingPunchResult } from '../../../../src/shared/ipc';
+import type { OfficialPet } from '../../../officialPet';
 import { verifyOfficialOverlay } from '../../../officialOverlay';
 import { MiniAppReminderScheduler } from '../../../reminders/miniAppReminderScheduler';
 import { createOverlay } from '../../overlay';
@@ -87,7 +87,7 @@ export function registerSdkIpcHandlers(this: ContainerHost): void {
       throw new Error('未授权的容器调用来源');
     }
     const inst = this.instances.get(appId);
-    if (!inst) {
+    if (!inst || (inst.overlayOwner && !this.ownsOverlay(inst))) {
       throw new Error('容器实例已销毁');
     }
     return inst;

@@ -349,7 +349,7 @@ export function useHubWorkspacePart1({ scope }: { scope: string }) {
       notifyToast({
         tone: 'error',
         title: '目录校验失败',
-        description: res.error || '请确认目录根目录存在有效的 orbit.manifest.json',
+        description: res.error || '请确认所选目录下有有效的 orbit.manifest.json 文件。',
       });
       return;
     }
@@ -368,7 +368,7 @@ export function useHubWorkspacePart1({ scope }: { scope: string }) {
       notifyToast({
         tone: 'success',
         title: `本地调试已启动：${launched.name}`,
-        description: '修改构建产物后点击顶栏刷新按钮即可热重载。',
+        description: '修改构建文件后，点击顶部的「刷新」查看更改。',
       });
     } catch (err) {
       notifyToast({

@@ -272,7 +272,7 @@ export function SchedulePage(): JSX.Element {
                       }}
                     >
                       <FolderKanban size={17} />
-                      <span>已添课程 ({activeDetail.courses.length})</span>
+                      <span>课程列表（{activeDetail.courses.length}）</span>
                     </Button>
                     <Button variant="ghost" size="sm"
                       type="button"
@@ -425,7 +425,7 @@ export function SchedulePage(): JSX.Element {
           notifyToast({
             tone: 'info',
             title: `已删除日历「${target?.name ?? ''}」`,
-            description: '原日程已安全迁回「个人日程」。',
+            description: '其中的日程已移至「个人日程」。',
           });
         }}
         onSaveSubscription={async (input) => {
@@ -463,18 +463,18 @@ export function SchedulePage(): JSX.Element {
           if (!open) dismissImportSuccessNotice();
         }}
         size="sm"
-        title="导课成功"
+        title="课表已导入"
       >
         <div className={styles.dialogContainer}>
           <div className={styles.dialogBody}>
             <p className={styles.hintText} style={{ margin: 0, fontSize: 13.5 }}>
-              已导入「{importSuccessNotice?.scheduleName}」（共{' '}
+              「{importSuccessNotice?.scheduleName}」共{' '}
               <strong>{importSuccessNotice?.courseCount ?? 0}</strong> 门课程，
-              <strong>{importSuccessNotice?.meetingCount ?? 0}</strong> 条排课）。
+              <strong>{importSuccessNotice?.meetingCount ?? 0}</strong> 条排课。
               <br />
-              当前默认开学第一周第一天为{' '}
+              开学日期默认为{' '}
               <strong>{importSuccessNotice?.startDate.replace(/-/g, '/')}</strong>
-              ，可在课表设置里随时调节。
+              ，可在课表设置中修改。
             </p>
           </div>
           <div className={styles.dialogFooter}>

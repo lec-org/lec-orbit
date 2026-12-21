@@ -163,7 +163,7 @@ export async function miniAppsService_reviewVersion(this: MiniAppsService, revie
         : `《${app.name}》v${ver.version} 审核未通过`;
     const body =
       decision === 'approve'
-        ? `审核人：${reviewer.displayName}。全员现在可以在 Orbit 工坊中打开体验！`
+        ? `审核人：${reviewer.displayName}。所有成员都可以在工坊打开这部作品。`
         : `审核人：${reviewer.displayName}。意见：${note}`;
 
     void this.notifications.createAndPush({

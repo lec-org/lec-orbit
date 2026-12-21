@@ -67,7 +67,7 @@ export const signInBrowserRepo = {
         const ok = !error && state === expectedState && Boolean(code);
         res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
         res.end(
-          `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>Orbit 登录</title><style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;background:#f5f7fb;color:#0f172a}.card{background:#fff;border:1px solid rgba(15,23,42,.08);border-radius:18px;padding:28px 34px;box-shadow:0 16px 40px rgba(15,23,42,.08);text-align:center;max-width:360px}h2{margin:0 0 8px;font-size:18px}p{margin:0;font-size:13px;color:#475569;line-height:1.6}</style></head><body><div class="card"><h2>${ok ? 'Orbit 登录已授权' : '授权未完成'}</h2><p>${ok ? '认证已完成，正在自动返回 Orbit 桌面端，可关闭此标签页。' : '授权校验未通过或已取消，请返回 Orbit 客户端重试。'}</p></div></body></html>`,
+          `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>Orbit 登录</title><style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;background:#f5f7fb;color:#0f172a}.card{background:#fff;border:1px solid rgba(15,23,42,.08);border-radius:18px;padding:28px 34px;box-shadow:0 16px 40px rgba(15,23,42,.08);text-align:center;max-width:360px}h2{margin:0 0 8px;font-size:18px}p{margin:0;font-size:13px;color:#475569;line-height:1.6}</style></head><body><div class="card"><h2>${ok ? 'Orbit 登录已授权' : '授权未完成'}</h2><p>${ok ? '可以关闭此标签页，返回 Orbit。' : '授权验证失败或已取消，请返回 Orbit 重试。'}</p></div></body></html>`,
         );
         if (error) {
           rejectCode(new Error(`LecSSO 返回认证错误：${error}`));
@@ -151,7 +151,7 @@ export const signInBrowserRepo = {
         authUrl.searchParams.set('state', state);
 
         timeoutHandle = setTimeout(
-          () => rejectWait(new Error('浏览器登录已超时（5 分钟），请重新点击登录。')),
+          () => rejectWait(new Error('浏览器登录已超时（5 分钟），请重新登录。')),
           5 * 60_000,
         );
         const url = authUrl.toString();
@@ -246,7 +246,7 @@ export const signInBrowserRepo = {
       if (this.pendingEnrollment === enrollment) this.pendingEnrollment = null;
     }
 
-    const nextEpoch = ++this.authEpoch;
+    const nextEpoch = this.advanceSession();
     this.pendingExternalCancel = null;
     this.cleanupPendingFlow();
     this.tokenCache.clear();

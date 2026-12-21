@@ -123,9 +123,9 @@
     <div class="stage">
       <canvas id="game"></canvas>
       <div id="overlay" class="overlay">
-        <h2>轨道闪避 · Orbit 引擎容器探针</h2>
+        <h2>轨道闪避</h2>
         <p>
-          顶部状态栏已实时校验 Cocos / Unity / Godot 依赖的全部浏览器底层能力。使用方向键、WASD 或鼠标拖动飞船躲避陨石；游戏进行中可随时点击顶栏「贴回右侧」体验零重载无损切换！
+          用方向键、WASD 或鼠标控制飞船，躲避陨石。
         </p>
         <button id="startBtn" class="startBtn">开始游戏</button>
       </div>
@@ -259,7 +259,7 @@
           }
         }
         overlay.querySelector('h2').textContent = `本局得分：${finalScore}`;
-        overlay.querySelector('p').textContent = '你的最高分已自动通过 window.orbitSDK.storage 持久化保存。';
+        overlay.querySelector('p').textContent = '在 Orbit 中，最高分会自动保存。';
         document.getElementById('startBtn').textContent = '再来一局';
         overlay.style.display = 'flex';
       }

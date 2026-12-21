@@ -163,7 +163,7 @@ export const signInExperienceRepo = {
         this.cleanupPendingFlow();
         return {
           status: 'error',
-          message: String(initRes.json.message ?? '无法初始化 LecSSO 登录会话，请尝试浏览器快捷登录。'),
+          message: String(initRes.json.message ?? '无法登录 LecSSO，请尝试浏览器快捷登录。'),
           canFallbackWeb: true,
         };
       }
@@ -189,7 +189,7 @@ export const signInExperienceRepo = {
         }
         return {
           status: 'error',
-          message: String(verifyRes.json.message ?? '账号或密码错误，请核对 Handle 后重试。'),
+          message: String(verifyRes.json.message ?? '账号或密码错误，请核对后重试。'),
           canFallbackWeb: true,
         };
       }
@@ -268,7 +268,7 @@ export const signInExperienceRepo = {
         if (err instanceof Error) {
           return err.message;
         }
-        return 'MFA 校验失败，请重试。';
+        return '两步验证失败，请重试。';
       };
       return {
         status: 'error',
@@ -296,7 +296,7 @@ export const signInExperienceRepo = {
       this.cleanupPendingFlow();
       return {
         status: 'error',
-        message: String(submitRes.json.message ?? '需要补充额外安全校验，请点击下方使用浏览器快捷登录。'),
+        message: String(submitRes.json.message ?? '还需完成安全验证，请改用浏览器快捷登录。'),
         canFallbackWeb: true,
       };
     }
@@ -396,7 +396,7 @@ export const signInExperienceRepo = {
 
       return {
         status: 'error',
-        message: '未能自动完成授权回调，请重试或点击下方使用浏览器快捷登录。',
+        message: '未能自动完成授权，请重试或改用浏览器快捷登录。',
         canFallbackWeb: true,
       };
     }

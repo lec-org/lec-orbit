@@ -5,6 +5,7 @@ import { Button } from '@lec-space/ui/plain-button';
 import { Trash2 } from '@lec-space/icons';
 import { Sparkles } from 'lucide-react';
 import type { UpdateCheckResult } from '@shared/ipc';
+import { getUpdateVersion } from '@/components/UpdateChangelogDialog';
 import type { SettingsCategory } from '@/stores/useOrbitStore';
 import { GlobalShortcutSettings } from './GlobalShortcutSettings';
 import { SettingsPanel } from './SettingsNavigation';
@@ -23,6 +24,8 @@ export function StorageSettingsPanel({
   onOpenChangelog: () => void;
   onOpenClearCache: () => void;
 }): JSX.Element {
+  const currentVersion = updateInfo?.currentVersion?.trim().replace(/^v/i, '') ?? '';
+  const latestVersion = getUpdateVersion(updateInfo);
   return (
       <SettingsPanel id="storage" current={category}>
         <GlobalShortcutSettings />
@@ -31,10 +34,10 @@ export function StorageSettingsPanel({
           <div className={styles.footerRow}>
             <div className={styles.footerLeft}>
               <span className={styles.footerLabel}>存储与版本</span>
-              <Tag tone="neutral">v{updateInfo?.currentVersion ?? '0.1.0'}</Tag>
+              {currentVersion && <Tag tone="neutral">v{currentVersion}</Tag>}
               {updateInfo?.checked && (
                 <Tag tone={updateInfo.available ? 'brand' : 'success'}>
-                  {updateInfo.available ? `发现新版本 v${updateInfo.latestVersion}` : '已是最新版本'}
+                  {updateInfo.available ? '发现新版本' : '已是最新版本'}
                 </Tag>
               )}
             </div>
@@ -45,7 +48,7 @@ export function StorageSettingsPanel({
                 icon={<Sparkles size={14} />}
                 onClick={() => onOpenChangelog()}
               >
-                {updateInfo?.available ? `v${updateInfo.latestVersion} 改了啥` : '更新日志'}
+                {updateInfo?.available && latestVersion ? `v${latestVersion} 更新日志` : '更新日志'}
               </Button>
               <Button
                 variant="default"

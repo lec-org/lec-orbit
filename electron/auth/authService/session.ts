@@ -354,7 +354,7 @@ export const sessionRepo = {
   },
 
   async signOut(this: AuthHost): Promise<AuthState> {
-    const epoch = ++this.authEpoch;
+    const epoch = this.advanceSession();
     this.signInAttempt += 1;
     const cancel = this.pendingExternalCancel;
     this.pendingExternalCancel = null;

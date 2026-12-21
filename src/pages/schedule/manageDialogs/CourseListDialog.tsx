@@ -123,8 +123,8 @@ export function CourseListDialog({
       open={open}
       onOpenChange={onOpenChange}
       size="md"
-      title={`已添课程 · 共 ${detail.courses.length} 门`}
-      description={`当前课表「${detail.schedule.name}」，点击任意课程可查看或修改上课时间段。`}
+      title={`「${detail.schedule.name}」的课程`}
+      description="点击课程可查看或修改上课时间。"
     >
       <div className={styles.dialogContainer}>
         <div className={styles.dialogBody}>
@@ -197,7 +197,7 @@ export function CourseListDialog({
             );
           })}
           {detail.courses.length === 0 && (
-            <Callout tone="info">当前课表暂无课程，可点击下方「添加课程」或从西柚教务一键导入。</Callout>
+            <Callout tone="info">这张课表还没有课程，可以手动添加或从西柚教务导入。</Callout>
           )}
         </div>
 

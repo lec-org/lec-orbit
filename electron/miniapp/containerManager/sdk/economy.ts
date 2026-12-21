@@ -1,6 +1,6 @@
 import { MiniAppInstallStage, MiniAppKind } from '../../../../src/shared/business-enums';
 import { OfficialFloating } from '../../../officialFloating';
-import type { FloatingBallState, QuickPunchRequest, FloatingPunchResult } from '../../../../src/shared/ipc';
+import type { TrayPunchSummary, QuickPunchRequest, FloatingPunchResult } from '../../../../src/shared/ipc';
 import { OfficialPet } from '../../../officialPet';
 import { verifyOfficialOverlay } from '../../../officialOverlay';
 import { MiniAppReminderScheduler } from '../../../reminders/miniAppReminderScheduler';

@@ -102,7 +102,7 @@ function NetworkPolicyForm({ initial }: { initial: NetworkPolicyAdminConfig }) {
             {invalidCidr && <FieldError>无效的 CIDR 网段：{invalidCidr}</FieldError>}
           </Field>
         </div>
-        {needsWhitelist && <Callout tone="info">关闭任意网络打卡时，至少需要保留一条 IP 地址或 CIDR 网段。</Callout>}
+        {needsWhitelist && <Callout tone="info">关闭「允许在任意网络打卡」后，至少要保留一个 IP 地址或 CIDR 网段。</Callout>}
         <label className={surfaceStyles.adminSwitch}>
           <Switch checked={trustProxy} onCheckedChange={setTrustProxy} disabled={action.busy} />信任反向代理转发的客户端 IP
         </label>
@@ -113,7 +113,7 @@ function NetworkPolicyForm({ initial }: { initial: NetworkPolicyAdminConfig }) {
         <div><GlassButton material="tinted" className={surfaceStyles.adminPrimary} type="submit" aria-busy={action.busy} disabled={!canSave || action.busy}>保存网络策略</GlassButton></div>
       </form>
       {confirmClear && <AdminConfirm requireSlideToConfirm title="清空白名单"
-        description="保存后，已清空列表中的地址将不再参与打卡网络校验。确认保存此次变更？"
+        description="保存后，打卡时将不再按已清空的列表检查网络地址。"
         confirmLabel="确认清空并保存" busy={action.busy} onClose={() => setConfirmClear(false)}
         onConfirm={() => { if (canSave) return save(true); }} />}
     </div>

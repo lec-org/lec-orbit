@@ -50,12 +50,6 @@
   color: var(--lg-fg-muted);
 }
 
-.subheading {
-  margin: 4px 0 0;
-  font-size: 12px;
-  color: var(--lg-fg-muted);
-}
-
 .headerQuickActions {
   display: flex;
   align-items: center;

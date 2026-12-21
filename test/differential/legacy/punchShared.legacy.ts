@@ -1,4 +1,4 @@
-// AUTO-GENERATED from 24707b1:src/shared/punch.ts by scripts/materialize-legacy.mjs
+// AUTO-GENERATED from b221f42:src/shared/punch.ts by scripts/materialize-legacy.mjs
 // 仅用于差分测试（legacy oracle）；拆分验收通过后请删除本文件。
 import { CardActionKind, LedgerDirection, ManagedMemberState, PunchReceiptState } from './deps/src/shared/business-enums';
 import { AttendanceState, LedgerEntryState, NetworkEligibility, PunchMemberState, PunchRole, TeamEventState, WeeklyReportState } from './deps/src/shared/business-enums';

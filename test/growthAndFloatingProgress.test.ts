@@ -1,8 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { belongsToWeek, dailyMinutes, loadRecordsSince, trendHours } from '../src/pages/punch-growth/growthData';
-import { floatingProgress } from '../src/pages/floating-ball/progress';
 
-describe('成长数据与胶囊进度', () => {
+describe('成长数据', () => {
   test('先按上海自然日聚合秒再换算分钟，保留真实零记录', () => {
     const minutes = dailyMinutes([
       { checkInTime: '2026-11-30T15:59:00Z', durationSeconds: 0 },
@@ -30,12 +29,5 @@ describe('成长数据与胶囊进度', () => {
       if (page === 1) return first;
       throw Error('网络不可用');
     }, () => true)).rejects.toThrow('网络不可用');
-  });
-
-  test('进度忠实反映零值与微小正值，封顶不溢出', () => {
-    for (const seconds of [-1, 0, NaN]) expect(floatingProgress(seconds, 100)).toBe(0);
-    expect(floatingProgress(1, 1000)).toBe(.001);
-    expect(floatingProgress(125, 100)).toBe(1);
-    expect(floatingProgress(1, 0)).toBe(0);
   });
 });

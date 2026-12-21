@@ -174,7 +174,7 @@ export function MiniAppLaunchProgressModal() {
             <>
               <MiniAppLaunchProgressBar percent={percent} label={label} />
               <div className={styles.stats}>
-                <span>{percent === null ? label : `${percent}%`}</span>
+                {percent !== null && <span>{percent}%</span>}
                 {status === 'downloading' && receivedBytes !== undefined && (
                   <span>{formatBytesCompact(receivedBytes)}{totalBytes !== undefined && ` / ${formatBytesCompact(totalBytes)}`}</span>
                 )}
@@ -198,7 +198,7 @@ export function MiniAppLaunchProgressModal() {
         {ready && (
           <div className={styles.notice} data-tone="success">
             <CheckCircle2 size={16} />
-            <span>资源已准备就绪，也可以稍后从侧栏进入游戏。</span>
+            <span>稍后可从侧栏进入游戏。</span>
           </div>
         )}
       </div>

@@ -26,13 +26,12 @@ export type ProductIconKey =
 export interface StudioProductGroup {
   id: ProductGroupId;
   label: string;
-  caption: string;
 }
 
 export interface StudioProductItem {
   id: string;
   name: string;
-  subtitle: string;
+  subtitle?: string;
   description: string;
   url: string;
   hostLabel: string;
@@ -56,17 +55,14 @@ export const STUDIO_PRODUCT_GROUPS: readonly StudioProductGroup[] = [
   {
     id: 'daily',
     label: '日常协作',
-    caption: '工作室官网、桌面端与高频团队应用',
   },
   {
     id: 'dev',
     label: '研发与部署',
-    caption: '代码仓库、CI/CD 发布平台与共享设计资产',
   },
   {
     id: 'admin',
     label: '管理后台',
-    caption: '统一身份认证与权限控制台入口',
   },
 ];
 
@@ -75,40 +71,36 @@ export const STUDIO_PRODUCTS: readonly StudioProductItem[] = [
   {
     id: 'website',
     name: '乐程官网',
-    subtitle: 'Official Website',
-    description: '乐程软件工作室官方网站，展示工作室简介、方向介绍、成员风采与招新动态。',
+    description: '查看工作室简介、方向介绍、成员风采与招新动态。',
     url: 'https://lecspace.top',
     hostLabel: 'lecspace.top',
     group: 'daily',
     icon: 'website',
     accent: '#2563eb',
-    keywords: ['官网', '主页', '官方网站', 'website', 'home', 'lec', '乐程', '招新'],
+    keywords: ['官网', '主页', '乐程软件工作室官方网站', 'Official Website', 'home', 'lec', '乐程', '招新'],
   },
   {
     id: 'lec-doc',
     name: 'LecDoc 云文档',
-    subtitle: '团队知识库',
-    description: '工作室 Wiki 与多人实时协同文档，沉淀项目方案、学习路线与团队规范。',
+    description: '在工作室 Wiki 中共同编写项目方案、学习路线与团队规范。',
     url: 'https://doc.lecspace.top',
     hostLabel: 'doc.lecspace.top',
     group: 'daily',
     icon: 'doc',
     accent: '#0ea5e9',
-    badge: { label: '已内嵌', tone: 'success' },
     inAppTab: 'doc',
-    keywords: ['文档', '云文档', '知识库', 'wiki', 'doc', 'lecdoc', 'docmost'],
+    keywords: ['文档', '云文档', '团队知识库', '多人实时协同文档', 'wiki', 'doc', 'lecdoc', 'docmost'],
   },
   {
     id: 'lec-oj',
     name: 'LecOJ 在线判题',
-    subtitle: '题库与算法训练',
     description: '工作室算法题库、题单训练与独立沙箱在线评测平台，支持 LecSSO 一键登录。',
     url: 'https://code.lecspace.top',
     hostLabel: 'code.lecspace.top',
     group: 'daily',
     icon: 'oj',
     accent: '#8b5cf6',
-    keywords: ['oj', 'lecoj', '判题', '算法', '题库', '刷题', 'code', '评测', '训练'],
+    keywords: ['oj', 'lecoj', '判题', '算法', '题库与算法训练', '刷题', 'code', '评测', '训练'],
   },
   {
     id: 'lec-drive',
@@ -125,27 +117,25 @@ export const STUDIO_PRODUCTS: readonly StudioProductItem[] = [
   {
     id: 'orbit',
     name: 'Orbit 伴程',
-    subtitle: '工作室桌面工作台',
-    description: '集成考勤打卡、悬浮球、团队文档与跨应用通知的工作室桌面端，访问官网查看特性与下载安装包。',
+    description: '前往官网查看 Orbit 功能或下载安装包。',
     url: 'https://lec-org.github.io/lec-orbit/',
     hostLabel: 'lec-org.github.io/lec-orbit',
     group: 'daily',
     icon: 'orbit',
     accent: '#2563eb',
     badge: { label: '当前应用', tone: 'info' },
-    keywords: ['orbit', '伴程', '客户端', '桌面端', 'desktop', '下载', '官网', 'release', '更新'],
+    keywords: ['orbit', '伴程', '客户端', '工作室桌面端', '工作室桌面工作台', '考勤打卡', '悬浮球', '团队文档', '跨应用通知', '特性', 'desktop', '下载', '官网', 'release', '更新'],
   },
   {
     id: 'line',
     name: 'Line 编辑器',
-    subtitle: 'LEC Code Editor',
-    description: '乐程工作室基于 Zed 深度定制的高性能代码编辑器，查看源码与发布版本。',
+    description: '查看工作室基于 Zed 定制的代码编辑器源码与发布版本。',
     url: 'https://github.com/lec-org/lec-editor',
     hostLabel: 'lec-org/lec-editor',
     group: 'daily',
     icon: 'line',
     accent: '#1d4ed8',
-    keywords: ['line', '编辑器', 'editor', 'zed', 'ide', '代码', 'lec-editor'],
+    keywords: ['line', '编辑器', 'LEC Code Editor', 'zed', 'ide', '代码', 'lec-editor', '深度定制', '高性能代码编辑器'],
   },
 
   // ── 研发与部署 ──
@@ -166,14 +156,13 @@ export const STUDIO_PRODUCTS: readonly StudioProductItem[] = [
   {
     id: 'github-org',
     name: 'GitHub 组织',
-    subtitle: 'lec-org 代码托管',
-    description: '乐程软件工作室 GitHub 组织主页，集中管理各产品仓库、PR 评审与版本发布。',
+    description: '管理工作室的代码仓库、评审 PR 和发布新版本。',
     url: 'https://github.com/lec-org',
     hostLabel: 'github.com/lec-org',
     group: 'dev',
     icon: 'github',
     accent: '#334155',
-    keywords: ['github', 'git', '代码', '仓库', 'repo', 'lec-org', '开源'],
+    keywords: ['github', 'git', '代码', '仓库', 'repo', 'lec-org 代码托管', '开源', 'GitHub 组织主页', '产品仓库', 'PR 评审', '版本发布'],
   },
   {
     id: 'liquidglass',
@@ -202,14 +191,13 @@ export const STUDIO_PRODUCTS: readonly StudioProductItem[] = [
   {
     id: 'orbit-hub-docs',
     name: 'Orbit 工坊开发文档',
-    subtitle: '小程序与小游戏容器指南',
     description: 'Orbit 工坊应用与小游戏开发指南，覆盖 SDK、托管云函数、Nakama 联机及 Web / Cocos / Unity / Godot 引擎接入。',
     url: 'https://lec-org.github.io/lec-orbit/docs/',
     hostLabel: 'lec-org.github.io/lec-orbit/docs',
     group: 'dev',
     icon: 'hub-docs',
     accent: '#7c3aed',
-    keywords: ['orbit', '工坊', 'hub', 'miniapp', '小程序', '小游戏', '开发文档', 'sdk', '云函数', 'godot', 'unity', 'cocos', 'nakama'],
+    keywords: ['orbit', '工坊', 'hub', 'miniapp', '小程序与小游戏容器指南', '开发文档', 'sdk', '云函数', 'godot', 'unity', 'cocos', 'nakama'],
   },
 
   {
@@ -228,7 +216,6 @@ export const STUDIO_PRODUCTS: readonly StudioProductItem[] = [
     id: 'logto-admin',
     permission: OrbitPermission.PunchMemberManage,
     name: 'Logto Admin 控制台',
-    subtitle: '身份与权限管理',
     description: '管理工作室成员账号、组织角色（管理员/队长/成员）与各应用 OIDC 权限配置。',
     url: 'https://sso-admin.lecspace.top',
     hostLabel: 'sso-admin.lecspace.top',
@@ -236,6 +223,6 @@ export const STUDIO_PRODUCTS: readonly StudioProductItem[] = [
     icon: 'logto-admin',
     accent: '#d97706',
     badge: { label: '管理员', tone: 'warning' },
-    keywords: ['logto-admin', 'logto', 'admin', 'sso-admin', '控制台', '身份后台', '权限', '角色', '成员'],
+    keywords: ['logto-admin', 'logto', 'admin', 'sso-admin', '控制台', '身份后台', '身份与权限管理', '角色', '成员'],
   },
 ];

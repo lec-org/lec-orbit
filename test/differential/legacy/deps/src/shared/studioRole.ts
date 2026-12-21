@@ -1,4 +1,4 @@
-// AUTO-GENERATED from 24707b1:src/shared/studioRole.ts by scripts/materialize-legacy.mjs
+// AUTO-GENERATED from b221f42:src/shared/studioRole.ts by scripts/materialize-legacy.mjs
 // 固定旧实现依赖（legacy oracle）；拆分验收通过后请删除本文件。
 /** Logto may return bare role names or organizationId:role. Organization IDs are case sensitive. */
 export function hasStudioRole(roles: readonly string[], orgId: string, allowed: readonly string[]): boolean {

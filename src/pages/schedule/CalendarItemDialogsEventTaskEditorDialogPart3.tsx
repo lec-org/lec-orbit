@@ -88,7 +88,7 @@ export function useEventTaskEditorDialogPart3(prev: ReturnType<typeof useEventTa
       const renderTimeConflicts = () => {
         if (conflictAnalysis.conflictNames.length === 0) {
           return <span>
-            当前时段全员空闲（已核对 {visibleTimelineMembers.length} 人）
+            所选时段未发现冲突（已核对时间轴上的 {visibleTimelineMembers.length} 人）
           </span>;
         }
         return <>
@@ -99,7 +99,7 @@ export function useEventTaskEditorDialogPart3(prev: ReturnType<typeof useEventTa
           </span>
           {conflictAnalysis.suggestions.length > 0 && (
             <div className={styles.conflictSlotRow}>
-              <span>推荐共同空闲：</span>
+              <span>建议的空闲时段：</span>
               {conflictAnalysis.suggestions.map((slot) => (
                 <Button variant="ghost" size="sm"
                   key={`${slot.startTime}-${slot.endTime}`}
@@ -354,7 +354,7 @@ export function useEventTaskEditorDialogPart3(prev: ReturnType<typeof useEventTa
         <div className={styles.settingRow}>
           <div className={styles.settingMeta}>
             <span className={styles.settingTitle}>全天日程</span>
-            <span className={styles.settingDesc}>开启后以胶囊条展示在日期顶部，支持跨多天</span>
+            <span className={styles.settingDesc}>可跨多天，显示在日期顶部。</span>
           </div>
           <Switch aria-label="全天日程" checked={evAllDay} onCheckedChange={setEvAllDay} />
         </div>
@@ -464,7 +464,7 @@ export function useEventTaskEditorDialogPart3(prev: ReturnType<typeof useEventTa
 
       <div className={styles.fieldRow}>
         <div className={styles.field}>
-          <span className={styles.fieldLabel}>截止日期（留空则为无日期收集箱）</span>
+          <span className={styles.fieldLabel}>截止日期（留空则放入收集箱）</span>
           <DatePicker
             value={tskDueDate}
             clearable

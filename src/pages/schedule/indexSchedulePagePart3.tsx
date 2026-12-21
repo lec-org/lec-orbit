@@ -373,7 +373,7 @@ export function useSchedulePagePart3(prev: ReturnType<typeof useSchedulePagePart
                   void handleRefreshSubscriptionQuick(sub.id);
                 }}
               >
-                刷新同步
+                立即同步
               </Button>
               <Button
                 variant="default"
@@ -522,7 +522,7 @@ export function useSchedulePagePart3(prev: ReturnType<typeof useSchedulePagePart
       variant="default"
       size="sm"
       icon={rightRailOpen ? <PanelRightClose size={15} /> : <PanelRightOpen size={15} />}
-      aria-label={rightRailOpen ? '收起右侧联动栏' : '展开右侧联动栏'}
+      aria-label={rightRailOpen ? '收起右侧月历与议程' : '展开右侧月历与议程'}
       title={rightRailOpen ? '收起右侧月历与议程' : '展开右侧月历与议程'}
       onClick={toggleRightRail}
     />

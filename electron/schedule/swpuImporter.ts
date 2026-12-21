@@ -168,7 +168,7 @@ export class SwpuScheduleImporter {
         networkMode,
         currentUrl: entryUrl,
         error: null,
-        message: '正在加载西柚统一身份认证，请稍候…',
+        message: '正在加载西柚统一身份认证页面…',
       });
       await existingWin.loadURL(entryUrl).catch((err) => {
         if (gen !== this.openGen || existingWin.isDestroyed()) return;
@@ -176,7 +176,7 @@ export class SwpuScheduleImporter {
         this.emit({
           stage: 'error',
           error: err instanceof Error ? err.message : String(err),
-          message: '打开教务登录页失败，请检查网络连接或切换代理模式',
+          message: '无法打开教务登录页，请检查网络连接或切换教务网络模式',
         });
       });
       return this.state;
@@ -254,7 +254,7 @@ export class SwpuScheduleImporter {
         }
       } else if (this.state.stage === 'waiting_login') {
         this.emit({
-          message: '教务登录页已就绪，请完成统一身份认证，登录后将自动提取课表',
+          message: '请完成统一身份认证。登录后会自动获取课表。',
         });
       }
     });
@@ -265,7 +265,7 @@ export class SwpuScheduleImporter {
       this.emit({
         stage: 'error',
         error: `页面加载失败（${errorCode}: ${errorDescription}）`,
-        message: '连接教务系统失败，可尝试切换「跟随系统 / 直连 / WebVPN」模式重试',
+        message: '无法连接教务系统，可切换教务网络模式后重试',
         currentUrl: validatedURL || this.state.currentUrl,
       });
     });
@@ -290,7 +290,7 @@ export class SwpuScheduleImporter {
       currentUrl: entryUrl,
       error: null,
       preview: null,
-      message: '正在连接西柚统一身份认证，请稍候…',
+      message: '正在连接西柚统一身份认证…',
     });
 
     // 先瞬时渲染加载提示消除白屏等待感，紧接着发起真实导航
@@ -315,7 +315,7 @@ export class SwpuScheduleImporter {
         this.emit({
           stage: 'error',
           error: err instanceof Error ? err.message : String(err),
-          message: '打开教务登录页失败，请检查网络连接或切换代理模式',
+          message: '无法打开教务登录页，请检查网络连接或切换教务网络模式',
         });
       });
 
@@ -327,7 +327,7 @@ export class SwpuScheduleImporter {
     if (!this.win || this.win.isDestroyed()) {
       return this.emit({
         stage: 'error',
-        error: '教务登录窗口已关闭，请重新打开登录窗口',
+        error: '教务登录窗口已关闭',
         message: '请重新打开教务登录窗口',
       });
     }
@@ -338,7 +338,7 @@ export class SwpuScheduleImporter {
       return this.emit({
         stage: 'waiting_login',
         error: null,
-        message: '当前尚未进入教务系统页面，请先完成统一身份认证登录',
+        message: '请先通过统一身份认证登录教务系统',
       });
     }
 
@@ -349,8 +349,8 @@ export class SwpuScheduleImporter {
       stage: 'fetching',
       error: null,
       message: requestedTermCode
-        ? `正在拉取 ${requestedTermCode} 学期课表…`
-        : '已登录西柚教务，正在自动获取学期、教学周与完整课表…',
+        ? `正在获取 ${requestedTermCode} 学期课表…`
+        : '正在获取学期、教学周和课表…',
     });
 
     const todayStr = formatLocalDate(new Date());
@@ -422,7 +422,7 @@ export class SwpuScheduleImporter {
         }
 
         if (!selectedTermCode) {
-          return { ok: false, error: '未能获取到学年学期信息，请确认已完成教务系统登录', terms: [], selectedTermCode: '', selectedTermName: '', classWeek: null, holidays: [], rows: [] };
+          return { ok: false, error: '无法获取学年和学期信息，请确认已登录教务系统', terms: [], selectedTermCode: '', selectedTermName: '', classWeek: null, holidays: [], rows: [] };
         }
 
         // 2. 拉取当前教学周（用于反推本学期第 1 周周一开学日期）
@@ -469,7 +469,7 @@ export class SwpuScheduleImporter {
           body: new URLSearchParams({ XNXQDM: selectedTermCode }).toString(),
         });
         if (!kbRes.ok) {
-          return { ok: false, error: '拉取课表接口失败（HTTP ' + kbRes.status + '）', terms, selectedTermCode, selectedTermName, classWeek, holidays, rows: [] };
+          return { ok: false, error: '获取课表失败（HTTP ' + kbRes.status + '）', terms, selectedTermCode, selectedTermName, classWeek, holidays, rows: [] };
         }
         const kbJson = await kbRes.json();
         const rows = Array.isArray(kbJson?.datas?.cxxszhxqkb?.rows)
@@ -495,8 +495,8 @@ export class SwpuScheduleImporter {
       if (!raw || !raw.ok) {
         return this.emit({
           stage: 'error',
-          error: raw?.error || '未能解析到课表数据，请确认已成功进入教务首页',
-          message: raw?.error || '拉取课表失败',
+          error: raw?.error || '无法解析课表，请确认已进入教务系统首页',
+          message: '获取课表失败',
         });
       }
 
@@ -544,7 +544,7 @@ export class SwpuScheduleImporter {
       return this.emit({
         stage: 'error',
         error: err instanceof Error ? err.message : String(err),
-        message: '提取课表时发生异常，请点击「重新抓取」重试',
+        message: '获取课表失败，请选择「重新获取课表」',
       });
     } finally {
       if (seq === this.fetchSeq) {

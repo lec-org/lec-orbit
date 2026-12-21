@@ -128,10 +128,6 @@ export const CaptainAdminPage = lazy(() =>
   import('@/pages/captain-admin').then((m) => ({ default: m.CaptainAdminPage })),
 );
 
-export const DesktopPetPage = lazy(() => import('@/pages/desktop-pet').then(m => ({ default: m.DesktopPetPage })));
-
-export const FloatingBallPage = lazy(() => import('@/pages/floating-ball').then(m => ({ default: m.FloatingBallPage })));
-
 export interface NavItem {
   id: OrbitNavTab;
   label: string;

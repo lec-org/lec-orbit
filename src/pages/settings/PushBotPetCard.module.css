@@ -7,48 +7,172 @@
   overflow-wrap: anywhere;
   color: var(--lg-fg);
 }
-.stack section + section { border-top: 1px solid var(--lg-border); padding-top: 18px; }
-.stack h2, .stack p { margin: 0; }
-.stack h2 { font-size: 16px; }
-.stack small, .stack details, .stack p { color: var(--lg-fg-muted); font-size: 13px; line-height: 1.6; }
-.stack small { display: block; }
-.stack summary { cursor: pointer; color: var(--lg-brand); }
-.preferenceGrid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
-  gap: 12px 24px;
+
+.stack section + section {
+  border-top: 1px solid var(--lg-border);
+  padding-top: 18px;
 }
-.preferences, .row, .strip, .pack, .scale { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
-.preferenceGrid > *, .row { justify-content: space-between; }
-.scale > :first-child, .row > :first-child:not(button) { flex: 1 1 190px; min-width: 0; }
-.strip, .secret { background: var(--lg-muted); padding: 12px; border-radius: 14px; }
-.secret { user-select: all; }
-.identity, .strip > span:nth-child(2) { flex: 1 1 180px; min-width: 0; }
-.grid { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); }
-.pack {
-  padding: 10px;
-  border-radius: 15px;
-  border: 1px solid var(--lg-border);
-  --orb-body: var(--lg-fg);
-  --orb-eye: var(--lg-surface);
+
+.stack h2,
+.stack p {
+  margin: 0;
 }
-.pack[data-selected="true"] {
-  border-color: var(--lg-brand);
-  background: color-mix(in srgb, var(--lg-brand) 7%, var(--lg-surface));
+
+.stack h2 {
+  font-size: 15px;
+  font-weight: 640;
+  letter-spacing: -0.01em;
 }
-.pack > button:first-child {
+
+.stack small,
+.stack p,
+.muted {
+  color: var(--lg-fg-muted);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.stack small {
+  display: block;
+}
+
+.sectionHeader {
   display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.subtitle {
+  margin-top: 3px !important;
+}
+
+.profileRow {
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  flex: 1 1 130px;
+  gap: 12px;
+}
+
+.metricGrid {
+  flex: 1 1 260px;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(84px, 1fr));
+  gap: 8px;
+}
+
+.metricTile {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--lg-border);
+  background: var(--lg-well);
+}
+
+.metricLabel {
+  font-size: 12px;
+  color: var(--lg-fg-muted);
+}
+
+.metricValue {
+  font-size: 16px;
+  font-weight: 680;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  color: var(--lg-fg);
+}
+
+.createBar,
+.row {
+  display: flex;
   gap: 10px;
-  padding: 0;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  border: none;
-  cursor: pointer;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.createBar > :first-child {
+  flex: 1 1 190px;
   min-width: 0;
 }
-.pack button:focus-visible { outline: 2px solid var(--lg-ring); outline-offset: 3px; }
-.pack img, .pack svg { width: 44px; height: 44px; object-fit: contain; flex-shrink: 0; }
+
+.tokenList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tokenItem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 12px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid var(--lg-border);
+  background: var(--lg-well);
+}
+
+.identity {
+  flex: 1 1 190px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.tokenTitle {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.prefix {
+  font-size: 12px;
+  padding: 1px 7px;
+  border-radius: 6px;
+  border: 1px solid var(--lg-border);
+  background: var(--lg-surface);
+  color: var(--lg-fg-muted);
+}
+
+.tokenActions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.emptyBox {
+  padding: 14px 16px;
+  border-radius: 14px;
+  border: 1px dashed var(--lg-border);
+  background: var(--lg-well);
+  color: var(--lg-fg-muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.secret {
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--lg-border);
+  background: var(--lg-well);
+  font-size: 13px;
+  user-select: all;
+  overflow-wrap: anywhere;
+}
+
+.feedback {
+  font-size: 12.5px;
+  color: var(--lg-brand);
+}
+
+.feedback:empty {
+  display: none;
+}

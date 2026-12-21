@@ -1,4 +1,4 @@
-// AUTO-GENERATED from 24707b1:server/src/modules/punch/punch-title-catalog.ts by scripts/materialize-legacy.mjs
+// AUTO-GENERATED from b221f42:server/src/modules/punch/punch-title-catalog.ts by scripts/materialize-legacy.mjs
 // 固定旧实现依赖（legacy oracle）；拆分验收通过后请删除本文件。
 /** LEC 工作室考勤与娱乐称号目录（29 个自动判定称号：原 11 个基础称号 + 18 个 Orbit 扩展称号）。 */
 

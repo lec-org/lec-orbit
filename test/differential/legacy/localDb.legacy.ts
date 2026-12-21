@@ -1,4 +1,4 @@
-// AUTO-GENERATED from 24707b1:electron/storage/localDb.ts by scripts/materialize-legacy.mjs
+// AUTO-GENERATED from b221f42:electron/storage/localDb.ts by scripts/materialize-legacy.mjs
 // 仅用于差分测试（legacy oracle）；拆分验收通过后请删除本文件。
 import { CalendarSubscriptionSource, TimetableSource } from '../../../src/shared/business-enums';
 /**

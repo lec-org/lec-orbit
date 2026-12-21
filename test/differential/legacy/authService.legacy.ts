@@ -1,4 +1,4 @@
-// AUTO-GENERATED from 24707b1:electron/auth/authService.ts by scripts/materialize-legacy.mjs
+// AUTO-GENERATED from b221f42:electron/auth/authService.ts by scripts/materialize-legacy.mjs
 // 仅用于差分测试（legacy oracle）；拆分验收通过后请删除本文件。
 import { InviteCodeState, StudioRole } from '../../../src/shared/business-enums';
 /**
@@ -408,6 +408,15 @@ export class AuthService {
     return Boolean(this.deviceStore && !this.secureAvailable);
   }
 
+  // 在切换令牌之前同步撤销旧窗口，不能等待新账号资料请求完成。
+  onSessionInvalidated?: () => void;
+
+  private advanceSession(): number {
+    const epoch = ++this.authEpoch;
+    this.onSessionInvalidated?.();
+    return epoch;
+  }
+
   onStateChanged(listener: (state: AuthState) => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
@@ -560,7 +569,7 @@ export class AuthService {
         const ok = !error && state === expectedState && Boolean(code);
         res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
         res.end(
-          `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>Orbit 登录</title><style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;background:#f5f7fb;color:#0f172a}.card{background:#fff;border:1px solid rgba(15,23,42,.08);border-radius:18px;padding:28px 34px;box-shadow:0 16px 40px rgba(15,23,42,.08);text-align:center;max-width:360px}h2{margin:0 0 8px;font-size:18px}p{margin:0;font-size:13px;color:#475569;line-height:1.6}</style></head><body><div class="card"><h2>${ok ? 'Orbit 登录已授权' : '授权未完成'}</h2><p>${ok ? '认证已完成，正在自动返回 Orbit 桌面端，可关闭此标签页。' : '授权校验未通过或已取消，请返回 Orbit 客户端重试。'}</p></div></body></html>`,
+          `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>Orbit 登录</title><style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;background:#f5f7fb;color:#0f172a}.card{background:#fff;border:1px solid rgba(15,23,42,.08);border-radius:18px;padding:28px 34px;box-shadow:0 16px 40px rgba(15,23,42,.08);text-align:center;max-width:360px}h2{margin:0 0 8px;font-size:18px}p{margin:0;font-size:13px;color:#475569;line-height:1.6}</style></head><body><div class="card"><h2>${ok ? 'Orbit 登录已授权' : '授权未完成'}</h2><p>${ok ? '可以关闭此标签页，返回 Orbit。' : '授权验证失败或已取消，请返回 Orbit 重试。'}</p></div></body></html>`,
         );
         if (error) {
           rejectCode(new Error(`LecSSO 返回认证错误：${error}`));
@@ -756,7 +765,7 @@ export class AuthService {
         this.cleanupPendingFlow();
         return {
           status: 'error',
-          message: String(initRes.json.message ?? '无法初始化 LecSSO 登录会话，请尝试浏览器快捷登录。'),
+          message: String(initRes.json.message ?? '无法登录 LecSSO，请尝试浏览器快捷登录。'),
           canFallbackWeb: true,
         };
       }
@@ -782,7 +791,7 @@ export class AuthService {
         }
         return {
           status: 'error',
-          message: String(verifyRes.json.message ?? '账号或密码错误，请核对 Handle 后重试。'),
+          message: String(verifyRes.json.message ?? '账号或密码错误，请核对后重试。'),
           canFallbackWeb: true,
         };
       }
@@ -861,7 +870,7 @@ export class AuthService {
         if (err instanceof Error) {
           return err.message;
         }
-        return 'MFA 校验失败，请重试。';
+        return '两步验证失败，请重试。';
       };
       return {
         status: 'error',
@@ -889,7 +898,7 @@ export class AuthService {
       this.cleanupPendingFlow();
       return {
         status: 'error',
-        message: String(submitRes.json.message ?? '需要补充额外安全校验，请点击下方使用浏览器快捷登录。'),
+        message: String(submitRes.json.message ?? '还需完成安全验证，请改用浏览器快捷登录。'),
         canFallbackWeb: true,
       };
     }
@@ -989,7 +998,7 @@ export class AuthService {
 
       return {
         status: 'error',
-        message: '未能自动完成授权回调，请重试或点击下方使用浏览器快捷登录。',
+        message: '未能自动完成授权，请重试或改用浏览器快捷登录。',
         canFallbackWeb: true,
       };
     }
@@ -1070,7 +1079,7 @@ export class AuthService {
         authUrl.searchParams.set('state', state);
 
         timeoutHandle = setTimeout(
-          () => rejectWait(new Error('浏览器登录已超时（5 分钟），请重新点击登录。')),
+          () => rejectWait(new Error('浏览器登录已超时（5 分钟），请重新登录。')),
           5 * 60_000,
         );
         const url = authUrl.toString();
@@ -1164,7 +1173,7 @@ export class AuthService {
       if (this.pendingEnrollment === enrollment) this.pendingEnrollment = null;
     }
 
-    const nextEpoch = ++this.authEpoch;
+    const nextEpoch = this.advanceSession();
     this.pendingExternalCancel = null;
     this.cleanupPendingFlow();
     this.tokenCache.clear();
@@ -1465,7 +1474,7 @@ export class AuthService {
           }
           return null;
         }
-        const endedEpoch = ++this.authEpoch;
+        const endedEpoch = this.advanceSession();
         this.tokenCache.clear();
         this.sessionPermissions = null;
         this.profile = null;
@@ -2171,7 +2180,7 @@ export class AuthService {
   }
 
   async signOut(): Promise<AuthState> {
-    const epoch = ++this.authEpoch;
+    const epoch = this.advanceSession();
     this.signInAttempt += 1;
     const cancel = this.pendingExternalCancel;
     this.pendingExternalCancel = null;

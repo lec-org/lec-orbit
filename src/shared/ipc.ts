@@ -1,7 +1,7 @@
 import { DesktopUpdateStage, InviteCodeState } from './business-enums';
 import { ChallengeState, DocHostMode } from './business-enums';
 import { OrbitPermission } from './permissions';
-import { PetDisplayModeSchema, type DesktopPetCursorEvent, type DesktopPetWindowState, type DesktopPetMessageEvent, type InstalledPetPackSummary, type ImportPetPackResult } from './pet';
+import { PetDisplayModeSchema, type DesktopPetMessageEvent } from './pet';
 import { z } from 'zod';
 import { GlobalShortcutsSchema, type GlobalShortcutAction } from './shortcuts';
 import type {
@@ -73,7 +73,6 @@ export const FloatingPositionSchema = z.object({
   x: z.number().int(),
   y: z.number().int(),
 });
-export type FloatingPoint = FloatingPosition;
 export type FloatingPosition = z.infer<typeof FloatingPositionSchema>;
 
 export const FloatingBallDockEdgeSchema = z.enum(['left', 'right', 'top']);
@@ -470,18 +469,6 @@ export interface WifiScanResult {
   permissionDenied?: boolean;
 }
 
-/** 健康提醒操作类别：喝水或久坐起身。 */
-export type FloatingHealthKind = 'water' | 'sit';
-
-/** 浮窗 106px 提醒接管层类型。 */
-export type FloatingAlertKind = 'checkout' | 'water' | 'sit';
-
-/** 主进程推送给浮窗的相对球心光标偏移量（DIP）。 */
-export interface FloatingCursorGaze {
-  dx: number;
-  dy: number;
-}
-
 /** 浮窗快捷签到/签退执行结果。 */
 export interface FloatingPunchResult {
   ok: boolean;
@@ -502,45 +489,6 @@ export interface QuickPunchRequest {
 /** 主窗回传主进程的快捷打卡执行结果载荷。 */
 export interface QuickPunchResultPayload extends FloatingPunchResult {
   requestId: string;
-}
-
-/** 浮窗健康提醒与当日轻量统计快照。 */
-export interface FloatingHealthSnapshot {
-  dateKey: string;
-  waterEnabled: boolean;
-  waterIntervalSec: number;
-  waterElapsedSec: number;
-  waterDismissed: boolean;
-  waterMl: number;
-  waterGoalMl: number;
-  waterCupMl: number;
-  lastDrinkText: string | null;
-  sitEnabled: boolean;
-  sitIntervalSec: number;
-  sitElapsedSec: number;
-  sitDismissed: boolean;
-  standCount: number;
-  lastStandText: string | null;
-  checkoutAlertActive: boolean;
-  checkoutAlertDismissed: boolean;
-}
-
-/** 主窗可见时由主进程下发的轻量化健康提醒事件。 */
-export interface HealthReminderDueEvent {
-  kind: FloatingHealthKind;
-  title: string;
-  body: string;
-}
-
-/** 推送给浮窗渲染层的完整状态对象。 */
-export interface FloatingBallState extends TrayPunchSummary {
-  autoHide?: boolean;
-  dockEdge?: FloatingBallDockEdge | null;
-  expanded: boolean;
-  theme: ThemePreference;
-  visual: FloatingBallVisual;
-  ballTheme: FloatingBallTheme;
-  health: FloatingHealthSnapshot;
 }
 
 /** 系统状态不可用时仅标记当前快照，不写入偏好文件。 */
@@ -634,7 +582,7 @@ export interface OrbitBridge {
     setGlobalShortcut: (action: GlobalShortcutAction, accelerator: string) => Promise<void>;
     onQuickPunchRequested: (listener: (request?: QuickPunchRequest) => void) => () => void;
     reportQuickPunchResult: (payload: QuickPunchResultPayload) => void;
-    onHealthReminderDue: (listener: (event: HealthReminderDueEvent) => void) => () => void;
+    onOpenInbox: (listener: () => void) => () => void;
   };
   approve: {
     getChallenge: (challengeId: string) => Promise<OrbitChallengeDetail>;
@@ -644,46 +592,12 @@ export interface OrbitBridge {
     promptBiometric: (reason: string) => Promise<boolean>;
   };
   pet: {
-    getState(): Promise<DesktopPetWindowState>;
-    listPacks(): Promise<InstalledPetPackSummary[]>;
-    importPack(): Promise<ImportPetPackResult>;
-    removePack(packId: string): Promise<{ ok: boolean; message?: string }>;
-    selectPack(packId: string): Promise<DesktopPetWindowState>;
     pushMessage(message: DesktopPetMessageEvent): Promise<void>;
-    notifyBubbleIdle(): Promise<void>;
     notifyWalletChanged(): Promise<void>;
-    setIgnoreMouseEvents(ignore: boolean): Promise<void>;
-    saveAnchorX(anchorX: number): Promise<void>;
-    onCursor(listener: (cursor: DesktopPetCursorEvent) => void): () => void;
-    startDrag(cursor: FloatingPoint): Promise<void>;
-    dragMove(cursor: FloatingPoint): Promise<void>;
-    endDrag(): Promise<void>;
-    openInbox(): Promise<void>;
-    openSettings(): Promise<void>;
-    openExternalUrl(url: string): Promise<void>;
-    onStateChanged(listener: (state: DesktopPetWindowState) => void): () => void;
-    onMessage(listener: (message: DesktopPetMessageEvent) => void): () => void;
     onWalletChanged(listener: () => void): () => void;
-    onNavigateMain(listener: (tab: 'inbox' | 'settings') => void): () => void;
-  };
-  floating: {
-    getState: () => Promise<FloatingBallState>;
-    setExpanded: (expanded: boolean) => Promise<void>;
-    setIgnoreMouseEvents: (ignore: boolean) => Promise<void>;
-    startDrag: (point?: { x: number; y: number }) => Promise<void>;
-    dragMove: (point?: { x: number; y: number }) => Promise<void>;
-    endDrag: (commit?: boolean, point?: FloatingPosition, visualOffset?: FloatingPosition) => Promise<void>;
-    setTucked?: (tucked: boolean) => Promise<void>;
-    moveTo: (x: number, y: number) => Promise<void>;
-    snapToEdge: (visualOffset?: FloatingPosition) => Promise<void>;
-    submitPunch: (action: FloatingPunchAction) => Promise<FloatingPunchResult>;
-    openMain: () => Promise<void>;
-    completeHealthAction: (kind: FloatingHealthKind) => Promise<void>;
-    dismissAlert: (kind: FloatingAlertKind) => Promise<void>;
-    onStateChanged: (listener: (state: FloatingBallState) => void) => () => void;
-    onCursorGaze: (listener: (delta: FloatingCursorGaze) => void) => () => void;
   };
   hub: {
+    onManageOverlay?: (listener: (section: 'pet' | 'reminders') => void) => () => void;
     listBuiltins: () => Promise<MiniAppBuiltinItem[]>;
     listInstalled: () => Promise<InstalledMiniAppRecord[]>;
     getRuntimeSnapshot: () => Promise<MiniAppRuntimeSnapshot>;

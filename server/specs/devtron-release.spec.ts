@@ -10,6 +10,16 @@ describe('Devtron 发版元信息解析', () => {
     expect(extractShaFromVersion('v1.2.3')).toBe('');
   });
 
+  it('发布通知只展示所提供的环境和镜像版本', async () => {
+    const release = { appName: 'lec-doc', version: 'abc12345-1-2' };
+    const { meta, summary } = await buildReleaseMeta(release);
+    expect(meta.environment).toBeUndefined();
+    expect(summary).toBe('lec-doc 已发布（镜像版本 abc12345-1-2）。');
+    expect((await buildReleaseMeta({ ...release, envName: '测试环境' })).summary)
+      .toBe('lec-doc 已发布到测试环境（镜像版本 abc12345-1-2）。');
+    expect((await buildReleaseMeta({ appName: 'lec-doc' })).summary).toBe('lec-doc 已发布。');
+  });
+
   it('能够聚合主作者与 Co-authored-by 协作者', async () => {
     const { meta, summary } = await buildReleaseMeta({
       appName: 'lecpunch-api',

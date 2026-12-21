@@ -17,6 +17,7 @@ import { GlassTabs } from '@lec-space/ui/tabs';
 import { Tag } from '@lec-space/ui/tag';
 import { Gift, Shield, Sparkles, Wand2 } from 'lucide-react';
 import type {
+  CardActionEffect,
   CardCollectionItem,
   CardGameActionResponse,
   CardGameActionResult,
@@ -36,6 +37,13 @@ import { usePunchCardsPagePart1 } from './indexPunchCardsPagePart1';
 import { RARITY_LABEL, handleMemberKeys, CardArtwork } from './punchCardsShared';
 import type { CardsTab, RarityFilter } from './punchCardsShared';
 
+const EFFECT_LABEL: Record<CardActionEffect['outcome'], string> = {
+  applied: '已生效',
+  blocked: '已抵挡',
+  reflected: '已反弹',
+  'no-effect': '未生效',
+};
+
 export function PunchCardsPage(): JSX.Element {
   const part1 = usePunchCardsPagePart1();
   const { auth, game, conversionScope, error, studioMembers, setGame, refreshCardGame, setLoginModalOpen, otherBusyAction, setBusyAction, tab, setTab, rarityFilter, setRarityFilter, selectedCardId, setSelectedCardId, batchFuseOpen, setBatchFuseOpen, actionMode, setActionMode, confirmGift, setConfirmGift, giftTargetId, setGiftTargetId, useTargetId, setUseTargetId, secondTargetId, setSecondTargetId, copyCardId, setCopyCardId, actionResult, setActionResult, subject, lastViewer, showConversionResult, conversion, busyAction, cardById, selectedCard, conversionMode, conversionRules, conversionRule, batchFuseMaxGroups, batchFuseRules, showBatchFuse, memberOptions, sortedCollection, visibleCards, totalOwned, discoveredCount, handleDraw, openCardDetails, closeCardDetails, closeBatchFuse, isCopyCardUse, selectedCopyCard, effectiveTargetMode, needsTarget, needsSecondTarget, viewerPlayer, eligibleMembers, needsDonor, insufficientTargets, targetId, target, secondTarget, canExecute, handleExecuteCardAction, handleAckAllInbox, gainedCards, batchResult, batchConsumed, inboxCount, costPerDraw, currency, freePool, singlePaidDraws, tenPaidDraws, singleCost, tenCost, weeklyPaidUsed, weeklyPaidLimit, paidQuotaFull, starvedUntil, starved, resolveCardConversionPendingLabel, pendingRecovery, resolveDivClassName, resolveOrbitModalDialogTitle, resolveSize, renderCopyableCards, resolvePunchCardsPage } = { ...part1 };
@@ -44,7 +52,7 @@ export function PunchCardsPage(): JSX.Element {
       <div className={styles.page}>
         <Empty
           title="登录后开启卡牌工坊"
-          description="登录后即可抽取、收集并向队友发动本周考勤卡牌。"
+          description="抽取和收集本周的考勤卡牌，也可以对队友使用卡牌。"
         >
           <Button variant="primary" onClick={() => setLoginModalOpen(true)}>
             立即登录
@@ -58,11 +66,11 @@ export function PunchCardsPage(): JSX.Element {
       <header className={styles.header}>
         <div>
           <h1 className={styles.title}>卡牌工坊</h1>
-          <p className={styles.subtitle}>
-            {game
-              ? `当前周次 ${game.week} · 已收集 ${discoveredCount}/${game.collection.length} 种 · 背包持有 ${totalOwned} 张`
-              : '同步 LecPunch 卡牌池、保底进度与队友互动'}
-          </p>
+          {game && (
+            <p className={styles.subtitle}>
+              {`当前周次 ${game.week} · 已收集 ${discoveredCount}/${game.collection.length} 种 · 背包持有 ${totalOwned} 张`}
+            </p>
+          )}
         </div>
       </header>
 
@@ -97,7 +105,7 @@ export function PunchCardsPage(): JSX.Element {
               <div className={styles.statBlock}>
                 <Statistic label="额外抽卡次数" value={remainingExtraDraws(game)} suffix="次" />
                 <span className={styles.freeAllowance}>本周免费剩余 {game.freeRemaining} 次</span>
-                <span className={styles.statHint}>额外次数包含赠礼与付费额度</span>
+                <span className={styles.statHint}>额外次数包括赠礼次数和新增的付费抽卡额度</span>
               </div>
               <div className={styles.statBlock}>
                 <span className={styles.statLabel}>保底进度</span>
@@ -134,11 +142,11 @@ export function PunchCardsPage(): JSX.Element {
               </div>
               <div className={styles.drawRuleHint}>
                 <span>
-                  抽卡定价：<strong>{costPerDraw} {currency} / 抽</strong>（十连 {costPerDraw * 10} {currency}，优先消耗免费与赠礼次数；卡牌娱乐时长不产出{currency}）
+                  <strong>每抽 {costPerDraw} {currency}</strong>，十连 {costPerDraw * 10} {currency}。优先使用免费和赠礼次数。卡牌娱乐时长不产生{currency}。
                 </span>
                 <div className={styles.paidAllowance}>
                   <span className={paidQuotaFull ? styles.drawQuotaFull : undefined}>
-                    本周付费额度：{weeklyPaidUsed}/{weeklyPaidLimit} 抽{paidQuotaFull ? '（已满额，下周一重置）' : ''}
+                    本周付费抽卡已用 {weeklyPaidUsed}/{weeklyPaidLimit} 抽{paidQuotaFull ? '（已用完，下周一重置）' : ''}
                   </span>
                   {weeklyPaidLimit > 0 && (
                     <Progress tone="brand" value={weeklyPaidUsed} max={weeklyPaidLimit} aria-label="本周付费抽卡已用额度">
@@ -507,7 +515,9 @@ export function PunchCardsPage(): JSX.Element {
               <div className={styles.effectList}>
                 {actionResult.effects.map((ef, idx) => (
                   <div key={idx} className={styles.effectRow}>
-                    <Tag tone={ef.outcome === 'applied' ? 'success' : 'warning'}>{ef.outcome}</Tag>
+                    <Tag tone={ef.outcome === 'applied' ? 'success' : 'warning'}>
+                      {Object.hasOwn(EFFECT_LABEL, ef.outcome) ? EFFECT_LABEL[ef.outcome] : ef.outcome}
+                    </Tag>
                     <span>
                       目标 <strong>{ef.actualTarget?.displayName ?? ef.target.displayName}</strong>
                       {ef.detail ? `：${ef.detail}` : ''}

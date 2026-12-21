@@ -77,7 +77,7 @@ function setup(legacy = false, health?: CapsuleHealth) {
   const wm = new WindowManager({ get: () => ({ docHibernateMinutes: 15 }) } as never,
     { recordDocVisit } as never, () => '账户', () => false, '', '', host, { htmlPath: '' }, undefined,
     { getSharedSession: () => session as never, canAutoBridgeDocSignIn: () => false },
-    undefined, legacy ? undefined : manager as never, health);
+    legacy ? undefined : manager as never, health);
   const main = new Contents();
   const children: View[] = [];
   Object.assign(wm, { mainWindow: {

@@ -52,7 +52,7 @@ export function GrowthRecordsList({ detail, records: drawerRecords, recordFilter
     if (drawerRecords.length === 0) {
       return <Empty
         title="暂无打卡记录"
-        description={recordFilterDate ? '该日期下暂无签退记录' : '完成一次签退后将在此展示'}
+        description={recordFilterDate ? '当天没有签退记录' : '签退后可查看打卡记录'}
       />;
     }
     return <ul className={styles.recordList}>
@@ -189,7 +189,7 @@ export function GrowthDrawerPanel({
                     }
                   }}
                 >
-                  恢复自动
+                  恢复自动佩戴
                 </Button>
               )}
               <Button variant="ghost" size="sm"

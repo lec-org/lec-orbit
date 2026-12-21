@@ -297,7 +297,7 @@ export function PunchStudioPage(): JSX.Element {
         description={
           memberQuery.trim()
             ? '试试清空搜索词或切换其他届别'
-            : '点击右上角「刷新名录」重新同步'
+            : '点击「刷新名录」重试'
         }
       />;
     }
@@ -482,7 +482,7 @@ export function PunchStudioPage(): JSX.Element {
                 <OrbitSearchField
                   aria-label="搜索工作室成员" value={memberQuery}
                   onValueChange={setMemberQuery}
-                  placeholder="搜姓名 / Handle / GitHub…"
+                  placeholder="搜索姓名、用户名或 GitHub 账号…"
                 />
               </div>
             </div>

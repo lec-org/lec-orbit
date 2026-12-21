@@ -192,7 +192,18 @@ const orbitSDK = {
       return () => ipcRenderer.removeListener('orbit:sdk:event:reminder', wrapped);
     },
   },
+  events: {
+    enableBotMessages: (enabled: boolean) => ipcRenderer.invoke('orbit:sdk:events:bot', enabled),
+    onBotMessage: (listener: (message: unknown) => void) => {
+      const wrapped = (_: Electron.IpcRendererEvent, message: unknown) => listener(message);
+      ipcRenderer.on('orbit:sdk:event:botMessage', wrapped);
+      return () => ipcRenderer.removeListener('orbit:sdk:event:botMessage', wrapped);
+    },
+  },
   pet: {
+    enableLegacyScript: (id: string) => ipcRenderer.invoke('orbit:sdk:pet:script', id),
+    disableLegacyScript: () => ipcRenderer.invoke('orbit:sdk:pet:scriptOff'),
+    readLegacyPet: () => ipcRenderer.invoke('orbit:sdk:pet:legacy'),
     getPetProfile: () => ipcRenderer.invoke('orbit:sdk:pet:profile'),
     feedPet: (food: string, key: string, retry = false) => ipcRenderer.invoke('orbit:sdk:pet:feed', food, key, retry),
     onWalletChanged: (listener: () => void) => {
@@ -202,6 +213,7 @@ const orbitSDK = {
     },
   },
   floating: {
+    readLegacyHealth: () => ipcRenderer.invoke('orbit:sdk:floating:legacy'),
     getState: () => ipcRenderer.invoke('orbit:sdk:floating:state'),
     refreshState: () => ipcRenderer.invoke('orbit:sdk:floating:refresh'),
     submitPunch: (action: string) => ipcRenderer.invoke('orbit:sdk:floating:punch', action),
@@ -216,6 +228,7 @@ const orbitSDK = {
     close: () => ipcRenderer.invoke('orbit:sdk:overlay:close'),
     startDrag: () => ipcRenderer.invoke('orbit:sdk:overlay', { action: 'startDrag' }),
     endDrag: () => ipcRenderer.invoke('orbit:sdk:overlay', { action: 'endDrag' }),
+    setTucked: (tucked: boolean) => ipcRenderer.invoke('orbit:sdk:overlay', { action: 'setTucked', tucked }),
     snapToEdge: () => ipcRenderer.invoke('orbit:sdk:overlay', { action: 'snapToEdge' }),
     setClickThrough: (ignore: boolean) => ipcRenderer.invoke('orbit:sdk:overlay', { action: 'setClickThrough', ignore }),
     resize: (width: number, height: number) => ipcRenderer.invoke('orbit:sdk:overlay', { action: 'resize', width, height }),
@@ -374,4 +387,4 @@ const orbitSDK = {
   },
 };
 
-contextBridge.exposeInMainWorld('orbitSDK', orbitSDK);
+if (process.isMainFrame !== false) contextBridge.exposeInMainWorld('orbitSDK', orbitSDK);

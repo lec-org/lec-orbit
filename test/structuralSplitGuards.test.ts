@@ -7,7 +7,6 @@ const ROOT = path.resolve(import.meta.dir, '..');
 
 const SPLIT_FAMILIES: Array<{ name: string; files: string[] }> = [
   { name: 'App', files: ['src/app/App.tsx', 'src/app/AppAppPart1.tsx', 'src/app/AppAppPart2.tsx', 'src/app/appShared.tsx'] },
-  { name: 'floating-ball', files: ['src/pages/floating-ball/index.tsx', 'src/pages/floating-ball/indexFloatingBallPagePart1.tsx', 'src/pages/floating-ball/indexFloatingBallPagePart2.tsx', 'src/pages/floating-ball/floatingBallShared.tsx'] },
   { name: 'hub', files: ['src/pages/hub/index.tsx', 'src/pages/hub/indexHubWorkspacePart1.tsx', 'src/pages/hub/indexHubWorkspacePart2.tsx', 'src/pages/hub/indexHubWorkspacePart3.tsx', 'src/pages/hub/indexHubWorkspacePart4.tsx', 'src/pages/hub/hubWorkspaceShared.tsx'] },
   { name: 'inbox', files: ['src/pages/inbox/index.tsx', 'src/pages/inbox/indexInboxContentPart1.tsx', 'src/pages/inbox/indexInboxContentPart2.tsx', 'src/pages/inbox/inboxShared.tsx'] },
   { name: 'punch-cards', files: ['src/pages/punch-cards/index.tsx', 'src/pages/punch-cards/indexPunchCardsPagePart1.tsx', 'src/pages/punch-cards/punchCardsShared.tsx'] },

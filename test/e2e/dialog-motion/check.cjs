@@ -80,8 +80,8 @@ async function exercise() {
   await open('event');
   const title = panel().querySelector('input[aria-label="日程标题 *"]');
   title.focus();
-  const split = await transition('对比大家时间', 'width');
-  const collapse = await transition('收起时间对比', 'width');
+  const split = await transition('对比参与人时间', 'width');
+  const collapse = await transition('收起时间轴', 'width');
   if (document.activeElement !== title) throw Error('切换日程分栏不应重建表单或丢失输入焦点');
   await open('category');
   const subscribe = await transition('订阅 URL', 'height');

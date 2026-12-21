@@ -1,10 +1,11 @@
 import { MiniAppInstallStage, MiniAppKind } from '../../../src/shared/business-enums';
-import { OfficialFloating } from '../../officialFloating';
-import type { FloatingBallState, QuickPunchRequest, FloatingPunchResult } from '../../../src/shared/ipc';
-import { OfficialPet } from '../../officialPet';
+import type { OfficialFloating } from '../../officialFloating';
+import type { TrayPunchSummary, QuickPunchRequest, FloatingPunchResult } from '../../../src/shared/ipc';
+import type { snapshotPetScript } from '../../pet/petPackManager';
+import type { OfficialPet } from '../../officialPet';
 import { verifyOfficialOverlay } from '../../officialOverlay';
 import { MiniAppReminderScheduler } from '../../reminders/miniAppReminderScheduler';
-import { createOverlay } from '../overlay';
+import type { createOverlay } from '../overlay';
 import { WorkspaceDisplayMode } from '../../../src/shared/business-enums';
 /**
  * Orbit 工坊三态无损容器管理器（MiniAppContainerManager）：
@@ -29,6 +30,7 @@ import {
   type MessageBoxOptions,
 } from 'electron';
 import fs from 'node:fs';
+import { createHash } from 'node:crypto';
 import { Readable } from 'node:stream';
 import { z } from 'zod';
 import { getOrbitEndpoints } from '../../../src/shared/env';
@@ -71,6 +73,11 @@ import type { SdkRepo } from './sdk';
 export const MINIAPP_PROTOCOL_SCHEME = 'orbit-app';
 export const STANDALONE_HEADER_HEIGHT = 38;
 
+// Keep local skins and preferences across updates without sharing a browser profile across accounts.
+export function overlayPartition(appId: string, scope: string) {
+  return 'persist:orbit-overlay-' + appId + '-' + createHash('sha256').update(scope).digest('hex');
+}
+
 /** 必须在 app.whenReady() 之前调用，将 orbit-app:// 注册为安全标准协议以启用 WebGL/WASM/Fetch/SharedArrayBuffer。 */
 export function registerMiniAppProtocolScheme(): void {
   protocol.registerSchemesAsPrivileged([
@@ -96,6 +103,10 @@ export interface ActiveProtocolTarget {
 
 export interface RunningMiniAppInstance {
   floating?: OfficialFloating;
+  scriptPack?: Awaited<ReturnType<typeof snapshotPetScript>>;
+  scriptPending?: symbol;
+  overlayOwner?: { subject: string; session: number };
+  botMessages?: boolean | symbol;
   pet?: OfficialPet;
   overlayDispatch?: ReturnType<typeof createOverlay>['dispatch'];
   appId: string;
@@ -124,7 +135,7 @@ export interface ContainerManagerDeps {
   packageManager: MiniAppPackageManager;
   localDb: LocalDB;
   getScopeKey: () => string;
-  getFloatingState: () => FloatingBallState;
+  getFloatingState: () => TrayPunchSummary;
   submitPunch: (action: QuickPunchRequest['action']) => Promise<FloatingPunchResult> | FloatingPunchResult;
   getAuthState: () => AuthState;
   getOrbitApiToken: () => Promise<string | null>;
@@ -132,6 +143,7 @@ export interface ContainerManagerDeps {
   showMainWindow: () => void;
   mainPreloadPath: string;
   miniAppPreloadPath: string;
+  getLegacyConfig: () => import('../../../src/shared/ipc').OrbitConfig;
   notifyPetWalletChanged: () => void;
   rendererEntry: { devUrl?: string; htmlPath: string; iconPath?: string };
   onToastRequested: (payload: {
@@ -177,6 +189,7 @@ export interface ContainerHost
   currentUser: () => string | null;
   reminders: MiniAppReminderScheduler;
   readonly deps: ContainerManagerDeps;
+  ownsOverlay(inst: RunningMiniAppInstance): boolean;
   resolveEffectiveTheme(): 'light' | 'dark';
   emitRuntimeChanged(): void;
   syncMainWindowHostedViews(): void;

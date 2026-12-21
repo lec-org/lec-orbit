@@ -197,7 +197,7 @@ export function DutyRosterWidget({ placement, ctx }: WidgetProps): JSX.Element {
   const resolveProgressSummary = () => {
     if (showingThis) {
       if (details.beforeAnchor) {
-        return '尚未开始 · 即将启动';
+        return '值日尚未开始';
       }
       if (details.daysRemaining === 0) {
         return `${details.weekdayLabel} · 今晚交接`;
@@ -268,7 +268,7 @@ export function DutyRosterWidget({ placement, ctx }: WidgetProps): JSX.Element {
       return <div className={styles.dutyEmptyBox}>
         <span className={styles.dutyBody}>{fallbackText}</span>
         {!singleRow && ctx.authenticated && ctx.isStudioMember && (
-          <span className={styles.widgetSubHint}>队长可在「队长管理 → 值日生管理」配置轮换名单</span>
+          <span className={styles.widgetSubHint}>队长可在「管理中心 → 值日排班管理」设置轮换名单</span>
         )}
       </div>;
     }

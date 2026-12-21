@@ -1,4 +1,4 @@
-// AUTO-GENERATED from 24707b1:src/shared/calendar-enums.ts by scripts/materialize-legacy.mjs
+// AUTO-GENERATED from b221f42:src/shared/calendar-enums.ts by scripts/materialize-legacy.mjs
 // 固定旧实现依赖（legacy oracle）；拆分验收通过后请删除本文件。
 /** 周期频率及云文档状态，字符串值用于持久化与接口传输。 */
 export enum CalendarRecurrenceType {

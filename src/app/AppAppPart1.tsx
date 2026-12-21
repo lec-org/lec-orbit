@@ -46,7 +46,7 @@ import { evaluateClassReminder } from '@shared/schedule';
 import { compareOrbitSemver } from '@shared/updateChangelog';
 import { MiniAppBackgroundTray } from '@/components/MiniAppBackgroundTray';
 import { MiniAppLaunchProgressModal } from '@/components/MiniAppLaunchProgressModal';
-import { UpdateChangelogDialog } from '@/components/UpdateChangelogDialog';
+import { getUpdateVersion, UpdateChangelogDialog } from '@/components/UpdateChangelogDialog';
 import { getOrbitClient, isDesktopRuntime } from '@/services/orbitClient';
 import { connectOrbitWebSocket } from '@/services/orbitServerApi';
 import { notifyToast } from '@/services/orbitToast';
@@ -74,13 +74,11 @@ import { readInitialSidebarPrefs } from './appShared';
 import type { SidebarPrefs } from './appShared';
 
 export function useAppPart1() {
-  const isFloatingBall = window.location.hash === '#floating-ball';
   const approveMatch = window.location.hash.match(/^#approve\/([^/?#]+)/);
   const approveChallengeId = approveMatch ? decodeURIComponent(approveMatch[1]!) : null;
   const miniAppWinMatch = window.location.hash.match(/^#miniapp-window\/([^/?#]+)/);
   const standaloneMiniAppId = miniAppWinMatch ? decodeURIComponent(miniAppWinMatch[1]!) : null;
-  const isDesktopPet = window.location.hash === '#desktop-pet';
-  const isAuxiliaryWindow = isDesktopPet || isFloatingBall || Boolean(approveChallengeId) || Boolean(standaloneMiniAppId);
+  const isAuxiliaryWindow = Boolean(approveChallengeId) || Boolean(standaloneMiniAppId);
   const ready = useOrbitStore((s) => s.ready);
   const activeTab = useOrbitStore((s) => s.activeTab);
   const config = useOrbitStore((s) => s.config);
@@ -174,7 +172,8 @@ export function useAppPart1() {
     });
     const offUpdate = orbit.system.onUpdateStateChanged((info) => {
       setUpdateInfo(info);
-      // 后台静默下载就绪时发出一次温和提示（不突兀弹窗，左下角卡片同步常驻「重启以更新」）
+      const version = getUpdateVersion(info);
+      // 后台下载就绪时只提示一次，安装操作保留在侧栏。
       if (
         info.available &&
         info.latestVersion &&
@@ -184,8 +183,7 @@ export function useAppPart1() {
         notifiedVersionRef.current = `ready:${info.latestVersion}`;
         notifyToast({
           tone: 'success',
-          title: `Orbit v${info.latestVersion} 已就绪`,
-          description: '新版本已在后台静默下载完成，可随时在左下角点击重启更新。',
+          title: version ? `Orbit v${version} 已就绪` : 'Orbit 新版本已就绪',
           action: {
             label: info.canAutoInstall ? '重启以更新' : '打开安装包',
             onClick: () => void orbit.system.installUpdate(),
@@ -204,17 +202,12 @@ export function useAppPart1() {
         notifiedVersionRef.current = `avail:${info.latestVersion}`;
         const changeCount = info.changelog?.items.length ?? 0;
         const contribCount = info.changelog?.contributors.length ?? 0;
-        const resolveSummaryHint = () => {
-          if (changeCount > 0) {
-            return `包含 ${changeCount} 项改动${contribCount > 0 ? `（${contribCount} 位成员参与）` : ''}，可在左下角查看详情并下载。`;
-          }
-          return '包含最新功能与内置 LecDoc 更新，可在左下角查看详情并下载。';
-        };
-        const summaryHint = resolveSummaryHint();
         notifyToast({
           tone: 'info',
-          title: `发现 Orbit 新版本 v${info.latestVersion}`,
-          description: summaryHint,
+          title: version ? `发现 Orbit 新版本 v${version}` : '发现 Orbit 新版本',
+          description: changeCount > 0
+            ? `${changeCount} 项改动${contribCount > 0 ? ` · ${contribCount} 位成员参与` : ''}`
+            : undefined,
           action: {
             label: '查看更新',
             onClick: () => setUpdateDialogOpen(true),
@@ -242,19 +235,6 @@ export function useAppPart1() {
           });
         });
     });
-    const offHealthReminder = orbit.system.onHealthReminderDue((event) => {
-      notifyToast({
-        tone: 'info',
-        title: event.title,
-        description: event.body,
-        action: {
-          label: event.kind === 'water' ? '已喝水' : '已起身',
-          onClick: () => {
-            void getOrbitClient().floating.completeHealthAction(event.kind);
-          },
-        },
-      });
-    });
     return () => {
       offAuth();
       offDoc();
@@ -265,7 +245,6 @@ export function useAppPart1() {
       offScheduleImport();
       offUpdate();
       offQuickPunch();
-      offHealthReminder();
     };
   }, [
     isAuxiliaryWindow,
@@ -358,7 +337,9 @@ export function useAppPart1() {
   }, [isAuxiliaryWindow, auth.authenticated, isCheckedIn, sendAttendanceHeartbeat]);
   useEffect(() => {
     if (isAuxiliaryWindow || !auth.authenticated || !config.remindersEnabled) return;
-    const STORAGE_KEY = 'orbit:sent-reminders:v1';
+    const subject = auth.profile?.subject;
+    if (!subject) return;
+    const STORAGE_KEY = 'orbit:sent-reminders:v2:' + subject;
     const readSentKeys = (): Set<string> => {
       try {
         const raw = window.localStorage.getItem(STORAGE_KEY);
@@ -379,7 +360,7 @@ export function useAppPart1() {
 
     const tick = () => {
       const state = useOrbitStore.getState();
-      if (!state.auth.authenticated || !state.config.remindersEnabled) return;
+      if (!state.auth.authenticated || state.auth.profile?.subject !== subject || !state.config.remindersEnabled) return;
       const att = state.attendance;
       const isCheckedIn = Boolean(att?.isCheckedIn);
       let elapsedSeconds = att?.currentSessionSeconds ?? 0;
@@ -424,7 +405,7 @@ export function useAppPart1() {
       window.clearTimeout(initialTimer);
       window.clearInterval(interval);
     };
-  }, [isAuxiliaryWindow, auth.authenticated, config.remindersEnabled, setActiveTab]);
+  }, [isAuxiliaryWindow, auth.authenticated, auth.profile?.subject, config.remindersEnabled, setActiveTab]);
   useEffect(() => {
     if (isAuxiliaryWindow) return;
     const CLASS_REMINDER_KEY = 'orbit:sent-class-reminders:v1';
@@ -554,5 +535,5 @@ export function useAppPart1() {
     mq.addEventListener?.('change', onChange);
     return () => mq.removeEventListener?.('change', onChange);
   }, []);
-  return { isFloatingBall, approveMatch, approveChallengeId, miniAppWinMatch, standaloneMiniAppId, isDesktopPet, isAuxiliaryWindow, ready, activeTab, config, auth, canAccessAdmin, authEpoch, attendance, weeklyStats, notifications, orbitNotifications, orbitAnnouncements, loginModalOpen, updateInfo, updateBannerDismissed, hubRuntime, docCanCoverTooltip, blogCanCoverTooltip, bootstrap, setActiveTab, setCaptainAdminSection, setAuthState, retryAuthRestore, signOut, setDocState, setHubRuntime, setBlogState, setUpdateInfo, dismissUpdateBanner, setLoginModalOpen, toggleCheckInOut, applyOrbitWsEvent, syncStaleData, sendAttendanceHeartbeat, isCheckedIn, updateConfig, profileMenuOpen, setProfileMenuOpen, sidebarPrefs, setSidebarPrefs, sidebarResizing, setSidebarResizing, shellRef, sidebarPrefsRef, dockBaseSize, dockMagnification, collapsedSidebarWidth, sidebarCollapsed, sidebarWidth, updateDialogOpen, setUpdateDialogOpen, whatsNewState, setWhatsNewState, notifiedVersionRef, whatsNewCheckedRef, systemDark, setSystemDark };
+  return { approveMatch, approveChallengeId, miniAppWinMatch, standaloneMiniAppId, isAuxiliaryWindow, ready, activeTab, config, auth, canAccessAdmin, authEpoch, attendance, weeklyStats, notifications, orbitNotifications, orbitAnnouncements, loginModalOpen, updateInfo, updateBannerDismissed, hubRuntime, docCanCoverTooltip, blogCanCoverTooltip, bootstrap, setActiveTab, setCaptainAdminSection, setAuthState, retryAuthRestore, signOut, setDocState, setHubRuntime, setBlogState, setUpdateInfo, dismissUpdateBanner, setLoginModalOpen, toggleCheckInOut, applyOrbitWsEvent, syncStaleData, sendAttendanceHeartbeat, isCheckedIn, updateConfig, profileMenuOpen, setProfileMenuOpen, sidebarPrefs, setSidebarPrefs, sidebarResizing, setSidebarResizing, shellRef, sidebarPrefsRef, dockBaseSize, dockMagnification, collapsedSidebarWidth, sidebarCollapsed, sidebarWidth, updateDialogOpen, setUpdateDialogOpen, whatsNewState, setWhatsNewState, notifiedVersionRef, whatsNewCheckedRef, systemDark, setSystemDark };
 }

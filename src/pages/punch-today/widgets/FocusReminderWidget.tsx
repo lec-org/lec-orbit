@@ -100,7 +100,7 @@ export function FocusReminderWidget({ placement, ctx }: WidgetProps): JSX.Elemen
         />
       </div>
       <p className={styles.widgetSubHint}>
-        {ctx.remindersEnabled ? '已按日程开启轻柔桌面通知' : '当前已暂停本地桌面提醒'}
+        {ctx.remindersEnabled ? '按日程发送桌面提醒' : '已暂停本机的桌面提醒'}
       </p>
     </div>
   );

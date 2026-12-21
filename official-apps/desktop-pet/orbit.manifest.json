@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "orbit-desktop-pet",
   "name": "Orbit 桌宠",
-  "version": "0.1.0",
+  "version": "0.4.0",
   "type": "miniapp",
   "entry": "index.html",
   "window": {
@@ -18,7 +18,8 @@
   "permissions": {
     "scopes": [
       "window.overlay",
-      "pet.feed"
+      "pet.feed",
+      "events.bot"
     ]
   }
 }

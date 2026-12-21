@@ -37,7 +37,7 @@ export function TeamEventsAdminPanel() {
         <GlassButton material="tinted" className={surfaceStyles.adminPrimary} size="sm" onClick={() => setEditor('new')}>新建活动</GlassButton>
       </div>
       <AdminQueryState {...events}>
-        {events.data?.length === 200 && <Callout tone="info">接口最多返回按活动时间排序的最近 200 场活动。</Callout>}
+        {events.data?.length === 200 && <Callout tone="info">活动按时间排序，最多显示最近 200 场。</Callout>}
         {visible.length ? (
           <ul className={surfaceStyles.adminDetailList}>
             {visible.map((event) => (

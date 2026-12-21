@@ -189,7 +189,7 @@ export const MailBodyRichEditor = forwardRef<MailEditorHandle, MailBodyRichEdito
           },
         }),
         Placeholder.configure({
-          placeholder: '直接输入邮件正文，Enter 自然分段，输入 { 或 / 快速插入变量芯片…',
+          placeholder: '输入邮件正文，按 Enter 分段，键入 { 或 / 插入变量',
         }),
         varExt,
         infoRowExt,

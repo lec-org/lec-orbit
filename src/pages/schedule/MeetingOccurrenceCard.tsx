@@ -107,7 +107,7 @@ export function MeetingOccurrenceCard({ event, editable, canManageCalendar, clos
         setError(e instanceof Error ? e.message : '打开会议文档失败');
       }
     }}>打开会议文档</Button></>}
-    {event.autoDocEnabled && !event.linkedDoc && due && <span>预计于{due}（北京时间）自动生成</span>}
+    {event.autoDocEnabled && !event.linkedDoc && due && <span>会议文档预计于 {due}（北京时间）自动生成</span>}
     {event.docError && <span role="alert">{event.docError}</span>}
     {canManageCalendar && (!event.linkedDoc || event.docStatus === MeetingDocStatus.FAILED) &&
       <Button size="sm" disabled={busy} onClick={() => void save(() => orbitServerApi.generateMeetingDocument(id))}>

@@ -245,6 +245,8 @@ export interface AuthHost
   pendingExternalCancel: (() => void) | null;
   resumeHandler: (() => void) | null;
   listeners: Set<(state: AuthState) => void>;
+  onSessionInvalidated?: () => void;
+  advanceSession(): number;
   readonly secrets: SecretStore;
   readonly configStore?: ConfigStore;
   readonly deviceStore?: DeviceSessionStore;

@@ -4,7 +4,7 @@ export const HOME_WIDGET_CATALOG: Record<HomeWidgetId, HomeWidgetDefinition> = {
   'punch-timer': {
     id: 'punch-timer',
     title: '专注打卡',
-    description: '实时考勤计时器、今日累计时长、一键签到/签退与狂热火焰舞台',
+    description: '签到、签退，查看本次专注和今日累计时长。狂热打卡时有火焰效果',
     category: 'core',
     required: true,
     defaultW: 3,
@@ -22,7 +22,7 @@ export const HOME_WIDGET_CATALOG: Record<HomeWidgetId, HomeWidgetDefinition> = {
   'duty-roster': {
     id: 'duty-roster',
     title: '本周值日生',
-    description: '展示本周工作室值日排班分组、成员名单与日期周期',
+    description: '查看值日分组、成员和日期',
     category: 'core',
     required: true,
     defaultW: 3,
@@ -41,7 +41,7 @@ export const HOME_WIDGET_CATALOG: Record<HomeWidgetId, HomeWidgetDefinition> = {
   'studio-presence': {
     id: 'studio-presence',
     title: '工作室实时在岗',
-    description: '查看当前正在工作室专注打卡的伙伴，点击头像查看详情与名片',
+    description: '点击在岗伙伴的头像，查看打卡详情和个人名片',
     category: 'studio',
     required: false,
     defaultW: 3,
@@ -59,7 +59,7 @@ export const HOME_WIDGET_CATALOG: Record<HomeWidgetId, HomeWidgetDefinition> = {
   'weekly-progress': {
     id: 'weekly-progress',
     title: '本周考核进度',
-    description: '真实打卡与管理员调时的合计及目标进度，不含娱乐时长',
+    description: '考核时长包括真实打卡时长和管理员调时，不含娱乐时长',
     category: 'core',
     required: false,
     defaultW: 2,
@@ -101,7 +101,7 @@ export const HOME_WIDGET_CATALOG: Record<HomeWidgetId, HomeWidgetDefinition> = {
   'focus-reminder': {
     id: 'focus-reminder',
     title: '专注提醒',
-    description: '一键开关按日程触发的轻柔桌面通知提醒',
+    description: '开启或暂停日程的桌面提醒',
     category: 'core',
     required: false,
     defaultW: 2,
@@ -118,7 +118,7 @@ export const HOME_WIDGET_CATALOG: Record<HomeWidgetId, HomeWidgetDefinition> = {
   'today-courses': {
     id: 'today-courses',
     title: '今日课表',
-    description: '联动课程表，速览今日上课节次、地点与下一节倒计时',
+    description: '查看今天的上课时间、节次和地点',
     category: 'schedule',
     required: false,
     defaultW: 3,
@@ -136,7 +136,7 @@ export const HOME_WIDGET_CATALOG: Record<HomeWidgetId, HomeWidgetDefinition> = {
   'today-agenda': {
     id: 'today-agenda',
     title: '今日日程与任务',
-    description: '汇总今日个人/工作室日程与待办任务，支持首页直接勾选完成',
+    description: '查看今天的个人和工作室日程，直接在首页勾选已完成的任务',
     category: 'schedule',
     required: false,
     defaultW: 3,

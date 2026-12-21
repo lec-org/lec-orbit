@@ -1,0 +1,174 @@
+.health-open > :is(#elapsed, #week, #summary),
+.health-open #primary {
+  display: none;
+}
+
+.health-open {
+  gap: 6px;
+}
+
+#healthBar {
+  gap: 6px;
+}
+
+#healthBar button {
+  flex: 1;
+  min-height: 34px;
+  font-size: 12.5px;
+}
+
+#healthPanel {
+  width: 100%;
+  padding: 9px 10px;
+  border-radius: 16px;
+  background: var(--surface-well);
+  border: 1px solid var(--hairline);
+  font-variant-numeric: tabular-nums;
+}
+
+#healthToday:not([hidden]) {
+  display: grid;
+  justify-items: center;
+  gap: 7px;
+}
+
+#healthCount {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+#hydration::-webkit-progress-value {
+  background: linear-gradient(90deg, #38bdf8 0%, #0284c7 100%);
+}
+
+#healthToday section {
+  gap: 6px;
+}
+
+#healthToday section button {
+  flex: 1;
+  min-height: 30px;
+}
+
+#drink {
+  background: #0284c7;
+  border-color: transparent;
+  color: #ffffff;
+  font-weight: 600;
+}
+
+#drink:hover:not(:disabled) {
+  background: #0369a1;
+}
+
+#stand {
+  background: var(--accent-sit-soft);
+  color: var(--accent-sit);
+  border-color: color-mix(in srgb, var(--accent-sit) 28%, transparent);
+  font-weight: 600;
+}
+
+#stand:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent-sit) 20%, transparent);
+}
+
+#healthSettings:not([hidden]) {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 8px;
+}
+
+#healthSettings label {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--ink-muted);
+  text-align: left;
+}
+
+#healthSettings input {
+  font: 500 13px/1.2 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  display: block;
+  width: 100%;
+  min-height: 28px;
+  border: 1px solid var(--hairline-strong);
+  color: var(--ink);
+  background: var(--surface-elevated);
+  border-radius: 9px;
+  padding-inline: 8px;
+}
+
+#healthSettings button:first-of-type {
+  background: var(--primary);
+  border-color: transparent;
+  color: var(--on-primary);
+  font-weight: 600;
+}
+
+#importHealth {
+  grid-column: 1 / -1;
+  background: var(--primary-soft);
+  color: var(--primary);
+  border-color: transparent;
+}
+
+.reminder-dock {
+  padding: 4px;
+  border-radius: 14px;
+  background: var(--surface-well);
+  border: 1px solid var(--hairline);
+  gap: 4px;
+}
+
+#action {
+  min-height: 28px;
+  border-radius: 10px;
+  font-size: 11.5px;
+  padding: 0 18px 0 7px;
+  flex-shrink: 0;
+}
+
+#water,
+#sit {
+  flex: 1;
+  min-width: 0;
+  min-height: 28px;
+  padding-inline: 5px;
+  border-radius: 10px;
+  font-size: 11.5px;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+#water {
+  background: var(--accent-water-soft);
+  color: var(--accent-water);
+}
+
+#water:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent-water) 20%, transparent);
+}
+
+#sit {
+  background: var(--accent-sit-soft);
+  color: var(--accent-sit);
+}
+
+#sit:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent-sit) 20%, transparent);
+}
+
+.health-open:has(#healthSettings:not([hidden])) > section:has(#action) {
+  display: none;
+}
+
+@media (pointer: coarse) {
+  #healthSettings input,
+  #action {
+    min-height: 44px;
+  }
+}

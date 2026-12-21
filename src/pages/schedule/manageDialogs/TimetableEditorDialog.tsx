@@ -160,7 +160,6 @@ export function TimetableEditorDialog({
       onOpenChange={onOpenChange}
       size="md"
       title="编辑时间表"
-      description="24 小时制，开启「固定上课时长」后修改上课时间会自动联动下课时间。"
     >
       <div className={styles.dialogContainer}>
         <div className={styles.dialogBody}>
@@ -172,14 +171,14 @@ export function TimetableEditorDialog({
         <div className={styles.settingRow}>
           <div className={styles.settingMeta}>
             <span className={styles.settingTitle}>固定上课时长</span>
-            <span className={styles.settingDesc}>修改开始时间时自动按每节时长推算结束时间</span>
+            <span className={styles.settingDesc}>修改上课时间后，按每节课的时长自动调整下课时间。</span>
           </div>
           <Switch checked={fixedDurationEnabled} onCheckedChange={setFixedDurationEnabled} />
         </div>
 
         <div className={styles.settingRow}>
           <div className={styles.settingMeta}>
-            <span className={styles.settingTitle}>每节课上课时长</span>
+            <span className={styles.settingTitle}>每节课时长</span>
             <span className={styles.settingDesc}>西南石油大学标准单节时长为 45 分钟</span>
           </div>
           <div className={styles.inlineRow}>
@@ -198,7 +197,7 @@ export function TimetableEditorDialog({
           <span className={styles.fieldLabel}>共 {slots.length} 节（24 小时制）</span>
           <div className={styles.inlineRow}>
             <Button variant="default" size="sm" icon={<RotateCcw size={13} />} onClick={handleResetSwpu}>
-              西柚默认预设
+              使用西柚默认时间表
             </Button>
             <Button
               variant="default"

@@ -55,7 +55,7 @@ function WifiFingerprintCardContent(): JSX.Element {
       setConfig(cfg);
     } catch (err) {
       if (err instanceof PunchApiError && err.status === 404) {
-        setLoadError('LecPunch 服务端正在更新，暂未开放环境指纹接口，请稍后点击刷新。');
+        setLoadError('暂时无法获取 LecPunch 的 Wi-Fi 指纹设置，请稍后刷新。');
       } else {
         const message = err instanceof Error ? err.message : '加载工作室环境指纹配置失败。';
         setLoadError(message);
@@ -134,8 +134,8 @@ function WifiFingerprintCardContent(): JSX.Element {
       },
       checked ? '已开启工作室环境指纹校验' : '已暂停工作室环境指纹校验',
       checked
-        ? `上下卡均需命中至少 ${Math.min(config.minMatchCount, config.anchors.length)} 个锚点（≥ ${config.minRssi} dBm）。`
-        : '成员目前不再受周边 Wi-Fi 环境指纹限制。',
+        ? `签到和签退时都要检测到至少 ${Math.min(config.minMatchCount, config.anchors.length)} 个锚点，信号强度不低于 ${config.minRssi} dBm。`
+        : '成员签到、签退时不再检查 Wi-Fi 指纹。',
     );
   };
 
@@ -187,7 +187,7 @@ function WifiFingerprintCardContent(): JSX.Element {
       notifyToast({
         tone: 'info',
         title: `采集完成：发现 ${res.networks.length} 个周边信号点`,
-        description: `已自动排除疑似手机热点并预选 ${defaultSelected.size} 个稳定信号，确认后点击保存即可。`,
+        description: `已预选 ${defaultSelected.size} 个信号点，优先避开疑似手机热点。请核对后保存。`,
       });
     } catch (err) {
       setScanError(err instanceof Error ? err.message : '扫描周边 Wi-Fi 失败。');
@@ -233,8 +233,8 @@ function WifiFingerprintCardContent(): JSX.Element {
         minRssi: config.minRssi,
         merge,
       },
-      merge ? '已追加合并至工作室指纹库' : '已覆盖更新工作室指纹库',
-      `本次提交 ${chosen.length} 个信号点；建议在工作室前中后各采集并合并一次，覆盖全部工位。`,
+      merge ? '已将信号点合并到工作室指纹库' : '已替换工作室指纹库',
+      `本次保存了 ${chosen.length} 个信号点。建议在工作室前、中、后部各采集一次，合并到指纹库，覆盖所有工位。`,
     );
     if (ok) {
       setScanned([]);
@@ -297,7 +297,7 @@ function WifiFingerprintCardContent(): JSX.Element {
     >
       <div role="group" aria-label="Wi-Fi 指纹设置" className={`${styles.settingList} ${styles.wifiSettings}`}>
         <p className={styles.wifiLead}>
-          团队独立 Wi-Fi 撤除后，通过被动扫描周边固定路由器 / 校园 AP 的硬件 BSSID 与信号强度（无需连接目标 Wi-Fi，不受防火墙 / NetBIOS 限制），确认成员上下卡时身处工作室现场。
+          系统根据附近固定路由器和校园 AP 的 BSSID 与信号强度判断成员是否在工作室，无需连接这些 Wi-Fi。
         </p>
 
         {loadError && (
@@ -310,13 +310,13 @@ function WifiFingerprintCardContent(): JSX.Element {
           <>
             <div className={styles.settingRow}>
               <div>
-                <div className={styles.settingTitle}>启用上下卡环境指纹校验</div>
+                <div className={styles.settingTitle}>签到和签退时校验 Wi-Fi 指纹</div>
                 <div className={styles.settingDesc}>
-                  开启后，签到与签退均需命中工作室周边指纹；建议先在工作室不同座位多点采集并保存后再开启
+                  建议先在工作室的不同座位采集并保存信号，再开启校验。
                 </div>
               </div>
               <Switch
-                aria-label="启用上下卡环境指纹校验" checked={config.enabled}
+                aria-label="签到和签退时校验 Wi-Fi 指纹" checked={config.enabled}
                 disabled={saving}
                 onCheckedChange={(checked) => void handleToggleEnabled(checked)}
               />
@@ -326,7 +326,7 @@ function WifiFingerprintCardContent(): JSX.Element {
               <div>
                 <div className={styles.settingTitle}>最少命中信号点数量</div>
                 <div className={styles.settingDesc}>
-                  建议设为 2 个：既防止单个 AP 临时断电误伤，也杜绝单热点伪造
+                  建议选 2 个，既能减少个别 AP 断电造成的误判，也能避免仅凭一个热点通过校验。
                 </div>
               </div>
               <SegmentedControl
@@ -375,7 +375,7 @@ function WifiFingerprintCardContent(): JSX.Element {
                 disabled={saving || scanning}
                 onClick={() => void handleScanEnvironment()}
               >
-                {scanning ? '正在连续 3 轮采集…' : '采集当前位置信号'}
+                {scanning ? '正在采集信号（共 3 轮）…' : '采集当前位置信号'}
               </Button>
               <Button
                 variant="default"
@@ -425,7 +425,7 @@ function WifiFingerprintCardContent(): JSX.Element {
                       本次采集到 {scanned.length} 个周边信号点（已选 {selectedBssids.size} 个）
                     </div>
                     <div className={styles.settingDesc}>
-                      已自动取消勾选疑似个人手机热点；可在工作室门口、中央、靠窗分别采集并点击「追加合并」
+                      系统会优先避开疑似手机热点。可在工作室门口、中央和窗边分别采集，再选择「合并到指纹库」。
                     </div>
                   </div>
                   <div className={styles.wifiQuickBtns}>
@@ -495,7 +495,7 @@ function WifiFingerprintCardContent(): JSX.Element {
                     disabled={selectedBssids.size === 0 || saving}
                     onClick={() => void handleSaveScanned(true)}
                   >
-                    追加合并到指纹库（推荐）
+                    合并到指纹库（推荐）
                   </Button>
                   <Button
                     variant="default"
@@ -504,7 +504,7 @@ function WifiFingerprintCardContent(): JSX.Element {
                     disabled={selectedBssids.size === 0 || saving}
                     onClick={() => void handleSaveScanned(false)}
                   >
-                    覆盖替换指纹库
+                    替换整个指纹库
                   </Button>
                 </div>
               </div>

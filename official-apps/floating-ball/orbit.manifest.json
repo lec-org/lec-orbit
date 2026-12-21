@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "orbit-floating-ball",
   "name": "Orbit 悬浮球",
-  "version": "0.1.0",
+  "version": "0.2.2",
   "type": "miniapp",
   "entry": "index.html",
   "window": {

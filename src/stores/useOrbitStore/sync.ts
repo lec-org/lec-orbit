@@ -125,7 +125,6 @@ export function createSyncActions(set: OrbitSet, get: OrbitGet): Pick<OrbitStore
                       notifyToast({
                         tone: 'info',
                         title: '当前已签退',
-                        description: '无需重复签退。',
                       });
                       return;
                     }
@@ -134,7 +133,6 @@ export function createSyncActions(set: OrbitSet, get: OrbitGet): Pick<OrbitStore
                         notifyToast({
                           tone: 'info',
                           title: '当前已签退',
-                          description: result.message,
                         });
                         return;
                       }

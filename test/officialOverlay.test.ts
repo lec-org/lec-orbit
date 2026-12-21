@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { OrbitAppManifestSchema } from '../src/shared/miniapp';
-import { verifyOfficialOverlay } from '../electron/officialOverlay';
+import { checkOverlayVersion, verifyOfficialOverlay } from '../electron/officialOverlay';
 
 const manifest = {
   id: 'orbit-desktop-pet', name: 'Pet', version: '1.0.0', entry: 'index.html',
@@ -31,4 +31,10 @@ test('official overlay verification requires the active release digest and a ses
   } finally {
     globalThis.fetch = original;
   }
+});
+
+test('宿主兼容性遵循语义化版本，拒绝无效声明', () => {
+  expect(() => checkOverlayVersion('0.2.11', '0.2.9')).not.toThrow();
+  expect(() => checkOverlayVersion('0.2.11-beta', '0.2.11')).toThrow();
+  expect(() => checkOverlayVersion('0.2.11', 'next')).toThrow();
 });

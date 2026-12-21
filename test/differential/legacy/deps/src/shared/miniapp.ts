@@ -1,4 +1,4 @@
-// AUTO-GENERATED from 24707b1:src/shared/miniapp.ts by scripts/materialize-legacy.mjs
+// AUTO-GENERATED from b221f42:src/shared/miniapp.ts by scripts/materialize-legacy.mjs
 // 固定旧实现依赖（legacy oracle）；拆分验收通过后请删除本文件。
 import { MiniAppInstallStage, MiniAppKind, MiniAppPublicationState } from './business-enums';
 import { AppReviewState, WorkspaceDisplayMode } from './business-enums';
@@ -31,6 +31,7 @@ export const MiniAppPermissionScopeSchema = z.enum([
   'window.overlay',
   'attendance.punch',
   'pet.feed',
+  'events.bot',
   'reminders.schedule',
 ]);
 export type MiniAppPermissionScope = z.infer<typeof MiniAppPermissionScopeSchema>;
@@ -194,6 +195,7 @@ export const OrbitAppManifestSchema = z.object({
   functions: MiniAppFunctionsConfigSchema.optional(),
 })
   .refine(m => !m.permissions.scopes.includes('attendance.punch') || (m.id === 'orbit-floating-ball' && m.window.defaultMode === 'overlay'), '无权申请 attendance.punch')
+  .refine(m => !m.permissions.scopes.includes('events.bot') || (m.id === 'orbit-desktop-pet' && m.window.defaultMode === 'overlay'), '无权申请 events.bot')
   .refine(m => !m.permissions.scopes.includes('pet.feed') || (m.id === 'orbit-desktop-pet' && m.window.defaultMode === 'overlay'), '无权申请 pet.feed')
   .refine(m => !m.permissions.scopes.includes('reminders.schedule') || (m.id === 'orbit-floating-ball' && m.window.defaultMode === 'overlay'), '无权申请 reminders.schedule')
   .refine(m => m.window.defaultMode === 'overlay'

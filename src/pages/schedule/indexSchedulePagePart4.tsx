@@ -128,8 +128,8 @@ export function useSchedulePagePart4(prev: ReturnType<typeof useSchedulePagePart
     if (!activeDetail) {
       return <div className={styles.emptyState}>
         <Empty
-          title="导入西南石油大学课表"
-          description="登录西南石油大学统一身份认证即可一键导入本学期课程、成都校区作息与开学日期，并与日程、待办任务统一呈现。"
+          title="还没有课表"
+          description="通过西南石油大学统一身份认证后，可导入本学期课程、成都校区作息和开学日期。"
         >
           <div className={styles.emptyActions}>
             <Button
@@ -137,7 +137,7 @@ export function useSchedulePagePart4(prev: ReturnType<typeof useSchedulePagePart
               icon={<Download size={15} />}
               onClick={() => setImportDialogOpen(true)}
             >
-              一键导入西柚课表
+              导入西柚课表
             </Button>
             <Button
               variant="default"

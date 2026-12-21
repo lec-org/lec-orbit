@@ -195,7 +195,7 @@ export function PunchTodayPage(): JSX.Element {
                       <GripVertical size={13} className={styles.dragGripIcon} />
                       <span className={styles.widgetEditName}>{def.title}</span>
                       {def.required && (
-                        <span className={styles.requiredLockBadge} title="核心必选组件不可删除">
+                        <span className={styles.requiredLockBadge} title="必选小组件不能移除">
                           <Lock size={10} /> 必选
                         </span>
                       )}

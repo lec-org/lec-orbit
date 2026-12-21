@@ -2,22 +2,19 @@ import { useEffect, useState } from 'react';
 import { Card } from '@lec-space/ui/plain-card';
 import { Button } from '@lec-space/ui/plain-button';
 import { GlassButton } from '@lec-space/ui/button';
-import { GlassSlider } from '@lec-space/ui/slider';
-import { GlassSwitch } from '@lec-space/ui/switch';
-import { SegmentedControl } from '@lec-space/ui/segmented-control';
 import { Input } from '@lec-space/ui/input';
 import { Tag } from '@lec-space/ui/tag';
 import { Callout } from '@lec-space/ui/callout';
 import { OrbitAlertDialog, OrbitModalDialog } from '@/components/ui';
 import { getOrbitEndpoints } from '@shared/env';
-import { BUILTIN_DEFAULT_PET_PACK, type DesktopPetWindowState, type InstalledPetPackSummary, type UserBotTokenItemDTO } from '@shared/pet';
+import type { UserBotTokenItemDTO } from '@shared/pet';
 import { getOrbitClient } from '@/services/orbitClient';
+import { OrbitHttpError } from '@/services/dutySync';
+import { notifyToast } from '@/services/orbitToast';
 import { isBotApiUnavailable, usePetFeed } from '@/services/petFeed';
 import { orbitServerApi } from '@/services/orbitServerApi';
 import { useOrbitStore } from '@/stores/useOrbitStore';
 import { usePersonalAction, usePersonalQuery } from './usePersonalResource';
-import { OrbitCompanion } from '../floating-ball/companion/OrbitCompanion';
-import { resolveFeedBubbleSpeech } from '../desktop-pet/petBubbleQueue';
 import styles from './PushBotPetCard.module.css';
 
 function handleMissingBotApi(error: unknown) {
@@ -27,7 +24,6 @@ function handleMissingBotApi(error: unknown) {
 
 const loadTokens = () => orbitServerApi.listBotTokens().catch(handleMissingBotApi);
 const loadProfile = () => orbitServerApi.getPetProfile().catch(handleMissingBotApi);
-const loadPacks = () => getOrbitClient().pet.listPacks();
 
 function TokenDialog({ token, close }: { token: string; close: () => void }) {
   const [feedback, setFeedback] = useState('');
@@ -36,10 +32,10 @@ function TokenDialog({ token, close }: { token: string; close: () => void }) {
 curl -X POST '${endpoint}' -H "Authorization: Bearer $ORBIT_BOT_TOKEN" -H 'Content-Type: application/json' -d '{"title":"Orbit Bot test"}'`;
   const ps = `$env:ORBIT_BOT_TOKEN = '${token}'
 '{"title":"Orbit Bot test"}' | curl.exe -X POST '${endpoint}' -H "Authorization: Bearer $env:ORBIT_BOT_TOKEN" -H 'Content-Type: application/json' --data-binary '@-'`;
-  async function copy(value: string, label: string) {
+  async function copy(value: string, successMessage: string) {
     try {
       await navigator.clipboard.writeText(value);
-      setFeedback(label + ' 已复制');
+      setFeedback(successMessage);
     } catch {
       setFeedback('无法写入剪贴板，请手动复制令牌。');
     }
@@ -49,11 +45,11 @@ curl -X POST '${endpoint}' -H "Authorization: Bearer $ORBIT_BOT_TOKEN" -H 'Conte
       <Callout tone="warning">令牌仅显示一次。测试命令含完整令牌，请勿分享或提交到代码仓库。</Callout>
       <code className={styles.secret}>{token}</code>
       <div className={styles.row}>
-        <Button onClick={() => void copy(token, 'Token')}>复制 Token</Button>
-        <Button onClick={() => void copy(ps, 'PowerShell')}>复制 PowerShell 测试命令</Button>
-        <Button onClick={() => void copy(bash, 'Bash')}>复制 Bash 测试命令</Button>
+        <Button onClick={() => void copy(token, '令牌已复制')}>复制令牌</Button>
+        <Button onClick={() => void copy(ps, 'PowerShell 测试命令已复制')}>复制 PowerShell 测试命令</Button>
+        <Button onClick={() => void copy(bash, 'Bash 测试命令已复制')}>复制 Bash 测试命令</Button>
       </div>
-      <span role="status">{feedback}</span>
+      <span className={styles.feedback} role="status">{feedback}</span>
       <p>安装仓库中的 <code>skills/orbit-push-bot</code> Skill，设置环境变量 ORBIT_BOT_TOKEN 后即可让助手推送消息。</p>
     </div>
   </OrbitModalDialog>;
@@ -61,40 +57,20 @@ curl -X POST '${endpoint}' -H "Authorization: Bearer $ORBIT_BOT_TOKEN" -H 'Conte
 
 export function PushBotPetCard({ active }: { active: boolean }) {
   const { pet } = getOrbitClient();
-  const config = useOrbitStore(s => s.config);
-  const update = useOrbitStore(s => s.updateConfig);
   const signedIn = useOrbitStore(s => s.auth.authenticated);
   const epoch = useOrbitStore(s => s.authEpoch);
   const [name, setName] = useState('');
   const [secret, setSecret] = useState('');
   const [revoke, setRevoke] = useState<UserBotTokenItemDTO>();
-  const [remove, setRemove] = useState<InstalledPetPackSummary>();
-  const [selected, setSelected] = useState(config.desktopPetPackId);
   const { busy, run } = usePersonalAction();
-  const packs = usePersonalQuery(loadPacks, '无法读取形象包', true, false);
   const tokens = usePersonalQuery(loadTokens, '无法读取 Bot 令牌', signedIn, true);
   const profile = usePersonalQuery(loadProfile, '无法读取桌宠状态', signedIn, true);
   const count = tokens.data?.items.filter(t => !t.revokedAt).length ?? 0;
   const feedPet = usePetFeed();
   const unavailable = tokens.data === null || profile.data === null;
   const stats = profile.data?.profile;
-  const pack = packs.data?.find(p => p.id === selected) ?? BUILTIN_DEFAULT_PET_PACK;
-
-  useEffect(() => {
-    let current = true;
-    function sync(state: DesktopPetWindowState) {
-      setSelected(state.pack.id);
-      useOrbitStore.setState(({ config }) => ({
-        config: { ...config, desktopPetEnabled: state.enabled, desktopPetTheme: state.petTheme, desktopPetScale: state.scale },
-      }));
-    }
-    const off = pet.onStateChanged(state => {
-      current = false;
-      sync(state);
-    });
-    void pet.getState().then(state => { if (current) sync(state); });
-    return () => { current = false; off(); };
-  }, [pet]);
+  const cost = profile.data?.foods?.find(food => food.id === 'snack')?.costCoins;
+  const snackPrice = cost !== undefined && Number.isSafeInteger(cost) && cost > 0 ? cost : undefined;
   useEffect(() => {
     const refresh = profile.reload;
     window.addEventListener('orbit:wallet-changed', refresh);
@@ -102,15 +78,25 @@ export function PushBotPetCard({ active }: { active: boolean }) {
   }, [profile.reload]);
 
   async function snack() {
-    const { reaction } = await feedPet('snack');
-    if (epoch !== useOrbitStore.getState().authEpoch) return;
-    await pet.notifyWalletChanged();
-    if (config.desktopPetEnabled) {
-      await pet.pushMessage({
-        title: pack.name, level: 'success', mood: reaction.mood,
-        bubbleText: resolveFeedBubbleSpeech(pack, reaction),
-      });
+    if (snackPrice === undefined || epoch !== useOrbitStore.getState().authEpoch) return;
+    let result;
+    try {
+      result = await feedPet('snack', snackPrice);
+    } catch (error) {
+      if (epoch !== useOrbitStore.getState().authEpoch) return;
+      if (!(error instanceof OrbitHttpError && error.status === 412)) throw error;
+      profile.reload();
+      notifyToast({ tone: 'error', title: '小饼干价格已变，请确认新价格后再投喂。' });
+      return;
     }
+    if (epoch !== useOrbitStore.getState().authEpoch) return;
+    const { reaction } = result;
+    notifyToast({ tone: 'success', title: '已投喂小饼干' });
+    await pet.notifyWalletChanged();
+    if (epoch !== useOrbitStore.getState().authEpoch) return;
+    await pet.pushMessage({
+      title: '桌宠', level: 'success', mood: reaction.mood, bubbleText: reaction.speech,
+    });
   }
 
   async function create() {
@@ -123,98 +109,82 @@ export function PushBotPetCard({ active }: { active: boolean }) {
 
   return <Card className={styles.stack}>
     <section className={styles.stack}>
-      <h2>推送桌宠与外观</h2>
-      <div className={styles.preferenceGrid}>
-        <GlassSwitch label="启用桌面推送桌宠" labelSide="left" disabled={busy} checked={config.desktopPetEnabled}
-          onCheckedChange={checked => void run(() => update({ desktopPetEnabled: checked }), '无法更新桌宠设置')} />
-        <GlassSwitch label="允许沿底边自由走动" labelSide="left" disabled={busy} checked={config.desktopPetRoamEnabled}
-          onCheckedChange={checked => void run(() => update({ desktopPetRoamEnabled: checked }), '无法更新走动设置')} />
+      <div className={styles.sectionHeader}>
+        <h2>桌宠成长档案</h2>
+        {stats && <Tag tone="brand" size="sm">Lv.{stats.level}</Tag>}
       </div>
-      <div className={styles.scale}>
-        <GlassSlider size="sm" label="桌宠大小缩放" showValue={false} min={0.7} max={1.5} step={0.05}
-          value={config.desktopPetScale}
-          onValueChange={value => void update({ desktopPetScale: Number(value.toFixed(2)) })} />
-        <output>{Math.round(config.desktopPetScale * 100)}%</output>
-        {config.desktopPetScale !== 1 && <Button size="sm" onClick={() => void update({ desktopPetScale: 1 })}>重置</Button>}
-      </div>
-      <div className={styles.preferenceGrid}>
-        <div className={styles.preferences}>
-          <span>气泡主题</span>
-          <SegmentedControl aria-label="气泡主题" value={config.desktopPetTheme}
-            onValueChange={value => void run(() => update({ desktopPetTheme: value }), '无法更新气泡主题')}
-            options={[{ value: 'system', label: '跟随系统' }, { value: 'light', label: '浅色' }, { value: 'dark', label: '深色' }]} />
-        </div>
-        <div className={styles.preferences}>
-          <span>显示模式</span>
-          <SegmentedControl aria-label="桌宠显示模式" value={config.desktopPetDisplayMode}
-            onValueChange={value => void run(() => update({ desktopPetDisplayMode: value }), '无法更新显示模式')}
-            options={[{ disabled: busy, value: 'always', label: '常驻桌面底边' }, { disabled: busy, value: 'on_push', label: '仅推送时探头' }]} />
-        </div>
-      </div>
-      {unavailable && <Callout action={<Button onClick={() => { profile.reload(); tokens.reload(); }}>重试</Button>}>
-        当前连接的 Orbit 服务端暂未启用推送 Bot 与乐币投喂接口，待服务端升级后即可使用（本地桌宠与形象包不受影响）
+      {!signedIn && <p>登录后同步桌宠等级、饱食度，并可使用乐币快捷投喂。</p>}
+      {unavailable && <Callout action={<Button size="sm" onClick={() => { profile.reload(); tokens.reload(); }}>重试</Button>}>
+        推送 Bot 或乐币投喂暂不可用。
       </Callout>}
-      {profile.loading && <span>正在读取桌宠状态…</span>}
-      {profile.error && <Callout tone="danger" action={<Button onClick={profile.reload}>重试</Button>}>{profile.error}</Callout>}
-      {stats && profile.data && <div className={styles.strip}>
-        <Tag tone="brand">Lv.{stats.level}</Tag>
-        <span>饱食度 {stats.satiety}% · 亲密度 {stats.affection} · 乐币余额 {profile.data.coinBalance}</span>
-        <Button size="sm" disabled={busy || profile.data.coinBalance < 2}
-          onClick={() => void run(snack, '投喂未确认，请检查钱包余额', '已投喂小饼干')}>快速投喂小饼干 (2币)</Button>
-      </div>}
-      {packs.loading && <span>正在读取形象包…</span>}
-      {packs.error && <Callout tone="danger" action={<Button onClick={packs.reload}>重试</Button>}>{packs.error}</Callout>}
-      <div className={styles.grid}>
-        {packs.data?.map(p => <div key={p.id} className={styles.pack} data-selected={selected === p.id}>
-          <button type="button" disabled={busy} aria-pressed={selected === p.id}
-            onClick={() => void run(async () => setSelected((await pet.selectPack(p.id)).pack.id), '无法切换形象')}>
-            {p.builtin ? <OrbitCompanion active={false} /> : <img src={p.previewDataUrl ?? p.stateUrls.idle} alt="" />}
-            <span>{p.name}<small>{p.author || (p.builtin ? 'Orbit' : '未知作者')}</small></span>
-          </button>
-          {selected === p.id && <Tag size="sm" tone="brand">使用中</Tag>}
-          {p.type === 'sandbox' && <Tag size="sm" title={p.compatibilityNote}>{p.sandboxEntryUrl ? '动态沙箱 60fps' : '静态回退'}</Tag>}
-          {!p.builtin && <Button size="sm" disabled={busy} onClick={() => setRemove(p)}>移除</Button>}
-        </div>)}
-      </div>
-      <div className={styles.row}>
-        <Button disabled={busy} onClick={() => void run(async () => {
-          const result = await pet.importPack();
-          if (result.canceled) return;
-          if (!result.ok) throw new Error(result.message || '形象包格式不正确');
-          packs.reload();
-        }, '导入失败')}>导入形象包（ZIP / pet.json）</Button>
-      </div>
-      <details>
-        <summary>如何制作自己的形象包？</summary>
-        <p>将 pet.json 与 idle.png 放在同一目录，可直接选择清单或将文件打包到 ZIP 根目录。用唯一的英文小写 ID，按需补充 talking、eating、happy 等状态图片和 dialogues 台词。动态沙箱需指定本地 HTML 入口，保留 idle 图片用于预览。</p>
-        <code>{'{"manifestVersion":1,"id":"my-pet","name":"小鲸鱼","type":"sprite","states":{"idle":"idle.png"}}'}</code>
-      </details>
+      {profile.loading && <span className={styles.muted}>正在读取桌宠状态…</span>}
+      {profile.error && <Callout tone="danger" action={<Button size="sm" onClick={profile.reload}>重试</Button>}>{profile.error}</Callout>}
+      {stats && profile.data && (
+        <div className={styles.profileRow}>
+          <div className={styles.metricGrid}>
+            <div className={styles.metricTile}>
+              <span className={styles.metricLabel}>饱食度</span>
+              <strong className={styles.metricValue}>{stats.satiety}%</strong>
+            </div>
+            <div className={styles.metricTile}>
+              <span className={styles.metricLabel}>亲密度</span>
+              <strong className={styles.metricValue}>{stats.affection}</strong>
+            </div>
+            <div className={styles.metricTile}>
+              <span className={styles.metricLabel}>乐币余额</span>
+              <strong className={styles.metricValue}>{profile.data.coinBalance}</strong>
+            </div>
+          </div>
+          <Button size="sm" disabled={busy || snackPrice === undefined || profile.data.coinBalance < snackPrice}
+            onClick={() => void run(snack, '投喂未确认，请检查钱包余额')}>
+            {snackPrice === undefined ? '小饼干暂不可用' : `投喂小饼干（${snackPrice} 乐币）`}
+          </Button>
+        </div>
+      )}
     </section>
     <section className={styles.stack}>
-      <h2>个人推送 Bot 令牌 &amp; Skill 接入</h2>
-      {!signedIn ? <Callout>登录 LecSSO 后可使用乐币投喂和管理 Bot 令牌。</Callout> : <>
-        <div className={styles.row}>
-          <Input aria-label="Bot 名称" placeholder="小鲸鱼 / AI 助手" maxLength={32} value={name} onValueChange={setName} />
-          <GlassButton material="tinted" disabled={busy || !name.trim() || !tokens.data || count >= 5}
-            onClick={() => void run(create, '新建失败，请刷新令牌列表核对')}>新建 Bot</GlassButton>
-          <Tag>{tokens.data ? count : '–'} / 5</Tag>
+      <div className={styles.sectionHeader}>
+        <div>
+          <h2>推送 Bot</h2>
+          <p className={styles.subtitle}>通过个人令牌将脚本、CI 或 AI 助手通知实时送到收件箱与桌宠气泡。</p>
         </div>
-        {tokens.loading && <span>正在读取令牌…</span>}
-        {tokens.error && <Callout tone="danger" action={<Button onClick={tokens.reload}>重试</Button>}>{tokens.error}</Callout>}
-        {tokens.data?.items.length === 0 && <p>还没有 Bot。新建后即可复制令牌和测试命令。</p>}
-        {tokens.data?.items.map(t => <div className={styles.strip} key={t.id}>
-          <div className={styles.identity}>
-            <strong>{t.name}</strong> <code>{t.tokenPrefix}</code>
-            <small>最近使用 · {t.lastUsedAt ? new Date(t.lastUsedAt).toLocaleString('zh-CN') : '尚未使用'}</small>
+        {signedIn && <Tag size="sm" tone="neutral">{tokens.data ? count : '–'} / 5</Tag>}
+      </div>
+      {!signedIn ? <Callout>登录 LecSSO 后，可用乐币投喂桌宠，也可管理 Bot 令牌。</Callout> : <>
+        <div className={styles.createBar}>
+          <Input aria-label="Bot 名称" placeholder="小鲸鱼 / AI 助手" maxLength={32} value={name} onValueChange={setName} />
+          <GlassButton material="tinted" size="sm" disabled={busy || !name.trim() || !tokens.data || count >= 5}
+            onClick={() => void run(create, '无法确认是否已创建 Bot，请刷新令牌列表核对')}>新建 Bot</GlassButton>
+        </div>
+        {tokens.loading && <span className={styles.muted}>正在读取令牌…</span>}
+        {tokens.error && <Callout tone="danger" action={<Button size="sm" onClick={tokens.reload}>重试</Button>}>{tokens.error}</Callout>}
+        {tokens.data?.items.length === 0 && (
+          <div className={styles.emptyBox}>新建 Bot 后可复制一次性令牌和 PowerShell / Bash 测试命令。</div>
+        )}
+        {tokens.data && tokens.data.items.length > 0 && (
+          <div className={styles.tokenList}>
+            {tokens.data.items.map(t => (
+              <div className={styles.tokenItem} key={t.id}>
+                <div className={styles.identity}>
+                  <div className={styles.tokenTitle}>
+                    <strong>{t.name}</strong>
+                    <code className={styles.prefix}>{t.tokenPrefix}</code>
+                  </div>
+                  <small>{t.lastUsedAt ? `最近使用 · ${new Date(t.lastUsedAt).toLocaleString('zh-CN')}` : '尚未使用'}</small>
+                </div>
+                <div className={styles.tokenActions}>
+                  {t.revokedAt ? <Tag size="sm" tone="neutral">已吊销</Tag> : <>
+                    <Button size="sm" disabled={busy} onClick={() => void run(async () => {
+                      await orbitServerApi.sendBotTestPush(t.id);
+                      tokens.reload();
+                    }, '测试推送失败', '测试推送已发送，请查看通知中心')}>发送测试推送</Button>
+                    <Button size="sm" variant="destructive" disabled={busy} onClick={() => setRevoke(t)}>吊销</Button>
+                  </>}
+                </div>
+              </div>
+            ))}
           </div>
-          {t.revokedAt ? <Tag>已吊销</Tag> : <>
-            <Button size="sm" disabled={busy} onClick={() => void run(async () => {
-              await orbitServerApi.sendBotTestPush(t.id);
-              tokens.reload();
-            }, '测试推送失败', '测试已发送，请查看收件箱')}>发送测试推送</Button>
-            <Button size="sm" variant="destructive" disabled={busy} onClick={() => setRevoke(t)}>吊销</Button>
-          </>}
-        </div>)}
+        )}
       </>}
     </section>
     {/* 令牌弹窗挂在页面外。若创建过程中切到其他分类，回到本组再展示一次性令牌。 */}
@@ -227,14 +197,5 @@ export function PushBotPetCard({ active }: { active: boolean }) {
         setRevoke(undefined);
         tokens.reload();
       }, '吊销失败')} />
-    <OrbitAlertDialog open={active && !!remove} onOpenChange={open => { if (!open) setRemove(undefined); }}
-      title={`移除「${remove?.name ?? ''}」？`} description="本地形象包将被删除。正在使用的形象将恢复为 Orbit 默认精灵。"
-      confirmLabel="移除" busy={busy} onConfirm={() => run(async () => {
-        if (!remove) return;
-        const result = await pet.removePack(remove.id);
-        if (!result.ok) throw new Error(result.message);
-        setRemove(undefined);
-        packs.reload();
-      }, '移除失败')} />
   </Card>;
 }

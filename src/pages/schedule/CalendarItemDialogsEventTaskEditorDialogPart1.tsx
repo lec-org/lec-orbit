@@ -472,7 +472,7 @@ export function useEventTaskEditorDialogPart1({
       } catch {
         if (cancelled) return;
         setFreeBusyMembers(buildLocalFallbackTimelinesRef.current(evStartDate, fallbackTargetIds));
-        setFreeBusyFallback('当前处于本地预览模式（已展示本机课表与工作室共享日程，服务端升级后自动拉取全员课表）');
+        setFreeBusyFallback('暂时无法获取成员的忙闲信息。当前仅显示本机的课表、个人日程和工作室共享日程。');
       } finally {
         if (!cancelled) setFreeBusyLoading(false);
       }

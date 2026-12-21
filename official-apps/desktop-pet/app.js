@@ -1,25 +1,49 @@
 import { byId, report, sdk, compact } from '../overlay.js';
-import { CompanionEngine } from '../../src/pages/floating-ball/companion/companionEngine.ts';
+import { mountBubbles } from './bubbles.js';
+import { resolveFeedBubbleSpeech } from './petBubbleQueue.ts';
+import { setupPacks } from './packs.js';
+import { mountPlay } from './play.js';
+import { CompanionEngine } from './animation/companionEngine.ts';
 
 const motion = matchMedia('(prefers-reduced-motion: reduce)');
 const face = document.querySelector('svg');
+const eyes = { left: byId('left'), right: byId('right') };
 const engine = new CompanionEngine({
   reducedMotion: motion.matches,
   onRender(frame) {
     for (const side of ['left', 'right']) {
-      if (frame[side + 'Path']) byId(side).setAttribute('d', frame[side + 'Path']);
-      byId(side).setAttribute('transform', frame[side + 'Transform']);
+      if (frame[side + 'Path']) eyes[side].setAttribute('d', frame[side + 'Path']);
+      eyes[side].setAttribute('transform', frame[side + 'Transform']);
     }
   },
 });
-motion.onchange = () => engine.setReducedMotion(motion.matches);
-document.onvisibilitychange = () => engine.setActive(!document.hidden);
+const packs = setupPacks(face, active => engine.setActive(active && !document.hidden));
+let reaction;
+function animatePet(action) {
+  reaction?.cancel();
+  if (motion.matches || document.hidden) return;
+  const frames = action === 'spin'
+    ? ['rotate(0deg)', 'rotate(360deg)']
+    : action === 'nibble'
+      ? ['scale(1)', 'scale(.93,1.06)', 'scale(1)', 'scale(.93,1.06)', 'scale(1)']
+      : ['translateY(0)', 'translateY(-7px)', 'translateY(0)'];
+  reaction = packs.stage.animate(frames.map(transform => ({ transform })), { duration: 420, easing: 'ease-in-out' });
+}
+motion.onchange = () => {
+  if (motion.matches) reaction?.cancel();
+  engine.setReducedMotion(motion.matches);
+};
+document.onpointerleave = () => engine.resetGaze();
+document.onvisibilitychange = () => engine.setActive(!document.hidden && !packs.custom);
 document.onpointermove = e => {
+  if (packs.custom) return;
   const bounds = face.getBoundingClientRect();
   engine.setCursorDelta(e.clientX - bounds.x - bounds.width / 2, e.clientY - bounds.y - bounds.height / 2);
 };
-engine.setActive(true);
-compact(face);
+engine.setActive(!document.hidden);
+const stopPlay = mountPlay(packs.stage, motion, packs.setPhysics);
+compact(packs.stage);
+const disposeBubbles = mountBubbles(packs, engine);
 
 const refresh = byId('refresh');
 const foods = byId('foods');
@@ -58,7 +82,7 @@ async function feed(food) {
     const result = await sdk.pet.feedPet(food.id, key, Boolean(pending));
     if (result.status !== 'ok') {
       if (result.status === 'unknown') {
-        report('投喂结果未确认，请核对上次投喂');
+        report('还不确定是否投喂成功，请核对上次投喂');
         return;
       }
 
@@ -69,7 +93,7 @@ async function feed(food) {
       }
       const message = {
         cancelled: pending ? '已取消核对，可稍后重试' : '已取消投喂',
-        notSubmitted: pending ? '这次核对未提交，可稍后重试' : '投喂未提交，未扣款，请重试',
+        notSubmitted: pending ? '未能提交核对请求，请稍后重试' : '投喂未提交，未扣款，请重试',
         insufficientBalance: '乐币不足，未投喂',
         priceChanged: '食物价格已变，本次未扣款，请按新价格确认',
         rejected: '投喂被拒绝，请核对后重试',
@@ -86,11 +110,12 @@ async function feed(food) {
       report('上次投喂已成功，未重复扣款');
       return;
     }
-    report(receipt.reaction.speech);
-    if (!motion.matches) face.animate([{ transform:'translateY(-6px)' }, { transform:'none' }], 280);
+    report(packs.pack ? resolveFeedBubbleSpeech(packs.pack, receipt.reaction) : receipt.reaction.speech);
+    packs.react(receipt.reaction.mood, receipt.reaction.action);
+    animatePet(receipt.reaction.action);
   } catch {
     // If IPC itself fails it cannot tell us whether the host submitted the request.
-    report('投喂结果未确认，请核对上次投喂');
+    report('还不确定是否投喂成功，请核对上次投喂');
   } finally {
     finish();
   }
@@ -117,7 +142,7 @@ async function load(silent = false) {
     }
     if (!silent) report('');
   } catch {
-    if (!silent) report('无法读取桌宠，请登录后刷新');
+    if (!silent) report('无法加载桌宠信息，请登录后刷新');
     else byId('balance').textContent = '余额同步失败，请刷新';
   } finally {
     finish();
@@ -127,7 +152,10 @@ async function load(silent = false) {
 refresh.onclick = () => load();
 const unsubscribe = sdk.pet.onWalletChanged?.(() => load(true));
 window.onpagehide = () => {
+  stopPlay();
+  disposeBubbles();
   unsubscribe?.();
+  reaction?.cancel();
   engine.dispose();
 };
 refresh.click();

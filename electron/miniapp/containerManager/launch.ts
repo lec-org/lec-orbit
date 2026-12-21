@@ -1,10 +1,12 @@
 import { MiniAppInstallStage, MiniAppKind } from '../../../src/shared/business-enums';
-import { OfficialFloating } from '../../officialFloating';
-import type { FloatingBallState, QuickPunchRequest, FloatingPunchResult } from '../../../src/shared/ipc';
-import { OfficialPet } from '../../officialPet';
-import { verifyOfficialOverlay } from '../../officialOverlay';
+import type { OfficialFloating } from '../../officialFloating';
+import type { TrayPunchSummary, QuickPunchRequest, FloatingPunchResult } from '../../../src/shared/ipc';
+import type { snapshotPetScript } from '../../pet/petPackManager';
+import { scriptAssetResponse, isAllowedPetFrameNavigation } from '../../pet/petProtocol';
+import type { OfficialPet } from '../../officialPet';
+import { checkOverlayVersion, verifyOfficialOverlay } from '../../officialOverlay';
 import { MiniAppReminderScheduler } from '../../reminders/miniAppReminderScheduler';
-import { createOverlay } from '../overlay';
+import type { createOverlay } from '../overlay';
 import { WorkspaceDisplayMode } from '../../../src/shared/business-enums';
 /**
  * Orbit 工坊三态无损容器管理器（MiniAppContainerManager）：
@@ -29,6 +31,7 @@ import {
   type MessageBoxOptions,
 } from 'electron';
 import fs from 'node:fs';
+import { createHash } from 'node:crypto';
 import { Readable } from 'node:stream';
 import { z } from 'zod';
 import { getOrbitEndpoints } from '../../../src/shared/env';
@@ -63,7 +66,7 @@ import {
   resolveSafeBundleFile,
 } from '../protocolHeaders';
 
-import { MINIAPP_PROTOCOL_SCHEME, STANDALONE_HEADER_HEIGHT, registerMiniAppProtocolScheme, ActiveProtocolTarget, RunningMiniAppInstance, ContainerManagerDeps, isLocalhostDevUrl, ContainerHost } from './types';
+import { MINIAPP_PROTOCOL_SCHEME, STANDALONE_HEADER_HEIGHT, registerMiniAppProtocolScheme, overlayPartition, ActiveProtocolTarget, RunningMiniAppInstance, ContainerManagerDeps, isLocalhostDevUrl, ContainerHost } from './types';
 
 export const launchRepo = {
   async cloudKvGet(this: ContainerHost, appId: string, key: string): Promise<{ ok: boolean; value: unknown }> {
@@ -149,6 +152,17 @@ export const launchRepo = {
         callback(allowed);
       });
 
+      if (appId === 'orbit-desktop-pet' && partition.startsWith('persist:orbit-overlay-')) {
+        ses.protocol.handle('orbit-pet', request => {
+          const inst = this.instances.get(appId);
+          const pack = inst?.scriptPack;
+          if (!pack || !inst?.overlayDispatch || inst.view.webContents.session !== ses ||
+              !this.ownsOverlay(inst)) {
+            return new Response(null, { status: 403 });
+          }
+          return scriptAssetResponse(request, pack);
+        });
+      }
       ses.protocol.handle(MINIAPP_PROTOCOL_SCHEME, async (request) => {
         try {
           const url = new URL(request.url);
@@ -168,6 +182,9 @@ export const launchRepo = {
           const isDocument = assetHeaders.contentType.startsWith('text/html');
           const securityHeaders = buildContainerSecurityHeaders(target.manifest, { isDocument });
           const headers = new Headers(securityHeaders);
+          if (isDocument && appId === 'orbit-desktop-pet' && partition.startsWith('persist:orbit-overlay-')) {
+            headers.set('Content-Security-Policy', securityHeaders['Content-Security-Policy'] + '; frame-src orbit-pet://pack');
+          }
           headers.set('Content-Type', assetHeaders.contentType);
           if (assetHeaders.contentEncoding) {
             headers.set('Content-Encoding', assetHeaders.contentEncoding);
@@ -228,7 +245,9 @@ export const launchRepo = {
     const { appId, remoteBundle } = input;
     if (!remoteBundle) return null;
     const install = Symbol(appId);
-    if (remoteBundle.manifest?.window.defaultMode === WorkspaceDisplayMode.Overlay) {
+    const official = appId === 'orbit-desktop-pet' || appId === 'orbit-floating-ball';
+    if (official) {
+      checkOverlayVersion(app.getVersion(), remoteBundle.manifest?.runtime?.minOrbitVersion);
       this.overlayInstalls.set(appId, install);
     }
     try {
@@ -240,11 +259,19 @@ export const launchRepo = {
           bundleUrl: remoteBundle.bundleUrl,
           mirrorBundleUrl: remoteBundle.mirrorBundleUrl,
           bundleSha256: remoteBundle.bundleSha256,
+          verifyOverlay: official ? async (manifest, digest, signal) => {
+            if (manifest.window.defaultMode !== 'overlay' || manifest.version !== remoteBundle.version) {
+              throw new Error('官方应用清单与上架版本不一致');
+            }
+            checkOverlayVersion(app.getVersion(), manifest.runtime.minOrbitVersion);
+            await verifyOfficialOverlay(appId, digest, await this.deps.getOrbitApiToken(), signal);
+          } : undefined,
         },
         (progress) => this.reportInstallProgress(progress),
       );
     } finally {
       if (this.overlayInstalls.get(appId) === install) this.overlayInstalls.delete(appId);
+      if (appId === 'orbit-floating-ball') this.reminders.refresh();
     }
   },
 
@@ -332,8 +359,9 @@ export const launchRepo = {
     if (!installed) {
       throw new Error(`未找到已安装的应用：${input.appId}`);
     }
-    const verifiedOverlay = installed.manifest.window.supportedModes.includes(WorkspaceDisplayMode.Overlay);
-    if (verifiedOverlay) {
+    let verifiedOverlay: typeof createOverlay | undefined;
+    if (installed.manifest.window.supportedModes.includes(WorkspaceDisplayMode.Overlay)) {
+      checkOverlayVersion(app.getVersion(), installed.manifest.runtime.minOrbitVersion);
       if (input.appId !== installed.manifest.id) throw new Error('悬浮应用 ID 不匹配');
       if (overlaySession !== this.overlaySession || scope !== this.deps.getScopeKey()) {
         throw new Error(MINIAPP_INSTALL_CANCELLED_MESSAGE);
@@ -343,11 +371,12 @@ export const launchRepo = {
       this.overlayChecks.set(input.appId, check);
       try {
         await verifyOfficialOverlay(input.appId, installed.sha256.toLowerCase(), await this.deps.getOrbitApiToken(), check.signal);
+        verifiedOverlay = (await import('../overlay')).createOverlay;
         check.signal.throwIfAborted();
       } finally {
         if (this.overlayChecks.get(input.appId) === check) this.overlayChecks.delete(input.appId);
       }
-      if (scope !== this.deps.getScopeKey() || this.deps.packageManager.getInstalled(input.appId)?.installDir !== installed.installDir) {
+      if (!this.currentUser() || overlaySession !== this.overlaySession || scope !== this.deps.getScopeKey() || this.deps.packageManager.getInstalled(input.appId)?.installDir !== installed.installDir) {
         throw new Error('账号或应用已变更，请重新打开');
       }
     }

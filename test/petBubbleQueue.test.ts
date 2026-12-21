@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { parseBotPayload } from '../src/services/botPayload';
 import { BUILTIN_DEFAULT_PET_PACK as builtin, type PetFeedResponseDTO } from '../src/shared/pet';
-import { enqueuePetBubble, resolveMoodForLevel, resolveFeedBubbleSpeech, computeBubbleDurationMs } from '../src/pages/desktop-pet/petBubbleQueue';
+import { enqueuePetBubble, resolveMoodForLevel, resolveFeedBubbleSpeech, computeBubbleDurationMs } from '../official-apps/desktop-pet/petBubbleQueue';
 
 test('FIFO retains newest messages at capacity without mutating the input', () => {
   const queue = [{ title: 'a' }, { title: 'b' }];

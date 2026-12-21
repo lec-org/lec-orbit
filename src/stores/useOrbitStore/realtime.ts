@@ -87,7 +87,7 @@ export function createRealtimeActions(set: OrbitSet, get: OrbitGet): Pick<OrbitS
               iconUrl: catalogItem?.iconUrl || activeVer.iconUrl,
             };
           } else if (!installed && !running) {
-            throw new Error(`未找到作品《${appName}》的可用版本，可能尚未正式发布或已下架`);
+            throw new Error(`未找到《${appName}》的可用版本。`);
           }
         }
 
@@ -142,12 +142,12 @@ export function createRealtimeActions(set: OrbitSet, get: OrbitGet): Pick<OrbitS
         notifyToast({
           tone: 'info',
           title: '已婉拒组队邀请',
-          description: '已将你的回复同步给发起邀请的队友。',
+          description: '已将回复发给邀请你的队友。',
         });
       } catch (err) {
         notifyToast({
           tone: 'error',
-          title: '婉拒操作失败',
+          title: '婉拒组队邀请失败',
           description: err instanceof Error ? err.message : '请稍后重试。',
         });
       }

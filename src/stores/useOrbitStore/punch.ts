@@ -46,8 +46,8 @@ export function createPunchActions(set: OrbitSet, get: OrbitGet): Pick<OrbitStor
           if (authExpiredErr) {
             notifyToast({
               tone: 'error',
-              title: 'LecPunch 鉴权失败（401）',
-              description: authExpiredErr.message || '请重新登录以同步考勤数据与网络策略。',
+              title: '无法验证考勤登录状态',
+              description: authExpiredErr.message || '请重新登录后再同步考勤数据。',
               action: {
                 label: '重新登录',
                 onClick: () => get().setLoginModalOpen(true),
@@ -57,7 +57,7 @@ export function createPunchActions(set: OrbitSet, get: OrbitGet): Pick<OrbitStor
             const firstErr = rejected[0]?.reason;
             notifyToast({
               tone: 'error',
-              title: '同步 LecPunch 数据失败',
+              title: '同步考勤数据失败',
               description: firstErr instanceof Error ? firstErr.message : '请检查校园网络连接后重试。',
             });
           }
@@ -113,12 +113,12 @@ export function createPunchActions(set: OrbitSet, get: OrbitGet): Pick<OrbitStor
           return isCurrent() && attendance.status === 'fulfilled' && networkStatus.status === 'fulfilled';
         } catch (err) {
           if (!isCurrent()) return false;
-          const msg = err instanceof Error ? err.message : '拉取 LecPunch 数据失败。';
+          const msg = err instanceof Error ? err.message : '无法加载考勤数据。';
           set({ punchLoading: false, punchError: msg });
           notifyToast({
             tone: 'error',
-            title: '拉取 LecPunch 数据失败',
-            description: msg,
+            title: '无法加载考勤数据',
+            description: err instanceof Error ? err.message : undefined,
           });
           return false;
         }

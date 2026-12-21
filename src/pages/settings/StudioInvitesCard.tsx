@@ -137,7 +137,6 @@ export function StudioInvitesCard() {
   return <details className={styles.invitePanel} open={expanded} onToggle={event => setExpanded(event.currentTarget.open)}>
     <summary>工作室邀请码</summary>
     {expanded && <div className={styles.settingList}>
-    <span className={styles.settingDesc}>为录取批次生成注册链接，复制后发送给受邀人。</span>
     <form className={styles.dialogForm} onSubmit={create}>
       <label className={styles.field}>批次名称<Input required maxLength={128} value={label} disabled={busy} placeholder="例如：2026 级秋季招新" onValueChange={setLabel} /></label>
       <div className={styles.inviteLimits}>
@@ -152,7 +151,7 @@ export function StudioInvitesCard() {
     </form>
     {error && <Callout tone="danger">{error}</Callout>}
     {notice && <Callout className={styles.inviteNotice}>{notice}</Callout>}
-    {items.length === 0 && <span className={styles.settingDesc}>暂无已创建的邀请码</span>}
+    {items.length === 0 && <span className={styles.settingDesc}>暂无邀请码</span>}
     <div className={styles.socialList}>{items.map(item => <div className={styles.socialRow} key={item.id}>
       <div className={styles.socialInfo}>
         <div className={styles.socialTitleRow}><strong className={styles.inviteLabel}>{item.label}</strong><Tag tone={item.status === InviteCodeState.Active ? 'success' : 'neutral'}>{statusLabel[item.status]}</Tag></div>

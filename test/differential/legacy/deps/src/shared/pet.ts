@@ -1,7 +1,6 @@
-// AUTO-GENERATED from 24707b1:src/shared/pet.ts by scripts/materialize-legacy.mjs
+// AUTO-GENERATED from b221f42:src/shared/pet.ts by scripts/materialize-legacy.mjs
 // 固定旧实现依赖（legacy oracle）；拆分验收通过后请删除本文件。
 import { z } from 'zod';
-import type { ThemePreference } from './ipc';
 
 export const PetMoodSchema = z.enum(['idle', 'talking', 'eating', 'happy', 'excited', 'alert', 'sleep', 'celebrate', 'dizzy']);
 export const PetFoodIdSchema = z.enum(['snack', 'bento', 'feast']);
@@ -121,48 +120,6 @@ export const DesktopPetMessageSchema = z.object({
   createdAt: z.string().max(64).optional(),
 });
 export interface DesktopPetMessageEvent extends z.infer<typeof DesktopPetMessageSchema> {}
-export interface DesktopPetCursorEvent {
-  screenX: number;
-  screenY: number;
-  winX: number;
-  winY: number;
-  winWidth: number;
-  winHeight: number;
-}
-
-export interface DesktopPetSandboxFrame {
-  type: 'orbit:pet:frame';
-  mood: PetMood;
-  action: 'none' | 'nibble' | 'jump' | 'spin' | 'walk' | 'run' | 'sit' | 'wave' | 'pet' | 'dizzy' | 'drag' | 'land';
-  facing: 1 | -1;
-  walkPhase: number;
-  velocityX: number;
-  velocityY: number;
-  dragging: boolean;
-  gazeX: number;
-  gazeY: number;
-  theme: 'light' | 'dark';
-  speaking: boolean;
-  timestamp: number;
-}
-
-export interface DesktopPetWindowState {
-  roamEnabled: boolean;
-  anchorX: number;
-  enabled: boolean;
-  displayMode: PetDisplayMode;
-  pack: InstalledPetPackSummary;
-  theme: ThemePreference;
-  scale: number;
-  petTheme: ThemePreference;
-  visible: boolean;
-}
-export interface ImportPetPackResult {
-  ok: boolean;
-  canceled?: boolean;
-  pack?: InstalledPetPackSummary;
-  message?: string;
-}
 export interface UserBotTokenItemDTO {
   id: string;
   name: string;

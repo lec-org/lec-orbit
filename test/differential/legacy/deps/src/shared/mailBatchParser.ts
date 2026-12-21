@@ -1,4 +1,4 @@
-// AUTO-GENERATED from 24707b1:src/shared/mailBatchParser.ts by scripts/materialize-legacy.mjs
+// AUTO-GENERATED from b221f42:src/shared/mailBatchParser.ts by scripts/materialize-legacy.mjs
 // 固定旧实现依赖（legacy oracle）；拆分验收通过后请删除本文件。
 /**
  * 招新批量发信名单解析器：

@@ -1,4 +1,4 @@
-// AUTO-GENERATED from 24707b1:server/src/common/business-enums.ts by scripts/materialize-legacy.mjs
+// AUTO-GENERATED from b221f42:server/src/common/business-enums.ts by scripts/materialize-legacy.mjs
 // 固定旧实现依赖（legacy oracle）；拆分验收通过后请删除本文件。
 /** 业务状态及协议键保留历史字符串值。 */
 export enum ApprovalState {

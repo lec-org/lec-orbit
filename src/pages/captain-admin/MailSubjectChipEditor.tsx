@@ -141,7 +141,7 @@ export const MailSubjectChipEditor = forwardRef<MailEditorHandle, MailSubjectChi
           underline: false,
         }),
         Placeholder.configure({
-          placeholder: '输入邮件主题，敲 { 或 / 可插入变量芯片…',
+          placeholder: '输入邮件主题，键入 { 或 / 插入变量',
         }),
         varExt,
       ],

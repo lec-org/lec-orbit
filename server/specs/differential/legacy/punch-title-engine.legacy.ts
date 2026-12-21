@@ -1,4 +1,4 @@
-// AUTO-GENERATED from 24707b1:server/src/modules/punch/punch-title-engine.ts by scripts/materialize-legacy.mjs
+// AUTO-GENERATED from b221f42:server/src/modules/punch/punch-title-engine.ts by scripts/materialize-legacy.mjs
 // 仅用于差分测试（legacy oracle）；拆分验收通过后请删除本文件。
 import { CardAlignment } from './deps/server/src/common/business-enums.js';
 import { AttendanceState } from './deps/server/src/common/business-enums.js';

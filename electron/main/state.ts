@@ -4,8 +4,8 @@ import { WorkspaceDisplayMode } from '../../src/shared/business-enums';
 import { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, net, Notification, powerMonitor, protocol, session, shell, systemPreferences } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
-import { petAssetResponse } from '../pet/petProtocol';
 import { DesktopPetMessageSchema, OrbitPetPackManifestSchema } from '../../src/shared/pet';
+import { DEFAULT_WEEK_TARGET_SECONDS } from '../../src/shared/punch';
 import { FloatingPositionSchema } from '../../src/shared/ipc';
 import { z } from 'zod';
 import { CapsuleUpdateHintSchema } from '../../src/shared/capsule';
@@ -23,6 +23,7 @@ import {
   PasswordSignInInputSchema,
   UpdateAvatarUrlInputSchema,
   type FloatingPunchResult,
+  type TrayPunchSummary,
   type QuickPunchRequest,
 } from '../../src/shared/ipc';
 import {
@@ -116,6 +117,31 @@ export const state = {
 state.shortcutBindings = {
   toggleMainWindow: new GlobalShortcutBinding(globalShortcut, () => state.windowManager.toggleMainWindow()),
 };
+
+export function emptyPunchSummary(authenticated: boolean): TrayPunchSummary {
+  return { checkedIn: false, elapsedSeconds: 0, todaySeconds: 0, weekTargetSeconds: DEFAULT_WEEK_TARGET_SECONDS,
+    networkAllowed: true, authenticated, statusLabel: '未打卡' };
+}
+
+let punchSummary = emptyPunchSummary(false);
+let syncedAt = 0;
+export function getFloatingState(): TrayPunchSummary {
+  const extra = punchSummary.checkedIn ? Math.max(0, Math.floor((Date.now() - syncedAt) / 1000)) : 0;
+  const { elapsedSeconds, todaySeconds, weekSeconds } = punchSummary;
+  return {
+    ...punchSummary,
+    elapsedSeconds: elapsedSeconds + extra,
+    todaySeconds: todaySeconds === undefined ? undefined : todaySeconds + extra,
+    weekSeconds: weekSeconds === undefined ? undefined : weekSeconds + extra,
+  };
+}
+
+export function updatePunchSummary(summary: TrayPunchSummary): void {
+  punchSummary = summary;
+  syncedAt = Date.now();
+  state.trayManager.updatePunchSummary(summary);
+  state.miniAppContainerManager?.broadcastFloatingState(summary);
+}
 
 export function resolveAppIconPath(filename: string): string | undefined {
   const candidates = [

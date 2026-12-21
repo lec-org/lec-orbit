@@ -199,7 +199,6 @@ export function usePunchTodayPagePart1() {
         notifyToast({
           tone: 'info',
           title: '已取消本次布局修改',
-          description: '看板已恢复为编辑前的排版。',
         });
       }
     }
@@ -369,8 +368,10 @@ export function usePunchTodayPagePart1() {
   const subject = auth.profile?.subject ?? null;
   useEffect(() => {
     if (!auth.authenticated) return;
-    void getOrbitClient().system.updateTrayPunch(summary, subject);
-  }, [summary, auth.authenticated, subject]);
+    void getOrbitClient().system.updateTrayPunch({
+      ...summary, authenticated: true, networkAllowed: networkStatus?.allowed ?? true,
+    }, subject);
+  }, [summary, auth.authenticated, subject, networkStatus?.allowed]);
   const handleRecheckEnvironment = async () => {
     if (!auth.authenticated || recheckingEnv) return;
     setRecheckingEnv(true);
@@ -388,8 +389,8 @@ export function usePunchTodayPagePart1() {
           tone: next.allowed ? 'success' : 'info',
           title: next.allowed ? '已识别工作室环境' : '未识别到工作室环境',
           description: next.allowed
-            ? `命中 ${next.matchedCount ?? 0} 个工作室信号点，可正常签到 / 签退。`
-            : next.scanError || next.reason || '请确认身处工作室并开启本机 Wi-Fi 后重试。',
+            ? `检测到 ${next.matchedCount ?? 0} 个工作室 Wi-Fi 信号点，可以签到、签退。`
+            : next.scanError || next.reason || '请确认你在工作室内，打开本机 Wi-Fi 后重试。',
         });
       } else {
         notifyToast({

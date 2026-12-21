@@ -197,7 +197,7 @@ function FunctionsDialogContent({
     if (!SECRET_NAME_RE.test(cleanName)) {
       notifyToast({
         tone: 'error',
-        title: '变量名格式不合法',
+        title: '变量名格式不正确',
         description: '需以大写字母开头，由 2~48 位大写字母、数字或下划线组成（如 DEEPSEEK_API_KEY）',
       });
       return;
@@ -217,7 +217,6 @@ function FunctionsDialogContent({
       notifyToast({
         tone: 'success',
         title: `已加密保存 ${cleanName}`,
-        description: '云函数内可通过 ctx.secrets.get() 读取，数据库以 AES-256-GCM 静态加密存储。',
       });
     } catch (err) {
       if (!activeRef.current) return;
@@ -270,7 +269,7 @@ function FunctionsDialogContent({
     if (logs.length === 0) {
       return <Empty
         title="暂无云函数调用记录"
-        description="当应用通过 window.orbitSDK.cloud.call / stream 调用云函数后，最近 200 次调用耗时、状态与 console 输出将自动记录在此。"
+        description="记录最近 200 次通过 window.orbitSDK.cloud.call / stream 发起的调用，包括耗时、状态和 console 输出。"
       />;
     }
     return <div className={styles.logList}>
@@ -325,7 +324,6 @@ function FunctionsDialogContent({
     if (secrets.length === 0) {
       return <Empty
         title="尚未配置加密环境变量"
-        description="如需在云函数中隐藏大模型 API Key 或第三方 Webhook 密钥，请在上方添加。"
       />;
     }
     return <div className={styles.secretList}>
@@ -334,7 +332,7 @@ function FunctionsDialogContent({
           <div className={styles.secretInfo}>
             <span className={styles.secretName}>{sec.name}</span>
             <span className={styles.secretMeta}>
-              最近更新：{sec.updatedBy} · {formatTimeCompact(sec.updatedAt)} · 密文托管中
+              最近更新：{sec.updatedBy} · {formatTimeCompact(sec.updatedAt)}
             </span>
           </div>
           <CopyButton value={sec.name} aria-label="复制密钥变量名" />
@@ -373,8 +371,7 @@ function FunctionsDialogContent({
               <Binary size={24} />
               <strong>WebAssembly 二进制模块（.wasm）</strong>
               <span>
-                运行在 64MB 内存与无文件系统/无内网隔离的 V8 Isolate 沙箱内，体积{' '}
-                {formatBytesCompact(selectedFile.sizeBytes)}。
+                模块大小为 {formatBytesCompact(selectedFile.sizeBytes)}。运行环境为 V8 Isolate 沙箱，内存上限为 64 MB，不能访问文件系统或内网。
               </span>
             </div>
           ) : (
@@ -440,11 +437,7 @@ function FunctionsDialogContent({
       title={
         resolveOrbitModalDialogTitle()
       }
-      description={
-        target
-          ? `应用 ID：${target.appId} · 基于 supabase/edge-runtime 隔离运行，按作品归属和管理权限展示`
-          : undefined
-      }
+      description={target ? `应用 ID：${target.appId} · 基于 supabase/edge-runtime 隔离运行` : undefined}
     >
       <div className={styles.wrap}>
         <div className={styles.topBar}>

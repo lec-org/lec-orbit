@@ -1,9 +1,3 @@
-import type { DesktopPetMessageEvent, DesktopPetWindowState, ImportPetPackResult } from '../../../src/shared/pet';
-import { PetPackManager } from '../../pet/petPackManager';
-import { isAllowedPetFrameNavigation } from '../../pet/petProtocol';
-import {
-  clampPetAnchorX, computePetStageBounds,
-} from '../../pet/desktopPetGeometry';
 import { app, BrowserWindow, nativeTheme, screen, session, shell, WebContentsView } from 'electron';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -17,42 +11,14 @@ import type {
   DocBounds,
   DocPageContext,
   DocViewState,
-  FloatingAlertKind,
-  FloatingBallDockEdge,
-  FloatingBallState,
-  FloatingHealthKind,
-  HealthReminderDueEvent,
   ThemePreference,
-  TrayPunchSummary,
 } from '../../../src/shared/ipc';
-import { DEFAULT_WEEK_TARGET_SECONDS } from '../../../src/shared/punch';
 import { ORBIT_SHARED_PARTITION } from '../../auth/authService';
 import { buildDocThemeSyncScript, docPageSlug } from '../../doc/docRoute';
 import type { LocalDocHost } from '../../doc/localDocHost';
-import { HealthReminderTimer } from '../../reminders/healthReminderTimer';
 import type { ConfigStore } from '../../storage/configStore';
 import type { LocalDB } from '../../storage/localDb';
 import { BlogBrowserView } from '../blogView';
-import {
-  FLOATING_BALL_ANIMATION_TICK_MS,
-  FLOATING_BALL_CANVAS_SIZE,
-  FLOATING_BALL_EXPAND_ANIMATION_MS,
-  clampFloatingBoundsToWorkArea,
-  computeFloatingDockedBounds,
-  computeFloatingDragBounds,
-  computeFloatingDragOffset,
-  computeFloatingExpandedBounds,
-  detectFloatingDockEdge,
-  evaluateFloatingExpandEase,
-  getFloatingBallTargetSize,
-  hasFloatingBoundsDrift,
-  interpolateFloatingBounds,
-  resolveFloatingDisplayWorkArea,
-  resolveSavedFloatingBallState,
-  type FloatingDragOffset,
-  type FloatingPoint,
-  type FloatingRect,
-} from '../floatingBallGeometry';
 import { getAliveWindow, safeSendToWindow } from '../safeSend';
 import {
   centerOnDisplay,
@@ -60,7 +26,7 @@ import {
   MIN_MAIN_WIDTH,
   resolveSafeWindowBounds,
 } from '../windowState';
-import { EMPTY_FLOATING_PUNCH_SUMMARY, type WindowHost } from './types';
+import type { WindowHost } from './types';
 
 export const docAuthRepo = {
   getDocActiveOrigin(this: WindowHost): string {

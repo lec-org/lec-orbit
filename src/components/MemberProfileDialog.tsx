@@ -14,7 +14,6 @@ import {
   ArrowUpRight,
   CalendarDays,
   CalendarPlus,
-  Clock,
   Flame,
   Settings,
 } from 'lucide-react';
@@ -192,7 +191,7 @@ export function MemberProfileDialog({ seed, onClose }: MemberProfileDialogProps)
         }
         return `@${github.username}`;
       }
-      return github.name || '已绑定 GitHub';
+      return github.name || null;
     }
     return null;
   };
@@ -200,7 +199,7 @@ export function MemberProfileDialog({ seed, onClose }: MemberProfileDialogProps)
   const feishuLabel = feishu
     ? [feishu.name, feishu.enName]
         .filter((v, idx, arr): v is string => Boolean(v) && arr.indexOf(v) === idx)
-        .join(' · ') || '已绑定飞书'
+        .join(' · ')
     : null;
 
   const targetUserId = resolved?.member?.id ?? seed?.id ?? null;
@@ -401,7 +400,7 @@ export function MemberProfileDialog({ seed, onClose }: MemberProfileDialogProps)
         if (cancelled) return;
         setTimelineMembers(buildLocalPairTimelinesRef.current(scheduleDate));
         setTimelineFallback(
-          '当前为本地预览模式（已实时展示你的本机课表与工作室共享日程，服务端升级后自动拉取对方课表）',
+          '暂时无法获取完整日程。这里只显示本机的课表、个人日程和工作室共享日程。',
         );
       })
       .finally(() => {
@@ -476,12 +475,12 @@ export function MemberProfileDialog({ seed, onClose }: MemberProfileDialogProps)
         if (resolved.ranking) {
           return (resolved.ranking.rank ? `本周第 ${resolved.ranking.rank} 名` : '本周已上榜') + (resolved.ranking.qualified ? ' · 已达标' : '');
         }
-        return '本周尚未产生专注统计';
+        return undefined;
       };
       const renderPresence = () => {
         if (resolved.active) {
           return <>
-            <div className={styles.statValueActive}>工作室专注中</div>
+            <div className={styles.statValueActive}>已签到</div>
             <div className={styles.statSub}>
               {typeof resolved.active.durationSeconds === 'number'
                 ? `已专注 ${formatReadableDuration(resolved.active.durationSeconds)}`
@@ -492,16 +491,13 @@ export function MemberProfileDialog({ seed, onClose }: MemberProfileDialogProps)
             </div>
           </>;
         }
-        return <>
-          <div className={styles.statValueMuted}>暂未打卡</div>
-          <div className={styles.statSub}>当前不在工作室计时中</div>
-        </>;
+        return <div className={styles.statValueMuted}>暂未打卡</div>;
       };
       return <div className={styles.body} data-dialog-view="">
         <div className={styles.hero}>
           <div className={styles.heroAvatarWrap}>
             <Avatar src={resolved.avatar} alt={resolved.realName || resolved.displayName} fallback={(resolved.realName || resolved.displayName)?.slice(0, 1)} size="lg" />
-            {resolved.active && <span className={styles.onlineDot} title="此刻正在工作室专注中" />}
+            {resolved.active && <span className={styles.onlineDot} title="已签到，尚未签退" />}
           </div>
           <div className={styles.heroInfo}>
             <div className={styles.nameRow}>
@@ -512,8 +508,8 @@ export function MemberProfileDialog({ seed, onClose }: MemberProfileDialogProps)
 
             {resolved.handle && (
               <CopyButton value={resolved.handle} label={'@' + resolved.handle} copiedLabel="已复制"
-                aria-label="复制 LecSSO Handle" copyText={value => getOrbitClient().system.copyText(value)}
-                onCopied={value => notifyToast({ tone: 'success', title: '已复制 Handle', description: value })} />
+                aria-label="复制 LecSSO 用户名" copyText={value => getOrbitClient().system.copyText(value)}
+                onCopied={value => notifyToast({ tone: 'success', title: '已复制 LecSSO 用户名', description: value })} />
             )}
 
             {resolved.titles.length > 0 && (
@@ -537,10 +533,6 @@ export function MemberProfileDialog({ seed, onClose }: MemberProfileDialogProps)
         </div>
 
         <div className={styles.section}>
-          <div className={styles.sectionTitle}>
-            <Clock size={13} /> 关联社交名片
-          </div>
-
           <div className={styles.socialCards}>
             <div className={styles.socialItem}>
               <div className={styles.socialLeft}>
@@ -552,11 +544,7 @@ export function MemberProfileDialog({ seed, onClose }: MemberProfileDialogProps)
                     <span className={styles.socialName}>日历</span>
                     <Tag tone="brand">公开课表与日程</Tag>
                   </div>
-                  <div className={styles.socialDesc}>
-                    {resolved.isSelf
-                      ? '查看我的今日课表与日程安排'
-                      : `对比 ${resolved.displayName} 与我的今日空余时间`}
-                  </div>
+                  {!resolved.isSelf && <div className={styles.socialDesc}>对比我和 {resolved.displayName} 的空闲时间</div>}
                 </div>
               </div>
               <Button
@@ -583,9 +571,7 @@ export function MemberProfileDialog({ seed, onClose }: MemberProfileDialogProps)
                       {github ? '已绑定' : '未绑定'}
                     </Tag>
                   </div>
-                  <div className={styles.socialDesc}>
-                    {github ? githubLabel : '对方尚未绑定 GitHub 账号'}
-                  </div>
+                  {githubLabel && <div className={styles.socialDesc}>{githubLabel}</div>}
                 </div>
               </div>
               {github?.profileUrl && (
@@ -614,9 +600,9 @@ export function MemberProfileDialog({ seed, onClose }: MemberProfileDialogProps)
                       {feishu ? '已绑定' : '未绑定'}
                     </Tag>
                   </div>
-                  <div className={styles.socialDesc}>
-                    {feishu ? `${feishuLabel} · 乐程软件工作室` : '对方尚未绑定工作室飞书'}
-                  </div>
+                  {feishu && <div className={styles.socialDesc}>
+                    {feishuLabel && `${feishuLabel} · `}乐程软件工作室
+                  </div>}
                 </div>
               </div>
             </div>
@@ -630,7 +616,6 @@ export function MemberProfileDialog({ seed, onClose }: MemberProfileDialogProps)
                   <div className={styles.socialText}>
                     <div className={styles.socialHead}>
                       <span className={styles.socialName}>个人博客</span>
-                      <Tag tone="brand">已开通</Tag>
                     </div>
                     <div className={styles.socialDesc}>
                       {memberBlog.blogTitle || memberBlog.blogUrl}
@@ -673,14 +658,14 @@ export function MemberProfileDialog({ seed, onClose }: MemberProfileDialogProps)
                     className={styles.quickSlotChip}
                     onClick={() => setSlotRange(pairConflictInfo.nextFree!)}
                   >
-                    换到共同空闲 {pairConflictInfo.nextFree.startTime}–
+                    改为 {pairConflictInfo.nextFree.startTime}–
                     {pairConflictInfo.nextFree.endTime}
                   </Button>
                 )}
               </>
             ) : (
               <span className={styles.freeText}>
-                {slotRange.startTime}–{slotRange.endTime} 双方空闲
+                {slotRange.startTime}–{slotRange.endTime} 未发现冲突
               </span>
             )}
           </div>
@@ -694,7 +679,7 @@ export function MemberProfileDialog({ seed, onClose }: MemberProfileDialogProps)
               icon={<CalendarPlus size={14} />}
               onClick={handleScheduleWithMember}
             >
-              {resolved.isSelf ? '前往日程工作台' : '约 Ta 这个时段'}
+              {resolved.isSelf ? '打开日程课表' : '按此时段新建日程'}
             </Button>
           </div>
         </div>;
@@ -710,7 +695,7 @@ export function MemberProfileDialog({ seed, onClose }: MemberProfileDialogProps)
               setActiveTab(OrbitNavKey.Settings);
             }}
           >
-            去设置页管理绑定
+            管理账号绑定
           </Button>
         )}
         <Button variant="primary" size="sm" onClick={onClose}>
@@ -719,15 +704,6 @@ export function MemberProfileDialog({ seed, onClose }: MemberProfileDialogProps)
       </div>;
     }
     return undefined;
-  };
-  const resolveDescription = () => {
-    if (isScheduleView) {
-      return '并排对比双方今日课表与日程，点击空闲时间格可直接约时间。';
-    }
-    if (resolved?.isSelf) {
-      return '你在 LEC 软件工作室的公开名片预览';
-    }
-    return 'LEC 软件工作室成员公开资料';
   };
   const resolveOrbitModalDialogTitle = () => {
     if (isScheduleView && resolved) {
@@ -738,7 +714,7 @@ export function MemberProfileDialog({ seed, onClose }: MemberProfileDialogProps)
         </span>
       </div>;
     }
-    return '成员名片';
+    return resolved?.isSelf ? '我的公开名片' : '成员名片';
   };
   return (
     <OrbitModalDialog
@@ -752,9 +728,7 @@ export function MemberProfileDialog({ seed, onClose }: MemberProfileDialogProps)
       title={
         resolveOrbitModalDialogTitle()
       }
-      description={
-        resolveDescription()
-      }
+      description={isScheduleView ? '点击时间轴上的空白处选择时段。' : undefined}
       footer={
         resolveFooter()
       }

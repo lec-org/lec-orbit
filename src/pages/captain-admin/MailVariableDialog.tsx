@@ -89,7 +89,7 @@ const handleLabelChange = (label: string) => {
     const resolvedKey =
       form.key.trim() || generateAutoVarKey(label, existingKeys);
     if (!/^[a-zA-Z0-9_]{1,40}$/.test(resolvedKey)) {
-      setError('英文变量键仅支持字母、数字与下划线');
+      setError('变量键须为 1 至 40 个字符，只能使用英文字母、数字和下划线');
       setShowAdvanced(true);
       return;
     }
@@ -154,7 +154,6 @@ const handleLabelChange = (label: string) => {
         <div className={styles.switchRow}>
           <div>
             <div className={styles.fieldLabel}>发信时必须填写</div>
-            <span className={styles.fieldHint}>开启后，队长发信若漏填该字段将自动拦下防出错</span>
           </div>
           <Switch
             aria-label="发信时必须填写" checked={Boolean(form.required)}
@@ -169,7 +168,7 @@ const handleLabelChange = (label: string) => {
           onClick={() => setShowAdvanced((v) => !v)}
         >
           {showAdvanced ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-          <span>{showAdvanced ? '收起' : '展开'}高级配置（控件类型、下拉选项、批量列映射、英文键）</span>
+          <span>{showAdvanced ? '收起' : '展开'}高级设置</span>
         </Button>
 
         {showAdvanced && (
@@ -177,7 +176,7 @@ const handleLabelChange = (label: string) => {
             <div className={styles.fieldRow}>
               <label className={styles.field}>
                 <span className={styles.fieldLabel}>
-                  英文变量键{mode === 'edit' ? '（编辑态已锁定，防正文断链）' : ''}
+                  英文变量键{mode === 'edit' ? '（为保留正文中的引用，创建后不可修改）' : ''}
                 </span>
                 <Input
                   placeholder="自动生成，如 mentor"
@@ -222,7 +221,6 @@ const handleLabelChange = (label: string) => {
               <label className={styles.field}>
                 <span className={styles.fieldLabel}>输入框提示语（选填）</span>
                 <Input
-                  placeholder="占位提示"
                   value={form.placeholder ?? ''}
                   onValueChange={(v) => setForm((p) => ({ ...p, placeholder: v }))}
                 />
@@ -232,7 +230,7 @@ const handleLabelChange = (label: string) => {
                 <Select fullWidth aria-label="批量名单映射" value={form.batchColumn ?? ''}
                   options={[
                     { value: '', label: '按 CSV 表头自动匹配' },
-                    { value: 'extra1', label: '兼作无表头第 3 列' }, { value: 'extra2', label: '兼作无表头第 4 列' },
+                    { value: 'extra1', label: '无表头时也匹配第 3 列' }, { value: 'extra2', label: '无表头时也匹配第 4 列' },
                   ] as const}
                   onValueChange={column => setForm(p => ({ ...p, batchColumn: column || undefined }))} />
               </label>
@@ -240,11 +238,10 @@ const handleLabelChange = (label: string) => {
 
             <div className={styles.switchRow}>
               <div>
-                <div className={styles.fieldLabel}>收纳到发信页「更多选填」折叠区</div>
-                <span className={styles.fieldHint}>低频字段勾选后不会占满发信主表单</span>
+                <div className={styles.fieldLabel}>放到发信页的「更多发送设置」中</div>
               </div>
               <Switch
-                aria-label="收纳到更多选填" checked={Boolean(form.advanced)}
+                aria-label="放到发信页的「更多发送设置」中" checked={Boolean(form.advanced)}
                 onCheckedChange={(checked) => setForm((p) => ({ ...p, advanced: checked }))}
               />
             </div>

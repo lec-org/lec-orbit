@@ -102,7 +102,7 @@ export function AttendanceAdminPanel() {
     void parts.weeklyDurations.catch(() => undefined);
     return parts.members.catch((error) => {
       if (error instanceof DOMException && error.name === 'AbortError') {
-        throw new Error('当前服务端尚未升级考勤聚合接口，缺少成员管理权限时无法加载成员名单。');
+        throw new Error('当前版本的考勤服务需要成员管理权限才能加载名单。');
       }
       throw error;
     });
@@ -147,7 +147,7 @@ export function AttendanceAdminPanel() {
           if (err instanceof PunchApiError && (err.status === 401 || err.status === 403)) {
             throw err;
           }
-          throw new Error('成员名单尚未加载成功，无法补齐姓名列，请重试后再导出。');
+          throw new Error('未能加载成员名单，无法补全姓名。请重试后再导出。');
         }
         membersRef.current = memberList;
         members.reload();
@@ -167,7 +167,7 @@ export function AttendanceAdminPanel() {
         if (recordMember.memberKey) {
           return <MemberRecords key={recordMember.id} member={recordMember} />;
         }
-        return <Callout tone="info">当前服务端尚未同步升级成员核查接口（缺少 memberKey），请先更新 Orbit 服务端后再核查成员打卡记录。</Callout>;
+        return <Callout tone="info">请先更新 Orbit 服务端，再核查该成员的打卡记录。</Callout>;
       }
       if (!members.loading && !members.error) {
         return <AdminEmpty title="请选择要核查的成员" />;
@@ -240,7 +240,7 @@ function WeeklyDurations({ active, members, membersKey, onAdjust, onReview }: {
         catch (error) {
           if (canReadMembers && current()) notifyAdminError('加载正式成员失败', error);
           if (!canReadMembers && error instanceof DOMException && error.name === 'AbortError') {
-            throw new Error('当前服务端尚未升级考勤聚合接口，缺少成员管理权限时无法加载成员名单。');
+            throw new Error('当前版本的考勤服务需要成员管理权限才能加载名单。');
           }
           throw error;
         }
@@ -318,11 +318,11 @@ function WeeklyDurations({ active, members, membersKey, onAdjust, onReview }: {
                 <Button className={styles.rowAction}
                   size="sm"
                   disabled={!isCurrentWeek}
-                  title={!isCurrentWeek ? '调时仅支持本周，历史周不可调时' : undefined}
+                  title={!isCurrentWeek ? '只能调整本周的打卡时长' : undefined}
                   onClick={() => {
                     const liveWeek = getCurrentPunchIsoWeek();
                     if (week !== liveWeek || (data?.week ?? week) !== liveWeek) {
-                      notifyToast({ tone: 'info', title: '调时仅支持本周，请切换到本周后再操作' });
+                      notifyToast({ tone: 'info', title: '请切换到本周再调整打卡时长' });
                       return;
                     }
                     onAdjust(row.userId);
@@ -353,7 +353,7 @@ function WeeklyDurations({ active, members, membersKey, onAdjust, onReview }: {
       </div>
       {!isCurrentWeek && (
         <Callout tone="info">
-          当前查看的是历史周（{week}），手动调时仅支持本周，历史周行内「调时」入口已禁用。
+          正在查看 {week} 的考勤记录。只能调整本周的打卡时长。
         </Callout>
       )}
       <AdminQueryState {...durations}>

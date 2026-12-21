@@ -81,6 +81,8 @@ import { validateAnnouncementLink } from './announcementLink';
 import { APP_CHANNELS, type AppChannelMeta, type ChannelKey } from './inboxChannels';
 import styles from './Inbox.module.css';
 
+const MARK_ALL_READ_LABEL = '全部标为已读（仅限所有频道的 Orbit 通知，不包括工作室公告和本地考勤消息）';
+
 export function InboxPage(): JSX.Element {
   const scope = useOrbitStore((s) => `${s.authEpoch}:${s.auth.authenticated}:${s.auth.profile?.subject ?? ''}`);
   return <InboxContent key={scope} />;
@@ -110,16 +112,14 @@ function InboxContent(): JSX.Element {
               <Button variant="ghost" size="sm"
                 key={ch.id}
                 type="button"
+                title={ch.hint}
                 className={`${styles.channelItem} ${
                   activeChannel === ch.id ? styles.channelItemActive : ''
                 }`}
                 onClick={() => setActiveChannel(ch.id)}
               >
                 <span className={`${styles.appIcon} ${styles[ch.accentClass]}`}>{ch.icon}</span>
-                <span className={styles.channelText}>
-                  <span className={styles.channelName}>{ch.name}</span>
-                  <span className={styles.channelSub}>{ch.subtitle}</span>
-                </span>
+                <span className={styles.channelName}>{ch.name}</span>
                 {count > 0 && <Badge count={count} />}
               </Button>
             );
@@ -134,16 +134,14 @@ function InboxContent(): JSX.Element {
               <Button variant="ghost" size="sm"
                 key={ch.id}
                 type="button"
+                title={ch.hint}
                 className={`${styles.channelItem} ${
                   activeChannel === ch.id ? styles.channelItemActive : ''
                 }`}
                 onClick={() => setActiveChannel(ch.id)}
               >
                 <span className={`${styles.appIcon} ${styles[ch.accentClass]}`}>{ch.icon}</span>
-                <span className={styles.channelText}>
-                  <span className={styles.channelName}>{ch.name}</span>
-                  <span className={styles.channelSub}>{ch.subtitle}</span>
-                </span>
+                <span className={styles.channelName}>{ch.name}</span>
                 {count > 0 && <Badge count={count} />}
               </Button>
             );
@@ -158,10 +156,7 @@ function InboxContent(): JSX.Element {
             <span className={`${styles.appIcon} ${styles.appIconLg} ${styles[currentMeta.accentClass]}`}>
               {currentMeta.icon}
             </span>
-            <div>
-              <h1 className={styles.heading}>{currentMeta.name}</h1>
-              <p className={styles.subheading}>{currentMeta.subtitle}</p>
-            </div>
+            <h1 className={styles.heading}>{currentMeta.name}</h1>
           </div>
 
           <div className={styles.headerActions} onKeyDownCapture={activateSwitchOnEnter}>
@@ -186,9 +181,11 @@ function InboxContent(): JSX.Element {
                     material="tinted"
                     size="sm"
                     iconPosition="start" icon={<CheckCheck size={14} />}
+                    title={MARK_ALL_READ_LABEL}
+                    aria-label={MARK_ALL_READ_LABEL}
                     onClick={() => void handleMarkAllRead()}
                   >
-                    全部已读
+                    全部标为已读
                   </GlassButton>
                 )}
               </>
@@ -198,7 +195,7 @@ function InboxContent(): JSX.Element {
 
         {!orbitServerOnline && (
           <Callout tone="info">
-            Orbit 实时通知服务暂未连接，当前优先展示已同步的本地考勤消息。
+            暂时无法连接 Orbit 实时通知服务，仍可查看已同步到本机的考勤消息。
           </Callout>
         )}
 
@@ -265,7 +262,7 @@ function InboxContent(): JSX.Element {
               return <div className={styles.changelogEmpty}>
                 <p>{viewingNotif.body}</p>
                 <span>
-                  该次历史发布未附带提交正文，点击下方「查看本次 Commit」或「对比版本 Diff」可在 GitHub 查看完整代码改动与提交说明。
+                  本次发布未附提交说明。
                 </span>
               </div>;
             };
@@ -352,7 +349,7 @@ function InboxContent(): JSX.Element {
                       onSelectMember={setProfileSeed}
                     />
                     <span className={styles.contributorHint}>
-                      已按 LecSSO 绑定的 GitHub 账号自动关联工作室成员，点击可查看个人名片
+                      Orbit 根据 LecSSO 绑定的 GitHub 账号识别工作室成员。点击成员可查看名片。
                     </span>
                   </div>
                 </div>
@@ -421,7 +418,7 @@ function InboxContent(): JSX.Element {
                     icon={<GitCompareArrows size={13} />}
                     onClick={() => void getOrbitClient().system.openExternal(detail.compareUrl!)}
                   >
-                    对比版本 Diff
+                    对比版本差异
                   </Button>
                 )}
                 {detail.commitUrl && (
@@ -431,7 +428,7 @@ function InboxContent(): JSX.Element {
                     icon={<GitCommitHorizontal size={13} />}
                     onClick={() => void getOrbitClient().system.openExternal(detail.commitUrl!)}
                   >
-                    查看本次 Commit
+                    查看本次提交
                   </Button>
                 )}
                 {detail.devtronUrl && hasOrbitPermission(auth, OrbitPermission.CapsulePublish) && (
@@ -553,7 +550,7 @@ function InboxContent(): JSX.Element {
         title="公告阅读回执"
         description={
           receiptsData
-            ? `共 ${receiptsData.totalCount} 位工作室成员 · ${receiptsData.readCount} 人已读，${receiptsData.unreadCount} 人未读`
+            ? `共 ${receiptsData.totalCount} 位工作室成员`
             : '正在加载成员阅读回执…'
         }
       >
@@ -571,7 +568,7 @@ function InboxContent(): JSX.Element {
             {editingId ? '编辑工作室公告' : '发布工作室公告'}
           </span>
         }
-        description="支持富文本排版与配图（直传统一 RustFS），发布后实时推送给全体成员并开启已读追踪。"
+        description="选好图片后会立即上传。公告发布后会推送给全体成员，并自动记录阅读情况。"
       >
         <div className={styles.editorWrap}>
           <Input
@@ -654,7 +651,7 @@ function InboxContent(): JSX.Element {
             onBlur={rememberSelection}
             contentEditable
             suppressContentEditableWarning
-            data-placeholder="在这里撰写公告正文，支持直接格式化与插入图片…"
+            data-placeholder="输入公告正文"
           />
 
           {editorError && <Callout tone="danger">{editorError}</Callout>}
@@ -676,7 +673,7 @@ function InboxContent(): JSX.Element {
       </OrbitModalDialog>
 
       <OrbitAlertDialog requireSlideToConfirm open={canManageAnnouncements && Boolean(withdrawTarget)} title={'撤回《' + (withdrawTarget?.title ?? '') + '》'}
-        description="撤回后所有成员将不可见且无法恢复。" confirmLabel="撤回公告"
+        description="撤回后，所有成员都将看不到这条公告。此操作无法撤销。" confirmLabel="撤回公告"
         onOpenChange={(open) => { if (!open) setWithdrawTarget(null); }}
         onConfirm={async () => { if (withdrawTarget) await handleDeleteAnnouncement(withdrawTarget.id); }} />
 

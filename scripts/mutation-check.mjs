@@ -31,9 +31,6 @@ const LOCAL_DB_CALENDAR = 'electron/storage/localDb/calendar.ts';
 const WM_MAIN = 'electron/windows/windowManager/mainWindow.ts';
 const WM_DOC_STATE = 'electron/windows/windowManager/docState.ts';
 const WM_DOC_AUTH = 'electron/windows/windowManager/docAuth.ts';
-const WM_PET = 'electron/windows/windowManager/pet.ts';
-const WM_FLOAT_STATE = 'electron/windows/windowManager/floatingState.ts';
-const WM_FLOAT_WINDOW = 'electron/windows/windowManager/floatingWindow.ts';
 const AUTH_TYPES = 'electron/auth/authService/types.ts';
 const AUTH_TOKENS = 'electron/auth/authService/tokens.ts';
 const AUTH_SESSION = 'electron/auth/authService/session.ts';
@@ -45,7 +42,6 @@ const CM_MOUNT = 'electron/miniapp/containerManager/mount.ts';
 const CM_CORE = 'electron/miniapp/containerManager/sdk/core.ts';
 const CM_MULTI = 'electron/miniapp/containerManager/sdk/multiplayer.ts';
 const MAIN_STATE = 'electron/main/state.ts';
-const MAIN_QUICK_PUNCH = 'electron/main/quickPunch.ts';
 const MAIN_DOC_IPC = 'electron/main/docIpc.ts';
 const MAIN_SYSTEM_IPC = 'electron/main/systemIpc.ts';
 const ORBIT_STORE_RUNTIME = 'src/stores/useOrbitStore/runtime.ts';
@@ -99,7 +95,6 @@ const MAIL_VARS = 'src/shared/mailTemplates/variables.ts';
 const SERVER_MINIAPPS_METHODS = 'src/modules/miniapps/miniAppsServiceMethods.ts';
 const SERVER_MAIL_SHARED = 'src/modules/mail/mailShared.ts';
 const CALENDAR_MEETING_SETTINGS = 'src/pages/schedule/calendarMeetingSettings.ts';
-const WINDOW_MANAGER = 'electron/windows/windowManager.ts';
 
 const mutations = [
   // punch-card-engine
@@ -137,9 +132,6 @@ const mutations = [
   { runner: 'root', testFile: 'test/differential/windowManager.diff.test.ts', file: WM_MAIN, label: 'syncTheme 不再设置 nativeTheme.themeSource', find: 'nativeTheme.themeSource = theme;', replace: "nativeTheme.themeSource = 'system';" },
   { runner: 'root', testFile: 'test/differential/windowManager.diff.test.ts', file: WM_DOC_STATE, label: 'getDocState active 恒为 false', find: 'active: this.docActive,', replace: 'active: false,' },
   { runner: 'root', testFile: 'test/differential/windowManager.diff.test.ts', file: WM_DOC_AUTH, label: 'updateDocPageContext 不保存上下文', find: 'this.docPageContext = ctx;', replace: 'this.docPageContext = null;' },
-  { runner: 'root', testFile: 'test/differential/windowManager.diff.test.ts', file: WM_PET, label: 'getDesktopPetState 锚点写死 0.5', find: 'anchorX: cfg.desktopPetAnchorX,', replace: 'anchorX: 0.5,' },
-  { runner: 'root', testFile: 'test/differential/windowManager.diff.test.ts', file: WM_FLOAT_STATE, label: 'updateFloatingPunchSummary 不合并新值', find: 'this.floatingSummary = { ...this.floatingSummary, ...summary };', replace: 'this.floatingSummary = { ...this.floatingSummary };' },
-  { runner: 'root', testFile: 'test/differential/windowManager.diff.test.ts', file: WM_FLOAT_WINDOW, label: 'setFloatingBallExpanded 状态恒为 false', find: 'this.floatingExpanded = expanded;', replace: 'this.floatingExpanded = false;' },
   { runner: 'root', testFile: 'test/differential/authService.diff.test.ts', file: AUTH_TYPES, label: 'normalizeTokenSlot 映射错误', find: "return target === 'sso' ? 'sso' : 'orbit';", replace: "return target === 'sso' ? 'orbit' : 'orbit';" },
   { runner: 'root', testFile: 'test/differential/authService.diff.test.ts', file: AUTH_TOKENS, label: 'getApiToken 请求 resource 槽位颠倒', find: "if (slot === 'orbit') {", replace: "if (slot === 'sso') {" },
   { runner: 'root', testFile: 'test/differential/authService.diff.test.ts', file: AUTH_SESSION, label: 'getState isStudioMember 恒为 false', find: 'const isStudioMember = orgs.includes(cfg.ssoOrganizationId);', replace: 'const isStudioMember = false;' },
@@ -151,7 +143,6 @@ const mutations = [
   { runner: 'root', testFile: 'test/differential/containerManager.diff.test.ts', file: CM_CORE, label: 'env:getInfo 返回错误 appId', find: 'appId: inst.appId,', replace: "appId: 'wrong-app'," },
   { runner: 'root', testFile: 'test/differential/containerManager.diff.test.ts', file: CM_MULTI, label: 'storage:set 拒绝所有存档', find: "Buffer.byteLength(serialized, 'utf8') > 64 * 1024", replace: "Buffer.byteLength(serialized, 'utf8') > 0" },
   { runner: 'root', testFile: 'test/differential/main.diff.test.ts', file: MAIN_STATE, label: 'handleProtocolUrl 传错 challengeId', find: 'challengeId: parsed.challengeId,', replace: "challengeId: 'wrong'," },
-  { runner: 'root', testFile: 'test/differential/main.diff.test.ts', file: MAIN_QUICK_PUNCH, label: '未登录快捷打卡提示被改写', find: "return { ok: false, message: '请先在主窗口登录。' };", replace: "return { ok: false, message: 'wrong' };" },
   { runner: 'root', testFile: 'test/differential/main.diff.test.ts', file: MAIN_DOC_IPC, label: 'doc deactivate 误调 activateDoc', find: "handle('deactivate', () => state.windowManager.deactivateDoc());", replace: "handle('deactivate', () => state.windowManager.activateDoc());" },
   { runner: 'root', testFile: 'test/differential/main.diff.test.ts', file: MAIN_SYSTEM_IPC, label: 'storage:setCache 误清空 scope', find: 'state.localDb.setCache(currentScopeKey(), payload.key, payload.value);', replace: 'state.localDb.clearScope(currentScopeKey());' },
   { runner: 'root', testFile: 'test/differential/useOrbitStore.diff.test.ts', file: ORBIT_STORE_RUNTIME, label: 'selectAccountScope 代际偏移', find: 'return accountScope(state.auth, state.authEpoch);', replace: 'return accountScope(state.auth, state.authEpoch + 1);' },
@@ -171,7 +162,7 @@ const mutations = [
   { runner: 'root', testFile: 'test/differential/settingsPage.diff.test.tsx', file: SETTINGS_HEADER, label: '管理中心按钮文案被改写', find: '前往管理中心', replace: '管理中心' },
   { runner: 'root', testFile: 'test/differential/settingsPage.diff.test.tsx', file: SETTINGS_ACCOUNT, label: '修改密码按钮误开头像弹窗', find: 'onClick={() => onOpenPasswordDialog()}', replace: 'onClick={() => onOpenAvatarDialog()}' },
   { runner: 'root', testFile: 'test/differential/settingsPage.diff.test.tsx', file: SETTINGS_APPEARANCE, label: '底板流动开关取反', find: 'onCheckedChange={(checked) => void safeUpdateConfig({ backdropMotion: checked })}', replace: 'onCheckedChange={(checked) => void safeUpdateConfig({ backdropMotion: !checked })}' },
-  { runner: 'root', testFile: 'test/differential/settingsPage.diff.test.tsx', file: SETTINGS_REMINDERS, label: '悬浮球开关取反', find: 'onCheckedChange={(checked) => void safeUpdateConfig({ floatingBallEnabled: checked })}', replace: 'onCheckedChange={(checked) => void safeUpdateConfig({ floatingBallEnabled: !checked })}' },
+  { runner: 'root', testFile: 'test/differential/settingsPage.diff.test.tsx', file: SETTINGS_REMINDERS, label: '专注日程提醒开关取反', find: 'onCheckedChange={(checked) => void safeUpdateConfig({ remindersEnabled: checked })}', replace: 'onCheckedChange={(checked) => void safeUpdateConfig({ remindersEnabled: !checked })}' },
   { runner: 'root', testFile: 'test/differential/settingsPage.diff.test.tsx', file: SETTINGS_STORAGE, label: '更新日志按钮误开清缓存', find: 'onClick={() => onOpenChangelog()}', replace: 'onClick={() => onOpenClearCache()}' },
   { runner: 'root', testFile: 'test/differential/settingsPage.diff.test.tsx', file: SETTINGS_DIALOGS, label: '改密弹窗提交被阻断', find: '<form className={styles.dialogForm} onSubmit={onSubmit}>', replace: '<form className={styles.dialogForm} onSubmit={(event) => event.preventDefault()}>' },
   { runner: 'root', testFile: 'test/differential/homeWidgets.diff.test.ts', file: HOME_CONSTANTS, label: '布局存储版本号错误', find: 'export const HOME_GRID_STORAGE_VERSION = 2;', replace: 'export const HOME_GRID_STORAGE_VERSION = 3;' },
@@ -209,7 +200,6 @@ const mutations = [
   { testFile: 'specs/github-bundle-mirror.spec.ts', file: SERVER_MINIAPPS_METHODS, label: '永久回源错误误用瞬态 5 分钟冷却', find: "      const cooldownMs = error instanceof GitHubMirrorPermanentError\n        ? GITHUB_MIRROR_PERMANENT_COOLDOWN_MS\n        : GITHUB_MIRROR_TRANSIENT_COOLDOWN_MS;", replace: "      const cooldownMs = error instanceof GitHubMirrorPermanentError\n        ? GITHUB_MIRROR_TRANSIENT_COOLDOWN_MS\n        : GITHUB_MIRROR_PERMANENT_COOLDOWN_MS;" },
   { testFile: 'specs/mail.spec.ts', file: SERVER_MAIL_SHARED, label: '邮件重试退避指数 2→3', find: 'return Math.min(3600, baseDelaySeconds * Math.pow(2, exponent));', replace: 'return Math.min(3600, baseDelaySeconds * Math.pow(3, exponent));' },
   { runner: 'root', testFile: 'test/meetingSchedule.test.tsx', file: CALENDAR_MEETING_SETTINGS, label: '关闭自动文档时错误提交 autoDocEnabled: true', find: '      autoDocEnabled: false,', replace: '      autoDocEnabled: true,' },
-  { runner: 'root', testFile: 'test/floatingBallDrag.test.ts', file: WINDOW_MANAGER, label: 'officialBallActive 初值错误为 true', find: '  officialBallActive = false;', replace: '  officialBallActive = true;' },
 ];
 
 const cache = new Map();

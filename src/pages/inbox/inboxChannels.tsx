@@ -96,7 +96,7 @@ export type ChannelKey =
 export interface AppChannelMeta {
   id: ChannelKey;
   name: string;
-  subtitle: string;
+  hint?: string;
   icon: ReactNode;
   accentClass: string;
   group: 'overview' | 'apps';
@@ -106,7 +106,6 @@ export const APP_CHANNELS: readonly AppChannelMeta[] = [
   {
     id: 'ALL',
     name: '全部消息',
-    subtitle: '聚合所有应用动态',
     icon: <Inbox size={15} />,
     accentClass: 'iconAll',
     group: 'overview',
@@ -114,19 +113,19 @@ export const APP_CHANNELS: readonly AppChannelMeta[] = [
   {
     id: 'announcements',
     name: '工作室公告',
-    subtitle: '工作室发布 · 已读回执',
+    hint: '工作室发布 · 已读回执',
     icon: <Megaphone size={15} />,
     accentClass: 'iconAnn',
     group: 'overview',
   },
   {
-    id: 'orbit-bot', name: '推送 Bot', subtitle: '个人 Bot · 桌宠推送',
+    id: 'orbit-bot', name: '推送 Bot', hint: '个人 Bot · 桌宠推送',
     icon: <Bot size={15} />, accentClass: 'iconBot', group: 'apps',
   },
   {
     id: 'lec-doc',
     name: '乐程云文档',
-    subtitle: 'LecDoc · 权限审批',
+    hint: 'LecDoc · 权限审批',
     icon: <BookOpen size={15} />,
     accentClass: 'iconDoc',
     group: 'apps',
@@ -134,7 +133,7 @@ export const APP_CHANNELS: readonly AppChannelMeta[] = [
   {
     id: 'lec-punch',
     name: '考勤打卡',
-    subtitle: 'LecPunch · 考核提醒',
+    hint: 'LecPunch · 考核提醒',
     icon: <Clock3 size={15} />,
     accentClass: 'iconPunch',
     group: 'apps',
@@ -142,7 +141,7 @@ export const APP_CHANNELS: readonly AppChannelMeta[] = [
   {
     id: 'lec-blog',
     name: '成员博客',
-    subtitle: '博客文章更新',
+    hint: '博客文章更新',
     icon: <Rss size={15} />,
     accentClass: 'iconBlog',
     group: 'apps',
@@ -150,7 +149,7 @@ export const APP_CHANNELS: readonly AppChannelMeta[] = [
   {
     id: 'lec-drive',
     name: '云盘素材',
-    subtitle: 'LecDrive · 资源更新',
+    hint: 'LecDrive · 资源更新',
     icon: <HardDrive size={15} />,
     accentClass: 'iconDrive',
     group: 'apps',
@@ -158,7 +157,7 @@ export const APP_CHANNELS: readonly AppChannelMeta[] = [
   {
     id: 'lec-oj',
     name: '在线判题',
-    subtitle: 'LecOJ · 题库与竞赛',
+    hint: 'LecOJ · 题库与竞赛',
     icon: <Code2 size={15} />,
     accentClass: 'iconOj',
     group: 'apps',
@@ -166,7 +165,7 @@ export const APP_CHANNELS: readonly AppChannelMeta[] = [
   {
     id: 'lec-sso',
     name: '统一身份',
-    subtitle: 'LecSSO · 安全提醒',
+    hint: 'LecSSO · 安全提醒',
     icon: <ShieldCheck size={15} />,
     accentClass: 'iconSso',
     group: 'apps',
@@ -174,7 +173,7 @@ export const APP_CHANNELS: readonly AppChannelMeta[] = [
   {
     id: 'orbit',
     name: 'Orbit 伴程',
-    subtitle: '客户端更新与提醒',
+    hint: '客户端更新与提醒',
     icon: <img src="./icon.png" alt="" style={{ width: '100%', height: '100%', display: 'block' }} />,
     accentClass: 'iconOrbit',
     group: 'apps',

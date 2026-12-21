@@ -95,7 +95,13 @@ export class AuthService {
   pendingExternalCancel: (() => void) | null = null;
   resumeHandler: (() => void) | null = null;
   readonly listeners = new Set<(state: AuthState) => void>();
+  onSessionInvalidated?: () => void;
 
+  advanceSession(): number {
+    const epoch = ++this.authEpoch;
+    this.onSessionInvalidated?.();
+    return epoch;
+  }
 
   constructor(
     public readonly secrets: SecretStore,

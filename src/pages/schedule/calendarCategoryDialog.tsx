@@ -197,7 +197,7 @@ export function CategoryEditorDialog({
       });
       onOpenChange(false);
     } catch (err) {
-      setError(err instanceof Error ? err.message : '拉取订阅日历失败，请检查链接是否可访问');
+      setError(err instanceof Error ? err.message : '同步订阅日历失败，请检查链接能否打开');
     } finally {
       setBusy(false);
     }
@@ -252,12 +252,12 @@ export function CategoryEditorDialog({
 
   const resolveDialogDesc = () => {
     if (tab === 'subscribe') {
-      return '订阅外部 .ics / webcal:// 日历（支持 Apple 日历、校历、赛事安排），自动只读同步。';
+      return '可通过 .ics 或 webcal:// 订阅 Apple 日历、校历和赛事安排。日程会自动同步，只能查看。';
     }
     if (tab === 'import') {
-      return '从本机导入 .ics 文件生成独立本地日历，导入后的日程可自由编辑。';
+      return '导入后会新建一个本地日历，其中的日程可以编辑。';
     }
-    return '新建本地日程分类（如比赛、社团、面试），新建日程时可选归属并在图层中独立显隐或删除。';
+    return '新建日程时可以选择所属日历。自建日历可以单独显示、隐藏或删除。';
   };
   const dialogDesc = resolveDialogDesc();
 
@@ -266,7 +266,7 @@ export function CategoryEditorDialog({
       return '例如：中国传统节日与节气 / 学校校历';
     }
     if (tab === 'import') {
-      return '留空则使用 .ics 内部日历名';
+      return '留空则使用 .ics 文件中的日历名称';
     }
     return '例如：竞赛项目 / 社团活动 / 面试安排';
   };
@@ -310,7 +310,7 @@ export function CategoryEditorDialog({
 
               {!editingSubscription && (
                 <div className={styles.field}>
-                  <span className={styles.fieldLabel}>常用公开订阅快捷填入</span>
+                  <span className={styles.fieldLabel}>选择公开日历，自动填写订阅信息</span>
                   <div className={styles.inlineRow}>
                     {PRESET_SUBSCRIPTIONS.map((preset) => (
                       <Button
@@ -336,13 +336,13 @@ export function CategoryEditorDialog({
 
           {editingSubscription?.kind === CalendarSubscriptionSource.CnHoliday && (
             <Callout tone="info">
-              全员默认订阅的中国法定节假日与调休源，首次进入自动拉取并持久化到本地，之后每 7 天自动同步更新；放假日自动标「休」并跳过上课提醒，补班日标「班」。
+              所有成员默认订阅中国法定节假日与调休安排。首次打开时自动保存到本机，之后每 7 天同步一次。放假日标「休」，不发送上课提醒；补班日标「班」。
             </Callout>
           )}
 
           <Field className={styles.field}>
             <FieldLabel className={styles.fieldLabel}>
-              {tab === 'import' ? '导入后日历名称（留空自动读取文件）' : '日历名称 *'}
+              {tab === 'import' ? '日历名称（选填）' : '日历名称 *'}
             </FieldLabel>
             <Input
               value={name}
@@ -377,7 +377,7 @@ export function CategoryEditorDialog({
                 size="sm"
                 icon={<Trash2 size={13} />}
                 aria-busy={busy} disabled={busy}
-                onClick={() => confirm('删除日历', '该日历分组将删除，其中的日程将移入个人日程。', handleDelete)}
+                onClick={() => confirm('删除日历', '删除此日历后，其中的日程将移至「个人日程」。', handleDelete)}
               >
                 删除日历
               </Button>
@@ -390,7 +390,7 @@ export function CategoryEditorDialog({
                 aria-busy={busy} disabled={busy}
                 onClick={() => confirm('退订日历', '将删除该订阅及已同步的日程。', handleDelete)}
               >
-                退订删除
+                退订并删除
               </Button>
             )}
             {editingSubscription?.isBuiltin && (

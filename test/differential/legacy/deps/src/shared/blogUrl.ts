@@ -1,4 +1,4 @@
-// AUTO-GENERATED from 24707b1:src/shared/blogUrl.ts by scripts/materialize-legacy.mjs
+// AUTO-GENERATED from b221f42:src/shared/blogUrl.ts by scripts/materialize-legacy.mjs
 // 固定旧实现依赖（legacy oracle）；拆分验收通过后请删除本文件。
 const RESERVED_HOSTED_SLUGS = new Set([
   'admin', 'api', 'assets', 'auth', 'blog', 'blogs', 'callback', 'explore',

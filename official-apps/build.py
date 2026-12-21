@@ -17,7 +17,8 @@ for app in argv[1:] or sorted(path.name for path in root.iterdir() if (path / "o
     run(["bun", "build", str(source / "app.js"), "--target=browser",
          "--minify", "--outfile", str(dest / "app.js")], check=True)
     with ZipFile(dest.parent / f"{package['id']}.lecapp", "w", ZIP_DEFLATED) as archive:
-        for file in [manifest, source / "index.html", root / "overlay.css", dest / "app.js"]:
+        files = [manifest, source / "index.html", root / "overlay.css", dest / "app.js"]
+        for file in [*files, *sorted(source.glob("*.css"))]:
             data = file.read_bytes()
             if file.parent != dest:
                 (dest / file.name).write_bytes(data)

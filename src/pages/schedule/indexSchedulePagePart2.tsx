@@ -168,7 +168,7 @@ export function useSchedulePagePart2(prev: ReturnType<typeof useSchedulePagePart
     notifyToast({
       tone: 'info',
       title: `已删除日历「${cat.name}」`,
-      description: '该日历下原有日程已安全移入「个人日程」。',
+      description: '其中的日程已移至「个人日程」。',
     });
   };
   const handleRefreshSubscriptionQuick = async (subscriptionId: string) => {

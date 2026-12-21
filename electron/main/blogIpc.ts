@@ -4,7 +4,6 @@ import { WorkspaceDisplayMode } from '../../src/shared/business-enums';
 import { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, net, Notification, powerMonitor, protocol, session, shell, systemPreferences } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
-import { petAssetResponse } from '../pet/petProtocol';
 import { DesktopPetMessageSchema, OrbitPetPackManifestSchema } from '../../src/shared/pet';
 import { FloatingPositionSchema } from '../../src/shared/ipc';
 import { z } from 'zod';

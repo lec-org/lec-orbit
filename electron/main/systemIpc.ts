@@ -4,7 +4,6 @@ import { WorkspaceDisplayMode } from '../../src/shared/business-enums';
 import { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, net, Notification, powerMonitor, protocol, session, shell, systemPreferences } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
-import { petAssetResponse } from '../pet/petProtocol';
 import { DesktopPetMessageSchema, OrbitPetPackManifestSchema } from '../../src/shared/pet';
 import { FloatingPositionSchema } from '../../src/shared/ipc';
 import { z } from 'zod';
@@ -78,7 +77,7 @@ import { OrbitUpdater } from '../updater/releaseUpdater';
 import { safeSendToWindow } from '../windows/safeSend';
 import { bindNativeCommandPalette } from '../windows/commandPalette';
 import { WindowManager } from '../windows/windowManager';
-import { currentScopeKey, state } from './state';
+import { currentScopeKey, sendToMainWindow, settlePendingQuickPunch, state, updatePunchSummary } from './state';
 
 export function registerSystemIpcHandlers(): void {
   ipcMain.handle('orbit:storage:getCache', (_e, rawKey) =>
@@ -120,30 +119,7 @@ export function registerSystemIpcHandlers(): void {
       state.windowManager.syncTheme(next.theme);
       state.miniAppContainerManager?.syncTheme(next.theme);
     }
-    if (Object.keys(patch).some(key => key.startsWith('desktopPet'))) {
-      state.windowManager.syncDesktopPetVisibility();
-      state.windowManager.emitDesktopPetState();
-    }
-    if (prev.floatingBallEnabled !== next.floatingBallEnabled) {
-      state.windowManager.syncFloatingBallEnabled(next.floatingBallEnabled);
-      state.trayManager.setFloatingBallEnabled(next.floatingBallEnabled);
-    }
-    if (
-      prev.floatingBallAutoHide !== next.floatingBallAutoHide ||
-      prev.floatingBallVisual !== next.floatingBallVisual ||
-      prev.floatingBallTheme !== next.floatingBallTheme ||
-      prev.hydrationReminderEnabled !== next.hydrationReminderEnabled ||
-      prev.hydrationReminderMinutes !== next.hydrationReminderMinutes ||
-      prev.hydrationDailyGoalMl !== next.hydrationDailyGoalMl ||
-      prev.hydrationCupMl !== next.hydrationCupMl ||
-      prev.sedentaryReminderEnabled !== next.sedentaryReminderEnabled ||
-      prev.sedentaryReminderMinutes !== next.sedentaryReminderMinutes
-    ) {
-      state.windowManager.syncFloatingConfig();
-    }
-    // 同步浮窗配置时可能同时更新了贴边方向和位置。
-    const current = state.configStore.get();
-    return autoLaunch === undefined ? { ...current, autoLaunchUnavailable: true } : current;
+    return autoLaunch === undefined ? { ...next, autoLaunchUnavailable: true } : next;
   });
   ipcMain.handle('orbit:system:openExternal', (_e, rawUrl) => {
     const url = z.string().url().parse(rawUrl);
@@ -194,7 +170,7 @@ export function registerSystemIpcHandlers(): void {
       });
       notif.on('click', () => {
         if (bot?.url) void shell.openExternal(bot.url);
-        else if (bot) state.windowManager.openMainToTab('inbox');
+        else if (bot) state.windowManager.openInbox();
         else state.windowManager.showMainWindow();
       });
       notif.show();
@@ -202,7 +178,7 @@ export function registerSystemIpcHandlers(): void {
   });
   ipcMain.handle('orbit:system:updateTrayPunch', (event, raw, subject) => {
     const auth = state.authService.getState();
-    if (event.sender !== state.windowManager.getMainWindow()?.webContents || !auth.authenticated ||
+    if (!state.windowManager.acceptsMainFrame(event) || !auth.authenticated ||
         (auth.profile?.subject ?? null) !== subject) return;
     const summary = z
       .object({
@@ -216,8 +192,7 @@ export function registerSystemIpcHandlers(): void {
         statusLabel: z.string().max(60),
       })
       .parse(raw);
-    state.trayManager.updatePunchSummary(summary);
-    state.windowManager.updateFloatingPunchSummary(summary);
+    updatePunchSummary(summary);
   });
   ipcMain.handle('orbit:system:scanWifi', (_e, raw) => {
     const options = z
@@ -279,5 +254,34 @@ export function registerSystemIpcHandlers(): void {
       }
     }
     return true;
+  });
+
+  const QuickPunchResultSchema = z.object({
+    requestId: z.string().min(1).max(64),
+    ok: z.boolean(),
+    checkedIn: z.boolean().optional(),
+    message: z.string().transform((message) => message.slice(0, 400)).optional(),
+  });
+  ipcMain.on('orbit:system:quickPunchResult', (event, raw) => {
+    const mainWin = state.windowManager.getMainWindow();
+    if (!mainWin || event.sender !== mainWin.webContents) return;
+    const parsed = QuickPunchResultSchema.safeParse(raw);
+    if (!parsed.success) return;
+    settlePendingQuickPunch(parsed.data.requestId, {
+      ok: parsed.data.ok,
+      checkedIn: parsed.data.checkedIn,
+      message: parsed.data.message,
+    });
+  });
+
+  ipcMain.handle('orbit:pet:pushMessage', (event, raw) => {
+    if (!state.windowManager.acceptsMainFrame(event)) throw new Error('仅主窗口可推送桌宠消息');
+    const message = DesktopPetMessageSchema.parse(raw);
+    if (!message.silent) state.miniAppContainerManager.deliverBotMessage(message);
+  });
+  ipcMain.handle('orbit:pet:notifyWalletChanged', (event) => {
+    if (!state.windowManager.acceptsMainFrame(event)) throw new Error('仅主窗口可通知钱包变更');
+    state.miniAppContainerManager.notifyOfficialPetWalletChanged();
+    sendToMainWindow('orbit:pet:walletChanged');
   });
 }

@@ -155,3 +155,70 @@ describe('MiniAppReminderScheduler', () => {
     scheduler.schedule('b', spec);
   });
 });
+
+test('无任务、登出或取消最后一项时停止轮询，登录后恢复', () => {
+  const { session, scheduler } = setup();
+  const polling = () => !!Reflect.get(scheduler, 'timer');
+  scheduler.start();
+  try {
+    expect(polling()).toBe(false);
+    scheduler.schedule('ball', spec);
+    expect(polling()).toBe(true);
+    session.user = null;
+    scheduler.refresh();
+    expect(polling()).toBe(false);
+    session.user = 'one';
+    scheduler.refresh();
+    expect(polling()).toBe(true);
+    scheduler.cancelAll('ball');
+    expect(polling()).toBe(false);
+    scheduler.schedule('ball', spec);
+    scheduler.invalidateApp('ball');
+    expect(polling()).toBe(false);
+    scheduler.stop();
+    scheduler.start();
+    expect(polling()).toBe(false);
+  } finally {
+    scheduler.stop();
+  }
+});
+
+test('接管状态跟随账号、取消、缓存可用性、卸载代次及重启', () => {
+  const { session, folder } = setup();
+  let ids: string[] = [];
+  let available = true;
+  const scheduler = new MiniAppReminderScheduler(path.dirname(folder), () => session.user,
+    () => {}, () => 0, undefined, () => available, () => { ids = scheduler.activeIds('ball'); });
+  scheduler.start();
+  try {
+    scheduler.schedule('other', { ...spec, id: 'sit' });
+    scheduler.schedule('ball', { ...spec, id: 'water' });
+    expect(ids).toEqual(['water']);
+    scheduler.cancel('ball', 'water');
+    expect(ids).toEqual([]);
+    scheduler.schedule('ball', { ...spec, id: 'sit' });
+    scheduler.stop();
+    expect(ids).toEqual([]);
+    scheduler.start();
+    expect(ids).toEqual(['sit']);
+    session.user = 'two';
+    scheduler.refresh();
+    expect(ids).toEqual([]);
+    session.user = 'one';
+    scheduler.refresh();
+    expect(ids).toEqual(['sit']);
+    available = false;
+    scheduler.tick();
+    expect(ids).toEqual([]);
+    available = true;
+    scheduler.tick();
+    expect(ids).toEqual(['sit']);
+    scheduler.invalidateApp('ball');
+    expect(ids).toEqual([]);
+    scheduler.schedule('ball', { ...spec, id: 'water' });
+    scheduler.cancelAll('ball');
+    expect(ids).toEqual([]);
+  } finally {
+    scheduler.stop();
+  }
+});

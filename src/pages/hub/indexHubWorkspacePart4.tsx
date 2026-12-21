@@ -102,10 +102,7 @@ export function useHubWorkspacePart4(prev: ReturnType<typeof useHubWorkspacePart
     }
     if (filteredCards.length === 0) {
       return <div className={styles.emptyWrap}>
-        <Empty
-          title="暂无符合条件的工坊作品"
-          description="点击右上角「本地调试」可直接运行本地小程序/小游戏目录，或点击「上传 / 导入」发布第一个作品。"
-        />
+        <Empty title="暂无符合条件的工坊作品" />
       </div>;
     }
     return <div className={styles.grid}>
@@ -159,7 +156,7 @@ export function useHubWorkspacePart4(prev: ReturnType<typeof useHubWorkspacePart
             return '查看进度';
           }
           if (running) {
-            return '聚焦运行';
+            return '切换到作品';
           }
           return '打开';
         };
@@ -222,9 +219,7 @@ export function useHubWorkspacePart4(prev: ReturnType<typeof useHubWorkspacePart
                 </div>
               </div>
 
-              <p className={styles.cardDesc}>
-                {card.description || '工作室成员自研工坊作品，点击即可在隔离沙箱中体验。'}
-              </p>
+              {card.description && <p className={styles.cardDesc}>{card.description}</p>}
 
               <div className={styles.cardMeta}>
                 {!card.isBuiltin && card.catalogItem ? (
@@ -452,7 +447,7 @@ export function useHubWorkspacePart4(prev: ReturnType<typeof useHubWorkspacePart
                         })
                       }
                     >
-                      审云函数源码
+                      审核云函数源码
                     </Button>
                   )}
                   <Button

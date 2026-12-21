@@ -1,4 +1,4 @@
-// AUTO-GENERATED from 24707b1:src/shared/env.ts by scripts/materialize-legacy.mjs
+// AUTO-GENERATED from b221f42:src/shared/env.ts by scripts/materialize-legacy.mjs
 // 固定旧实现依赖（legacy oracle）；拆分验收通过后请删除本文件。
 /** Orbit 线上运行配置：统一连接校园正式域名 *.lecspace.top（本机联调可通过环境变量覆写）。 */
 

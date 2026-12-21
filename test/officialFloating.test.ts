@@ -1,13 +1,12 @@
 import { expect, test } from 'bun:test';
 import { OfficialFloating } from '../electron/officialFloating';
-import type { FloatingBallState } from '../src/shared/ipc';
 
 test('网络缓存仍允许签到时也告知远程签退结算规则', async () => {
   let message = '';
   const bridge = new OfficialFloating({
     getUserId: () => '甲',
     confirm: async text => { message = text; return false; },
-    getFloatingState: () => ({ networkAllowed: true } as FloatingBallState),
+    getFloatingState: () => ({ checkedIn: false, elapsedSeconds: 0, networkAllowed: true, statusLabel: '未打卡' }),
     showMainWindow: () => {},
     submitPunch: () => { throw new Error('取消后不应提交'); },
   });
@@ -24,7 +23,7 @@ test('用户取消、确认期间切号、重复点击不提交额外打卡', as
   const bridge = new OfficialFloating({
     getUserId: () => user,
     confirm: async () => accepted,
-    getFloatingState: () => ({ networkAllowed: true } as FloatingBallState),
+    getFloatingState: () => ({ checkedIn: false, elapsedSeconds: 0, networkAllowed: true, statusLabel: '未打卡' }),
     showMainWindow: () => {},
     submitPunch: action => { calls.push(action); return { ok: true }; },
   });

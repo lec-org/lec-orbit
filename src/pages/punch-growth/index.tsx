@@ -228,13 +228,13 @@ export function PunchGrowthPage(): JSX.Element {
       notifyToast({
         tone: 'success',
         title: '周报已提交',
-        description: '已同步至服务端，并保留本地 SQLite 备份。',
+        description: '本机已保留周报备份。',
       });
     } catch (err) {
       notifyToast({
         tone: 'error',
-        title: '周报提交失败（草稿已安全保留）',
-        description: err instanceof Error ? err.message : '请检查网络连接后重试。',
+        title: '周报提交失败',
+        description: err instanceof Error ? err.message : '请稍后重试。',
       });
     } finally {
       setSubmittingReport(false);
@@ -251,13 +251,13 @@ export function PunchGrowthPage(): JSX.Element {
         }`;
     }
     if (draftSavedAt) {
-      return `SQLite 本地草稿自动保存于 ${new Date(draftSavedAt).toLocaleTimeString('zh-CN')}`;
+      return `草稿已于 ${new Date(draftSavedAt).toLocaleTimeString('zh-CN')} 自动保存到本机`;
     }
-    return '输入自动防抖保存至本地 SQLite，断网或重启不丢字';
+    return '草稿自动保存到本机';
   };
   const resolvePunchGrowthPage = () => {
     if (selectedDayRecords.length === 0) {
-      return <div className={styles.dayPreviewEmpty}>当天暂无打卡记录，点击有色日期可快速查看</div>;
+      return <div className={styles.dayPreviewEmpty}>这天没有打卡记录。点击带颜色的日期可查看明细</div>;
     }
     return <div className={styles.dayPreviewList}>
       {selectedDayRecords.slice(0, 3).map((rec) => (
@@ -336,9 +336,6 @@ export function PunchGrowthPage(): JSX.Element {
               <h1 className={styles.heading}>成长与记录</h1>
               <span className={styles.weekPill}>{weeklyStats?.week ?? currentWeek}</span>
             </div>
-            <p className={styles.subheading}>
-              本周考核进度、打卡热力图与防丢周报一页总览 · 点击右上角或卡片可滑出右侧明细、称号图鉴与历史考核
-            </p>
           </div>
           <div className={styles.headerQuickActions}>
             <Button variant="ghost" size="sm"
@@ -381,7 +378,7 @@ export function PunchGrowthPage(): JSX.Element {
           <Card className={styles.kpiCard}><Statistic size="sm" label="可用乐币" value={account && points ? points.totalPoints : pending}
             suffix={account && points ? '枚' : undefined} description={account && Number.isFinite(cardsCount) ? `持有卡牌 ${cardsCount} 张` : undefined} /></Card>
           <Card className={styles.kpiCard}>
-            <Statistic size="sm" label="对外亮牌称号" value={account && myTitles ? myTitles.displayTitles.length : pending} />
+            <Statistic size="sm" label="公开展示的称号" value={account && myTitles ? myTitles.displayTitles.length : pending} />
             <div className={styles.titleFooter}>
               {account && myTitles && <TitleBadgeList titles={myTitles.displayTitles} size="xs" maxVisible={2} />}
               <Button className={styles.titleLink} size="sm" variant="ghost" onClick={() => toggleDrawer('titles')}>查看称号图鉴</Button>
@@ -422,7 +419,7 @@ export function PunchGrowthPage(): JSX.Element {
                       setDrawer('records');
                     }}
                   >
-                    侧栏展开 ({selectedDayRecords.length})
+                    查看明细 ({selectedDayRecords.length})
                   </Button>
                 )}
               </div>
@@ -434,7 +431,7 @@ export function PunchGrowthPage(): JSX.Element {
             <div className={styles.panelHead}>
               <div className={styles.panelTitleWrap}>
                 <span className={styles.panelTitle}>
-                  <FileText size={14} /> 本周周报工作台（{currentWeek}）
+                  <FileText size={14} /> 周报（{currentWeek}）
                 </span>
                 <span className={styles.draftHint}>
                   {renderWeeklyReportSubmission()}
@@ -456,11 +453,11 @@ export function PunchGrowthPage(): JSX.Element {
               <Field><FieldLabel>周报正文</FieldLabel>
               <Textarea
                 rows={13}
-                placeholder="记录本周完成的代码提交、算法训练、文档沉淀与下周计划..."
+                placeholder="记录本周提交的代码、做过的算法训练、整理的文档和下周计划…"
                 value={reportText}
                 onValueChange={updateReport}
               /></Field>
-              {draftError && <Callout tone="warning">未能确认本地草稿已保存，请先复制正文备份。</Callout>}
+              {draftError && <Callout tone="warning">无法确认草稿是否已保存到本机，请先复制正文备份。</Callout>}
             </div>
           </Card>
         </div>

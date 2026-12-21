@@ -1,10 +1,10 @@
 import { MiniAppInstallStage, MiniAppKind } from '../../../src/shared/business-enums';
-import { OfficialFloating } from '../../officialFloating';
-import type { FloatingBallState, QuickPunchRequest, FloatingPunchResult } from '../../../src/shared/ipc';
-import { OfficialPet } from '../../officialPet';
+import type { OfficialFloating } from '../../officialFloating';
+import type { TrayPunchSummary, QuickPunchRequest, FloatingPunchResult } from '../../../src/shared/ipc';
+import type { OfficialPet } from '../../officialPet';
 import { verifyOfficialOverlay } from '../../officialOverlay';
 import { MiniAppReminderScheduler } from '../../reminders/miniAppReminderScheduler';
-import { createOverlay } from '../overlay';
+import type { createOverlay } from '../overlay';
 import { WorkspaceDisplayMode } from '../../../src/shared/business-enums';
 /**
  * Orbit 工坊三态无损容器管理器（MiniAppContainerManager）：
@@ -148,8 +148,8 @@ export const lifecycleRepo = {
       }
     }
 
-    if (inst.standaloneWindow && !inst.standaloneWindow.isDestroyed()) {
-      const oldWin = inst.standaloneWindow;
+    const oldWin = inst.standaloneWindow;
+    if (oldWin && !oldWin.isDestroyed()) {
       inst.standaloneWindow = null;
       this.closingForReparent.add(oldWin);
       try {
@@ -157,7 +157,7 @@ export const lifecycleRepo = {
       } catch {
         // 忽略
       }
-      oldWin.destroy();
+      if (!inst.overlayDispatch) oldWin.destroy();
     }
 
     try {
@@ -172,7 +172,12 @@ export const lifecycleRepo = {
       void this.deps.packageManager.releaseInstalledDir(appId).catch((error) =>
         console.warn('[orbit:hub] obsolete build cleanup failed', error));
     }
-    this.emitRuntimeChanged();
+    // 让内置窗口先接回显示，避免最后一个悬浮窗销毁时 Electron 提前退出。
+    try {
+      this.emitRuntimeChanged();
+    } finally {
+      if (inst.overlayDispatch && oldWin && !oldWin.isDestroyed()) oldWin.destroy();
+    }
   },
 
   destroyMainWindowHostedApps(this: ContainerHost): void {

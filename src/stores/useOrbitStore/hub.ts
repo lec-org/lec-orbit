@@ -46,7 +46,7 @@ export function createHubActions(set: OrbitSet, get: OrbitGet): Pick<OrbitStoreS
         const result = catalog.value;
         set({ ...(result && { hubCatalog: result[0] }), hubLoading: false });
       } catch (error) {
-        if (current()) set({ hubLoading: false, hubError: error instanceof Error ? error.message : '拉取线上工坊列表失败（本地示例仍可正常运行）' });
+        if (current()) set({ hubLoading: false, hubError: error instanceof Error ? error.message : '无法加载线上作品，仍可运行本地示例。' });
       }
     }, { visit: runtime.hubVisit }, options?.afterWrite),
 

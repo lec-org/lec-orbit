@@ -114,12 +114,7 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
   return (
     <div className={styles.page}>
       <header className={styles.header}>
-        <div>
-          <h1 className={styles.heading}>工坊</h1>
-          <p className={styles.subheading}>
-            乐程工作室内部小程序与小游戏容器 · 支持 Web / Cocos / Unity / Godot 与三态无损切换
-          </p>
-        </div>
+        <h1 className={styles.heading}>工坊</h1>
 
         <div className={styles.headerActions}>
           <Button
@@ -195,7 +190,7 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
         <div className={styles.toolbarRight}>
           <div className={styles.searchWrap}>
             <OrbitSearchField aria-label="搜索工坊作品"
-              placeholder="搜索应用名称、标签或作者"
+              placeholder="搜索作品名称、标签或作者"
               value={query}
               onValueChange={setQuery}
             />
@@ -326,15 +321,14 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
         open={devOpen}
         onOpenChange={setDevOpen}
         size="md"
-        title="工坊本地调试台"
-        description="支持直接加载 Cocos / Unity / Godot Web 构建目录，或连接本地前端 Vite Dev Server 热重载调试。"
+        title="本地调试"
       >
         <div className={styles.dialogBody}>
           <SegmentedControl
             value={devTab}
             onValueChange={(v) => setDevTab(v as 'dir' | 'url')}
             options={[
-              { value: 'dir', label: '本地构建目录（推荐引擎）' },
+              { value: 'dir', label: '本地构建目录（适合游戏引擎）' },
               { value: 'url', label: 'Localhost 热重载' },
             ]}
           />
@@ -350,8 +344,8 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
         size="md"
         title={uploadTarget ? `上传《${uploadTarget.name}》的新版本` : '发布作品到 Orbit 工坊'}
         description={uploadTarget
-          ? `请保留清单里的作品 ID「${uploadTarget.appId}」，建议提高 version 后重新打包。新版本需审核，历史版本和存档保留。`
-          : '≤ 100 MB 构建包支持直传校园 RustFS；超过 100 MB 的重型小游戏可通过 GitHub Releases 链接零校园带宽导入。'}
+          ? `请保留清单中的作品 ID「${uploadTarget.appId}」，建议调高版本号（version）后重新打包。新版本需审核，历史版本和存档会保留。`
+          : '构建包超过 100 MB 时，请通过 GitHub Releases 链接导入。'}
       >
         <form className={styles.dialogBody} onSubmit={handleSubmitUpload}>
           <SegmentedControl
@@ -359,7 +353,7 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
             onValueChange={(v) => handleUploadSourceChange(v as 'zip' | 'github')}
             options={[
               { value: 'zip', label: '上传 ZIP / .lecapp（≤ 100MB）' },
-              { value: 'github', label: 'GitHub Releases 导入（大包）' },
+              { value: 'github', label: 'GitHub Releases 导入' },
             ]}
           />
 
@@ -371,8 +365,8 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
               value={uploadChannel}
               onValueChange={(v) => setUploadChannel(v as 'release' | 'preview')}
               options={[
-                { value: 'release', label: '提交正式上架' },
-                { value: 'preview', label: '仅体验版（作者可见）' },
+                { value: 'release', label: '正式版' },
+                { value: 'preview', label: '体验版（仅作者可见）' },
               ]}
             />
           </div>}

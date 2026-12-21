@@ -19,7 +19,7 @@ const root = path.resolve(import.meta.dirname, '..');
 const args = process.argv.slice(2);
 const checkMode = args.includes('--check');
 const refArg = args.find((arg) => !arg.startsWith('--'));
-const ref = refArg || process.env.LEGACY_REF || '24707b1';
+const ref = refArg || process.env.LEGACY_REF || 'b221f42';
 
 const MAPPINGS = [
   {

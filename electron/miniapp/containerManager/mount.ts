@@ -1,10 +1,12 @@
 import { MiniAppInstallStage, MiniAppKind } from '../../../src/shared/business-enums';
-import { OfficialFloating } from '../../officialFloating';
-import type { FloatingBallState, QuickPunchRequest, FloatingPunchResult } from '../../../src/shared/ipc';
-import { OfficialPet } from '../../officialPet';
-import { verifyOfficialOverlay } from '../../officialOverlay';
+import type { OfficialFloating } from '../../officialFloating';
+import type { TrayPunchSummary, QuickPunchRequest, FloatingPunchResult } from '../../../src/shared/ipc';
+import type { snapshotPetScript } from '../../pet/petPackManager';
+import { scriptAssetResponse, isAllowedPetFrameNavigation } from '../../pet/petProtocol';
+import type { OfficialPet } from '../../officialPet';
+import { checkOverlayVersion, verifyOfficialOverlay } from '../../officialOverlay';
 import { MiniAppReminderScheduler } from '../../reminders/miniAppReminderScheduler';
-import { createOverlay } from '../overlay';
+import type { createOverlay } from '../overlay';
 import { WorkspaceDisplayMode } from '../../../src/shared/business-enums';
 /**
  * Orbit 工坊三态无损容器管理器（MiniAppContainerManager）：
@@ -63,11 +65,11 @@ import {
   resolveSafeBundleFile,
 } from '../protocolHeaders';
 
-import { MINIAPP_PROTOCOL_SCHEME, STANDALONE_HEADER_HEIGHT, registerMiniAppProtocolScheme, ActiveProtocolTarget, RunningMiniAppInstance, ContainerManagerDeps, isLocalhostDevUrl, ContainerHost } from './types';
+import { MINIAPP_PROTOCOL_SCHEME, STANDALONE_HEADER_HEIGHT, registerMiniAppProtocolScheme, overlayPartition, ActiveProtocolTarget, RunningMiniAppInstance, ContainerManagerDeps, isLocalhostDevUrl, ContainerHost } from './types';
 
 export const mountRepo = {
   mountBundle(this: ContainerHost, params: {
-    verifiedOverlay?: boolean;
+    verifiedOverlay?: typeof createOverlay;
     manifest: OrbitAppManifest;
     rootDir?: string;
     devUrl?: string;
@@ -95,7 +97,7 @@ export const mountRepo = {
     const targetMode = this.pickInitialMode(manifest, params.requestedMode);
     this.evictConflictingHostSlot(targetMode, appId);
 
-    const partition = overlay ? `orbit-overlay-${appId}` : `persist:orbit-app-${appId}`;
+    const partition = overlay ? overlayPartition(appId, this.deps.getScopeKey()) : `persist:orbit-app-${appId}`;
     this.ensurePartitionProtocol(appId, partition);
     if (params.rootDir) {
       this.protocolTargets.set(appId, { rootDir: params.rootDir, manifest });
@@ -119,6 +121,7 @@ export const mountRepo = {
     const sidepanelWidth = pref.sidepanelWidth ?? manifest.window.sidepanelWidth ?? 400;
 
     const instance: RunningMiniAppInstance = {
+      overlayOwner: overlay ? { subject: this.currentUser()!, session: this.overlaySession } : undefined,
       appId,
       manifest,
       source: params.source,
@@ -162,6 +165,7 @@ export const mountRepo = {
       : `${MINIAPP_PROTOCOL_SCHEME}://${appId}`;
 
     wc.setWindowOpenHandler(({ url }) => {
+      if (instance.scriptPack) return { action: 'deny' };
       if (url.startsWith('https://') || url.startsWith('http://')) {
         void shell.openExternal(url);
       }
@@ -176,13 +180,32 @@ export const mountRepo = {
       }
     });
 
-    wc.on('did-start-loading', () => {
+    const startLoading = () => {
+      instance.botMessages = false;
       instance.loading = true;
       instance.error = undefined;
       this.emitRuntimeChanged();
-    });
+    };
+    const petOverlay = overlay && appId === 'orbit-desktop-pet';
+    if (petOverlay) {
+      wc.on('will-frame-navigate', event => {
+        if (!event.isMainFrame && !isAllowedPetFrameNavigation(event.url, instance.scriptPack?.id ?? '')) {
+          event.preventDefault();
+        }
+      });
+      wc.on('did-start-navigation', event => {
+        if (!event.isMainFrame || event.isSameDocument) return;
+        instance.scriptPack = undefined;
+        instance.scriptPending = undefined;
+        startLoading();
+      });
+    } else {
+      wc.on('did-start-loading', startLoading);
+    }
 
     wc.on('did-stop-loading', () => {
+      // 子帧也会收到 did-stop-loading，只有主文档导航需要同步壳层。
+      if (petOverlay && !instance.loading) return;
       instance.loading = false;
       if (!wc.isDestroyed()) {
         wc.send('orbit:sdk:event:themeChanged', this.resolveEffectiveTheme());
@@ -194,7 +217,8 @@ export const mountRepo = {
       this.emitRuntimeChanged();
     });
 
-    wc.on('did-fail-load', (_e, errorCode, errorDesc) => {
+    wc.on('did-fail-load', (_e, errorCode, errorDesc, _url, mainFrame) => {
+      if (mainFrame === false) return;
       if (errorCode === -3) return; // 忽略主动取消
       instance.loading = false;
       instance.error = `加载失败 (${errorCode}): ${errorDesc}`;
@@ -207,7 +231,7 @@ export const mountRepo = {
 
     if (overlay) {
       try {
-        const { win, dispatch } = createOverlay(view, manifest.window.width, manifest.window.height);
+        const { win, dispatch } = params.verifiedOverlay!(view, manifest.window.width, manifest.window.height);
         instance.standaloneWindow = win;
         instance.overlayDispatch = dispatch;
         wc.once('render-process-gone', () => {

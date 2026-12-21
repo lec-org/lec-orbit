@@ -46,7 +46,7 @@ import { evaluateClassReminder } from '@shared/schedule';
 import { compareOrbitSemver } from '@shared/updateChangelog';
 import { MiniAppBackgroundTray } from '@/components/MiniAppBackgroundTray';
 import { MiniAppLaunchProgressModal } from '@/components/MiniAppLaunchProgressModal';
-import { UpdateChangelogDialog } from '@/components/UpdateChangelogDialog';
+import { getUpdateVersion, UpdateChangelogDialog } from '@/components/UpdateChangelogDialog';
 import { getOrbitClient, isDesktopRuntime } from '@/services/orbitClient';
 import { connectOrbitWebSocket } from '@/services/orbitServerApi';
 import { notifyToast } from '@/services/orbitToast';
@@ -76,7 +76,7 @@ import { SIDEBAR_MIN_EXPANDED_WIDTH, SIDEBAR_MAX_EXPANDED_WIDTH, SIDEBAR_COLLAPS
 import type { NavItem, SidebarPrefs } from './appShared';
 
 export function useAppPart2(prev: ReturnType<typeof useAppPart1>) {
-  const { isFloatingBall, approveMatch, approveChallengeId, miniAppWinMatch, standaloneMiniAppId, isDesktopPet, isAuxiliaryWindow, ready, activeTab, config, auth, canAccessAdmin, authEpoch, attendance, weeklyStats, notifications, orbitNotifications, orbitAnnouncements, loginModalOpen, updateInfo, updateBannerDismissed, hubRuntime, docCanCoverTooltip, blogCanCoverTooltip, bootstrap, setActiveTab, setCaptainAdminSection, setAuthState, retryAuthRestore, signOut, setDocState, setHubRuntime, setBlogState, setUpdateInfo, dismissUpdateBanner, setLoginModalOpen, toggleCheckInOut, applyOrbitWsEvent, syncStaleData, sendAttendanceHeartbeat, isCheckedIn, updateConfig, profileMenuOpen, setProfileMenuOpen, sidebarPrefs, setSidebarPrefs, sidebarResizing, setSidebarResizing, shellRef, sidebarPrefsRef, dockBaseSize, dockMagnification, collapsedSidebarWidth, sidebarCollapsed, sidebarWidth, updateDialogOpen, setUpdateDialogOpen, whatsNewState, setWhatsNewState, notifiedVersionRef, whatsNewCheckedRef, systemDark, setSystemDark } = prev;
+  const { approveMatch, approveChallengeId, miniAppWinMatch, standaloneMiniAppId, isAuxiliaryWindow, ready, activeTab, config, auth, canAccessAdmin, authEpoch, attendance, weeklyStats, notifications, orbitNotifications, orbitAnnouncements, loginModalOpen, updateInfo, updateBannerDismissed, hubRuntime, docCanCoverTooltip, blogCanCoverTooltip, bootstrap, setActiveTab, setCaptainAdminSection, setAuthState, retryAuthRestore, signOut, setDocState, setHubRuntime, setBlogState, setUpdateInfo, dismissUpdateBanner, setLoginModalOpen, toggleCheckInOut, applyOrbitWsEvent, syncStaleData, sendAttendanceHeartbeat, isCheckedIn, updateConfig, profileMenuOpen, setProfileMenuOpen, sidebarPrefs, setSidebarPrefs, sidebarResizing, setSidebarResizing, shellRef, sidebarPrefsRef, dockBaseSize, dockMagnification, collapsedSidebarWidth, sidebarCollapsed, sidebarWidth, updateDialogOpen, setUpdateDialogOpen, whatsNewState, setWhatsNewState, notifiedVersionRef, whatsNewCheckedRef, systemDark, setSystemDark } = prev;
   const activeBackdropPreset = resolveBackdropPreset(config.backdropPreset);
   const backdropMotionEnabled = config.backdropMotion ?? true;
   const isBackdropFlowing = useBackdropFlow(!isAuxiliaryWindow && backdropMotionEnabled && backdropPresets[activeBackdropPreset].supportsMotion);
@@ -299,9 +299,13 @@ export function useAppPart2(prev: ReturnType<typeof useAppPart1>) {
   }, [ready, activeTab, auth.permissionsPending, canAccessAdmin, setActiveTab, setCaptainAdminSection]);
   const isMac = getOrbitClient().platform === 'darwin';
   useEffect(() => {
+    if (isAuxiliaryWindow || !ready) return;
+    return getOrbitClient().hub.onManageOverlay?.(section => setActiveTab(OrbitNavKey.Settings, section));
+  }, [isAuxiliaryWindow, ready, setActiveTab]);
+  useEffect(() => {
     if (isAuxiliaryWindow) return;
-    const { pet } = getOrbitClient();
-    const offNav = pet.onNavigateMain(tab => setActiveTab(tab, tab === OrbitNavKey.Settings ? 'pet' : undefined));
+    const { pet, system } = getOrbitClient();
+    const offNav = system.onOpenInbox(() => setActiveTab(OrbitNavKey.Inbox));
     const offWallet = pet.onWalletChanged(() => {
       window.dispatchEvent(new Event('orbit:wallet-changed'));
       const store = useOrbitStore.getState();
@@ -403,14 +407,16 @@ export function useAppPart2(prev: ReturnType<typeof useAppPart1>) {
   });
   const resolveFooter = () => {
     if (!updateInfo) return null;
+    const latestVersion = getUpdateVersion(updateInfo);
+    const readyLabel = latestVersion ? `v${latestVersion} 已就绪` : '新版本已就绪';
     if (sidebarCollapsed) {
       return <button
         type="button"
         className={`${styles.updateRailBtn} orbit-no-drag`}
         title={
           updateInfo.stage === DesktopUpdateStage.Downloaded
-            ? `v${updateInfo.latestVersion} 已就绪，点击重启更新`
-            : `发现新版本 v${updateInfo.latestVersion}，点击查看更新`
+            ? `${readyLabel}，${updateInfo.canAutoInstall ? '重启以更新' : '打开安装包'}`
+            : latestVersion ? `查看 v${latestVersion} 更新详情` : '查看更新详情'
         }
         onClick={() => {
           if (updateInfo.stage === DesktopUpdateStage.Downloaded) {
@@ -438,9 +444,10 @@ export function useAppPart2(prev: ReturnType<typeof useAppPart1>) {
           <Button
             variant="secondary"
             size="sm"
+            aria-label="查看更新详情"
             onClick={() => setUpdateDialogOpen(true)}
           >
-            改了啥
+            详情
           </Button>
         </>;
       }
@@ -464,20 +471,21 @@ export function useAppPart2(prev: ReturnType<typeof useAppPart1>) {
         <Button
           variant="secondary"
           size="sm"
+          aria-label="查看更新详情"
           onClick={() => setUpdateDialogOpen(true)}
         >
-          改了啥
+          详情
         </Button>
       </>;
     };
     const getUpdateBannerTitle = () => {
       if (updateInfo.stage === DesktopUpdateStage.Downloaded) {
-        return `v${updateInfo.latestVersion} 已就绪`;
+        return readyLabel;
       }
       if (updateInfo.stage === 'downloading') {
-        return `后台更新 v${updateInfo.latestVersion}`;
+        return latestVersion ? `正在下载 v${latestVersion}` : '正在下载新版本';
       }
-      return `新版本 v${updateInfo.latestVersion}`;
+      return latestVersion ? `新版本 v${latestVersion}` : '新版本';
     };
     return <div className={styles.updateCard}>
       <div className={styles.updateCardHead}>

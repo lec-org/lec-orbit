@@ -254,9 +254,9 @@ export function MiniAppWorkspaceHost({ app }: { app: RunningMiniAppState }): JSX
       return app.error;
     }
     if (app.overlayHidden) {
-      return '主区应用已临时避让当前弹窗';
+      return '应用已暂时隐藏';
     }
-    return '工坊容器仅在 Orbit 桌面客户端运行';
+    return '请在 Orbit 桌面端打开作品';
   };
   return (
     <div className={styles.workspaceWrap}>

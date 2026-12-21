@@ -1,9 +1,3 @@
-import type { DesktopPetMessageEvent, DesktopPetWindowState, ImportPetPackResult } from '../../../src/shared/pet';
-import { PetPackManager } from '../../pet/petPackManager';
-import { isAllowedPetFrameNavigation } from '../../pet/petProtocol';
-import {
-  clampPetAnchorX, computePetStageBounds,
-} from '../../pet/desktopPetGeometry';
 import { app, BrowserWindow, nativeTheme, screen, session, shell, WebContentsView } from 'electron';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -17,50 +11,19 @@ import type {
   DocBounds,
   DocPageContext,
   DocViewState,
-  FloatingAlertKind,
-  FloatingBallDockEdge,
-  FloatingBallState,
-  FloatingHealthKind,
-  HealthReminderDueEvent,
   ThemePreference,
-  TrayPunchSummary,
 } from '../../../src/shared/ipc';
-import { DEFAULT_WEEK_TARGET_SECONDS } from '../../../src/shared/punch';
 import { ORBIT_SHARED_PARTITION } from '../../auth/authService';
 import { buildDocThemeSyncScript, docPageSlug } from '../../doc/docRoute';
 import type { LocalDocHost } from '../../doc/localDocHost';
-import { HealthReminderTimer } from '../../reminders/healthReminderTimer';
 import type { ConfigStore } from '../../storage/configStore';
 import type { DocActionsRepo } from './docActions';
 import type { DocAuthRepo } from './docAuth';
 import type { DocLifecycleRepo } from './docLifecycle';
 import type { DocStateRepo } from './docState';
-import type { FloatingStateRepo } from './floatingState';
-import type { FloatingWindowRepo } from './floatingWindow';
 import type { MainWindowRepo } from './mainWindow';
-import type { PetRepo } from './pet';
 import type { LocalDB } from '../../storage/localDb';
 import { BlogBrowserView } from '../blogView';
-import {
-  FLOATING_BALL_ANIMATION_TICK_MS,
-  FLOATING_BALL_CANVAS_SIZE,
-  FLOATING_BALL_EXPAND_ANIMATION_MS,
-  clampFloatingBoundsToWorkArea,
-  computeFloatingDockedBounds,
-  computeFloatingDragBounds,
-  computeFloatingDragOffset,
-  computeFloatingExpandedBounds,
-  detectFloatingDockEdge,
-  evaluateFloatingExpandEase,
-  getFloatingBallTargetSize,
-  hasFloatingBoundsDrift,
-  interpolateFloatingBounds,
-  resolveFloatingDisplayWorkArea,
-  resolveSavedFloatingBallState,
-  type FloatingDragOffset,
-  type FloatingPoint,
-  type FloatingRect,
-} from '../floatingBallGeometry';
 import { getAliveWindow, safeSendToWindow } from '../safeSend';
 import {
   centerOnDisplay,
@@ -74,52 +37,18 @@ export interface WindowManagerDocAuthOptions {
   canAutoBridgeDocSignIn: () => boolean;
 }
 
-/** 浮窗尚未收到当前登录账号的考勤快照时使用的状态。 */
-export const EMPTY_FLOATING_PUNCH_SUMMARY: Readonly<TrayPunchSummary> = {
-  checkedIn: false,
-  elapsedSeconds: 0,
-  todaySeconds: 0,
-  weekTargetSeconds: DEFAULT_WEEK_TARGET_SECONDS,
-  networkAllowed: true,
-  authenticated: false,
-  statusLabel: '未打卡',
-};
-
 export interface WindowHost
   extends DocActionsRepo,
     DocAuthRepo,
     DocLifecycleRepo,
     DocStateRepo,
-    FloatingStateRepo,
-    FloatingWindowRepo,
-    MainWindowRepo,
-    PetRepo {
+    MainWindowRepo {
   blog: BlogBrowserView;
   mainWindow: BrowserWindow | null;
   mainWindowReady: boolean;
+  manageOverlayReady: boolean;
+  pendingOverlaySection: 'pet' | 'reminders' | null;
   approveWindow: BrowserWindow | null;
-  petManager?: PetPackManager;
-  petWindow: BrowserWindow | null;
-  petReady: boolean;
-  petIgnoreMouse: boolean;
-  petCursorTimer?: ReturnType<typeof setInterval>;
-  petPeekVisible: boolean;
-  petPendingMessages: DesktopPetMessageEvent[];
-  floatingWindow: BrowserWindow | null;
-  floatingExpanded: boolean;
-  floatingDockEdge: FloatingBallDockEdge | null;
-  floatingTucked: boolean;
-  floatingExpandedAt: number;
-  floatingPreExpandOrigin: FloatingPoint | null;
-  floatingBoundsAnimTimer: NodeJS.Timeout | null;
-  floatingBoundsAnimTarget: FloatingRect | null;
-  floatingIgnoreMouse: boolean;
-  floatingDragOffset: FloatingDragOffset | null;
-  cursorGazeTimer: NodeJS.Timeout | null;
-  lastGazeDelta: { dx: number; dy: number } | null;
-  healthTimer: HealthReminderTimer;
-  floatingSummarySyncedAt: number;
-  floatingSummary: TrayPunchSummary;
   docView: WebContentsView | null;
   docMount?: CapsuleMount;
   retiring?: { mount: CapsuleMount; wc?: Electron.WebContents; failed?: boolean };
@@ -156,13 +85,11 @@ export interface WindowHost
   hibernateTimer: NodeJS.Timeout | null;
   boundsSaveTimer: NodeJS.Timeout | null;
   isQuitting: boolean;
-  officialBallActive: boolean;
   recordingShortcut: boolean;
   onShortcutRecordingChanged?: (recording: boolean) => void;
   docStateListeners: Set<(state: DocViewState) => void>;
   requestSafeReload(reason: 'reload' | 'recovery' | 'hibernate'): Promise<boolean>;
   readonly configStore: ConfigStore;
-  readonly petPacks: PetPackManager;
   readonly localDb: LocalDB;
   readonly getScopeKey: () => string;
   readonly isAuthenticated: () => boolean;
@@ -174,5 +101,4 @@ export interface WindowHost
   readonly docAuthOptions?: WindowManagerDocAuthOptions;
   readonly capsules?: CapsuleManager;
   readonly capsuleHealth?: CapsuleHealth;
-  readonly onFloatingState?: (state: FloatingBallState) => void;
 }

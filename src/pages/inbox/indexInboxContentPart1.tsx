@@ -173,7 +173,7 @@ export function useInboxContentPart1() {
       if (receiptRequest.current !== request) return;
       notifyToast({
         tone: 'error',
-        title: '获取已读清单失败',
+        title: '无法加载公告阅读回执',
         description: err instanceof Error ? err.message : '请稍后重试。',
       });
       closeReceipts();
@@ -190,11 +190,10 @@ export function useInboxContentPart1() {
       if (receiptRequest.current !== request) return;
       notifyToast({
         tone: 'success',
-        title: '提醒已发送',
-        description:
+        title:
           res.remindedCount > 0
-            ? `已向 ${res.remindedCount} 位未读成员发送 Orbit 提醒。`
-            : '全员均已阅读该公告，无需提醒。',
+            ? `已通过 Orbit 提醒 ${res.remindedCount} 位未读成员查看公告`
+            : '本次未发送公告提醒',
       });
     } catch (err) {
       if (receiptRequest.current !== request) return;
@@ -267,7 +266,7 @@ export function useInboxContentPart1() {
     try {
       const url = await orbitServerApi.uploadAnnouncementImage(file);
       execEditorCmd('insertImage', url);
-      notifyToast({ tone: 'success', title: '图片已上传至统一 RustFS', description: url });
+      notifyToast({ tone: 'success', title: '公告图片已上传', description: url });
     } catch (err) {
       setEditorError(err instanceof Error ? err.message : '上传插图失败');
     } finally {
@@ -310,7 +309,7 @@ export function useInboxContentPart1() {
   const handleDeleteAnnouncement = async (id: string) => {
     await orbitServerApi.deleteAnnouncement(id);
     if (viewingAnn?.id === id) setViewingAnn(null);
-    notifyToast({ tone: 'info', title: '公告已撤回删除' });
+    notifyToast({ tone: 'info', title: '公告已撤回' });
     await refreshOrbitCenter({ afterWrite: true });
   };
   const handleMarkOrbitNotifRead = async (id: string) => {
@@ -325,7 +324,7 @@ export function useInboxContentPart1() {
     try {
       await orbitServerApi.markAllNotificationsRead();
       await refreshOrbitCenter({ afterWrite: true });
-      notifyToast({ tone: 'success', title: '已全部标为已读' });
+      notifyToast({ tone: 'success', title: '已将所有 Orbit 通知标为已读' });
     } catch (err) {
       notifyToast({
         tone: 'error',
@@ -343,11 +342,8 @@ export function useInboxContentPart1() {
       await orbitServerApi.handleNotificationAction(notif.id, decision);
       notifyToast({
         tone: decision === 'approve' ? 'success' : 'info',
-        title: decision === 'approve' ? '已同意编辑权限' : '已拒绝该申请',
-        description:
-          decision === 'approve'
-            ? '已自动为对方授予云文档编辑权并回推通知。'
-            : '已通知申请人审批结果。',
+        title: decision === 'approve' ? '已授予云文档编辑权限' : '已拒绝编辑申请',
+        description: '已通知申请人审批结果。',
       });
       await refreshOrbitCenter({ afterWrite: true });
     } catch (err) {
@@ -431,12 +427,7 @@ export function useInboxContentPart1() {
     if (receiptsData) {
       const renderReceiptMembers = () => {
         if ((receiptsTab === 'read' ? receiptsData.read : receiptsData.unread).length === 0) {
-          return <Empty
-            title={receiptsTab === 'read' ? '暂无人阅读' : '全员均已读'}
-            description={
-              receiptsTab === 'read' ? '等待成员打开查阅' : '所有工作室成员均已确认该公告'
-            }
-          />;
+          return <Empty title={receiptsTab === 'read' ? '还没有人阅读' : '全员已读'} />;
         }
         return (receiptsTab === 'read' ? receiptsData.read : receiptsData.unread).map((m) => (
           <div key={m.userId} className={styles.receiptRow}>

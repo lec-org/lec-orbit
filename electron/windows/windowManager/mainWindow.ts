@@ -1,9 +1,3 @@
-import type { DesktopPetMessageEvent, DesktopPetWindowState, ImportPetPackResult } from '../../../src/shared/pet';
-import { PetPackManager } from '../../pet/petPackManager';
-import { isAllowedPetFrameNavigation } from '../../pet/petProtocol';
-import {
-  clampPetAnchorX, computePetStageBounds,
-} from '../../pet/desktopPetGeometry';
 import { app, BrowserWindow, nativeTheme, screen, session, shell, WebContentsView } from 'electron';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -17,42 +11,14 @@ import type {
   DocBounds,
   DocPageContext,
   DocViewState,
-  FloatingAlertKind,
-  FloatingBallDockEdge,
-  FloatingBallState,
-  FloatingHealthKind,
-  HealthReminderDueEvent,
   ThemePreference,
-  TrayPunchSummary,
 } from '../../../src/shared/ipc';
-import { DEFAULT_WEEK_TARGET_SECONDS } from '../../../src/shared/punch';
 import { ORBIT_SHARED_PARTITION } from '../../auth/authService';
 import { buildDocThemeSyncScript, docPageSlug } from '../../doc/docRoute';
 import type { LocalDocHost } from '../../doc/localDocHost';
-import { HealthReminderTimer } from '../../reminders/healthReminderTimer';
 import type { ConfigStore } from '../../storage/configStore';
 import type { LocalDB } from '../../storage/localDb';
 import { BlogBrowserView } from '../blogView';
-import {
-  FLOATING_BALL_ANIMATION_TICK_MS,
-  FLOATING_BALL_CANVAS_SIZE,
-  FLOATING_BALL_EXPAND_ANIMATION_MS,
-  clampFloatingBoundsToWorkArea,
-  computeFloatingDockedBounds,
-  computeFloatingDragBounds,
-  computeFloatingDragOffset,
-  computeFloatingExpandedBounds,
-  detectFloatingDockEdge,
-  evaluateFloatingExpandEase,
-  getFloatingBallTargetSize,
-  hasFloatingBoundsDrift,
-  interpolateFloatingBounds,
-  resolveFloatingDisplayWorkArea,
-  resolveSavedFloatingBallState,
-  type FloatingDragOffset,
-  type FloatingPoint,
-  type FloatingRect,
-} from '../floatingBallGeometry';
 import { getAliveWindow, safeSendToWindow } from '../safeSend';
 import {
   centerOnDisplay,
@@ -60,7 +26,7 @@ import {
   MIN_MAIN_WIDTH,
   resolveSafeWindowBounds,
 } from '../windowState';
-import { EMPTY_FLOATING_PUNCH_SUMMARY, type WindowHost } from './types';
+import { type WindowHost } from './types';
 
 export const mainWindowRepo = {
   syncTheme(this: WindowHost, theme: ThemePreference): void {
@@ -69,8 +35,6 @@ export const mainWindowRepo = {
     this.localDocHost.setTheme(theme);
     this.applyTitleBarOverlay();
     this.applyThemeToDocView();
-    this.emitFloatingState();
-    this.emitDesktopPetState();
   },
 
   applyTitleBarOverlay(this: WindowHost): void {
@@ -115,28 +79,8 @@ export const mainWindowRepo = {
     return getAliveWindow(this.mainWindow);
   },
 
-  getPetWindow(this: WindowHost): BrowserWindow | null {
-    return getAliveWindow(this.petWindow);
-  },
-
-  getActivePetPackId(this: WindowHost): string {
-    return this.petPacks.getPackById(this.configStore.get().desktopPetPackId).id;
-  },
-
   markQuitting(this: WindowHost): void {
     this.isQuitting = true;
-    this.destroyPetWindow();
-    this.stopFloatingBoundsAnimation();
-    this.stopFloatingCursorGaze();
-    this.healthTimer.stop();
-  },
-
-  startHealthReminderTimer(this: WindowHost): void {
-    this.healthTimer.start();
-  },
-
-  stopHealthReminderTimer(this: WindowHost): void {
-    this.healthTimer.stop();
   },
 
   createMainWindow(this: WindowHost): BrowserWindow {
@@ -197,6 +141,8 @@ export const mainWindowRepo = {
 
     this.mainWindow = win;
     this.mainWindowReady = false;
+    this.manageOverlayReady = false;
+    this.pendingOverlaySection = null;
 
     win.once('ready-to-show', () => {
       this.mainWindowReady = true;
@@ -204,11 +150,8 @@ export const mainWindowRepo = {
       win.show();
       app.focus({ steal: true });
       win.focus();
-      this.syncFloatingBallVisibility();
     });
 
-    const syncFloating = () => this.syncFloatingBallVisibility();
-    win.on('focus', syncFloating);
     win.on('focus', () => {
       if (this.docActive) this.capsules?.onFocus();
     });
@@ -219,10 +162,6 @@ export const mainWindowRepo = {
     win.on('show', resumeDoc);
     win.on('restore', resumeDoc);
     win.on('blur', () => this.setShortcutRecording(false));
-    win.on('minimize', syncFloating);
-    win.on('restore', syncFloating);
-    win.on('show', syncFloating);
-    win.on('hide', syncFloating);
 
     const scheduleSaveBounds = () => {
       if (this.boundsSaveTimer) clearTimeout(this.boundsSaveTimer);
@@ -255,31 +194,34 @@ export const mainWindowRepo = {
     const onNativeThemeUpdated = () => {
       this.applyTitleBarOverlay();
       this.applyThemeToDocView();
-      this.emitFloatingState();
-      this.emitDesktopPetState();
     };
     nativeTheme.on('updated', onNativeThemeUpdated);
 
     win.on('closed', () => {
       nativeTheme.off('updated', onNativeThemeUpdated);
+      if (this.mainWindow !== win) return;
       // 必须先置空主窗引用再销毁子视图，避免 destroyDocView -> emitDocState 向已销毁窗口发送 IPC 抛 Object has been destroyed
       this.mainWindow = null;
       this.mainWindowReady = false;
+      this.manageOverlayReady = false;
+      this.pendingOverlaySection = null;
       this.setShortcutRecording(false);
       this.destroyDocView(false);
       this.blog.destroy();
-      this.syncFloatingBallVisibility();
     });
 
     // 主渲染层刷新（如 Shift+F5 / Cmd+R）或重载前，必须主动收起原生 WebContentsView，
     // 防止重载后回到默认「今日专注」页时云文档子视图仍残留在顶层遮挡界面。
     win.webContents.on('did-start-navigation', (details) => {
-      if (!details.isMainFrame || details.isSameDocument) return;
+      if (this.mainWindow !== win || !details.isMainFrame || details.isSameDocument) return;
+      this.manageOverlayReady = false;
       this.setShortcutRecording(false);
       if (this.docActive) this.deactivateDoc();
       this.blog.destroy();
     });
     win.webContents.on('render-process-gone', () => {
+      if (this.mainWindow !== win) return;
+      this.manageOverlayReady = false;
       this.setShortcutRecording(false);
       if (this.docActive) {
         this.deactivateDoc();
@@ -388,6 +330,31 @@ export const mainWindowRepo = {
     if (this.approveWindow && !this.approveWindow.isDestroyed()) {
       this.approveWindow.close();
       this.approveWindow = null;
+    }
+  },
+  openInbox(this: WindowHost): void {
+    this.showMainWindow();
+    const win = this.mainWindow;
+    const navigate = () => safeSendToWindow(win, 'orbit:system:openInbox');
+    if (this.mainWindowReady) navigate();
+    else win?.once('ready-to-show', navigate);
+  },
+
+  openOverlaySettings(this: WindowHost, section: 'pet' | 'reminders'): void {
+    this.showMainWindow();
+    this.pendingOverlaySection = section;
+    this.flushOverlaySettings();
+  },
+
+  setManageOverlayReady(this: WindowHost, ready: boolean): void {
+    this.manageOverlayReady = ready;
+    this.flushOverlaySettings();
+  },
+
+  flushOverlaySettings(this: WindowHost): void {
+    if (!this.manageOverlayReady || !this.pendingOverlaySection) return;
+    if (safeSendToWindow(this.mainWindow, 'orbit:hub:manageOverlay', this.pendingOverlaySection)) {
+      this.pendingOverlaySection = null;
     }
   },
 };

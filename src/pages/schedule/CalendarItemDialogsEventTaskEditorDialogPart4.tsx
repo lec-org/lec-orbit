@@ -107,7 +107,7 @@ export function useEventTaskEditorDialogPart4(prev: ReturnType<typeof useEventTa
                 icon={<Users size={13} />}
                 onClick={() => setTimelineExpanded((v) => !v)}
               >
-                {showTimelineSplit ? '收起时间对比' : '对比大家时间'}
+                {showTimelineSplit ? '收起时间轴' : '对比参与人时间'}
               </Button>
             )}
             {onSwitchToAddCourse && (

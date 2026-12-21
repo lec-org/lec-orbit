@@ -114,7 +114,7 @@ function PunchTimerWidget({ placement, ctx }: WidgetProps): JSX.Element {
     if (ctx.attendance?.isCheckedIn) {
       return '结束专注并签退';
     }
-    return '开始今日签到';
+    return '签到并开始专注';
   };
   const actionLabel = resolveActionLabel();
   const actionProps = {
@@ -127,7 +127,7 @@ function PunchTimerWidget({ placement, ctx }: WidgetProps): JSX.Element {
   const hintText =
     ctx.networkStatus?.scanError ||
     ctx.networkStatus?.reason ||
-    '请确认在工作室内并开启 Wi-Fi 开关（无需连接热点）';
+    '请确认你在工作室内，并打开 Wi-Fi（无需连接热点）。';
 
   /** 渲染打卡主操作按钮（火焰已改为 Canvas 2D，不再需要回避液态玻璃）。 */
   const resolvePunchTimerWidget = () => (
@@ -223,12 +223,10 @@ function StudioPresenceWidget({ placement, ctx }: WidgetProps): JSX.Element {
         <Users size={22} className={styles.compactEmptyIcon} />
         <div>
           <div className={styles.compactEmptyTitle}>
-            {ctx.authenticated ? '此刻暂无伙伴在线打卡' : '登录后查看在岗伙伴'}
+            {ctx.authenticated ? '暂时没有伙伴在岗' : '登录后查看在岗伙伴'}
           </div>
-          {!compact && (
-            <div className={styles.compactEmptyDesc}>
-              {ctx.authenticated ? '成为今天第一位点亮工作室的人吧' : '点击打卡按钮使用 LecSSO 登录'}
-            </div>
+          {!compact && !ctx.authenticated && (
+            <div className={styles.compactEmptyDesc}>点击打卡按钮使用 LecSSO 登录</div>
           )}
         </div>
       </div>;
@@ -297,7 +295,7 @@ function WeeklyProgressWidget({ placement, ctx }: WidgetProps): JSX.Element {
       {tall && ctx.weekTotalSeconds !== null && (
         <p className={styles.widgetSubHint} style={{ marginTop: 'auto' }}>
           {ctx.weekPercent >= 100
-            ? '本周目标已达标，继续保持节奏！'
+            ? '本周已达标'
             : `距离本周达标还差 ${formatReadableDuration(
                 Math.max(0, ctx.weekTargetSeconds - ctx.weekTotalSeconds),
               )}`}
@@ -380,7 +378,7 @@ function TodayCoursesWidget({ ctx }: WidgetProps): JSX.Element {
         <BookOpen size={20} className={styles.compactEmptyIcon} />
         <div>
           <div className={styles.compactEmptyTitle}>暂未导入课表</div>
-          <div className={styles.compactEmptyDesc}>前往「日程课表」一键导入教务课表</div>
+          <div className={styles.compactEmptyDesc}>可在「日程课表」导入教务课表</div>
         </div>
       </div>;
     }
@@ -389,7 +387,6 @@ function TodayCoursesWidget({ ctx }: WidgetProps): JSX.Element {
         <BookOpen size={20} className={styles.compactEmptyIcon} />
         <div>
           <div className={styles.compactEmptyTitle}>今天没有排课</div>
-          <div className={styles.compactEmptyDesc}>可以安心投入工作室项目或自习啦</div>
         </div>
       </div>;
     }
@@ -517,7 +514,7 @@ function TodayAgendaWidget({ ctx }: WidgetProps): JSX.Element {
         <Calendar size={20} className={styles.compactEmptyIcon} />
         <div>
           <div className={styles.compactEmptyTitle}>今日暂无待办或日程</div>
-          <div className={styles.compactEmptyDesc}>可在「日程课表」中新建任务或安排</div>
+          <div className={styles.compactEmptyDesc}>可在「日程课表」新建任务或日程</div>
         </div>
       </div>;
     }
@@ -637,7 +634,7 @@ function WeeklyRankingWidget({ ctx }: WidgetProps): JSX.Element {
         <Crown size={20} className={styles.compactEmptyIcon} />
         <div>
           <div className={styles.compactEmptyTitle}>
-            {ctx.authenticated ? '本周榜单暂无排行数据' : '登录后查看本周排行'}
+            {ctx.authenticated ? '本周暂无排名' : '登录后查看本周排行'}
           </div>
           <div className={styles.compactEmptyDesc}>完成签到后实时统计工作室专注时长</div>
         </div>

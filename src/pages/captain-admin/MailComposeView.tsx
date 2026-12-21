@@ -57,7 +57,7 @@ const STATUS_LABEL: Record<string, string> = {
   sending: '发送中',
   sent: '已发送',
   failed: '等待重试',
-  dead: '死信失败',
+  dead: '已停止重试',
   cancelled: '已取消',
 };
 
@@ -268,7 +268,7 @@ const currentValues = valuesByTemplate[activeTemplate.code] ?? {};
     if (!activeBatchId) return;
     try {
       const res = await orbitServerApi.retryMailBatch(activeBatchId);
-      notifyToast({ tone: 'success', title: `已重新入队 ${res.retriedCount} 封失败邮件` });
+      notifyToast({ tone: 'success', title: `已将 ${res.retriedCount} 封邮件重新加入发信队列` });
       void refreshActiveBatch(activeBatchId);
     } catch (err) {
       notifyToast({
@@ -319,7 +319,7 @@ const currentValues = valuesByTemplate[activeTemplate.code] ?? {};
     if (requiredMissing.size > 0) {
       notifyToast({
         tone: 'error',
-        title: '请先补全必填关键信息',
+        title: '请补全必填项',
         description: `缺少：${[...requiredMissing].join('、')}`,
       });
       return;
@@ -341,10 +341,10 @@ const currentValues = valuesByTemplate[activeTemplate.code] ?? {};
         setConfirmOpen(false);
         notifyToast({
           tone: res.deduplicated ? 'info' : 'success',
-          title: res.deduplicated ? '幂等命中：未重复发信' : '已加入发信队列',
+          title: res.deduplicated ? '邮件已提交过，未重复发送' : '已加入发信队列',
           description: res.deduplicated
-            ? `幂等键 ${resolvedKey} 已存在历史记录（${STATUS_LABEL[res.message.status] ?? res.message.status}）`
-            : `发往 ${res.message.toEmail} 的邮件已入队，正在后台投递。`,
+            ? `幂等键 ${resolvedKey} 对应的邮件状态：${STATUS_LABEL[res.message.status] ?? res.message.status}`
+            : `收件人：${res.message.toEmail}`,
         });
       } else {
         const res = await orbitServerApi.sendMailBatch({
@@ -362,11 +362,11 @@ const currentValues = valuesByTemplate[activeTemplate.code] ?? {};
         setActiveBatchId(res.batchId);
         notifyToast({
           tone: res.deduplicated > 0 && res.queued === 0 ? 'info' : 'success',
-          title: `批量发信已入队（新入队 ${res.queued} 封，去重跳过 ${res.deduplicated} 封）`,
+          title: `已将 ${res.queued} 封邮件加入发信队列，跳过 ${res.deduplicated} 封重复邮件`,
           description:
             res.deduplicated > 0
-              ? `批次键 ${batchKey.trim()} 命中 ${res.deduplicated} 条历史幂等记录。`
-              : `批次 ${res.batchId.slice(0, 8)} 正在后台按限速匀速投递。`,
+              ? `批次前缀 ${batchKey.trim()} 下有 ${res.deduplicated} 封邮件的幂等键与已有记录重复。`
+              : `批次 ${res.batchId.slice(0, 8)} 的邮件按每分钟的发送上限处理。`,
         });
         void refreshActiveBatch(res.batchId);
       }
@@ -374,8 +374,8 @@ const currentValues = valuesByTemplate[activeTemplate.code] ?? {};
     } catch (err) {
       notifyToast({
         tone: 'error',
-        title: '发信入队失败',
-        description: err instanceof Error ? err.message : '请核对收件人与必填关键信息',
+        title: '提交邮件时出错',
+        description: err instanceof Error ? err.message : '请核对收件人和必填项',
       });
     } finally {
       setSending(false);
@@ -406,14 +406,12 @@ const currentValues = valuesByTemplate[activeTemplate.code] ?? {};
   const resolveDescription = () => {
     if (recipientMode === 'single') {
       return <>
-        即将使用「{activeTemplate.name}」模板向{' '}
-        <strong>{singleName.trim() ? `${singleName.trim()} (${singleEmail.trim()})` : singleEmail.trim()}</strong>{' '}
-        投递邮件，邮件标题为「{livePreview.subject}」。
+        使用「{activeTemplate.name}」模板，收件人为{' '}
+        <strong>{singleName.trim() ? `${singleName.trim()} (${singleEmail.trim()})` : singleEmail.trim()}</strong>，邮件主题为「{livePreview.subject}」。确认后，邮件将加入发信队列。
       </>;
     }
     return <>
-      即将使用「{activeTemplate.name}」模板向 <strong>{parsedBatch.validRows.length} 位同学</strong>{' '}
-      批量入队投递（批次前缀：{batchKey.trim()}）。后台将按每分钟限速匀速发出，重复邮箱与同批次幂等键会自动防重发。
+      使用「{activeTemplate.name}」模板，共 <strong>{parsedBatch.validRows.length} 位收件人</strong>，批次前缀为 {batchKey.trim()}。确认后，邮件将加入发信队列，按每分钟的发送上限处理。系统会跳过重复邮箱和同一批次中幂等键重复的邮件。
     </>;
   };
   const renderPrimaryVariables = () => {
@@ -433,9 +431,7 @@ const currentValues = valuesByTemplate[activeTemplate.code] ?? {};
         ))}
       </div>;
     }
-    return <div className={styles.fieldHint}>
-      当前模板无需额外变量，确认收件人后即可直接发送。
-    </div>;
+    return null;
   };
   const resolveMailComposeView = () => {
     if (recipientMode === 'single') {
@@ -467,7 +463,7 @@ const currentValues = valuesByTemplate[activeTemplate.code] ?? {};
       <div className={styles.field}>
         <div className={styles.fieldLabelRow}>
           <span className={styles.fieldLabel}>
-            批量粘贴名单（首行写表头即可按中文名或变量键自动匹配任意多列）
+            首行可填表头，系统会按变量中文名或变量键自动匹配各列，列数不限。
           </span>
           <Button
             variant="default"
@@ -502,10 +498,10 @@ const currentValues = valuesByTemplate[activeTemplate.code] ?? {};
               </Tag>
             )}
             {parsedBatch.duplicateCount > 0 && (
-              <Tag tone="warning">去重 {parsedBatch.duplicateCount}</Tag>
+              <Tag tone="warning">重复邮箱 {parsedBatch.duplicateCount} 个</Tag>
             )}
             {parsedBatch.invalidCount > 0 && (
-              <Tag tone="danger">异常 {parsedBatch.invalidCount}</Tag>
+              <Tag tone="danger">格式有误 {parsedBatch.invalidCount} 行</Tag>
             )}
             {parsedBatch.validRows.length > 1000 && (
               <Tag tone="danger">
@@ -671,8 +667,8 @@ const currentValues = valuesByTemplate[activeTemplate.code] ?? {};
               >
                 {showAdvanced ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
                 <span>
-                  {showAdvanced ? '收起' : '展开'}更多选填与发送配置
-                  {advancedVars.length > 0 ? `（含 ${advancedVars.length} 项模板选填变量）` : ''}
+                  {showAdvanced ? '收起' : '展开'}更多发送设置
+                  {advancedVars.length > 0 ? `（含 ${advancedVars.length} 个模板变量）` : ''}
                 </span>
               </Button>
 
@@ -720,12 +716,12 @@ const currentValues = valuesByTemplate[activeTemplate.code] ?? {};
                   onClick={() => setConfirmOpen(true)}
                 >
                   {recipientMode === 'single'
-                    ? '发送邮件'
-                    : `确认并批量入队（${parsedBatch.validRows.length} 人）`}
+                    ? '加入发信队列'
+                    : `批量加入发信队列（${parsedBatch.validRows.length} 人）`}
                 </Button>
                 {recipientMode === 'batch' && parsedBatch.invalidCount > 0 && (
                   <span className={styles.fieldHint}>
-                    请先修正上方 {parsedBatch.invalidCount} 条格式异常的名单行
+                    名单中有 {parsedBatch.invalidCount} 行格式有误，请修改后再发送
                   </span>
                 )}
               </div>
@@ -759,7 +755,7 @@ const currentValues = valuesByTemplate[activeTemplate.code] ?? {};
                 </Tag>
                 <Tag tone="success">已发送 {activeBatchCounts.sent}</Tag>
                 <Tag tone="warning">待重试 {activeBatchCounts.failed}</Tag>
-                <Tag tone="danger">死信 {activeBatchCounts.dead}</Tag>
+                <Tag tone="danger">已停止重试 {activeBatchCounts.dead}</Tag>
               </div>
             </Card>
           )}
@@ -781,9 +777,9 @@ const currentValues = valuesByTemplate[activeTemplate.code] ?? {};
       {/* 发前二次确认弹窗 */}
       <OrbitAlertDialog open={confirmOpen} busy={sending}
         onOpenChange={open => { if (!sending) setConfirmOpen(open); }}
-        title={recipientMode === 'single' ? '确认发送官方邮件' : '确认批量入队发送'}
+        title={recipientMode === 'single' ? '确认发送官方邮件' : '确认批量发送'}
         description={resolveDescription()}
-        confirmLabel="确认入队发送" confirmVariant="primary" onConfirm={handleConfirmSend} />
+        confirmLabel="确认加入发信队列" confirmVariant="primary" onConfirm={handleConfirmSend} />
     </>
   );
 }

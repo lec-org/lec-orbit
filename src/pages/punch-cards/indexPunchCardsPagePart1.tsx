@@ -375,7 +375,7 @@ export function usePunchCardsPagePart1() {
   };
   const renderCopyableCards = () => {
     if ((game?.copyableCards ?? []).length === 0) {
-      return <Callout tone="info">本周暂未有已结算的可复制主动卡，待团队发动其他主动卡后即可复刻。</Callout>;
+      return <Callout tone="info">本周还没有可复刻的主动卡。等团队发动符合条件的主动卡并完成结算后，就能复刻。</Callout>;
     }
     return <div className={styles.selectField}>
       <span>复刻本周已结算的主动卡（效果减半，最多 +1h）</span>
@@ -403,10 +403,7 @@ export function usePunchCardsPagePart1() {
     }
     if (visibleCards.length === 0) {
       return <Card>
-        <Empty
-          title={tab === 'inventory' ? '背包里还没有这类卡牌' : '暂无匹配图鉴'}
-          description="点击上方「单抽一次」或「十连抽卡」试试手气吧。"
-        />
+        <Empty title={tab === 'inventory' ? '背包里还没有这类卡牌' : '图鉴中没有这类卡牌'} />
       </Card>;
     }
     return <div className={styles.cardGrid}>

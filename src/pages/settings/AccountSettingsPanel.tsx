@@ -41,7 +41,7 @@ export function AccountSettingsPanel({
                 <button
                   type="button"
                   className={styles.avatarButton}
-                  title="点击更换头像"
+                  title="更换头像"
                   onClick={onOpenAvatarDialog}
                 >
                   <Avatar src={auth.profile?.avatar} alt={displayName} fallback={displayName.slice(0, 1)} size="lg" />

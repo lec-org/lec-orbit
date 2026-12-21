@@ -17,12 +17,6 @@
   flex-wrap: wrap;
 }
 
-.headingRow {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
 
 .heading {
   margin: 0;
@@ -32,11 +26,6 @@
   color: var(--lg-fg);
 }
 
-.subheading {
-  margin: 5px 0 0;
-  font-size: 13.5px;
-  color: var(--lg-fg-muted);
-}
 
 .section {
   display: flex;
@@ -58,10 +47,6 @@
   color: var(--lg-fg);
 }
 
-.sectionCaption {
-  font-size: 12px;
-  color: var(--lg-fg-muted);
-}
 
 /* ── 一级视图：平铺管理入口卡片 ── */
 
@@ -137,10 +122,6 @@
   color: var(--lg-fg);
 }
 
-.hubCardSub {
-  font-size: 12px;
-  color: var(--lg-fg-muted);
-}
 
 .hubCardDesc {
   margin: 0;

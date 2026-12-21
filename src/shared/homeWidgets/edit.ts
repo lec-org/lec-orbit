@@ -136,7 +136,7 @@ export function resizeHomeWidget(
     return {
       ok: false,
       items: [...items],
-      reason: '已超出画布最大支持尺寸范围',
+      reason: '超出了看板允许的最大尺寸',
     };
   }
 
@@ -177,7 +177,7 @@ export function removeHomeWidget(
     return {
       ok: false,
       items: [...items],
-      reason: `「${def.title}」为核心必选组件，不可删除`,
+      reason: `「${def.title}」是必选小组件`,
     };
   }
   return {

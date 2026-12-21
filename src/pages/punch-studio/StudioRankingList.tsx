@@ -29,7 +29,7 @@ export function StudioRankingList({
           }
           return '该年级本周暂无达标成员';
         }
-        return '暂无本周排行数据';
+        return '本周暂无排名';
       };
       return <Empty
         title={
@@ -70,7 +70,7 @@ export function StudioRankingList({
               <span className={styles.avatarAnchor}>
                 <Avatar src={item.avatar} alt={item.realName || item.displayName}
                   fallback={Array.from(item.realName || item.displayName)[0]} size="sm" />
-                {online && <span className={styles.onlineDotSm} title="正在工作室专注中" />}
+                {online && <span className={styles.onlineDotSm} title="已签到，尚未签退" />}
               </span>
               <strong className={styles.rankName}>{item.displayName}</strong>
               <span className={styles.rankDuration}>{formatReadableDuration(item.totalDurationSeconds)}</span>

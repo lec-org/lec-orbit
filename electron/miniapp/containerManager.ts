@@ -1,8 +1,8 @@
 
 import { MiniAppInstallStage, MiniAppKind } from '../../src/shared/business-enums';
-import { OfficialFloating } from '../officialFloating';
-import type { FloatingBallState, QuickPunchRequest, FloatingPunchResult } from '../../src/shared/ipc';
-import { OfficialPet } from '../officialPet';
+import type { OfficialFloating } from '../officialFloating';
+import type { TrayPunchSummary, QuickPunchRequest, FloatingPunchResult } from '../../src/shared/ipc';
+import type { OfficialPet } from '../officialPet';
 import { verifyOfficialOverlay } from '../officialOverlay';
 import { MiniAppReminderScheduler } from '../reminders/miniAppReminderScheduler';
 import { createOverlay } from './overlay';
@@ -70,7 +70,7 @@ import { mountRepo, type MountRepo } from './containerManager/mount';
 import { lifecycleRepo, type LifecycleRepo } from './containerManager/lifecycle';
 import { sdkRepo, type SdkRepo } from './containerManager/sdk';
 
-export { MINIAPP_PROTOCOL_SCHEME, registerMiniAppProtocolScheme, type ContainerManagerDeps } from './containerManager/types';
+export { MINIAPP_PROTOCOL_SCHEME, registerMiniAppProtocolScheme, overlayPartition, type ContainerManagerDeps } from './containerManager/types';
 
 /** 拆分后的对外入口：实现位于 ./containerManager/*，对外 API 与行为保持兼容。 */
 export class MiniAppContainerManager {
@@ -97,10 +97,15 @@ export class MiniAppContainerManager {
     return auth.authenticated ? auth.profile?.subject ?? null : null;
   };
 
+  ownsOverlay(inst: RunningMiniAppInstance): boolean {
+    return inst.overlayOwner?.session === this.overlaySession &&
+      inst.overlayOwner.subject === this.currentUser() && this.instances.get(inst.appId) === inst;
+  }
+
   readonly reminders = new MiniAppReminderScheduler(app.getPath('userData'), this.currentUser, (appId, reminder) => {
     const inst = this.instances.get(appId);
     const win = inst?.standaloneWindow;
-    if (inst?.overlayDispatch && inst.manifest.permissions.scopes.includes('reminders.schedule') &&
+    if (inst?.overlayDispatch && this.ownsOverlay(inst) && inst.manifest.permissions.scopes.includes('reminders.schedule') &&
         win && !win.isDestroyed() && win.isVisible() && !win.isMinimized() && win.getBounds().width > 80 &&
         !inst.loading && !inst.error && !inst.view.webContents.isDestroyed() && !inst.view.webContents.isCrashed()) {
       inst.view.webContents.send('orbit:sdk:event:reminder', reminder);
@@ -122,16 +127,27 @@ export class MiniAppContainerManager {
     return result.response === 1 && !win.isDestroyed() && this.instances.get(inst.appId) === inst;
   }
 
-  broadcastFloatingState(state: FloatingBallState): void {
+  broadcastFloatingState(state: TrayPunchSummary): void {
     const inst = this.instances.get('orbit-floating-ball');
-    if (inst?.floating && this.currentUser() && !inst.view.webContents.isDestroyed()) {
-      inst.view.webContents.send('orbit:sdk:event:floating', OfficialFloating.summary(state));
+    if (inst?.floating && this.ownsOverlay(inst) && !inst.view.webContents.isDestroyed()) {
+      inst.view.webContents.send('orbit:sdk:event:floating', inst.floating.summarize(state));
     }
+  }
+
+  deliverBotMessage(message: import('../../src/shared/pet').DesktopPetMessageEvent): boolean {
+    const inst = this.instances.get('orbit-desktop-pet');
+    if (message.silent || inst?.botMessages !== true || !this.ownsOverlay(inst) || inst.loading || inst.error) return false;
+    const wc = inst.view.webContents;
+    if (wc.isDestroyed() || wc.isCrashed()) return false;
+    const { title, level, mood } = message;
+    const text = message.bubbleText || message.body || title;
+    wc.send('orbit:sdk:event:botMessage', { title, level, mood, bubbleText: Array.from(text).slice(0, 120).join('') });
+    return true;
   }
 
   notifyOfficialPetWalletChanged(): void {
     const inst = this.instances.get('orbit-desktop-pet');
-    if (!inst?.overlayDispatch || !inst.manifest.permissions.scopes.includes('pet.feed')) return;
+    if (!inst?.overlayDispatch || !this.ownsOverlay(inst) || !inst.manifest.permissions.scopes.includes('pet.feed')) return;
     const wc = inst.view.webContents;
     if (!wc.isDestroyed() && !wc.isCrashed()) wc.send('orbit:sdk:event:petWalletChanged');
   }

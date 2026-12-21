@@ -47,11 +47,11 @@ function Credentials() {
   const resolveCredentials = () => {
     if (credentials.data?.length) {
       return <Table className={styles.adminTable} aria-label="工坊应用凭证">
-        <thead><tr><th>应用 ID</th><th>允许资产</th><th>单笔配额</th><th>每日订单</th><th>状态</th><th className={styles.adminActionsCol}>操作</th></tr></thead>
+        <thead><tr><th>应用 ID</th><th>允许资产</th><th>单笔配额</th><th>每日订单上限</th><th>状态</th><th className={styles.adminActionsCol}>操作</th></tr></thead>
         <tbody>{credentials.data.map((value) => <tr key={value.appId}>
           <td data-label="应用 ID">{value.appId}</td><td data-label="允许资产">{value.allowedAssets.map((asset) => assets[asset]).join('、')}</td>
           <td data-label="单笔配额">{value.maxCoinPerOrder} 乐币 / {value.maxPunchPerOrder} 分钟</td>
-          <td data-label="每日订单">{value.dailyOrderLimit}</td>
+          <td data-label="每日订单上限">{value.dailyOrderLimit}</td>
           <td data-label="状态"><Tag tone={value.status === 'active' ? 'success' : 'neutral'}>{(function getCredentialStatusLabel() {
             if (value.status === 'active') {
               return '有效';
@@ -134,7 +134,7 @@ function CredentialEditor({ credential, busy, onClose, onSave }: {
         </label>)}</div>
       <div className={surfaceStyles.adminFields}>
         <label>单笔乐币上限<Input type="number" min={1} max={500} value={coin} onValueChange={setCoin} disabled={busy} /></label>
-        <label>单笔打卡分钟上限<Input type="number" min={1} max={60} value={minutes} onValueChange={setMinutes} disabled={busy} /></label>
+        <label>单笔打卡时长上限（分钟）<Input type="number" min={1} max={60} value={minutes} onValueChange={setMinutes} disabled={busy} /></label>
         <label>每日订单上限<Input type="number" min={1} max={2000} value={daily} onValueChange={setDaily} disabled={busy} /></label>
       </div>
     </div>

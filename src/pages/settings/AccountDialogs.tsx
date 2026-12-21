@@ -38,7 +38,7 @@ export function AvatarSettingsDialog({
         onOpenChange={(nextOpen) => { if (!nextOpen) onClose(); }}
         size="sm"
         title="更换 LecSSO 头像"
-        description="上传后的头像会通过 LecSSO Account API 同步至 Orbit、LecPunch 与工作室其他应用。"
+        description="新头像会同步到 Orbit、LecPunch 和工作室的其他应用。"
       >
         <div className={styles.dialogBody}>
           <div className={styles.avatarPreviewRow}>
@@ -54,15 +54,15 @@ export function AvatarSettingsDialog({
                 aria-busy={avatarBusy} disabled={avatarBusy}
                 onClick={() => void onUpdateAvatar()}
               >
-                选择本地图片上传
+                上传本地图片
               </Button>
-              <span className={styles.dialogHint}>支持 PNG / JPG / WEBP / GIF，最大 10MB</span>
+              <span className={styles.dialogHint}>支持 PNG、JPG、WebP、GIF 和 BMP，最大 10 MB</span>
             </div>
           </div>
 
           <form className={styles.dialogForm} onSubmit={(event) => { event.preventDefault(); void onUpdateAvatar(avatarUrlInput.trim()); }}>
             <label className={styles.field}>
-              <span className={styles.fieldLabel}>或填写头像图片链接（HTTPS）</span>
+              <span className={styles.fieldLabel}>或输入图片链接（HTTP 或 HTTPS）</span>
               <Input
                 placeholder="https://..."
                 value={avatarUrlInput}
@@ -140,14 +140,11 @@ export function PasswordSettingsDialog({
         onOpenChange={(nextOpen) => { if (!nextOpen) onClose(); }}
         size="sm"
         title="修改 LecSSO 登录密码"
-        description="将先校验当前密码，再按 LecSSO 安全策略更新你的统一身份密码。"
       >
         <form className={styles.dialogForm} onSubmit={onSubmit}>
           <label className={styles.field}>
             <span className={styles.fieldLabel}>当前密码</span>
             <PasswordInput
-
-placeholder="输入当前登录密码"
               value={currentPassword}
               onValueChange={onCurrentPasswordChange}
               autoComplete="current-password"
@@ -157,8 +154,7 @@ placeholder="输入当前登录密码"
           <label className={styles.field}>
             <span className={styles.fieldLabel}>新密码</span>
             <PasswordInput
-
-placeholder="至少 8 位，建议包含字母与数字"
+              placeholder="至少 8 位，建议包含字母与数字"
               value={newPassword}
               onValueChange={onNewPasswordChange}
               autoComplete="new-password"
@@ -168,8 +164,6 @@ placeholder="至少 8 位，建议包含字母与数字"
           <label className={styles.field}>
             <span className={styles.fieldLabel}>确认新密码</span>
             <PasswordInput
-
-placeholder="再次输入新密码"
               value={confirmPassword}
               onValueChange={onConfirmPasswordChange}
               autoComplete="new-password"

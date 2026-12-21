@@ -424,7 +424,7 @@ function buildSteps(): Array<(ctx: { store: any; Page: any }) => unknown> {
       await click(() => buttonByText('下载 v0.3.0'));
       await flushUi(2);
       const afterDownload = domHtml();
-      await click(() => buttonByText('v0.3.0 改了啥'));
+      await click(() => buttonByText('v0.3.0 更新日志'));
       await flushUi(3);
       const afterChangelog = domHtml();
       const closeButton = visibleElements<HTMLButtonElement>('button').find(

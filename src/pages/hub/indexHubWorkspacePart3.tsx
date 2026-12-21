@@ -249,7 +249,7 @@ export function useHubWorkspacePart3(prev: ReturnType<typeof useHubWorkspacePart
                     initialTab: 'players',
                   })
                 }
-                title="点击查看游玩趋势、热力图与谁玩过"
+                title="查看游玩趋势、热力图和玩家名单"
               >
                 <span className={`${styles.rankNum} ${medalClass}`}>{item.rank}</span>
                 <div className={styles.lbIconSm}>
@@ -301,7 +301,7 @@ export function useHubWorkspacePart3(prev: ReturnType<typeof useHubWorkspacePart
   const renderPresence = () => {
     if (hubPresence.length === 0) {
       return <div className={styles.presenceEmpty}>
-        当前暂无同学在玩 · 打开任意作品后会在这里实时显示「谁正在玩什么」
+        打开作品后，其他成员可以在这里看到你正在玩什么。
       </div>;
     }
     return <ul className={styles.presenceCardList}>

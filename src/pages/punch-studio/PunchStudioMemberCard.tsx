@@ -75,7 +75,7 @@ export function PunchStudioMemberCard({
                         fallback={Array.from(member.name || member.username || '成员')[0]} size="sm"
                       />
                       {online && (
-                        <span className={styles.memberOnlineDot} title="正在工作室专注中" />
+                        <span className={styles.memberOnlineDot} title="已签到，尚未签退" />
                       )}
                     </div>
                     <div className={styles.memberCardMeta}>

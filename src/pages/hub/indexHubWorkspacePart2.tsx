@@ -98,7 +98,7 @@ export function useHubWorkspacePart2(prev: ReturnType<typeof useHubWorkspacePart
   const handleSubmitUpload = async (e: FormEvent) => {
     e.preventDefault();
     if (uploadSource === 'github' && (ghFnLoadingRef.current || ghFnLoading)) {
-      setUploadErr('云函数源码正在读取中，请等待读取完成后再提交');
+      setUploadErr('正在读取云函数源码，请稍后再提交');
       return;
     }
     setUploadErr(null);
@@ -147,7 +147,7 @@ export function useHubWorkspacePart2(prev: ReturnType<typeof useHubWorkspacePart
         }
         if (manifest.functions) {
           if (ghFnFiles.length === 0) {
-            setUploadErr(`manifest.functions 已声明，请先选择 ${manifest.functions.dir}/ 云函数源码文件`);
+            setUploadErr(`已声明 manifest.functions，请先选择 ${manifest.functions.dir}/ 下的云函数源码文件`);
             return;
           }
           const missing = findMissingFunctionRoutes(manifest.functions.routes, ghFnFiles);
@@ -185,7 +185,7 @@ export function useHubWorkspacePart2(prev: ReturnType<typeof useHubWorkspacePart
       await refreshHubData({ afterWrite: true });
       const resolveTitle = () => {
         if (submission.directPublish) {
-          return '作品已直接发布上架';
+          return '作品已直接上架';
         }
         if (uploadTarget) {
           return '新版本已提交审核';
@@ -195,10 +195,11 @@ export function useHubWorkspacePart2(prev: ReturnType<typeof useHubWorkspacePart
       notifyToast({
         tone: 'success',
         title: resolveTitle(),
-        description:
-          submission.directPublish
-            ? '全员现在即可在工坊中启动体验。'
-            : '已提交至工坊版本队列，审核通过后全员可见。',
+        description: submission.channel === 'preview'
+          ? undefined
+          : submission.directPublish
+            ? '所有成员都可以在工坊打开这部作品。'
+            : '审核通过后，所有成员都能看到此版本。',
       });
     } catch (err) {
       setUploadErr(err instanceof Error ? err.message : '上传失败，请检查网络或配置');
@@ -335,14 +336,14 @@ export function useHubWorkspacePart2(prev: ReturnType<typeof useHubWorkspacePart
     return <div className={styles.formStack}>
       <Field><FieldLabel>构建包链接</FieldLabel>
         <Input
-          placeholder="GitHub Releases ZIP 资产直链（https://github.com/.../releases/download/...）"
+          placeholder="GitHub Releases ZIP 下载直链（https://github.com/.../releases/download/...）"
           value={ghUrl}
           onValueChange={setGhUrl}
         />
       </Field>
       {ghUrl && <CopyButton value={ghUrl} label="复制构建包链接" />}
       <Input
-        placeholder="64 位 SHA256 校验值（防篡改与本地缓存比对）"
+        placeholder="64 位 SHA256 校验值"
         value={ghSha256}
         onValueChange={setGhSha256}
       />
@@ -443,12 +444,12 @@ export function useHubWorkspacePart2(prev: ReturnType<typeof useHubWorkspacePart
             )}
             {!ghFnLoading && ghManifestFunctions && ghMissingRoutes.length === 0 && ghFnFiles.length > 0 && (
               <span className={styles.ghFnOk}>
-                已覆盖全部声明路由：{ghManifestFunctions.routes.join('、')}
+                已找到所有路由的入口文件：{ghManifestFunctions.routes.join('、')}
               </span>
             )}
             {!ghFnLoading && ghManifestFunctions && ghMissingRoutes.length > 0 && (
               <span className={styles.ghFnWarn}>
-                待补齐路由入口：{ghMissingRoutes.join('、')}（需 .ts / .js / .mjs）
+                以下路由缺少入口文件：{ghMissingRoutes.join('、')}（需 .ts / .js / .mjs）
               </span>
             )}
             {!ghFnLoading && !ghManifestFunctions && ghFnFiles.length > 0 && (

@@ -1,7 +1,7 @@
 {
   "note": "由 node scripts/mutation-check.mjs 生成的变异测试基线；所有变异必须被差分测试断言杀死。",
-  "total": 104,
-  "killed": 104,
+  "total": 99,
+  "killed": 99,
   "survived": [],
   "errors": [],
   "results": [
@@ -198,24 +198,6 @@
       "killed": true
     },
     {
-      "file": "electron/windows/windowManager/pet.ts",
-      "label": "getDesktopPetState 锚点写死 0.5",
-      "status": "killed",
-      "killed": true
-    },
-    {
-      "file": "electron/windows/windowManager/floatingState.ts",
-      "label": "updateFloatingPunchSummary 不合并新值",
-      "status": "killed",
-      "killed": true
-    },
-    {
-      "file": "electron/windows/windowManager/floatingWindow.ts",
-      "label": "setFloatingBallExpanded 状态恒为 false",
-      "status": "killed",
-      "killed": true
-    },
-    {
       "file": "electron/auth/authService/types.ts",
       "label": "normalizeTokenSlot 映射错误",
       "status": "killed",
@@ -278,12 +260,6 @@
     {
       "file": "electron/main/state.ts",
       "label": "handleProtocolUrl 传错 challengeId",
-      "status": "killed",
-      "killed": true
-    },
-    {
-      "file": "electron/main/quickPunch.ts",
-      "label": "未登录快捷打卡提示被改写",
       "status": "killed",
       "killed": true
     },
@@ -403,7 +379,7 @@
     },
     {
       "file": "src/pages/settings/RemindersSettingsPanel.tsx",
-      "label": "悬浮球开关取反",
+      "label": "专注日程提醒开关取反",
       "status": "killed",
       "killed": true
     },
@@ -620,12 +596,6 @@
     {
       "file": "src/pages/schedule/calendarMeetingSettings.ts",
       "label": "关闭自动文档时错误提交 autoDocEnabled: true",
-      "status": "killed",
-      "killed": true
-    },
-    {
-      "file": "electron/windows/windowManager.ts",
-      "label": "officialBallActive 初值错误为 true",
       "status": "killed",
       "killed": true
     }

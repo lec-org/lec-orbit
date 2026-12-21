@@ -4,7 +4,6 @@ import { WorkspaceDisplayMode } from '../../src/shared/business-enums';
 import { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, net, Notification, powerMonitor, protocol, session, shell, systemPreferences } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
-import { petAssetResponse } from '../pet/petProtocol';
 import { DesktopPetMessageSchema, OrbitPetPackManifestSchema } from '../../src/shared/pet';
 import { FloatingPositionSchema } from '../../src/shared/ipc';
 import { z } from 'zod';
@@ -146,12 +145,12 @@ export function registerScheduleIpcHandlers(): void {
     const win = state.windowManager.getMainWindow();
     const picked = win
       ? await dialog.showSaveDialog(win, {
-          title: '导出课程表为标准日历 (.ics)',
+          title: '将课表导出为日历文件（.ics）',
           defaultPath: safeFileName,
           filters: [{ name: 'iCalendar 日历文件', extensions: ['ics'] }],
         })
       : await dialog.showSaveDialog({
-          title: '导出课程表为标准日历 (.ics)',
+          title: '将课表导出为日历文件（.ics）',
           defaultPath: safeFileName,
           filters: [{ name: 'iCalendar 日历文件', extensions: ['ics'] }],
         });
@@ -235,7 +234,7 @@ export function registerScheduleIpcHandlers(): void {
           itemCount: synced.entries.length,
         };
       } catch (err) {
-        const message = err instanceof Error ? err.message : '拉取法定节假日数据失败';
+        const message = err instanceof Error ? err.message : '获取法定节假日数据失败';
         state.localDb.markCalendarSubscriptionError(scope, target.id, message);
         throw new Error(message);
       }
@@ -254,7 +253,7 @@ export function registerScheduleIpcHandlers(): void {
         itemCount: fetched.entries.length,
       };
     } catch (err) {
-      const message = err instanceof Error ? err.message : '拉取订阅日历失败';
+      const message = err instanceof Error ? err.message : '同步订阅日历失败';
       state.localDb.markCalendarSubscriptionError(scope, target.id, message);
       throw new Error(message);
     }

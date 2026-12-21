@@ -1,4 +1,4 @@
-// AUTO-GENERATED from 24707b1:server/src/modules/calendar/entities/member-busy-snapshot.entity.ts by scripts/materialize-legacy.mjs
+// AUTO-GENERATED from b221f42:server/src/modules/calendar/entities/member-busy-snapshot.entity.ts by scripts/materialize-legacy.mjs
 // 固定旧实现依赖（legacy oracle）；拆分验收通过后请删除本文件。
 import { Column, Entity, PrimaryColumn } from 'typeorm';
 

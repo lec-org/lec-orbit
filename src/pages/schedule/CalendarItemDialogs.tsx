@@ -117,11 +117,7 @@ export function EventTaskEditorDialog({
       title={
         resolveOrbitModalDialogTitle()
       }
-      description={
-        showTimelineSplit
-          ? '按年级或单独挑选参与人，右侧实时对比大家的课表与日程，点击空闲时间格即可快速排期。'
-          : '统一管理个人日程、工作室会议、全天事件与带截止时间的待办任务。'
-      }
+      description={showTimelineSplit ? '点击右侧时间轴上的空白处，可调整日程时间。' : undefined}
       footer={footerNode}
     >
       <div className={showTimelineSplit ? styles.eventSplitLayout : styles.eventSingleLayout}>
@@ -202,7 +198,6 @@ export function DayDetailDialog({
       onOpenChange={onOpenChange}
       size="md"
       title={`${dateStr}${weekLabel ? ` · ${weekLabel}` : ''}`}
-      description={`共 ${courses.length} 节课程 · ${events.length} 条日程 · ${tasks.length} 项任务`}
     >
       <div className={styles.dialogContainer}>
         <div className={styles.dialogBody}>
@@ -326,7 +321,7 @@ export function DayDetailDialog({
           {courses.length === 0 && events.length === 0 && tasks.length === 0 && (
             <Callout tone="info">
               <CalendarDays size={14} style={{ verticalAlign: -2, marginRight: 6 }} />
-              这一天暂时没有安排，可以在下方快捷新建日程或任务。
+              当天暂无安排。
             </Callout>
           )}
         </div>

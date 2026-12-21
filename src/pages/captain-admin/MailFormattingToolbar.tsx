@@ -227,7 +227,7 @@ export function MailFormattingToolbar({
               })
               .run();
           }}
-          label="在正文当前位置插入【关键信息】块组件（可拖动排序，空值自动隐藏）"
+          label="在光标处插入信息行。可拖动排序，内容为空时自动隐藏。"
         >
           <Rows3 size={12} />
           <span>信息行</span>
@@ -252,7 +252,7 @@ export function MailFormattingToolbar({
               })
               .run();
           }}
-          label="在正文当前位置插入行动按钮块组件"
+          label="在光标处插入链接按钮"
         >
           <MousePointerClick size={12} />
           <span>按钮</span>

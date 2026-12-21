@@ -1,4 +1,4 @@
-// AUTO-GENERATED from 24707b1:server/src/modules/punch/punch-shared.util.ts by scripts/materialize-legacy.mjs
+// AUTO-GENERATED from b221f42:server/src/modules/punch/punch-shared.util.ts by scripts/materialize-legacy.mjs
 // 固定旧实现依赖（legacy oracle）；拆分验收通过后请删除本文件。
 /**
  * LecPunch 核心领域共享常量、错误码与综合时长/考核周工具。

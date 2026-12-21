@@ -26,11 +26,11 @@ app.whenReady().then(async () => {
     await js(`${sidebar}.parentElement.style.setProperty('--orbit-sidebar-width', '${width}px')`);
     await wait(`${sidebar}.offsetWidth === ${width}`);
     for (const [info, expected] of [
-      [{ stage: 'available' }, ['下载', '改了啥']],
+      [{ stage: 'available' }, ['下载', '详情']],
       [{ stage: 'downloading', progressPercent: 42 }, ['已下载 42%']],
       [{ stage: 'downloading', progressPercent: 98, canAutoInstall: true }, ['正在准备更新包…']],
-      [{ stage: 'downloaded', canAutoInstall: false }, ['打开安装包', '改了啥']],
-      [{ stage: 'downloaded', canAutoInstall: true }, ['重启以更新', '改了啥']],
+      [{ stage: 'downloaded', canAutoInstall: false }, ['打开安装包', '详情']],
+      [{ stage: 'downloaded', canAutoInstall: true }, ['重启以更新', '详情']],
     ]) {
       await js(`fixture.update(${JSON.stringify(info)})`);
       await wait(`fixture.actions()?.textContent.includes(${JSON.stringify(expected[0])})`);
@@ -48,7 +48,9 @@ app.whenReady().then(async () => {
     }
   }
   await js(`document.querySelector('button[aria-label="收起侧栏"]').click()`);
-  await wait(`document.querySelector('aside[data-nav-mode="dock"] button[title*="已就绪"]')`);
+  await wait(`document.querySelector('aside[data-nav-mode="dock"] button[title*="已就绪，重启以更新"]')`);
+  await js(`fixture.update({ stage: 'downloaded', canAutoInstall: false })`);
+  await wait(`document.querySelector('aside[data-nav-mode="dock"] button[title*="已就绪，打开安装包"]')`);
   assert.equal(await js('fixture.actions()'), null);
   assert.deepEqual(overflow, [], '侧栏更新卡片、操作区和按钮文案均不应溢出');
   // 真实侧栏按钮：普通页保持可悬停的 HTML 提示；文档页使用可跨原生子视图的系统提示。
@@ -143,7 +145,7 @@ app.whenReady().then(async () => {
   await wait(commandTip);
 
   await js('fixture.openMemberBlogs()');
-  const blog = '[aria-label="博客阅读视口"]';
+  const blog = '[aria-label="博客阅读区"]';
   await wait(button(blog));
   const blogView = await mountChild(blog);
   await wait(`${button(command)}.title.startsWith('快捷命令')`);
@@ -155,6 +157,11 @@ app.whenReady().then(async () => {
   unmountChild(blogView);
   await focusCommand();
   await wait(commandTip);
+  for (const [stage, title] of [['available', '发现 Orbit 新版本 v0.2.11'], ['downloaded', 'Orbit v0.2.11 已就绪']]) {
+    await js(`fixture.notifyUpdate({ stage: '${stage}', available: true, checked: true, currentVersion: '0.2.9', latestVersion: 'v0.2.11', canAutoInstall: false })`);
+    await wait(`document.body.textContent.includes(${JSON.stringify(title)})`);
+    assert.equal(await js(`document.body.textContent.includes('vv0.2.11')`), false);
+  }
   console.log('通过：折叠侧栏的提示随原生视图切换，普通页保留悬停和键盘焦点提示。');
   console.log('通过：侧栏更新按钮与进度提示在三种宽度下均未溢出，收起后显示更新入口。');
   app.exit(0);

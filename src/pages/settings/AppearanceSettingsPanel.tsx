@@ -39,15 +39,12 @@ export function AppearanceSettingsPanel({
           <h2 className={styles.groupTitle} id="appearance-title">界面与底板</h2>
           <div className={styles.settingGrid}>
             <div className={`${styles.settingTile} ${styles.themeTile}`}>
-              <div className={styles.settingTileInfo}>
-                <div className={styles.settingTitle}>界面主题</div>
-                <div className={styles.settingDesc}>跟随系统或固定浅色 / 深色玻璃外观</div>
-              </div>
+              <div className={styles.settingTitle}>界面主题</div>
               <SegmentedControl aria-label="界面主题"
                 value={config.theme}
                 onValueChange={(v) => void safeUpdateConfig({ theme: v as ThemePreference })}
                 options={[
-                  { value: 'system', label: '跟随' },
+                  { value: 'system', label: '跟随系统' },
                   { value: 'light', label: '浅色' },
                   { value: 'dark', label: '深色' },
                 ]}
@@ -61,9 +58,10 @@ export function AppearanceSettingsPanel({
                   const activePreset = resolveBackdropPreset(config.backdropPreset);
                   return (
                   <button key={preset.id} type="button" className={styles.presetCard} aria-pressed={activePreset === preset.id}
+                    aria-label={`${preset.name}，${preset.description}`}
                     onClick={() => void safeUpdateConfig({ backdropPreset: preset.id })}>
                     <span className={styles.presetPreview} style={{ background: theme === 'dark' ? preset.previewDark : preset.previewLight }} />
-                    <span className={styles.presetText}><strong>{preset.name}</strong><small>{preset.description}</small></span>
+                    <strong className={styles.presetText}>{preset.name}</strong>
                     {activePreset === preset.id && <Check className={styles.presetCheck} size={14} aria-hidden="true" />}
                   </button>
                   );
@@ -71,11 +69,11 @@ export function AppearanceSettingsPanel({
               </div>
             </div>
             <GlassSwitch className={styles.settingTile} labelSide="left" size="md"
-              label={<span className={styles.settingTitle}>底板柔缓流动</span>}
+              label={<span className={styles.settingTitle}>底板流动效果</span>}
               description={<span className={styles.settingDesc}>
                 {backdropPresets[resolveBackdropPreset(config.backdropPreset)].supportsMotion
-                  ? '前台流光缓缓移动，并实时折射进导航玻璃。切至后台自动暂停。'
-                  : '当前为静态底板。此偏好会在切换至流光底板时生效。'}
+                  ? '切到后台时自动暂停。'
+                  : '当前底板是静态的，切换到动态底板后生效。'}
               </span>}
               checked={config.backdropMotion ?? true} onCheckedChange={(checked) => void safeUpdateConfig({ backdropMotion: checked })} />
 
@@ -93,10 +91,7 @@ export function AppearanceSettingsPanel({
           <div className={styles.settingGrid}>
             <div className={styles.dockBlock} role="group" aria-labelledby="dock-prefs-title">
               <div className={styles.dockBlockHeader}>
-                <div>
-                  <div id="dock-prefs-title" className={styles.settingTitle}>程序坞（Dock）</div>
-                  <div className={styles.settingDesc}>实时调节左侧竖版 Dock 图标大小与悬停波峰放大倍率（矮窗时自动适配高度）</div>
-                </div>
+                <div id="dock-prefs-title" className={styles.settingTitle}>程序坞（Dock）</div>
                 {isDockCustom && (
                   <Button variant="ghost" size="sm" onClick={resetDockPreferences}>恢复默认</Button>
                 )}
@@ -104,12 +99,12 @@ export function AppearanceSettingsPanel({
               <div className={styles.dockSliderGrid}>
                 <div className={styles.dockSliderCol}>
                   <div className={styles.dockSliderHead}>
-                    <span className={styles.dockSliderLabel}>大小</span>
+                    <span className={styles.dockSliderLabel}>图标大小</span>
                     <span className={styles.dockSliderValue}>{dockBaseSize} px</span>
                   </div>
                   <GlassSlider
                     size="sm"
-                    label="程序坞大小"
+                    label="程序坞图标大小"
                     showValue={false}
                     min={28}
                     max={46}
@@ -125,14 +120,14 @@ export function AppearanceSettingsPanel({
 
                 <div className={styles.dockSliderCol}>
                   <div className={styles.dockSliderHead}>
-                    <span className={styles.dockSliderLabel}>放大</span>
+                    <span className={styles.dockSliderLabel}>悬停放大</span>
                     <span className={styles.dockSliderValue}>
                       {dockMagnification <= 1.005 ? '关闭' : `${dockMagnification.toFixed(2)}×`}
                     </span>
                   </div>
                   <GlassSlider
                     size="sm"
-                    label="程序坞放大"
+                    label="程序坞图标悬停放大倍数"
                     showValue={false}
                     min={1}
                     max={1.75}
@@ -150,17 +145,15 @@ export function AppearanceSettingsPanel({
             </div>
 
             <GlassSwitch className={styles.settingTile} labelSide="left" size="md"
-              label={<span className={styles.settingTitle}>关闭时最小化到托盘</span>}
-              description={<span className={styles.settingDesc}>保持打卡计时与通知常驻后台运行</span>}
+              label={<span className={styles.settingTitle}>关闭窗口时最小化到托盘</span>}
+              description={<span className={styles.settingDesc}>打卡计时和通知会继续在后台运行。</span>}
               checked={config.closeToTray}
               onCheckedChange={(checked) => void safeUpdateConfig({ closeToTray: checked })}
             />
 
             <GlassSwitch className={styles.settingTile} labelSide="left" size="md"
               label={<span className={styles.settingTitle}>开机自动启动</span>}
-              description={<span className={styles.settingDesc}>{config.autoLaunchUnavailable
-                ? '无法确认 Windows 启动项状态，切回此窗口可重试'
-                : '打包安装后生效，便于日常考勤与 SSO 授权'}</span>}
+              description={config.autoLaunchUnavailable && <span className={styles.settingDesc}>无法确认 Windows 启动项状态，切回此窗口可重试</span>}
               disabled={config.autoLaunchUnavailable}
               checked={config.autoLaunch}
               onCheckedChange={(checked) => void safeUpdateConfig({ autoLaunch: checked })}

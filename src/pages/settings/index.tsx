@@ -6,11 +6,12 @@ import { OrbitAlertDialog } from '@/components/ui';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type JSX } from 'react';
 import { Download, RefreshCw } from '@lec-space/icons';
 import { getOrbitEndpoints } from '@shared/env';
-import { UpdateChangelogDialog } from '@/components/UpdateChangelogDialog';
+import { getUpdateVersion, UpdateChangelogDialog } from '@/components/UpdateChangelogDialog';
 import { getOrbitClient } from '@/services/orbitClient';
 import { notifyToast } from '@/services/orbitToast';
 import { useOrbitStore } from '@/stores/useOrbitStore';
 import type { BackdropTheme } from '@/components/ui/backdropPresets';
+import { OfficialOverlayControl } from './OfficialOverlayControl';
 import { PushBotPetCard } from './PushBotPetCard';
 import { SettingsNavigation, SettingsPanel } from './SettingsNavigation';
 import { SettingsHeader } from './SettingsHeader';
@@ -51,6 +52,8 @@ export function SettingsPage({ theme }: { theme: BackdropTheme }): JSX.Element {
   const setActiveTab = useOrbitStore((s) => s.setActiveTab);
 
   const updateInfo = useOrbitStore((s) => s.updateInfo);
+  const currentVersion = updateInfo?.currentVersion?.trim().replace(/^v/i, '') ?? '';
+  const latestVersion = getUpdateVersion(updateInfo);
   const setUpdateInfo = useOrbitStore((s) => s.setUpdateInfo);
   const [clearCacheOpen, setClearCacheOpen] = useState(false);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
@@ -204,7 +207,7 @@ export function SettingsPage({ theme }: { theme: BackdropTheme }): JSX.Element {
   const updateAvatar = async (avatarUrl?: string | null) => {
     if (avatarBusy || !isCurrentAccount()) return;
     if (avatarUrl === '') {
-      setAvatarError('请输入有效的 HTTP/HTTPS 图片链接，或直接点击上方上传本地图片。');
+      setAvatarError('请输入 HTTP 或 HTTPS 图片链接，或上传本地图片。');
       return;
     }
     const request = ++avatarRequest.current;
@@ -213,7 +216,7 @@ export function SettingsPage({ theme }: { theme: BackdropTheme }): JSX.Element {
     if (avatarUrl === undefined) {
       failure = '上传头像失败，请重试。';
     } else if (avatarUrl === null) {
-      failure = '清空头像失败。';
+      failure = '恢复默认头像失败。';
     }
     setAvatarBusy(true);
     setAvatarError(null);
@@ -231,11 +234,10 @@ export function SettingsPage({ theme }: { theme: BackdropTheme }): JSX.Element {
       notifyToast(avatarUrl === null ? {
         tone: 'info',
         title: '已恢复默认头像',
-        description: 'LecSSO 头像已清空，将显示姓名首字头像。',
+        description: '将用姓名的第一个字作为头像。',
       } : {
         tone: 'success',
-        title: '头像已更新',
-        description: res.message || '新头像已同步至 LecSSO 统一身份中心。',
+        title: 'LecSSO 头像已更新',
       });
     } catch (err) {
       if (current()) setAvatarError(err instanceof Error ? err.message : failure);
@@ -252,11 +254,11 @@ export function SettingsPage({ theme }: { theme: BackdropTheme }): JSX.Element {
       return;
     }
     if (newPassword.length < 8) {
-      setPasswordError('新密码长度至少 8 位。');
+      setPasswordError('新密码至少 8 位。');
       return;
     }
     if (newPassword !== confirmPassword) {
-      setPasswordError('两次输入的新密码不一致，请重新确认。');
+      setPasswordError('两次输入的新密码不一致。');
       return;
     }
     if (newPassword === currentPassword) {
@@ -274,12 +276,11 @@ export function SettingsPage({ theme }: { theme: BackdropTheme }): JSX.Element {
         closePasswordDialog();
         notifyToast({
           tone: 'success',
-          title: '密码已修改',
-          description: res.message || '新密码已同步至 LecSSO 统一身份中心。',
+          title: 'LecSSO 密码已修改',
         });
         return;
       }
-      setPasswordError(res.message || '修改密码失败，请核对当前密码与密码复杂度要求。');
+      setPasswordError(res.message || '修改密码失败，请检查当前密码是否正确、新密码是否符合要求。');
     } catch (err) {
       if (current()) setPasswordError(err instanceof Error ? err.message : '修改密码失败，请重试。');
     } finally {
@@ -292,7 +293,7 @@ export function SettingsPage({ theme }: { theme: BackdropTheme }): JSX.Element {
     notifyToast({
       tone: 'success',
       title: '本地缓存已清理',
-      description: '已清空接口缓存与文档访问记录，周报草稿保持完好。',
+      description: '文档访问记录已清空，周报草稿已保留。',
     });
   };
 
@@ -305,26 +306,25 @@ export function SettingsPage({ theme }: { theme: BackdropTheme }): JSX.Element {
         notifyToast({
           tone: 'error',
           title: '检查更新失败',
-          description: '无法连接更新源，请检查网络后稍后重试。',
+          description: '请稍后重试。',
         });
       } else if (res.available) {
+        const version = getUpdateVersion(res);
         notifyToast({
           tone: 'info',
-          title: `发现新版本 v${res.latestVersion}`,
-          description: '可在下方点击下载并在完成后重启安装。',
+          title: version ? `发现新版本 v${version}` : '发现新版本',
         });
       } else {
         notifyToast({
           tone: 'success',
           title: '已是最新版本',
-          description: `当前版本 v${res.currentVersion}`,
         });
       }
     } catch (err) {
       notifyToast({
         tone: 'error',
         title: '检查更新失败',
-        description: err instanceof Error ? err.message : '无法连接更新源，请稍后重试。',
+        description: err instanceof Error ? err.message : '请稍后重试。',
       });
     } finally {
       setCheckingUpdate(false);
@@ -352,7 +352,7 @@ export function SettingsPage({ theme }: { theme: BackdropTheme }): JSX.Element {
           }
           return `下载中 ${updateInfo.progressPercent ?? 0}%`;
         }
-        return `下载 v${updateInfo.latestVersion}`;
+        return latestVersion ? `下载 v${latestVersion}` : '下载更新';
       };
       return <Button
         variant="primary"
@@ -424,6 +424,7 @@ export function SettingsPage({ theme }: { theme: BackdropTheme }): JSX.Element {
       />
 
       <SettingsPanel id="pet" current={category} key={`pet:${identity}`}>
+        <OfficialOverlayControl appId="orbit-desktop-pet" active={category === 'pet'} />
         <PushBotPetCard active={category === 'pet'} />
       </SettingsPanel>
 
@@ -436,18 +437,14 @@ export function SettingsPage({ theme }: { theme: BackdropTheme }): JSX.Element {
       />
 
       <OrbitAlertDialog open={category === 'storage' && clearCacheOpen} onOpenChange={setClearCacheOpen} requireSlideToConfirm
-        title="清理本地缓存" description="将清空本机接口缓存与文档访问记录。周报草稿会保留。"
+        title="清理本地缓存" description="将清空本机缓存和文档访问记录，保留周报草稿。"
         confirmLabel="清理缓存" onConfirm={handleClearCache} />
       {category === 'storage' && <UpdateChangelogDialog
         key={`changelog:${identity}`}
         open={changelogDialogOpen}
         onOpenChange={setChangelogDialogOpen}
         mode={updateInfo?.available ? 'update' : 'history'}
-        version={
-          updateInfo?.available && updateInfo.latestVersion
-            ? updateInfo.latestVersion
-            : (updateInfo?.currentVersion ?? '0.2.0')
-        }
+        version={updateInfo?.available ? latestVersion : currentVersion}
         previousVersion={updateInfo?.available ? updateInfo.currentVersion : undefined}
         publishedAt={updateInfo?.publishedAt}
         releaseUrl={updateInfo?.releaseUrl}

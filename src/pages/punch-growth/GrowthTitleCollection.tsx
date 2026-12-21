@@ -56,10 +56,7 @@ export function GrowthTitleCollection({
         }
         return '暂无称号';
       };
-      return <Empty
-        title={resolveEmptyTitle()}
-        description="同步完成后即可浏览工作室全部称号说明与达成条件"
-      />;
+      return <Empty title={resolveEmptyTitle()} />;
     }
     return <div className={styles.drawerTitlesList}>
       <div className={styles.drawerSubBanner}>
@@ -67,7 +64,7 @@ export function GrowthTitleCollection({
         <span>
           {isTitleEligible
             ? `当前生效 ${unlockedTitleCount} / ${totalTitleCount} · 历史点亮 ${everAchievedTitleCount} 项 · 佩戴后实时展示在周榜`
-            : `共 ${totalTitleCount} 项工作室称号 · 当前届别仅作图鉴浏览（大一至大三可解锁佩戴）`}
+            : `共 ${totalTitleCount} 项工作室称号 · 你所在的年级只能浏览图鉴（大一至大三可解锁和佩戴称号）`}
         </span>
       </div>
 
@@ -121,7 +118,7 @@ export function GrowthTitleCollection({
               24 项周期 / 连胜 / 连续天数 / 事件称号均支持无限累计升阶；仅「收集者」「收集之王」为一次性图鉴里程碑。
             </li>
             <li>
-              <strong>防刷去重口径：</strong>
+              <strong>达成次数的计算方式：</strong>
               周/月类按考核周或自然月去重（每周期最多 +1）；连续 3 天类按不重叠 3 天段累计；赌王/戒赌按独立 5 连胜/5 连败轮次累计；大保底按每次抽卡回执累计；贡献王按连续 3 次正式发版 PR 轮次累计。
             </li>
             <li>

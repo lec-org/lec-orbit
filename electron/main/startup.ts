@@ -4,7 +4,6 @@ import { WorkspaceDisplayMode } from '../../src/shared/business-enums';
 import { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, net, Notification, powerMonitor, protocol, session, shell, systemPreferences } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
-import { petAssetResponse } from '../pet/petProtocol';
 import { DesktopPetMessageSchema, OrbitPetPackManifestSchema } from '../../src/shared/pet';
 import { FloatingPositionSchema } from '../../src/shared/ipc';
 import { z } from 'zod';
@@ -81,12 +80,15 @@ import { WindowManager } from '../windows/windowManager';
 import {
   capsuleUpdated,
   clearAllPendingQuickPunch,
+  emptyPunchSummary,
+  getFloatingState,
   resolveAppIconPath,
   currentScopeKey,
   handleProtocolUrl,
   resumeCapsules,
   sendToMainWindow,
   settlePendingQuickPunch,
+  updatePunchSummary,
   state,
   suspendCapsules,
 } from './state';
@@ -175,16 +177,11 @@ export async function startMain(): Promise<void> {
   const cspHeader = isDevRenderer
     ? `default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https://sso.lecspace.top https://punch.lecspace.top https://doc.lecspace.top https://orbit.lecspace.top wss://orbit.lecspace.top ${blogApiOrigin} http://localhost:* ws://localhost:* http://127.0.0.1:* ws://127.0.0.1:*;`
     : `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https://sso.lecspace.top https://punch.lecspace.top https://doc.lecspace.top https://orbit.lecspace.top wss://orbit.lecspace.top ${blogApiOrigin};`;
-  protocol.handle('orbit-pet', (request) =>
-    petAssetResponse(request.url, state.windowManager, request.headers.get('origin')),
-  );
   session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
-    if (details.url.startsWith('orbit-pet:')) return callback({});
     callback({
       responseHeaders: {
         ...details.responseHeaders,
-        'Content-Security-Policy': [state.windowManager?.isDesktopPetRenderer(details.webContentsId)
-          ? cspHeader + " frame-src 'self' orbit-pet:;" : cspHeader],
+        'Content-Security-Policy': [cspHeader],
       },
     });
   });
@@ -236,6 +233,11 @@ export async function startMain(): Promise<void> {
   ].filter(Boolean);
   state.miniAppPackageManager = new MiniAppPackageManager(userDataDir, state.localDb, builtinSeedDirs);
 
+  const rendererEntry = {
+    devUrl: app.isPackaged ? undefined : process.env.ELECTRON_RENDERER_URL,
+    htmlPath,
+    iconPath: appIconPath,
+  };
   state.windowManager = new WindowManager(
     state.configStore,
     state.localDb,
@@ -244,11 +246,7 @@ export async function startMain(): Promise<void> {
     preloadPath,
     docPreloadPath,
     state.localDocHost,
-    {
-      devUrl: app.isPackaged ? undefined : process.env.ELECTRON_RENDERER_URL,
-      htmlPath,
-      iconPath: appIconPath,
-    },
+    rendererEntry,
     async (challengeId) => {
       try {
         await state.authService.submitApproveDecision(challengeId, 'approve');
@@ -262,24 +260,22 @@ export async function startMain(): Promise<void> {
       getSharedSession: () => sharedAuthSession,
       canAutoBridgeDocSignIn: () => state.authService.canAutoBridgeDocSignIn(),
     },
-    userDataDir,
     docCapsule?.manager,
     docCapsule?.health,
-    (nextState) => state.miniAppContainerManager?.broadcastFloatingState(nextState),
   );
   state.windowManager.onShortcutRecordingChanged = recording => state.shortcutBindings.toggleMainWindow.setRecording(recording);
   state.capsuleRegistry?.start();
 
+  ipcMain.on('orbit:hub:manageOverlayReady', (event, ready) => {
+    if (state.windowManager.acceptsMainFrame(event) && typeof ready === 'boolean') {
+      state.windowManager.setManageOverlayReady(ready);
+    }
+  });
+
   state.trayManager = new TrayManager({
     onShowMain: () => state.windowManager.showMainWindow(),
     onQuickPunch: () => sendToMainWindow('orbit:system:quickPunch'),
-    onToggleFloatingBall: () => {
-      const next = state.configStore.update({
-        floatingBallEnabled: !state.configStore.get().floatingBallEnabled,
-      });
-      state.windowManager.syncFloatingBallEnabled(next.floatingBallEnabled);
-      state.trayManager.setFloatingBallEnabled(next.floatingBallEnabled);
-    },
+    onManageOverlay: section => state.windowManager.openOverlaySettings(section),
     onQuit: () => {
       state.windowManager.markQuitting();
       app.quit();
@@ -292,18 +288,15 @@ export async function startMain(): Promise<void> {
     getScopeKey: currentScopeKey,
     getAuthState: () => state.authService.getState(),
     getOrbitApiToken: () => state.authService.getApiToken('orbit'),
+    getLegacyConfig: () => state.configStore.get(),
     getMainWindow: () => state.windowManager.getMainWindow(),
-    getFloatingState: () => state.windowManager.getFloatingState(),
+    getFloatingState,
     submitPunch: submitQuickPunch,
     showMainWindow: () => state.windowManager.showMainWindow(),
     mainPreloadPath: preloadPath,
     miniAppPreloadPath,
-    notifyPetWalletChanged: () => state.windowManager.notifyPetWalletChanged(),
-    rendererEntry: {
-      devUrl: app.isPackaged ? undefined : process.env.ELECTRON_RENDERER_URL,
-      htmlPath,
-      iconPath: appIconPath,
-    },
+    notifyPetWalletChanged: () => sendToMainWindow('orbit:pet:walletChanged'),
+    rendererEntry,
     onToastRequested: (payload) => {
       sendToMainWindow('orbit:hub:toastRequested', payload);
     },
@@ -311,8 +304,6 @@ export async function startMain(): Promise<void> {
   state.miniAppContainerManager.registerSdkIpcHandlers();
   state.miniAppContainerManager.reminders.start();
   state.miniAppContainerManager.onRuntimeChanged((snapshot) => {
-    state.windowManager.setOfficialBallActive(snapshot.apps.some(item =>
-      item.appId === 'orbit-floating-ball' && item.mode === 'overlay' && !item.loading && !item.error));
     sendToMainWindow('orbit:hub:runtimeChanged', snapshot);
   });
 
@@ -325,6 +316,10 @@ export async function startMain(): Promise<void> {
 
   registerIpcHandlers();
 
+  state.authService.onSessionInvalidated = () => {
+    state.miniAppContainerManager.closeOverlays();
+    clearAllPendingQuickPunch('登录状态已变更，请确认当前账号。');
+  };
   let lastAuth = state.authService.getState();
   state.authService.onStateChanged((nextState) => {
     const identityChanged = lastAuth.authenticated !== nextState.authenticated ||
@@ -336,9 +331,8 @@ export async function startMain(): Promise<void> {
     state.windowManager.onAuthSessionUpdated(nextState.authenticated);
     if (identityChanged) {
       state.miniAppContainerManager.closeOverlays();
-      state.windowManager.resetDesktopPetSession();
-      const summary = state.windowManager.resetFloatingPunchSummary(nextState.authenticated, lastAuth.authenticated);
-      state.trayManager.updatePunchSummary(summary);
+      state.miniAppContainerManager.reminders.refresh();
+      updatePunchSummary(emptyPunchSummary(nextState.authenticated));
       clearAllPendingQuickPunch('登录状态已变更，请确认当前账号。');
     }
     lastAuth = nextState;
@@ -366,10 +360,6 @@ export async function startMain(): Promise<void> {
   for (const action of GlobalShortcutActionSchema.options) {
     state.shortcutBindings[action].restore(initialCfg.globalShortcuts[action]);
   }
-  state.trayManager.setFloatingBallEnabled(initialCfg.floatingBallEnabled);
-  state.windowManager.syncDesktopPetVisibility();
-  state.windowManager.syncFloatingBallEnabled(initialCfg.floatingBallEnabled);
-  state.windowManager.startHealthReminderTimer();
   state.updater.startAutoCheck();
   await state.authService.restoreSession();
 }

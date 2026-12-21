@@ -1,4 +1,4 @@
-// AUTO-GENERATED from 24707b1:src/pages/punch-growth/index.tsx by scripts/materialize-legacy.mjs
+// AUTO-GENERATED from b221f42:src/pages/punch-growth/index.tsx by scripts/materialize-legacy.mjs
 // 仅用于差分测试（legacy oracle）；拆分验收通过后请删除本文件。
 import { GrowthPanelKey, WeeklyReportState } from '../../../src/shared/business-enums';
 /**
@@ -238,13 +238,13 @@ export function PunchGrowthPage(): JSX.Element {
       notifyToast({
         tone: 'success',
         title: '周报已提交',
-        description: '已同步至服务端，并保留本地 SQLite 备份。',
+        description: '本机已保留周报备份。',
       });
     } catch (err) {
       notifyToast({
         tone: 'error',
-        title: '周报提交失败（草稿已安全保留）',
-        description: err instanceof Error ? err.message : '请检查网络连接后重试。',
+        title: '周报提交失败',
+        description: err instanceof Error ? err.message : '请稍后重试。',
       });
     } finally {
       setSubmittingReport(false);
@@ -274,10 +274,7 @@ export function PunchGrowthPage(): JSX.Element {
         }
         return '暂无称号';
       };
-      return <Empty
-        title={resolveEmptyTitle()}
-        description="同步完成后即可浏览工作室全部称号说明与达成条件"
-      />;
+      return <Empty title={resolveEmptyTitle()} />;
     }
     return <div className={styles.drawerTitlesList}>
       <div className={styles.drawerSubBanner}>
@@ -285,7 +282,7 @@ export function PunchGrowthPage(): JSX.Element {
         <span>
           {isTitleEligible
             ? `当前生效 ${unlockedTitleCount} / ${totalTitleCount} · 历史点亮 ${everAchievedTitleCount} 项 · 佩戴后实时展示在周榜`
-            : `共 ${totalTitleCount} 项工作室称号 · 当前届别仅作图鉴浏览（大一至大三可解锁佩戴）`}
+            : `共 ${totalTitleCount} 项工作室称号 · 你所在的年级只能浏览图鉴（大一至大三可解锁和佩戴称号）`}
         </span>
       </div>
 
@@ -339,7 +336,7 @@ export function PunchGrowthPage(): JSX.Element {
               24 项周期 / 连胜 / 连续天数 / 事件称号均支持无限累计升阶；仅「收集者」「收集之王」为一次性图鉴里程碑。
             </li>
             <li>
-              <strong>防刷去重口径：</strong>
+              <strong>达成次数的计算方式：</strong>
               周/月类按考核周或自然月去重（每周期最多 +1）；连续 3 天类按不重叠 3 天段累计；赌王/戒赌按独立 5 连胜/5 连败轮次累计；大保底按每次抽卡回执累计；贡献王按连续 3 次正式发版 PR 轮次累计。
             </li>
             <li>
@@ -492,7 +489,7 @@ export function PunchGrowthPage(): JSX.Element {
     if (drawerRecords.length === 0) {
       return <Empty
         title="暂无打卡记录"
-        description={recordFilterDate ? '该日期下暂无签退记录' : '完成一次签退后将在此展示'}
+        description={recordFilterDate ? '当天没有签退记录' : '签退后可查看打卡记录'}
       />;
     }
     return <ul className={styles.recordList}>
@@ -582,7 +579,7 @@ export function PunchGrowthPage(): JSX.Element {
                     }
                   }}
                 >
-                  恢复自动
+                  恢复自动佩戴
                 </Button>
               )}
               <Button variant="ghost" size="sm"
@@ -614,13 +611,13 @@ export function PunchGrowthPage(): JSX.Element {
         }`;
     }
     if (draftSavedAt) {
-      return `SQLite 本地草稿自动保存于 ${new Date(draftSavedAt).toLocaleTimeString('zh-CN')}`;
+      return `草稿已于 ${new Date(draftSavedAt).toLocaleTimeString('zh-CN')} 自动保存到本机`;
     }
-    return '输入自动防抖保存至本地 SQLite，断网或重启不丢字';
+    return '草稿自动保存到本机';
   };
   const resolvePunchGrowthPage = () => {
     if (selectedDayRecords.length === 0) {
-      return <div className={styles.dayPreviewEmpty}>当天暂无打卡记录，点击有色日期可快速查看</div>;
+      return <div className={styles.dayPreviewEmpty}>这天没有打卡记录。点击带颜色的日期可查看明细</div>;
     }
     return <div className={styles.dayPreviewList}>
       {selectedDayRecords.slice(0, 3).map((rec) => (
@@ -676,9 +673,6 @@ export function PunchGrowthPage(): JSX.Element {
               <h1 className={styles.heading}>成长与记录</h1>
               <span className={styles.weekPill}>{weeklyStats?.week ?? currentWeek}</span>
             </div>
-            <p className={styles.subheading}>
-              本周考核进度、打卡热力图与防丢周报一页总览 · 点击右上角或卡片可滑出右侧明细、称号图鉴与历史考核
-            </p>
           </div>
           <div className={styles.headerQuickActions}>
             <Button variant="ghost" size="sm"
@@ -721,7 +715,7 @@ export function PunchGrowthPage(): JSX.Element {
           <Card className={styles.kpiCard}><Statistic size="sm" label="可用乐币" value={account && points ? points.totalPoints : pending}
             suffix={account && points ? '枚' : undefined} description={account && Number.isFinite(cardsCount) ? `持有卡牌 ${cardsCount} 张` : undefined} /></Card>
           <Card className={styles.kpiCard}>
-            <Statistic size="sm" label="对外亮牌称号" value={account && myTitles ? myTitles.displayTitles.length : pending} />
+            <Statistic size="sm" label="公开展示的称号" value={account && myTitles ? myTitles.displayTitles.length : pending} />
             <div className={styles.titleFooter}>
               {account && myTitles && <TitleBadgeList titles={myTitles.displayTitles} size="xs" maxVisible={2} />}
               <Button className={styles.titleLink} size="sm" variant="ghost" onClick={() => toggleDrawer('titles')}>查看称号图鉴</Button>
@@ -762,7 +756,7 @@ export function PunchGrowthPage(): JSX.Element {
                       setDrawer('records');
                     }}
                   >
-                    侧栏展开 ({selectedDayRecords.length})
+                    查看明细 ({selectedDayRecords.length})
                   </Button>
                 )}
               </div>
@@ -774,7 +768,7 @@ export function PunchGrowthPage(): JSX.Element {
             <div className={styles.panelHead}>
               <div className={styles.panelTitleWrap}>
                 <span className={styles.panelTitle}>
-                  <FileText size={14} /> 本周周报工作台（{currentWeek}）
+                  <FileText size={14} /> 周报（{currentWeek}）
                 </span>
                 <span className={styles.draftHint}>
                   {renderWeeklyReportSubmission()}
@@ -796,11 +790,11 @@ export function PunchGrowthPage(): JSX.Element {
               <Field><FieldLabel>周报正文</FieldLabel>
               <Textarea
                 rows={13}
-                placeholder="记录本周完成的代码提交、算法训练、文档沉淀与下周计划..."
+                placeholder="记录本周提交的代码、做过的算法训练、整理的文档和下周计划…"
                 value={reportText}
                 onValueChange={updateReport}
               /></Field>
-              {draftError && <Callout tone="warning">未能确认本地草稿已保存，请先复制正文备份。</Callout>}
+              {draftError && <Callout tone="warning">无法确认草稿是否已保存到本机，请先复制正文备份。</Callout>}
             </div>
           </Card>
         </div>

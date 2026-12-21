@@ -46,7 +46,7 @@ import { evaluateClassReminder } from '@shared/schedule';
 import { compareOrbitSemver } from '@shared/updateChangelog';
 import { MiniAppBackgroundTray } from '@/components/MiniAppBackgroundTray';
 import { MiniAppLaunchProgressModal } from '@/components/MiniAppLaunchProgressModal';
-import { UpdateChangelogDialog } from '@/components/UpdateChangelogDialog';
+import { getUpdateVersion, UpdateChangelogDialog } from '@/components/UpdateChangelogDialog';
 import { getOrbitClient, isDesktopRuntime } from '@/services/orbitClient';
 import { connectOrbitWebSocket } from '@/services/orbitServerApi';
 import { notifyToast } from '@/services/orbitToast';
@@ -73,20 +73,12 @@ import styles from './App.module.css';
 
 import { useAppPart1 } from './AppAppPart1';
 import { useAppPart2 } from './AppAppPart2';
-import { CaptainAdminPage, DesktopPetPage, FloatingBallPage, OrbitDock } from './appShared';
+import { CaptainAdminPage, OrbitDock } from './appShared';
 
 export function App(): JSX.Element {
   const part1 = useAppPart1();
   const part2 = useAppPart2(part1);
-  const { isFloatingBall, approveMatch, approveChallengeId, miniAppWinMatch, standaloneMiniAppId, isDesktopPet, isAuxiliaryWindow, ready, activeTab, config, auth, canAccessAdmin, authEpoch, attendance, weeklyStats, notifications, orbitNotifications, orbitAnnouncements, loginModalOpen, updateInfo, updateBannerDismissed, hubRuntime, docCanCoverTooltip, blogCanCoverTooltip, bootstrap, setActiveTab, setCaptainAdminSection, setAuthState, retryAuthRestore, signOut, setDocState, setHubRuntime, setBlogState, setUpdateInfo, dismissUpdateBanner, setLoginModalOpen, toggleCheckInOut, applyOrbitWsEvent, syncStaleData, sendAttendanceHeartbeat, isCheckedIn, updateConfig, profileMenuOpen, setProfileMenuOpen, sidebarPrefs, setSidebarPrefs, sidebarResizing, setSidebarResizing, shellRef, sidebarPrefsRef, dockBaseSize, dockMagnification, collapsedSidebarWidth, sidebarCollapsed, sidebarWidth, updateDialogOpen, setUpdateDialogOpen, whatsNewState, setWhatsNewState, notifiedVersionRef, whatsNewCheckedRef, systemDark, setSystemDark, activeBackdropPreset, backdropMotionEnabled, isBackdropFlowing, getEffectiveTheme, resolvedTheme, unreadCount, toggleSidebarCollapsed, activeSidebarDragCleanupRef, handleSidebarEdgePointerDown, navItems, isMac, displayName, roleLabel, profileLabel, profileIdentity, resolveProfileTrigger, profileTrigger, nativeSidebarTooltips, shortcut, commandButton, handleSignOut, modeLabel, modeButton, navigation, resolveFooter, footer } = { ...part1, ...part2 };
-  if (isDesktopPet) return <Suspense fallback={null}><DesktopPetPage /></Suspense>;
-  if (isFloatingBall) {
-    return (
-      <OrbitUIProvider colorScheme={config.theme}>
-        <Suspense fallback={null}><FloatingBallPage /></Suspense>
-      </OrbitUIProvider>
-    );
-  }
+  const { approveMatch, approveChallengeId, miniAppWinMatch, standaloneMiniAppId, isAuxiliaryWindow, ready, activeTab, config, auth, canAccessAdmin, authEpoch, attendance, weeklyStats, notifications, orbitNotifications, orbitAnnouncements, loginModalOpen, updateInfo, updateBannerDismissed, hubRuntime, docCanCoverTooltip, blogCanCoverTooltip, bootstrap, setActiveTab, setCaptainAdminSection, setAuthState, retryAuthRestore, signOut, setDocState, setHubRuntime, setBlogState, setUpdateInfo, dismissUpdateBanner, setLoginModalOpen, toggleCheckInOut, applyOrbitWsEvent, syncStaleData, sendAttendanceHeartbeat, isCheckedIn, updateConfig, profileMenuOpen, setProfileMenuOpen, sidebarPrefs, setSidebarPrefs, sidebarResizing, setSidebarResizing, shellRef, sidebarPrefsRef, dockBaseSize, dockMagnification, collapsedSidebarWidth, sidebarCollapsed, sidebarWidth, updateDialogOpen, setUpdateDialogOpen, whatsNewState, setWhatsNewState, notifiedVersionRef, whatsNewCheckedRef, systemDark, setSystemDark, activeBackdropPreset, backdropMotionEnabled, isBackdropFlowing, getEffectiveTheme, resolvedTheme, unreadCount, toggleSidebarCollapsed, activeSidebarDragCleanupRef, handleSidebarEdgePointerDown, navItems, isMac, displayName, roleLabel, profileLabel, profileIdentity, resolveProfileTrigger, profileTrigger, nativeSidebarTooltips, shortcut, commandButton, handleSignOut, modeLabel, modeButton, navigation, resolveFooter, footer } = { ...part1, ...part2 };
   if (standaloneMiniAppId) {
     return (
       <OrbitUIProvider colorScheme={config.theme}>
@@ -101,6 +93,7 @@ export function App(): JSX.Element {
       </OrbitUIProvider>
     );
   }
+  const latestVersion = getUpdateVersion(updateInfo);
   return (
     <OrbitUIProvider colorScheme={config.theme} syncNativeOverlay withToastRegion>
         <div
@@ -210,8 +203,8 @@ export function App(): JSX.Element {
             <div
               role="separator"
               aria-orientation="vertical"
-              aria-label="左右拖动自由调整侧边栏宽度，双击快速切换"
-              title="左右拖动调整宽度，向左拖可压缩为窄栏（双击快速切换）"
+              aria-label="拖动调整侧栏宽度，双击展开或收起侧栏"
+              title="拖动调整宽度，向左拖可收起侧栏。双击展开或收起。"
               className={`${styles.sidebarResizeHandle} ${
                 sidebarResizing ? styles.sidebarResizeHandleActive : ''
               } orbit-no-drag`}
@@ -223,7 +216,7 @@ export function App(): JSX.Element {
           <div className={styles.mainArea}>
             <main className={styles.content}>
               {!ready ? (
-                <div className={styles.loadingState}>正在初始化工作台…</div>
+                <div className={styles.loadingState}>正在加载工作台…</div>
               ) : (
                 <>
                   {activeTab === OrbitNavKey.PunchToday && <PunchTodayPage />}
@@ -256,7 +249,7 @@ export function App(): JSX.Element {
             open={updateDialogOpen}
             onOpenChange={setUpdateDialogOpen}
             mode="update"
-            version={updateInfo?.latestVersion ?? updateInfo?.currentVersion ?? '0.2.0'}
+            version={latestVersion}
             previousVersion={updateInfo?.currentVersion}
             publishedAt={updateInfo?.publishedAt}
             releaseUrl={updateInfo?.releaseUrl}

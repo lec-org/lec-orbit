@@ -9,7 +9,7 @@ export const HOME_LAYOUT_PRESETS: HomeLayoutPreset[] = [
   {
     id: 'balanced',
     name: '均衡默认',
-    description: '打卡、考核、乐币、值日、在岗伙伴与日程任务一屏尽览',
+    description: '打卡、考核、乐币、值日、在岗伙伴和日程任务',
     baseCols: 6,
     baseRows: 4,
     items: [
@@ -24,7 +24,7 @@ export const HOME_LAYOUT_PRESETS: HomeLayoutPreset[] = [
   {
     id: 'campus',
     name: '课表学习流',
-    description: '突出今日课表与待办任务，兼顾考勤计时与值日提醒',
+    description: '以今日课表和待办任务为主，也可查看打卡计时和值日安排',
     baseCols: 6,
     baseRows: 4,
     items: [
@@ -38,7 +38,7 @@ export const HOME_LAYOUT_PRESETS: HomeLayoutPreset[] = [
   {
     id: 'studio',
     name: '工作室冲榜流',
-    description: '聚焦打卡计时、本周专注排行与实时在岗氛围',
+    description: '打卡计时、本周专注排行和实时在岗名单',
     baseCols: 6,
     baseRows: 4,
     items: [

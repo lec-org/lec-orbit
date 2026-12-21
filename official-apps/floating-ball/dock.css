@@ -1,0 +1,140 @@
+.ball-app {
+  justify-content: space-between;
+  gap: 7px;
+}
+
+.ball-app header button {
+  padding-inline: 6px;
+}
+
+.ball-app #elapsed {
+  font-size: 32px;
+  font-weight: 720;
+  line-height: 1.08;
+  letter-spacing: -0.03em;
+  color: var(--ink);
+  margin-top: 4px;
+}
+
+.ball-app[data-checked-in='true'] #elapsed {
+  color: var(--accent-ok);
+}
+
+.ball-app #week {
+  width: 92%;
+}
+
+.ball-app[data-checked-in='true'] #primary {
+  background: #dc2626;
+  color: #ffffff;
+  box-shadow: 0 3px 10px rgba(220, 38, 38, 0.34);
+}
+
+.ball-app[data-checked-in='true'] #primary:hover:not(:disabled) {
+  background: #b91c1c;
+}
+
+.ball-app[data-checked-in='false'] #primary:not(:disabled) {
+  background: #059669;
+  color: #ffffff;
+  box-shadow: 0 3px 10px rgba(5, 150, 105, 0.34);
+}
+
+.ball-app[data-checked-in='false'] #primary:hover:not(:disabled) {
+  background: #047857;
+}
+
+.compact .ball-app[data-checked-in='true'] #toggle {
+  border-color: var(--accent-ok);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 0 0 2px color-mix(in srgb, var(--accent-ok) 28%, transparent);
+}
+
+#due:not([hidden]) {
+  width: 100%;
+  padding: 5px 10px;
+  border-radius: 10px;
+  background: var(--accent-sit-soft);
+  color: var(--accent-sit);
+  border: 1px solid color-mix(in srgb, var(--accent-sit) 32%, transparent);
+  font-weight: 600;
+}
+
+.dock-options {
+  width: calc(100% - 36px);
+  max-width: 256px;
+  border: 1px solid var(--hairline-strong);
+  border-radius: 20px;
+  text-align: center;
+  background: var(--surface-solid);
+  color: var(--ink);
+  padding: 15px;
+  box-shadow: var(--shadow-card), inset 0 1px 0 var(--specular);
+}
+
+.dock-options::backdrop {
+  background: rgba(8, 12, 20, 0.36);
+  backdrop-filter: blur(4px);
+}
+
+.dock-options select,
+.dock-options button {
+  width: 100%;
+}
+
+.dock-options label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 36px;
+  margin: 8px 0;
+  font-size: 13px;
+  cursor: pointer;
+  accent-color: var(--primary);
+}
+
+.dock-options form button {
+  background: var(--primary);
+  color: var(--on-primary);
+  border-color: transparent;
+  font-weight: 600;
+}
+
+/* 24px 贴边胶囊耳标 */
+.compact.tucked {
+  border-radius: 12px;
+}
+
+.compact.tucked #toggle {
+  width: 100vw;
+  height: 100vh;
+  min-height: 0;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  border-width: 1px;
+}
+
+.compact.tucked #toggle > * {
+  display: none;
+}
+
+.compact.tucked #toggle::after {
+  content: '';
+  width: 3.5px;
+  height: 30px;
+  border-radius: 999px;
+  background: rgba(248, 250, 252, 0.86);
+}
+
+.compact.tucked:is([data-edge='top'], [data-edge='bottom']) #toggle::after {
+  width: 30px;
+  height: 3.5px;
+}
+
+@media (pointer: coarse) {
+  .dock-options label,
+  select {
+    min-height: 44px;
+  }
+}

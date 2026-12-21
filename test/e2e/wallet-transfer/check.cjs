@@ -32,8 +32,9 @@ app.whenReady().then(async () => {
   await click('钱包账单 / 打赏');
   await wait("walletFixture.counts().join() === '1,0'");
   await click('打赏成员', '[role=tab]');
-  await wait("!!document.querySelector('[role=dialog] input[placeholder*=\"搜索成员\"]')");
-  await js("document.querySelector('[role=dialog] input[placeholder*=\"搜索成员\"]').click()");
+  const recipient = `document.querySelector('[role=dialog] input[role=combobox][aria-label="收款成员"]')`;
+  await wait(`${recipient}?.placeholder === '搜索姓名、用户名或入学年份'`);
+  await js(`${recipient}.click()`);
   await wait("!!document.querySelector('[role=option]')");
   await js("document.querySelector('[role=option]').click()");
   await fill('乐币数额', '111');

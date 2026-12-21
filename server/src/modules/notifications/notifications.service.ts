@@ -181,7 +181,7 @@ export class NotificationsService {
       throw new BadRequestException('你已拥有该文档的编辑权限，无需重复申请');
     }
     if (!meta.creatorSsoSub) {
-      throw new BadRequestException('未找到该文档作者的 LecSSO 账号，无法推送审批');
+      throw new BadRequestException('未找到文档作者的 LecSSO 账号，无法发送申请');
     }
     if (meta.creatorSsoSub === user.userId) {
       throw new BadRequestException('你是该文档的作者，默认拥有完整编辑权');
@@ -212,7 +212,7 @@ export class NotificationsService {
       requestId: notif.id,
       pageTitle: meta.title,
       authorName: meta.creatorName,
-      description: `已向作者 ${meta.creatorName} 发送 Orbit 实时审批卡片`,
+      description: `已通过 Orbit 通知文档作者 ${meta.creatorName}`,
     };
   }
 
@@ -250,13 +250,13 @@ export class NotificationsService {
       targetUserId: input.authorSsoSub.trim(),
       actionStatus: ApprovalState.Pending,
     });
-    const authorLabel = (input.authorName ?? '').trim() || '文档作者';
+    const authorName = input.authorName?.trim();
     return {
       ok: true,
       requestId: notif.id,
       pageTitle: input.pageTitle,
-      authorName: authorLabel,
-      description: `已向作者 ${authorLabel} 发送 Orbit 实时审批卡片`,
+      authorName: authorName || '文档作者',
+      description: authorName ? `已通过 Orbit 通知文档作者 ${authorName}` : '已通过 Orbit 通知文档作者',
     };
   }
 
@@ -317,7 +317,7 @@ export class NotificationsService {
             isRead: true,
           },
         });
-        throw new BadRequestException('该组队邀请已过期，请让队友重新发起邀请');
+        throw new BadRequestException('该组队邀请已过期，请让队友重新邀请你');
       }
     }
 
