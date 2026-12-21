@@ -547,7 +547,7 @@ function buildSteps(): Array<(ctx: Ctx) => unknown> {
       wc.emit('will-navigate', event, 'http://localhost:5173/page');
       return { opened, snapshot: manager.getRuntimeSnapshot() };
     },
-    ({ manager }) => {
+    async ({ manager }) => {
       const workspace = manager.switchMode('dev-app', 'workspace');
       const standalone = manager.switchMode('dev-app', 'standalone');
       const windows = world.windows.length;
@@ -556,6 +556,8 @@ function buildSteps(): Array<(ctx: Ctx) => unknown> {
       manager.toggleFullscreen('dev-app');
       manager.toggleFullscreen('dev-app');
       const sidepanel = manager.switchMode('dev-app', 'sidepanel');
+      // switchMode 会通过 setImmediate 延后销毁旧独立窗，固定冲刷该 tick 避免依赖运行目录的调度差异。
+      await new Promise<void>((resolve) => setImmediate(resolve));
       return { workspace, standalone, sidepanel, windows };
     },
     ({ manager }) => {
