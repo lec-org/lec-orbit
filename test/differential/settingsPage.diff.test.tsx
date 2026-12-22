@@ -74,12 +74,63 @@ function flush() {
   return new Promise<void>((resolve) => setImmediate(resolve));
 }
 
-async function flushUi(rounds = 5) {
-  for (let index = 0; index < rounds; index += 1) {
+const UI_SETTLE_MAX_ROUNDS = 40;
+const UI_SETTLE_STABLE_ROUNDS = 2;
+
+async function flushAct() {
+  await act(async () => {
+    await flush();
+  });
+}
+
+function waitOnePaint(): Promise<void> {
+  return new Promise<void>((resolve) => {
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(fallback);
+      setTimeout(resolve, 0);
+    };
+    const fallback = setTimeout(finish, 100);
+    requestAnimationFrame(finish);
+  });
+}
+
+/**
+ * @lec-space/ui 弹窗会通过异步 effect 切换 DOM（包含 inert 属性），
+ * 其模态 inert 由 requestAnimationFrame + setTimeout(afterPaint) 延后写入。
+ * 固定轮数的 setImmediate 可能卡在 inert 更新前，导致新旧实现采到不同的瞬态 DOM；
+ * 这里持续刷新直到 DOM 稳定，并额外等待一轮真实绘制帧后再确认无变化。
+ */
+async function waitForUiSettled() {
+  let lastHtml = '';
+  let stableRounds = 0;
+  for (let round = 0; round < UI_SETTLE_MAX_ROUNDS; round += 1) {
+    await flushAct();
+    const currentHtml = world.dom.document.body.innerHTML;
+    if (currentHtml !== lastHtml) {
+      lastHtml = currentHtml;
+      stableRounds = 0;
+      continue;
+    }
+    stableRounds += 1;
+    if (stableRounds < UI_SETTLE_STABLE_ROUNDS) continue;
     await act(async () => {
+      await waitOnePaint();
       await flush();
     });
+    if (world.dom.document.body.innerHTML === currentHtml) return;
+    lastHtml = '';
+    stableRounds = 0;
   }
+}
+
+async function flushUi(rounds = 5) {
+  for (let index = 0; index < rounds; index += 1) {
+    await flushAct();
+  }
+  await waitForUiSettled();
 }
 
 function normalizeHtml(html: string): string {
