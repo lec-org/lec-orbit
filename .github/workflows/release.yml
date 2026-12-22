@@ -151,6 +151,7 @@ jobs:
           bun install --frozen-lockfile || bun install
           bun run typecheck
           bun run test
+          bun run test:capsule
           createdb -h 127.0.0.1 -p "$POSTGRES_TEST_PORT" -U orbit_test orbit_coverage_test
           ORBIT_TEST_POSTGRES_DSN="postgresql://orbit_test:orbit_test@127.0.0.1:$POSTGRES_TEST_PORT/orbit_coverage_test" \
             DUTY_TEST_DB_URL="postgresql://orbit_test:orbit_test@127.0.0.1:$POSTGRES_TEST_PORT/orbit_coverage_test" \

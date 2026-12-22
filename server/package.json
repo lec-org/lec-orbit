@@ -17,6 +17,7 @@
     "start:node": "node dist/main.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "bun test specs/",
+    "test:capsule": "node --test scripts/capsule/release.test.mjs",
     "migration:run": "bun run src/database/run-migrations.ts",
     "migrate:mongo:dry-run": "bun run src/database/migration-tool/migrate-mongo-to-pg.ts --dry-run",
     "migrate:mongo": "bun run src/database/migration-tool/migrate-mongo-to-pg.ts",

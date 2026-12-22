@@ -84,6 +84,7 @@ jobs:
           export DUTY_TEST_DB_URL="postgresql://orbit_test:orbit_test@127.0.0.1:$POSTGRES_TEST_PORT/orbit_duty_test"
           bun run typecheck
           bun run test
+          bun run test:capsule
           ORBIT_TEST_POSTGRES_DSN="postgresql://orbit_test:orbit_test@127.0.0.1:$POSTGRES_TEST_PORT/orbit_coverage_test" \
             DUTY_TEST_DB_URL="postgresql://orbit_test:orbit_test@127.0.0.1:$POSTGRES_TEST_PORT/orbit_coverage_test" \
             bun run coverage:check
