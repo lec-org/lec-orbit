@@ -1,6 +1,7 @@
 /**
  * Orbit FaaS 内网通信与上下文能力桥接控制器：
- * - /internal/v1/functions/bundle/:appId/:versionId（InternalTokenGuard）：供 edge-runtime 主路由按需拉取函数包；
+ * - /internal/v1/functions/runtime/verify：供 edge-runtime 主路由校验每次调用签发的短期上下文令牌；
+ * - /internal/v1/functions/bundle/:appId/:versionId：凭同一短期上下文令牌拉取绑定应用/版本的函数包；
  * - /internal/v1/fn-bridge/*（15s 单次上下文 JWT 鉴权）：供隔离 User Worker 回连使用 5 大平台能力。
  */
 import {
@@ -14,10 +15,8 @@ import {
   Param,
   Post,
   Put,
-  UseGuards,
 } from '@nestjs/common';
 import { z } from 'zod';
-import { InternalTokenGuard } from '../../common/guards/internal-token.guard.js';
 import { InternalSettleWagerSchema } from '../economy/economy.types.js';
 import { FunctionsService } from './functions.service.js';
 
@@ -42,13 +41,26 @@ const RealtimeRoomSchema = z.object({
 });
 
 @Controller('internal/v1/functions')
-@UseGuards(InternalTokenGuard)
 export class FunctionsInternalBundleController {
   constructor(private readonly service: FunctionsService) {}
 
+  @Post('runtime/verify')
+  @HttpCode(HttpStatus.OK)
+  verifyRuntimeToken(@Headers('x-orbit-fn-context-token') token: string | undefined) {
+    return this.service.verifyRuntimeInvocationToken(token ?? '');
+  }
+
   @Get('bundle/:appId/:versionId')
-  getBundle(@Param('appId') appId: string, @Param('versionId') versionId: string) {
-    return this.service.getInternalBundle(appId.trim(), UuidSchema.parse(versionId.trim()));
+  getBundle(
+    @Headers('x-orbit-fn-context-token') token: string | undefined,
+    @Param('appId') appId: string,
+    @Param('versionId') versionId: string,
+  ) {
+    return this.service.getRuntimeBundle(
+      token ?? '',
+      appId.trim(),
+      UuidSchema.parse(versionId.trim()),
+    );
   }
 }
 

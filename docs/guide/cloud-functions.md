@@ -62,7 +62,9 @@ my-werewolf-app/
 - 云函数目录最多 **32 个文件**，单文件 ≤ **2 MB**，总原始体积 ≤ **5 MB**，仅允许 `.ts` / `.js` / `.mjs` / `.json` / `.wasm`。
 - 单次调用内存上限 **64 MB**，默认超时 **5 秒**（普通接口最高 `10000ms`；开启 `allowStreaming: true` 最高 `60000ms`）。
 - 频次限流：单应用 **60 次/分钟**，单人单应用 **20 次/分钟**。
+- 并发隔离：默认并发配额为普通请求全局 16 / 单应用 4，流式请求全局 8 / 单应用 2（超出时返回 429），并与双副本、每副本 16 个执行位的运行时容量匹配，避免单个应用的长流式请求占满所有并发位。
 - **上传即安全扫描 + 队长源码审核**：禁止 `Deno.Command`、`Deno.env`、`process.env`、`eval`、`new Function` 与文件系统读写，且运行容器配有 Kubernetes `NetworkPolicy` 内核级出网隔离，严禁访问集群内网数据库与元数据地址。
+- 运行时 Pod 不注入长效内部令牌：服务端为每次调用签发绑定 `appId / versionId / fnName` 的 20s/70s 短期上下文令牌，运行时凭该令牌向服务端校验调用并拉取函数包；可用 `server/k8s/verify-network-policy.sh` 在集群内实测放行与拦截规则。
 :::
 
 ---
@@ -70,7 +72,7 @@ my-werewolf-app/
 ## 三、编写云函数：标准签名与 `ctx` 平台底座
 
 每个云函数导出一个默认异步函数 `export default async function (ctx, body)`：
-- `ctx`：Orbit 网关为本次调用注入的受控平台上下文（15 秒短期令牌绑定当前 `appId`，**天然防跨应用越权**）；
+- `ctx`：Orbit 网关为本次调用注入的受控平台上下文（20 秒/流式 70 秒短期令牌绑定当前 `appId / versionId / fnName`，**天然防跨应用越权**）；
 - `body`：客户端通过 `window.orbitSDK.cloud.call(fnName, payload)` 传入的 JSON 对象。
 
 ### 1. 身份信息 `ctx.user`
@@ -159,7 +161,8 @@ export default async function (ctx, body) {
   const apiKey = await ctx.secrets.get('DEEPSEEK_API_KEY');
   if (!apiKey) return { error: '请先在应用密钥中配置 DEEPSEEK_API_KEY' };
 
-  // 仅允许请求 manifest.permissions.networkDomains 中声明的公网 HTTPS 域名
+  // 仅允许请求 manifest.permissions.networkDomains 中声明的公网 HTTPS 域名；
+  // 直接调用全局 fetch / WebSocket 会被运行时拦截
   const resp = await ctx.fetch('https://api.deepseek.com/chat/completions', {
     method: 'POST',
     headers: {

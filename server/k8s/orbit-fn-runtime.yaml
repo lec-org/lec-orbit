@@ -2,6 +2,9 @@
 # 说明：
 # - 主路由 ConfigMap（orbit-fn-main）由部署脚本直接从 server/edge-runtime/main/{index.ts,_orbit_ctx.ts} 生成；
 # - 无需 ReadWriteMany PVC：Pod 挂载独立 emptyDir（/tmp/orbit-fn），按需向 lec-orbit-server 拉取并校验过审函数包；
+# - 不再向运行时注入长效 ORBIT_INTERNAL_TOKEN：主路由凭每次调用短期上下文令牌向服务端校验身份并拉取函数包；
+# - 2 副本 + max-parallelism 16/副本，配合服务端普通/流式双并发池（全局与单应用上限）避免单应用打满并发位；
+# - 内存上限按 16 个 64Mi Isolate 并发 + 运行时开销预留（1.5Gi），避免单个大函数触发 OOM 株连全副本；
 # - 配合 NetworkPolicy/orbit-fn-runtime-isolation，从内核层封死对 PostgreSQL、Redis、Nakama、内网宿主机与元数据地址的任何直连。
 apiVersion: apps/v1
 kind: Deployment
@@ -11,7 +14,13 @@ metadata:
   labels:
     app: orbit-fn-runtime
 spec:
-  replicas: 1
+  replicas: 2
+  revisionHistoryLimit: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
   selector:
     matchLabels:
       app: orbit-fn-runtime
@@ -20,6 +29,8 @@ spec:
       labels:
         app: orbit-fn-runtime
     spec:
+      # 允许最长 60s 的流式请求在滚动更新期间自然收尾。
+      terminationGracePeriodSeconds: 70
       automountServiceAccountToken: false
       containers:
         - name: edge-runtime
@@ -47,18 +58,13 @@ spec:
           env:
             - name: ORBIT_INTERNAL_URL
               value: http://lec-orbit-server.lec-orbit-production.svc.cluster.local:8080
-            - name: ORBIT_INTERNAL_TOKEN
-              valueFrom:
-                secretKeyRef:
-                  name: app-env
-                  key: ORBIT_INTERNAL_TOKEN
           resources:
             requests:
               cpu: 100m
-              memory: 128Mi
+              memory: 256Mi
             limits:
               cpu: '1'
-              memory: 512Mi
+              memory: 1536Mi
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:
@@ -88,7 +94,7 @@ spec:
             name: orbit-fn-main
         - name: fn-cache
           emptyDir:
-            sizeLimit: 256Mi
+            sizeLimit: 512Mi
 ---
 apiVersion: v1
 kind: Service
