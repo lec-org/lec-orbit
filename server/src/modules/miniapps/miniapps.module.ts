@@ -1,7 +1,9 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { FunctionsModule } from '../functions/functions.module.js';
+import { NotificationsCoreModule } from '../notifications/notifications-core.module.js';
 import { OrbitMemberEntity } from '../roster/entities/orbit-member.entity.js';
+import { RosterCoreModule } from '../roster/roster-core.module.js';
 import { MiniAppEntity } from './entities/mini-app.entity.js';
 import { MiniAppVersionEntity } from './entities/mini-app-version.entity.js';
 import { MiniAppKvEntity } from './entities/mini-app-kv.entity.js';
@@ -24,6 +26,8 @@ import { MiniAppsController } from './miniapps.controller.js';
       OrbitMemberEntity,
     ]),
     FunctionsModule,
+    NotificationsCoreModule,
+    RosterCoreModule,
   ],
   controllers: [MiniAppsController],
   providers: [MiniAppsService, MiniAppsEngagementService],

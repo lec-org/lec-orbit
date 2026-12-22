@@ -24,3 +24,8 @@ Orbit 是 LEC（乐程）软件工作室的统一桌面工作台与 LecSSO 原�
   2. **强类型查询优先**：常规 CRUD、条件更新、统计与联表优先使用 `repo.find*` / `repo.findOneBy` / `repo.count` / `repo.existsBy` / `repo.upsert` / `repo.softDelete` 与 `repo.createQueryBuilder(alias)`，确保表名、字段名、枚举值在编译期受 TypeScript 与 Entity 元数据静态校验。
   3. **事务管理**：多步原子写入通过注入 `DataSource` 并调用 `this.dataSource.transaction(async (manager) => { ... })`（自动提交/回滚），事务内所有数据库操作必须通过回调传入的事务作用域 `manager` 执行，不可混用外部全局 Repository。
   4. **生产迁移与原始 SQL 边界**：生产环境严禁开启 `synchronize: true`，表结构变更统一走幂等 Migration；仅限 PostgreSQL 专有高并发/高级语法（如 `CTE + FOR UPDATE SKIP LOCKED`、`pg_try_advisory_xact_lock`、`LEFT JOIN LATERAL`、带条件状态保留的 `ON CONFLICT DO UPDATE`）允许使用 `.query()`，且必须受 `server/specs/schema-sql-integrity.spec.ts` 实体物理列名门禁与严格行为单测覆盖。
+
+## 进程与状态边界
+
+- 服务端默认 `ORBIT_SERVER_ROLE=all` 兼容单进程；拆分部署时可分别启动 `core`（认证/打卡/胶囊/通知等）与 `workshop`（工坊/云函数/经济 HTTP/Nakama）。两进程共享无 HTTP 控制器的平台与领域内核（Auth/Storage/Realtime/EconomyCore/RosterCore/NotificationsCore），跨进程实时推送依赖共享 `REDIS_URL`，新需求不得把 Workshop 模块重新引回 Core 进程。
+- 前端状态按 `session`（会话/导航/UI/文档桌面）、`punch`、`hub` 三个独立 Zustand 域 Store 管理；`useOrbitStore` 只保留兼容聚合外观，新代码优先使用 `useSessionStore` / `usePunchStore` / `useHubStore`。

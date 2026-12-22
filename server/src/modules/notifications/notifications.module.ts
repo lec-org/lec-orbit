@@ -1,17 +1,10 @@
-import { Global, Module } from '@nestjs/common';
-import { TypeOrmModule } from '@nestjs/typeorm';
-import { NotificationEntity } from './entities/notification.entity.js';
-import { NotificationReadEntity } from './entities/notification-read.entity.js';
-import { DocBridgeService } from './docbridge.service.js';
-import { NotificationsService } from './notifications.service.js';
+import { Module } from '@nestjs/common';
+import { NotificationsCoreModule } from './notifications-core.module.js';
 import { NotificationsController } from './notifications.controller.js';
 import { InternalEventsController } from './internal-events.controller.js';
 
-@Global()
 @Module({
-  imports: [TypeOrmModule.forFeature([NotificationEntity, NotificationReadEntity])],
+  imports: [NotificationsCoreModule],
   controllers: [NotificationsController, InternalEventsController],
-  providers: [DocBridgeService, NotificationsService],
-  exports: [NotificationsService, DocBridgeService],
 })
 export class NotificationsModule {}

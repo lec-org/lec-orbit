@@ -8,14 +8,23 @@ import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { NodeAdapter, type NestNodeApplication } from '@nestjs/platform-node';
 import { AppModule } from './app.module.js';
+import { CoreAppModule } from './core-app.module.js';
+import { WorkshopAppModule } from './workshop-app.module.js';
 import { APP_CONFIG, type AppConfig } from './config/env.config.js';
+import { resolveServerRole } from './config/server-role.js';
 import { OrbitHttpExceptionFilter } from './common/filters/http-exception.filter.js';
 import { RealtimeHub } from './modules/realtime/realtime.hub.js';
 import { registerLedgerEntryBodyParser } from './modules/punch/punch-ledger-body.js';
 
 async function bootstrap(): Promise<void> {
   const logger = new Logger('Bootstrap');
-  const app = await NestFactory.create<NestNodeApplication>(AppModule, new NodeAdapter(), {
+  const role = resolveServerRole();
+  const rootModule = role === 'core'
+    ? CoreAppModule
+    : role === 'workshop'
+      ? WorkshopAppModule
+      : AppModule;
+  const app = await NestFactory.create<NestNodeApplication>(rootModule, new NodeAdapter(), {
     rawBody: true,
   });
 
@@ -49,7 +58,7 @@ async function bootstrap(): Promise<void> {
   hub.attachToHttpServer(httpServer);
 
   logger.log(
-    `lec-orbit-server (NestJS 12 / @nestjs/platform-node) 已监听 :${cfg.port} | runtime=${typeof Bun !== 'undefined' ? `bun-${Bun.version}` : `node-${process.version}`}`,
+    `lec-orbit-server (NestJS 12 / @nestjs/platform-node) 已监听 :${cfg.port} | role=${role} | runtime=${typeof Bun !== 'undefined' ? `bun-${Bun.version}` : `node-${process.version}`}`,
   );
 }
 

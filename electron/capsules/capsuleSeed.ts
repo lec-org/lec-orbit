@@ -2,11 +2,11 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
 import { validateArchivePath } from '../archive/secureZipExtractor';
+import { isCapsuleChannel } from '../../src/shared/capsule';
 import {
   CAPSULE_BRIDGE_PROTOCOL_VERSION,
   CAPSULE_DOC_API_CONTRACT,
-  isCapsuleChannel,
-} from '../../src/shared/capsule';
+} from '../../src/shared/capsuleContract';
 import type { CapsuleChannelConfig, CapsuleScope, TrustedKeyRing } from './capsuleTypes';
 import { verifyCapsulePolicy, verifyDistEntry, verifySignedSeed } from './capsuleVerifier';
 
