@@ -10,13 +10,14 @@ import {
 import type { CapsuleChannelConfig, CapsuleScope, TrustedKeyRing } from './capsuleTypes';
 import { verifyCapsulePolicy, verifyDistEntry, verifySignedSeed } from './capsuleVerifier';
 
-export const lecDocChannelConfig = {
-  channel: 'lec-doc' as const, distDirName: 'lec-doc-dist' as const,
-  seedFileName: 'lec-doc-seed.json' as const,
-  entryMarker: '<!--window-config-->' as const,
-  bridgeProtocols: [CAPSULE_BRIDGE_PROTOCOL_VERSION] as const,
-  apiContracts: [CAPSULE_DOC_API_CONTRACT] as const,
-} satisfies CapsuleChannelConfig;
+export const lecDocChannelConfig: CapsuleChannelConfig = {
+  channel: 'lec-doc',
+  distDirName: 'lec-doc-dist',
+  seedFileName: 'lec-doc-seed.json',
+  entryMarker: '<!--window-config-->',
+  bridgeProtocols: [CAPSULE_BRIDGE_PROTOCOL_VERSION],
+  apiContracts: [CAPSULE_DOC_API_CONTRACT],
+};
 
 /** 目录和元数据共享资源根，禁止路径穿越、设备名及大小写别名。 */
 export function validateChannelConfig(config: CapsuleChannelConfig) {
@@ -43,6 +44,18 @@ export interface SeedTrust {
   keys: TrustedKeyRing;
 }
 
+type VerifiedSeed = ReturnType<typeof verifySignedSeed>;
+type DistEntryReader = Awaited<ReturnType<typeof verifyDistEntry>>;
+export type LoadedCapsuleSeed =
+  | { kind: 'development'; rootDir: string }
+  | {
+      kind: 'signed';
+      rootDir: string;
+      reader: DistEntryReader;
+      verified: VerifiedSeed['verified'];
+      manifest: VerifiedSeed['manifest'];
+    };
+
 async function metadata(resources: string, { scope, config }: SeedTrust) {
   validateChannelConfig(config);
   if (scope.channel !== config.channel) throw new Error('胶囊种子渠道不匹配');
@@ -64,14 +77,19 @@ export async function seedPolicy(resources: string, trust: SeedTrust) {
 }
 
 /** 资源根由主进程指定。打包态只传入 process.resourcesPath，绝不读取环境覆写。 */
-export async function loadCapsuleSeed(resources: string, packaged: boolean, trust: SeedTrust, full = false) {
+export async function loadCapsuleSeed(
+  resources: string,
+  packaged: boolean,
+  trust: SeedTrust,
+  full = false,
+): Promise<LoadedCapsuleSeed> {
   const seed = await metadata(resources, trust);
   const rootDir = path.join(resources, trust.config.distDirName);
   if (seed?.kind === 'development') {
     if (packaged) throw new Error('正式版禁止使用开发种子');
     if (!development.safeParse(seed).success || seed.channel !== trust.scope.channel) throw new Error('开发种子格式无效');
     if (!(await promises.lstat(rootDir)).isDirectory()) throw new Error('胶囊种子目录无效');
-    return { kind: 'development' as const, rootDir };
+    return { kind: 'development', rootDir };
   }
   const { verified, manifest } = verifySignedSeed(seed, trust.keys, trust.scope);
   if (!(await promises.lstat(rootDir)).isDirectory()) throw new Error('胶囊种子目录无效');
@@ -94,7 +112,7 @@ export async function loadCapsuleSeed(resources: string, packaged: boolean, trus
     await walk('');
     if (expected.size) throw new Error('种子目录缺少清单资源');
   }
-  return { kind: 'signed' as const, rootDir, reader, verified, manifest };
+  return { kind: 'signed', rootDir, reader, verified, manifest };
 }
 
 /** 文件缺失、链接替换和内容不符可以归因，权限、磁盘和临时占用错误不能隔离制品。 */
