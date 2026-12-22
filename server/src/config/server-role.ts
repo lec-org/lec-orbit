@@ -1,5 +1,8 @@
-export const SERVER_ROLES = ['all', 'core', 'workshop'] as const;
-export type ServerRole = (typeof SERVER_ROLES)[number];
+import { z } from 'zod';
+
+export const ServerRoleSchema = z.enum(['all', 'core', 'workshop']);
+export const SERVER_ROLES = ServerRoleSchema.options;
+export type ServerRole = z.infer<typeof ServerRoleSchema>;
 
 /**
  * 解析当前进程角色：
@@ -9,8 +12,9 @@ export type ServerRole = (typeof SERVER_ROLES)[number];
  */
 export function resolveServerRole(raw: string | undefined = process.env.ORBIT_SERVER_ROLE): ServerRole {
   const normalized = (raw ?? '').trim().toLowerCase() || 'all';
-  if (!(SERVER_ROLES as readonly string[]).includes(normalized)) {
+  const parsed = ServerRoleSchema.safeParse(normalized);
+  if (!parsed.success) {
     throw new Error(`ORBIT_SERVER_ROLE 仅支持 ${SERVER_ROLES.join(' / ')}，当前值：${raw}`);
   }
-  return normalized as ServerRole;
+  return parsed.data;
 }

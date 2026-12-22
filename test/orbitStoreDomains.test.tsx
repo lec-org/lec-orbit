@@ -12,9 +12,9 @@ afterEach(async () => {
 test('useOrbitStore 由独立会话/Punch/Hub 三个 Zustand 域 Store 聚合，跨域更新互不触发重渲染', async () => {
   const dom = new Window({ url: 'http://localhost/' });
   Object.defineProperty(globalThis, 'window', { configurable: true, writable: true, value: dom });
-  for (const key of Object.getOwnPropertyNames(dom)) {
+  for (const [key, value] of Object.entries(dom)) {
     if (/^HTML|^SVG/.test(key) || ['Event', 'Node', 'Element', 'MutationObserver'].includes(key)) {
-      Object.defineProperty(globalThis, key, { configurable: true, value: (dom as any)[key] });
+      Object.defineProperty(globalThis, key, { configurable: true, value });
     }
   }
   Object.assign(globalThis, {

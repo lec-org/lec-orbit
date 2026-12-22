@@ -2,6 +2,7 @@ import 'reflect-metadata';
 import { describe, expect, it } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
+import { z } from 'zod';
 import { MODULE_METADATA } from '@nestjs/common/constants';
 import { AppModule } from '../src/app.module.js';
 import { CoreAppModule } from '../src/core-app.module.js';
@@ -14,11 +15,16 @@ import { PunchModule } from '../src/modules/punch/punch.module.js';
 import { CapsulesModule } from '../src/modules/capsules/capsules.module.js';
 import { WorkshopAppModule } from '../src/workshop-app.module.js';
 
+const ImportedModuleSchema = z.union([
+  z.custom<{ name: string }>((value) =>
+    typeof value === 'function' && z.string().safeParse(Reflect.get(value, 'name')).success),
+  z.object({ name: z.string() }).passthrough(),
+]);
+const ImportedModulesSchema = z.array(ImportedModuleSchema).catch([]);
+
 function importedModules(moduleClass: new (...args: never[]) => unknown): string[] {
-  const imports = (Reflect.getMetadata(MODULE_METADATA.IMPORTS, moduleClass) ?? []) as Array<{
-    name?: string;
-  }>;
-  return imports.map((item) => item?.name ?? '').filter(Boolean);
+  const imports = ImportedModulesSchema.parse(Reflect.getMetadata(MODULE_METADATA.IMPORTS, moduleClass) ?? []);
+  return imports.map((item) => item.name);
 }
 
 const ROOT = path.resolve(import.meta.dir, '..');

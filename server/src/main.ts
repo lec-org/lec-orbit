@@ -3,8 +3,9 @@
  * 同时兼容 Bun 1.3+ 与 Node.js 22+ 运行时。
  */
 import 'reflect-metadata';
-import type { Server as HttpServer } from 'node:http';
+import type { Server } from 'node:http';
 import { Logger } from '@nestjs/common';
+import { z } from 'zod';
 import { NestFactory } from '@nestjs/core';
 import { NodeAdapter, type NestNodeApplication } from '@nestjs/platform-node';
 import { AppModule } from './app.module.js';
@@ -15,6 +16,11 @@ import { resolveServerRole } from './config/server-role.js';
 import { OrbitHttpExceptionFilter } from './common/filters/http-exception.filter.js';
 import { RealtimeHub } from './modules/realtime/realtime.hub.js';
 import { registerLedgerEntryBodyParser } from './modules/punch/punch-ledger-body.js';
+
+const NodeHttpServerSchema = z.custom<Server>((value) => {
+  const record = z.record(z.string(), z.unknown()).safeParse(value);
+  return record.success && typeof record.data.on === 'function';
+}, { message: 'Nest 未返回有效的 Node HTTP Server' });
 
 async function bootstrap(): Promise<void> {
   const logger = new Logger('Bootstrap');
@@ -54,7 +60,7 @@ async function bootstrap(): Promise<void> {
   const hub = app.get(RealtimeHub);
 
   await app.listen(cfg.port, '0.0.0.0');
-  const httpServer = app.getHttpServer() as HttpServer;
+  const httpServer = NodeHttpServerSchema.parse(app.getHttpServer());
   hub.attachToHttpServer(httpServer);
 
   logger.log(
