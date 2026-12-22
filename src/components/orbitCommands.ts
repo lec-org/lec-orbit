@@ -2,7 +2,7 @@ import { canAccessAdminWorkspace } from '@shared/permissions';
 import { OrbitNavKey } from '../shared/business-enums';
 import type { AuthState, DocRecentItem, ThemePreference } from '@shared/ipc';
 import { getOrbitClient } from '@/services/orbitClient';
-import { useOrbitStore, type OrbitNavTab } from '@/stores/useOrbitStore';
+import { useSessionStore, type OrbitNavTab } from '@/stores/useOrbitStore';
 
 interface OrbitCommand {
   /** 稳定的命令标识与供搜索、读屏展示的名称。 */
@@ -27,7 +27,7 @@ const themes: readonly [ThemePreference, string][] = [
 /** 同一次渲染使用当前身份筛选导航和访问记录；执行时沿用工作台已有的 IPC 与配置入口。 */
 export function getOrbitCommands(auth: AuthState, recents: DocRecentItem[], collapsed: boolean, toggleSidebar: () => void):
     { label: string; items: OrbitCommand[] }[] {
-  const state = useOrbitStore.getState();
+  const state = useSessionStore.getState();
   return [
     { label: '页面导航', items: pages
       .filter(([, , access]) => access === 'public' || (auth.authenticated && (access === 'member' || canAccessAdminWorkspace(auth))))

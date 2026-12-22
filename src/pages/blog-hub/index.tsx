@@ -21,7 +21,7 @@ import { hasOrbitPermission, OrbitPermission } from '@shared/permissions';
 import { blogApi, hasBlogDevCaptain, hasBlogDevIdentity, type MemberBlogItem } from '@/services/blogApi';
 import { getOrbitClient, isDesktopRuntime } from '@/services/orbitClient';
 import { notifyToast } from '@/services/orbitToast';
-import { useOrbitStore } from '@/stores/useOrbitStore';
+import { useSessionStore } from '@/stores/useOrbitStore';
 import { BlogPostList } from './BlogPostList';
 import { HiddenBlogsDialog } from './HiddenBlogsDialog';
 import { MyBlogDialog } from './MyBlogDialog';
@@ -120,29 +120,29 @@ function viewError(error: unknown): void {
 }
 
 export function BlogHubPage(): JSX.Element {
-  const epoch = useOrbitStore(state => state.authEpoch);
+  const epoch = useSessionStore(state => state.authEpoch);
   // 身份变化时一并关闭上个账号的表单和待确认操作。
   return <BlogWorkspace key={epoch} />;
 }
 
 function BlogWorkspace(): JSX.Element {
-  const auth = useOrbitStore((state) => state.auth);
-  const memberBlogs = useOrbitStore((state) => state.memberBlogs);
-  const myBlog = useOrbitStore((state) => state.myBlog);
-  const blogPublicConfig = useOrbitStore((state) => state.blogPublicConfig);
-  const blogState = useOrbitStore((state) => state.blogState);
-  const blogsLoading = useOrbitStore((state) => state.blogsLoading);
-  const blogsError = useOrbitStore((state) => state.blogsError);
-  const selectedBlogUserId = useOrbitStore((state) => state.selectedBlogUserId);
-  const pendingBlogUrl = useOrbitStore((state) => state.pendingBlogUrl);
-  const refreshMemberBlogs = useOrbitStore((state) => state.refreshMemberBlogs);
-  const refreshBlogPublicConfig = useOrbitStore((state) => state.refreshBlogPublicConfig);
-  const setBlogState = useOrbitStore((state) => state.setBlogState);
-  const setMyBlog = useOrbitStore((state) => state.setMyBlog);
-  const openBlogTarget = useOrbitStore((state) => state.openBlogTarget);
-  const consumeBlogUrl = useOrbitStore((state) => state.consumeBlogUrl);
-  const clearBlogTarget = useOrbitStore((state) => state.clearBlogTarget);
-  const setLoginModalOpen = useOrbitStore((state) => state.setLoginModalOpen);
+  const auth = useSessionStore((state) => state.auth);
+  const memberBlogs = useSessionStore((state) => state.memberBlogs);
+  const myBlog = useSessionStore((state) => state.myBlog);
+  const blogPublicConfig = useSessionStore((state) => state.blogPublicConfig);
+  const blogState = useSessionStore((state) => state.blogState);
+  const blogsLoading = useSessionStore((state) => state.blogsLoading);
+  const blogsError = useSessionStore((state) => state.blogsError);
+  const selectedBlogUserId = useSessionStore((state) => state.selectedBlogUserId);
+  const pendingBlogUrl = useSessionStore((state) => state.pendingBlogUrl);
+  const refreshMemberBlogs = useSessionStore((state) => state.refreshMemberBlogs);
+  const refreshBlogPublicConfig = useSessionStore((state) => state.refreshBlogPublicConfig);
+  const setBlogState = useSessionStore((state) => state.setBlogState);
+  const setMyBlog = useSessionStore((state) => state.setMyBlog);
+  const openBlogTarget = useSessionStore((state) => state.openBlogTarget);
+  const consumeBlogUrl = useSessionStore((state) => state.consumeBlogUrl);
+  const clearBlogTarget = useSessionStore((state) => state.clearBlogTarget);
+  const setLoginModalOpen = useSessionStore((state) => state.setLoginModalOpen);
 
   const [mode, setMode] = useState<'browse' | 'recent'>('browse');
   const [query, setQuery] = useState('');
@@ -211,7 +211,7 @@ function BlogWorkspace(): JSX.Element {
     if (canEmbed) {
       void orbit.blog.navigate(target).catch(viewError);
     } else if (!desktop) {
-      setBlogState({ ...useOrbitStore.getState().blogState, url: target });
+      setBlogState({ ...useSessionStore.getState().blogState, url: target });
     }
   }, [canAccess, canEmbed, consumeBlogUrl, desktop, mode, orbit, pendingBlogUrl, setBlogState]);
 
@@ -236,13 +236,13 @@ function BlogWorkspace(): JSX.Element {
 
   async function copyUrl(): Promise<void> {
     if (!current) return;
-    const startEpoch = useOrbitStore.getState().authEpoch;
+    const startEpoch = useSessionStore.getState().authEpoch;
     try {
       await orbit.system.copyText(current.href);
-      if (useOrbitStore.getState().authEpoch !== startEpoch) return;
+      if (useSessionStore.getState().authEpoch !== startEpoch) return;
       notifyToast({ tone: 'success', title: '已复制博客链接' });
     } catch (error) {
-      if (useOrbitStore.getState().authEpoch === startEpoch) viewError(error);
+      if (useSessionStore.getState().authEpoch === startEpoch) viewError(error);
     }
   }
 
@@ -254,14 +254,14 @@ function BlogWorkspace(): JSX.Element {
 
   async function hideBlog(): Promise<void> {
     if (!canHide || !hideTarget) return;
-    const startEpoch = useOrbitStore.getState().authEpoch;
+    const startEpoch = useSessionStore.getState().authEpoch;
     try {
       await blogApi.adminHideBlog(hideTarget.userId);
     } catch (error) {
-      if (useOrbitStore.getState().authEpoch !== startEpoch) return;
+      if (useSessionStore.getState().authEpoch !== startEpoch) return;
       throw error;
     }
-    if (useOrbitStore.getState().authEpoch !== startEpoch) return;
+    if (useSessionStore.getState().authEpoch !== startEpoch) return;
     clearBlogTarget(hideTarget.userId);
     if (myBlog?.userId === hideTarget.userId) setMyBlog({ ...myBlog, status: BlogVisibility.HIDDEN }, startEpoch);
     notifyToast({ tone: 'success', title: '博客已下架' });

@@ -28,4 +28,4 @@ Orbit 是 LEC（乐程）软件工作室的统一桌面工作台与 LecSSO 原�
 ## 进程与状态边界
 
 - 服务端默认 `ORBIT_SERVER_ROLE=all` 兼容单进程；拆分部署时可分别启动 `core`（认证/打卡/胶囊/通知等）与 `workshop`（工坊/云函数/经济 HTTP/Nakama）。两进程共享无 HTTP 控制器的平台与领域内核（Auth/Storage/Realtime/EconomyCore/RosterCore/NotificationsCore），跨进程实时推送依赖共享 `REDIS_URL`，新需求不得把 Workshop 模块重新引回 Core 进程。
-- 前端状态按 `session`（会话/导航/UI/文档桌面）、`punch`、`hub` 三个独立 Zustand 域 Store 管理；`useOrbitStore` 只保留兼容聚合外观，新代码优先使用 `useSessionStore` / `usePunchStore` / `useHubStore`。
+- 前端状态按 `session`（会话/导航/UI/文档桌面）、`punch`、`hub` 三个独立 Zustand 域 Store 管理；业务代码禁止使用兼容聚合 `useOrbitStore`（`structuralSplitGuards` 已检查），统一使用 `useSessionStore` / `usePunchStore` / `useHubStore` 及其静态 `getState/setState/subscribe`；`useOrbitStore` 仅留给旧测试与差分快照。

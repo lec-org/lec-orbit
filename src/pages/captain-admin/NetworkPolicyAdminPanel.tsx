@@ -14,7 +14,7 @@ import { z } from 'zod';
 import type { NetworkPolicyAdminConfig } from '@shared/punch';
 import { WifiFingerprintCard } from '@/pages/settings/WifiFingerprintCard';
 import { punchApi } from '@/services/punchApi';
-import { useOrbitStore } from '@/stores/useOrbitStore';
+import { useSessionStore } from '@/stores/useOrbitStore';
 import { AttendanceNetworkAllowlistPanel } from './AttendanceNetworkAllowlistPanel';
 import { AdminConfirm, AdminQueryState, useAdminAction, useAdminQuery } from './adminPanelShared';
 import styles from './CaptainAdmin.module.css';
@@ -59,7 +59,7 @@ function NetworkPolicyForm({ initial }: { initial: NetworkPolicyAdminConfig }) {
   const [trustProxy, setTrustProxy] = useState(initial.trustProxy);
   const [hops, setHops] = useState(String(initial.trustedProxyHops));
   const [confirmClear, setConfirmClear] = useState(false);
-  const refreshNetworkStatus = useOrbitStore((state) => state.refreshNetworkStatus);
+  const refreshNetworkStatus = useSessionStore((state) => state.refreshNetworkStatus);
   const action = useAdminAction();
   const allowedPublicIps = [...new Set(ips.split(/[\s,，]+/).filter(Boolean))];
   const allowedCidrs = [...new Set(cidrs.split(/[\s,，]+/).filter(Boolean))];
@@ -123,7 +123,7 @@ function NetworkPolicyForm({ initial }: { initial: NetworkPolicyAdminConfig }) {
 function NetworkDiagnostics() {
   const debug = useAdminQuery(punchApi.fetchAdminNetworkDebug, '加载网络诊断失败', true, { permission: OrbitPermission.PunchNetworkManage, cacheKey: ['network/debug'] });
   const action = useAdminAction();
-  const refreshNetworkStatus = useOrbitStore((state) => state.refreshNetworkStatus);
+  const refreshNetworkStatus = useSessionStore((state) => state.refreshNetworkStatus);
   const current = debug.data;
   const alreadyAllowed = current?.policy.allowedPublicIps.includes(current.clientIp);
   const validIp = ipSchema.safeParse(current?.clientIp).success;

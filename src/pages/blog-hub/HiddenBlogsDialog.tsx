@@ -9,7 +9,7 @@ import { Skeleton } from '@lec-space/ui/skeleton';
 import { BookOpen, RotateCcw } from '@lec-space/icons';
 import { blogApi, type MemberBlogItem } from '@/services/blogApi';
 import { notifyToast } from '@/services/orbitToast';
-import { useOrbitStore } from '@/stores/useOrbitStore';
+import { useSessionStore } from '@/stores/useOrbitStore';
 import { OrbitAlertDialog } from '@/components/ui/OrbitAlertDialog';
 import styles from './BlogHub.module.css';
 
@@ -22,9 +22,9 @@ export function HiddenBlogsDialog({ open, onOpenChange }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }): JSX.Element {
-  const myBlog = useOrbitStore((state) => state.myBlog);
-  const setMyBlog = useOrbitStore((state) => state.setMyBlog);
-  const refreshMemberBlogs = useOrbitStore((state) => state.refreshMemberBlogs);
+  const myBlog = useSessionStore((state) => state.myBlog);
+  const setMyBlog = useSessionStore((state) => state.setMyBlog);
+  const refreshMemberBlogs = useSessionStore((state) => state.refreshMemberBlogs);
 
   const [items, setItems] = useState<MemberBlogItem[]>([]);
   const [loading, setLoading] = useState(false);
@@ -54,21 +54,21 @@ export function HiddenBlogsDialog({ open, onOpenChange }: {
   }, [open, retry]);
 
   async function restore(member: MemberBlogItem): Promise<void> {
-    const startEpoch = useOrbitStore.getState().authEpoch;
+    const startEpoch = useSessionStore.getState().authEpoch;
     setRestoringId(member.userId);
     setError(null);
     try {
       await blogApi.adminRestoreBlog(member.userId);
-      if (useOrbitStore.getState().authEpoch !== startEpoch) return;
+      if (useSessionStore.getState().authEpoch !== startEpoch) return;
       setItems((prev) => prev.filter((item) => item.userId !== member.userId));
       if (myBlog?.userId === member.userId) setMyBlog({ ...myBlog, status: BlogVisibility.ACTIVE }, startEpoch);
       notifyToast({ tone: 'success', title: `已恢复 ${memberName(member)} 的博客` });
       void refreshMemberBlogs({ afterWrite: true });
     } catch (err) {
-      if (useOrbitStore.getState().authEpoch !== startEpoch) return;
+      if (useSessionStore.getState().authEpoch !== startEpoch) return;
       setError(err instanceof Error ? err.message : '恢复博客失败');
     } finally {
-      if (useOrbitStore.getState().authEpoch === startEpoch) setRestoringId(null);
+      if (useSessionStore.getState().authEpoch === startEpoch) setRestoringId(null);
     }
   }
 

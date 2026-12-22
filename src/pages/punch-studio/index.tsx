@@ -31,7 +31,7 @@ import {
 import { SocialBrandGlyph } from '@/components/SocialBrandGlyph';
 import { TitleBadgeList } from '@/components/TitleBadge';
 import type { MemberBlogItem } from '@/services/blogApi';
-import { useOrbitStore } from '@/stores/useOrbitStore';
+import { usePunchStore, useSessionStore } from '@/stores/useOrbitStore';
 import { PunchStudioMemberCard } from './PunchStudioMemberCard';
 import { StudioRankingList } from './StudioRankingList';
 import styles from './PunchStudio.module.css';
@@ -42,20 +42,20 @@ interface GradeGroup {
   members: StudioMemberCard[];
 }
 export function PunchStudioPage(): JSX.Element {
-  const auth = useOrbitStore((s) => s.auth);
+  const auth = useSessionStore((s) => s.auth);
   const canManageEvents = hasOrbitPermission(auth, OrbitPermission.PunchMemberManage);
-  const ranking = useOrbitStore((s) => s.teamRanking);
-  const teamActive = useOrbitStore((s) => s.teamActive);
-  const events = useOrbitStore((s) => s.teamEvents);
-  const studioMembers = useOrbitStore((s) => s.studioMembers);
-  const studioMembersLoading = useOrbitStore((s) => s.studioMembersLoading);
-  const studioMembersError = useOrbitStore((s) => s.studioMembersError);
-  const refreshStudioMembers = useOrbitStore((s) => s.refreshStudioMembers);
-  const memberBlogs = useOrbitStore((s) => s.memberBlogs);
-  const openBlogTarget = useOrbitStore((s) => s.openBlogTarget);
-  const setActiveTab = useOrbitStore((s) => s.setActiveTab);
-  const setCaptainAdminSection = useOrbitStore((s) => s.setCaptainAdminSection);
-  const openTitleCabinet = useOrbitStore((s) => s.openTitleCabinet);
+  const ranking = usePunchStore((s) => s.teamRanking);
+  const teamActive = usePunchStore((s) => s.teamActive);
+  const events = usePunchStore((s) => s.teamEvents);
+  const studioMembers = useSessionStore((s) => s.studioMembers);
+  const studioMembersLoading = useSessionStore((s) => s.studioMembersLoading);
+  const studioMembersError = useSessionStore((s) => s.studioMembersError);
+  const refreshStudioMembers = useSessionStore((s) => s.refreshStudioMembers);
+  const memberBlogs = useSessionStore((s) => s.memberBlogs);
+  const openBlogTarget = useSessionStore((s) => s.openBlogTarget);
+  const setActiveTab = useSessionStore((s) => s.setActiveTab);
+  const setCaptainAdminSection = useSessionStore((s) => s.setCaptainAdminSection);
+  const openTitleCabinet = useSessionStore((s) => s.openTitleCabinet);
 
   const [rankFilter, setRankFilter] = useState<'all' | 'qualified'>('all');
   /** 本周专注排行榜年级筛选：默认全部年级（'all'） */

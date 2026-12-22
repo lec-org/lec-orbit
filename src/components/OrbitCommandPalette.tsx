@@ -4,7 +4,7 @@ import {
 } from '@lec-space/ui/command-palette';
 import { getOrbitClient } from '@/services/orbitClient';
 import { notifyToast } from '@/services/orbitToast';
-import { useOrbitStore } from '@/stores/useOrbitStore';
+import { useSessionStore } from '@/stores/useOrbitStore';
 import { getOrbitCommands } from './orbitCommands';
 
 interface OrbitCommandPaletteProps {
@@ -15,10 +15,10 @@ interface OrbitCommandPaletteProps {
 
 /** 主渲染窗口处理 DOM 快捷键；原生子视图通过 preload 请求同一个受控面板。 */
 export function OrbitCommandPalette({ sidebarCollapsed, toggleSidebar }: OrbitCommandPaletteProps) {
-  const open = useOrbitStore((s) => s.commandPaletteOpen);
-  const setOpen = useOrbitStore((s) => s.setCommandPaletteOpen);
-  const auth = useOrbitStore((s) => s.auth);
-  const recents = useOrbitStore((s) => s.docRecents);
+  const open = useSessionStore((s) => s.commandPaletteOpen);
+  const setOpen = useSessionStore((s) => s.setCommandPaletteOpen);
+  const auth = useSessionStore((s) => s.auth);
+  const recents = useSessionStore((s) => s.docRecents);
 
   useEffect(() => {
     const orbit = getOrbitClient();
@@ -26,13 +26,13 @@ export function OrbitCommandPalette({ sidebarCollapsed, toggleSidebar }: OrbitCo
       const modifier = orbit.platform === 'darwin' ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
       if (!modifier || event.altKey || event.shiftKey || event.repeat || event.isComposing ||
           event.defaultPrevented || event.key.toLowerCase() !== 'k') return;
-      const state = useOrbitStore.getState();
+      const state = useSessionStore.getState();
       if (!state.ready || state.loginModalOpen || state.uiProviderOverlayCount > 0) return;
       event.preventDefault();
       setOpen(!state.commandPaletteOpen);
     };
     const unsubscribe = orbit.system.onCommandPaletteRequested(() => {
-      const state = useOrbitStore.getState();
+      const state = useSessionStore.getState();
       if (state.ready && !state.loginModalOpen && !state.uiProviderOverlayCount) setOpen(!state.commandPaletteOpen);
     });
     window.addEventListener('keydown', onKeyDown);

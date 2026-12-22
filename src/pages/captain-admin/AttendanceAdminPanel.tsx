@@ -29,7 +29,7 @@ import {
 import { MemberCombobox } from '@/components/MemberCombobox';
 import { punchApi, PunchApiError } from '@/services/punchApi';
 import { notifyToast } from '@/services/orbitToast';
-import { selectAccountScope, useOrbitStore } from '@/stores/useOrbitStore';
+import { useSessionStore, selectAccountScope } from '@/stores/useOrbitStore';
 import {
   AdminConfirm, AdminEmpty, AdminQueryState, AdminWeekPicker,
   formatAdminAdjustment, formatAdminTime, notifyAdminError, useAdminAction, useAdminQuery,
@@ -88,8 +88,8 @@ function formatTotalDuration(seconds: number) {
 
 export function AttendanceAdminPanel() {
   const [section, setSection] = useState('durations');
-  const scope = useOrbitStore(selectAccountScope);
-  const canReadMembers = useOrbitStore(s => hasOrbitPermission(s.auth, OrbitPermission.PunchMemberManage));
+  const scope = useSessionStore(selectAccountScope);
+  const canReadMembers = useSessionStore(s => hasOrbitPermission(s.auth, OrbitPermission.PunchMemberManage));
   const membersKey = queryKey(scope, 'admin/members', []);
   // 切换子页时保留聚合名单的在途读取，周时长仍可独立取消。
   useEffect(() => orbitQueries.retain(membersKey), [membersKey]);
@@ -111,7 +111,7 @@ export function AttendanceAdminPanel() {
     permission: OrbitPermission.PunchAttendanceManage, cacheKey: ['members'], ttlMs: 60_000,
   });
   const memberList = section === 'durations' ? cachedMembers?.value : members.data;
-  const studioMembers = useOrbitStore((s) => s.studioMembers);
+  const studioMembers = useSessionStore((s) => s.studioMembers);
   const [adjustmentMemberId, setAdjustmentMemberId] = useState('');
   const [adjusting, setAdjusting] = useState(false);
   const [recordMemberId, setRecordMemberId] = useState('');
@@ -223,15 +223,15 @@ function WeeklyDurations({ active, members, membersKey, onAdjust, onReview }: {
   onAdjust: (userId: string) => void;
   onReview: (userId: string) => void;
 }) {
-  const canReadMembers = useOrbitStore(s => hasOrbitPermission(s.auth, OrbitPermission.PunchMemberManage));
-  const studioMembers = useOrbitStore((s) => s.studioMembers);
+  const canReadMembers = useSessionStore(s => hasOrbitPermission(s.auth, OrbitPermission.PunchMemberManage));
+  const studioMembers = useSessionStore((s) => s.studioMembers);
   const [profile, setProfile] = useState<MemberProfileSeed | null>(null);
   const [week, setWeek] = useState(getCurrentPunchIsoWeek);
   const [search, setSearch] = useState('');
   const [grade, setGrade] = useState('all');
   const [sort, setSort] = useState('recorded');
   const load = useCallback((isCurrent: () => boolean) => {
-    const sameAccount = () => queryKey(selectAccountScope(useOrbitStore.getState()), 'admin/members', []) === membersKey;
+    const sameAccount = () => queryKey(selectAccountScope(useSessionStore.getState()), 'admin/members', []) === membersKey;
     const parts = punchApi.fetchAttendanceOverview(week,
       (read, refresh) => orbitQueries.read(membersKey, async membersCurrent => {
         const current = () => membersCurrent() && sameAccount();
@@ -375,7 +375,7 @@ function WeeklyDurations({ active, members, membersKey, onAdjust, onReview }: {
 }
 
 function Adjustments({ userId, members, onBusyChange }: { userId: string; members: AdminMemberItem[]; onBusyChange: (busy: boolean) => void }) {
-  const studioMembers = useOrbitStore((s) => s.studioMembers);
+  const studioMembers = useSessionStore((s) => s.studioMembers);
   const [profile, setProfile] = useState<MemberProfileSeed | null>(null);
   const [week, setWeek] = useState(getCurrentPunchIsoWeek);
   const [operation, setOperation] = useState<AdminAdjustDurationInput['operation']>('add');

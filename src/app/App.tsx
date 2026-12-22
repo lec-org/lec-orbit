@@ -53,7 +53,7 @@ import { notifyToast } from '@/services/orbitToast';
 import { OrbitUIProvider } from '@/components/ui/OrbitUIProvider';
 import { useCalendarStore } from '@/stores/useCalendarStore';
 import { useHubLaunchStore } from '@/stores/useHubLaunchStore';
-import { useOrbitStore, type OrbitNavTab } from '@/stores/useOrbitStore';
+import { type OrbitNavTab } from '@/stores/useOrbitStore';
 import { useScheduleStore } from '@/stores/useScheduleStore';
 import { ApprovePage } from '@/pages/approve';
 import { DocWorkspacePage } from '@/pages/doc-workspace';

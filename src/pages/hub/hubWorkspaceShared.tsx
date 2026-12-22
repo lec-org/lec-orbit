@@ -104,7 +104,7 @@ import { notifyToast } from '@/services/orbitToast';
 
 import { useHubLaunchStore } from '@/stores/useHubLaunchStore';
 
-import { selectAccountScope, useOrbitStore } from '@/stores/useOrbitStore';
+import { selectAccountScope } from '@/stores/useOrbitStore';
 
 import { orbitQueries, queryKey } from '@/services/queryCache';
 

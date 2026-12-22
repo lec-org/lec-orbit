@@ -51,7 +51,7 @@ import {
   type OrbitNotificationItem,
 } from '@/services/orbitServerApi';
 import { notifyToast } from '@/services/orbitToast';
-import { useOrbitStore } from '@/stores/useOrbitStore';
+import { usePunchStore, useSessionStore } from '@/stores/useOrbitStore';
 import { parseNotificationReleaseDetail } from '../releaseMeta';
 import { Progress, ProgressTrack, ProgressIndicator } from '@lec-space/ui/progress';
 import { Statistic } from '@lec-space/ui/statistic';
@@ -62,20 +62,20 @@ import styles from '../Inbox.module.css';
 import { normalizeSourceChannel } from '../inboxShared';
 
 export function useInboxContentPart1() {
-  const auth = useOrbitStore((s) => s.auth);
+  const auth = useSessionStore((s) => s.auth);
   const canManageAnnouncements = hasOrbitPermission(auth, OrbitPermission.AnnouncementManage);
-  const punchNotifications = useOrbitStore((s) => s.notifications);
-  const ackPunchNotification = useOrbitStore((s) => s.ackNotification);
-  const orbitServerOnline = useOrbitStore((s) => s.orbitServerOnline);
-  const orbitAnnouncements = useOrbitStore((s) => s.orbitAnnouncements);
-  const orbitNotifications = useOrbitStore((s) => s.orbitNotifications);
-  const refreshOrbitCenter = useOrbitStore((s) => s.refreshOrbitCenter);
-  const studioMembers = useOrbitStore((s) => s.studioMembers);
-  const refreshStudioMembers = useOrbitStore((s) => s.refreshStudioMembers);
-  const setActiveTab = useOrbitStore((s) => s.setActiveTab);
-  const openBlogTarget = useOrbitStore((s) => s.openBlogTarget);
-  const acceptHubRoomInvite = useOrbitStore((s) => s.acceptHubRoomInvite);
-  const denyHubRoomInvite = useOrbitStore((s) => s.denyHubRoomInvite);
+  const punchNotifications = usePunchStore((s) => s.notifications);
+  const ackPunchNotification = usePunchStore((s) => s.ackNotification);
+  const orbitServerOnline = useSessionStore((s) => s.orbitServerOnline);
+  const orbitAnnouncements = useSessionStore((s) => s.orbitAnnouncements);
+  const orbitNotifications = useSessionStore((s) => s.orbitNotifications);
+  const refreshOrbitCenter = useSessionStore((s) => s.refreshOrbitCenter);
+  const studioMembers = useSessionStore((s) => s.studioMembers);
+  const refreshStudioMembers = useSessionStore((s) => s.refreshStudioMembers);
+  const setActiveTab = useSessionStore((s) => s.setActiveTab);
+  const openBlogTarget = useSessionStore((s) => s.openBlogTarget);
+  const acceptHubRoomInvite = useSessionStore((s) => s.acceptHubRoomInvite);
+  const denyHubRoomInvite = useSessionStore((s) => s.denyHubRoomInvite);
   const [activeChannel, setActiveChannel] = useState<ChannelKey>('ALL');
   const [unreadOnly, setUnreadOnly] = useState(false);
   const [busyActionId, setBusyActionId] = useState<string | null>(null);

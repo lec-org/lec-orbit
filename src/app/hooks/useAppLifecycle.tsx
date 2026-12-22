@@ -37,7 +37,7 @@ import { connectOrbitWebSocket } from '@/services/orbitServerApi';
 import { notifyToast } from '@/services/orbitToast';
 import { useCalendarStore } from '@/stores/useCalendarStore';
 import { useHubLaunchStore } from '@/stores/useHubLaunchStore';
-import { useOrbitStore } from '@/stores/useOrbitStore';
+import { useHubStore, usePunchStore, useSessionStore } from '@/stores/useOrbitStore';
 import { useScheduleStore } from '@/stores/useScheduleStore';
 import styles from '../App.module.css';
 import { readInitialSidebarPrefs } from '../appShared';
@@ -49,43 +49,43 @@ export function useAppPart1() {
   const miniAppWinMatch = window.location.hash.match(/^#miniapp-window\/([^/?#]+)/);
   const standaloneMiniAppId = miniAppWinMatch ? decodeURIComponent(miniAppWinMatch[1]!) : null;
   const isAuxiliaryWindow = Boolean(approveChallengeId) || Boolean(standaloneMiniAppId);
-  const ready = useOrbitStore((s) => s.ready);
-  const activeTab = useOrbitStore((s) => s.activeTab);
-  const config = useOrbitStore((s) => s.config);
-  const auth = useOrbitStore((s) => s.auth);
+  const ready = useSessionStore((s) => s.ready);
+  const activeTab = useSessionStore((s) => s.activeTab);
+  const config = useSessionStore((s) => s.config);
+  const auth = useSessionStore((s) => s.auth);
   const canAccessAdmin = canAccessAdminWorkspace(auth);
-  const authEpoch = useOrbitStore((s) => s.authEpoch);
-  const attendance = useOrbitStore((s) => s.attendance);
-  const weeklyStats = useOrbitStore((s) => s.weeklyStats);
-  const notifications = useOrbitStore((s) => s.notifications);
-  const orbitNotifications = useOrbitStore((s) => s.orbitNotifications);
-  const orbitAnnouncements = useOrbitStore((s) => s.orbitAnnouncements);
-  const loginModalOpen = useOrbitStore((s) => s.loginModalOpen);
-  const updateInfo = useOrbitStore((s) => s.updateInfo);
-  const updateBannerDismissed = useOrbitStore((s) => s.updateBannerDismissed);
-  const hubRuntime = useOrbitStore((s) => s.hubRuntime);
-  const docCanCoverTooltip = useOrbitStore(({ docState }) =>
+  const authEpoch = useSessionStore((s) => s.authEpoch);
+  const attendance = usePunchStore((s) => s.attendance);
+  const weeklyStats = usePunchStore((s) => s.weeklyStats);
+  const notifications = usePunchStore((s) => s.notifications);
+  const orbitNotifications = useSessionStore((s) => s.orbitNotifications);
+  const orbitAnnouncements = useSessionStore((s) => s.orbitAnnouncements);
+  const loginModalOpen = useSessionStore((s) => s.loginModalOpen);
+  const updateInfo = useSessionStore((s) => s.updateInfo);
+  const updateBannerDismissed = useSessionStore((s) => s.updateBannerDismissed);
+  const hubRuntime = useHubStore((s) => s.hubRuntime);
+  const docCanCoverTooltip = useSessionStore(({ docState }) =>
     docState.active && docState.mounted && !docState.overlayHidden && !docState.capsulePreparing);
-  const blogCanCoverTooltip = useOrbitStore(({ blogState }) =>
+  const blogCanCoverTooltip = useSessionStore(({ blogState }) =>
     blogState.active && blogState.mounted && !blogState.overlayHidden && !blogState.loadError);
-  const bootstrap = useOrbitStore((s) => s.bootstrap);
-  const setActiveTab = useOrbitStore((s) => s.setActiveTab);
-  const setCaptainAdminSection = useOrbitStore((s) => s.setCaptainAdminSection);
-  const setAuthState = useOrbitStore((s) => s.setAuthState);
-  const retryAuthRestore = useOrbitStore((s) => s.retryAuthRestore);
-  const signOut = useOrbitStore((s) => s.signOut);
-  const setDocState = useOrbitStore((s) => s.setDocState);
-  const setHubRuntime = useOrbitStore((s) => s.setHubRuntime);
-  const setBlogState = useOrbitStore((s) => s.setBlogState);
-  const setUpdateInfo = useOrbitStore((s) => s.setUpdateInfo);
-  const dismissUpdateBanner = useOrbitStore((s) => s.dismissUpdateBanner);
-  const setLoginModalOpen = useOrbitStore((s) => s.setLoginModalOpen);
-  const toggleCheckInOut = useOrbitStore((s) => s.toggleCheckInOut);
-  const applyOrbitWsEvent = useOrbitStore((s) => s.applyOrbitWsEvent);
-  const syncStaleData = useOrbitStore((s) => s.syncStaleData);
-  const sendAttendanceHeartbeat = useOrbitStore((s) => s.sendAttendanceHeartbeat);
-  const isCheckedIn = useOrbitStore((s) => Boolean(s.attendance?.isCheckedIn));
-  const updateConfig = useOrbitStore((s) => s.updateConfig);
+  const bootstrap = useSessionStore((s) => s.bootstrap);
+  const setActiveTab = useSessionStore((s) => s.setActiveTab);
+  const setCaptainAdminSection = useSessionStore((s) => s.setCaptainAdminSection);
+  const setAuthState = useSessionStore((s) => s.setAuthState);
+  const retryAuthRestore = useSessionStore((s) => s.retryAuthRestore);
+  const signOut = useSessionStore((s) => s.signOut);
+  const setDocState = useSessionStore((s) => s.setDocState);
+  const setHubRuntime = useHubStore((s) => s.setHubRuntime);
+  const setBlogState = useSessionStore((s) => s.setBlogState);
+  const setUpdateInfo = useSessionStore((s) => s.setUpdateInfo);
+  const dismissUpdateBanner = useSessionStore((s) => s.dismissUpdateBanner);
+  const setLoginModalOpen = useSessionStore((s) => s.setLoginModalOpen);
+  const toggleCheckInOut = usePunchStore((s) => s.toggleCheckInOut);
+  const applyOrbitWsEvent = useSessionStore((s) => s.applyOrbitWsEvent);
+  const syncStaleData = useSessionStore((s) => s.syncStaleData);
+  const sendAttendanceHeartbeat = useSessionStore((s) => s.sendAttendanceHeartbeat);
+  const isCheckedIn = usePunchStore((s) => Boolean(s.attendance?.isCheckedIn));
+  const updateConfig = useSessionStore((s) => s.updateConfig);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [sidebarPrefs, setSidebarPrefs] = useState<SidebarPrefs>(readInitialSidebarPrefs);
   const [sidebarResizing, setSidebarResizing] = useState(false);
@@ -115,16 +115,14 @@ export function useAppPart1() {
     void bootstrap();
     const offDoc = orbit.doc.onStateChanged(setDocState);
     const offHubRuntime = orbit.hub.onRuntimeChanged((snapshot) => {
-      const prevWorkspace = useOrbitStore
-        .getState()
-        .hubRuntime.apps.find((a) => a.mode === WorkspaceDisplayMode.Workspace);
+      const prevWorkspace = useHubStore.getState().hubRuntime.apps.find((a) => a.mode === WorkspaceDisplayMode.Workspace);
       const nextWorkspace = snapshot.apps.find((a) => a.mode === WorkspaceDisplayMode.Workspace);
       setHubRuntime(snapshot);
       // 独立窗或右侧栏切为主区展开时，自动切到「工坊」标签呈现主区容器（后台加载中的任务不抢焦点）
       const isBackgroundLaunch = Boolean(
         nextWorkspace && useHubLaunchStore.getState().tasksByAppId.get(nextWorkspace.appId)?.backgrounded,
       );
-      if (!prevWorkspace && nextWorkspace && !isBackgroundLaunch && useOrbitStore.getState().activeTab !== OrbitNavKey.Hub) {
+      if (!prevWorkspace && nextWorkspace && !isBackgroundLaunch && useSessionStore.getState().activeTab !== OrbitNavKey.Hub) {
         setActiveTab(OrbitNavKey.Hub);
       }
     });
@@ -187,7 +185,7 @@ export function useAppPart1() {
     });
     const offQuickPunch = orbit.system.onQuickPunchRequested((request) => {
       if (request) {
-        void useOrbitStore.getState().submitFloatingPunch(request).then((result) => {
+        void usePunchStore.getState().submitFloatingPunch(request).then((result) => {
           orbit.system.reportQuickPunchResult({ requestId: request.requestId, ...result });
         });
         return;
@@ -251,16 +249,16 @@ export function useAppPart1() {
   useEffect(() => {
     if (isAuxiliaryWindow || !auth.authenticated) return;
     return connectOrbitWebSocket(event => {
-      if (authEpoch === useOrbitStore.getState().authEpoch) applyOrbitWsEvent(event);
+      if (authEpoch === useSessionStore.getState().authEpoch) applyOrbitWsEvent(event);
     }, connected => {
-      const state = useOrbitStore.getState();
+      const state = useSessionStore.getState();
       if (authEpoch === state.authEpoch) state.setOrbitWsConnected(connected);
     });
   }, [isAuxiliaryWindow, auth.authenticated, authEpoch, applyOrbitWsEvent]);
   useEffect(() => {
     if (isAuxiliaryWindow) return;
     const onOnline = () => {
-      const { auth: currentAuth } = useOrbitStore.getState();
+      const { auth: currentAuth } = useSessionStore.getState();
       if (currentAuth.restoreStatus === 'unavailable') {
         void retryAuthRestore();
       } else {
@@ -329,9 +327,10 @@ export function useAppPart1() {
     };
 
     const tick = () => {
-      const state = useOrbitStore.getState();
-      if (!state.auth.authenticated || state.auth.profile?.subject !== subject || !state.config.remindersEnabled) return;
-      const att = state.attendance;
+      const session = useSessionStore.getState();
+      const punch = usePunchStore.getState();
+      if (!session.auth.authenticated || session.auth.profile?.subject !== subject || !session.config.remindersEnabled) return;
+      const att = punch.attendance;
       const isCheckedIn = Boolean(att?.isCheckedIn);
       let elapsedSeconds = att?.currentSessionSeconds ?? 0;
       if (isCheckedIn && att?.checkedInAt) {
@@ -341,21 +340,21 @@ export function useAppPart1() {
         }
       }
       const weekTargetSeconds =
-        state.weeklyStats?.targetDurationSeconds ?? att?.weekTargetSeconds ?? DEFAULT_WEEK_TARGET_SECONDS;
+        punch.weeklyStats?.targetDurationSeconds ?? att?.weekTargetSeconds ?? DEFAULT_WEEK_TARGET_SECONDS;
       const weekTotalSeconds =
-        (state.weeklyStats?.totalDurationSeconds ?? att?.weekDurationSeconds ?? 0) +
+        (punch.weeklyStats?.totalDurationSeconds ?? att?.weekDurationSeconds ?? 0) +
         (isCheckedIn ? elapsedSeconds : 0);
 
       const notice = evaluateFocusReminder({
         now: new Date(),
-        authenticated: state.auth.authenticated,
-        remindersEnabled: state.config.remindersEnabled,
+        authenticated: session.auth.authenticated,
+        remindersEnabled: session.config.remindersEnabled,
         isCheckedIn,
         sessionKey: att?.activeSessionId || att?.checkedInAt || 'active',
         elapsedSeconds,
         weekTotalSeconds,
         weekTargetSeconds,
-        weekKey: state.weeklyStats?.week || getCurrentIsoWeek(),
+        weekKey: punch.weeklyStats?.week || getCurrentIsoWeek(),
         sentKeys: readSentKeys(),
       });
       if (!notice) return;
@@ -446,7 +445,7 @@ export function useAppPart1() {
       }
 
       const calState = useCalendarStore.getState();
-      const orbitState = useOrbitStore.getState();
+      const orbitState = useSessionStore.getState();
       const mySubject = orbitState.auth.profile?.subject ?? null;
       const myEnrollYear =
         mySubject

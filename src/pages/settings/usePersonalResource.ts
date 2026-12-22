@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { notifyToast } from '@/services/orbitToast';
 import { OrbitHttpError } from '@/services/dutySync';
 import { PunchApiError } from '@/services/punchApi';
-import { selectAccountScope, useOrbitStore } from '@/stores/useOrbitStore';
+import { useSessionStore, selectAccountScope } from '@/stores/useOrbitStore';
 
 function formatActionError(error: unknown): string {
   const status = error instanceof PunchApiError || error instanceof OrbitHttpError ? error.status : undefined;
@@ -18,7 +18,7 @@ export function usePersonalQuery<T>(
   enabled = true,
   scopedByAccount = true,
 ) {
-  const accountScope = useOrbitStore(selectAccountScope);
+  const accountScope = useSessionStore(selectAccountScope);
   const scope = scopedByAccount ? accountScope : 'local';
   const [revision, setRevision] = useState(0);
   const [result, setResult] = useState<{

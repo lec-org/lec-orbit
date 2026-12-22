@@ -1,7 +1,7 @@
 import { getOrbitClient } from './orbitClient';
 import { orbitServerApi } from './orbitServerApi';
 import { OrbitHttpError } from './dutySync';
-import { useOrbitStore } from '@/stores/useOrbitStore';
+import { useHubStore, useSessionStore } from '@/stores/useOrbitStore';
 import { HubLaunchSchema, type MiniAppDetail } from '@shared/miniapp';
 
 export type OfficialOverlayId = 'orbit-desktop-pet' | 'orbit-floating-ball';
@@ -43,20 +43,20 @@ export async function getOfficialStatus(appId: OfficialOverlayId) {
 const pending = new Set<OfficialOverlayId>();
 async function change(appId: OfficialOverlayId, operation: 'start' | 'stop' | 'reload' | 'uninstall') {
   if (pending.has(appId)) throw new Error('正在处理，请稍候');
-  const { authEpoch, auth } = useOrbitStore.getState();
+  const { authEpoch, auth } = useSessionStore.getState();
   if (!auth.authenticated) throw new Error('请先登录 Orbit');
   pending.add(appId);
   try {
     const hub = getOrbitClient().hub;
     if (operation === 'start') {
       const [target, status] = await Promise.all([getOfficialRelease(appId), getOfficialStatus(appId)]);
-      if (authEpoch !== useOrbitStore.getState().authEpoch) throw new Error('账号已切换');
+      if (authEpoch !== useSessionStore.getState().authEpoch) throw new Error('账号已切换');
       if (status.phase === 'blocked') throw new Error('请先关闭同名调试应用');
       if (status.phase !== 'stopped') throw new Error('请先停止运行中的应用');
       await hub.launch(target);
     } else {
       const runtime = await hub.getRuntimeSnapshot();
-      if (authEpoch !== useOrbitStore.getState().authEpoch) throw new Error('账号已切换');
+      if (authEpoch !== useSessionStore.getState().authEpoch) throw new Error('账号已切换');
       const instance = runtime.apps.find(item => item.appId === appId);
       if (instance && instance.mode !== 'overlay') throw new Error('请先关闭同名调试应用');
       if (operation === 'uninstall' && instance) throw new Error('应用正在运行，请先停止再卸载');
@@ -65,7 +65,7 @@ async function change(appId: OfficialOverlayId, operation: 'start' | 'stop' | 'r
         if (instance?.error) await hub.reload(appId);
       } else if (instance) await hub.close(appId);
     }
-    if (authEpoch === useOrbitStore.getState().authEpoch) await useOrbitStore.getState().refreshHubLocal();
+    if (authEpoch === useSessionStore.getState().authEpoch) await useHubStore.getState().refreshHubLocal();
   } finally {
     pending.delete(appId);
   }

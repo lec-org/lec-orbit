@@ -379,6 +379,19 @@ function subscribeCombined(listener: OrbitStoreListener): () => void {
   };
 }
 
+/** 供跨域启动流程读取最小快照，避免业务代码依赖聚合 useOrbitStore。 */
+export function getHubLaunchState() {
+  const session = sessionStore.getState();
+  const hub = hubStore.getState();
+  return {
+    authEpoch: session.authEpoch,
+    hubRuntime: hub.hubRuntime,
+    refreshHubLocal: hub.refreshHubLocal,
+    refreshHubPresence: hub.refreshHubPresence,
+    setActiveTab: session.setActiveTab,
+  };
+}
+
 function setFacadeState(
   partial: Partial<OrbitStoreState> | ((state: OrbitStoreState) => Partial<OrbitStoreState>),
   replace?: false,
@@ -401,22 +414,28 @@ const orbitFacadeStore: StoreApi<OrbitStoreState> = {
   subscribe: subscribeCombined,
 };
 
-export function useSessionStore(): SessionStoreState;
-export function useSessionStore<T>(selector: (state: SessionStoreState) => T): T;
-export function useSessionStore<T>(selector?: (state: SessionStoreState) => T) {
+function useSessionStoreHook(): SessionStoreState;
+function useSessionStoreHook<T>(selector: (state: SessionStoreState) => T): T;
+function useSessionStoreHook<T>(selector?: (state: SessionStoreState) => T) {
   return selector ? useStore(sessionStore, selector) : useStore(sessionStore);
 }
-export function usePunchStore(): PunchStoreState;
-export function usePunchStore<T>(selector: (state: PunchStoreState) => T): T;
-export function usePunchStore<T>(selector?: (state: PunchStoreState) => T) {
+export const useSessionStore = Object.assign(useSessionStoreHook, sessionStore);
+
+function usePunchStoreHook(): PunchStoreState;
+function usePunchStoreHook<T>(selector: (state: PunchStoreState) => T): T;
+function usePunchStoreHook<T>(selector?: (state: PunchStoreState) => T) {
   return selector ? useStore(punchStore, selector) : useStore(punchStore);
 }
-export function useHubStore(): HubStoreState;
-export function useHubStore<T>(selector: (state: HubStoreState) => T): T;
-export function useHubStore<T>(selector?: (state: HubStoreState) => T) {
+export const usePunchStore = Object.assign(usePunchStoreHook, punchStore);
+
+function useHubStoreHook(): HubStoreState;
+function useHubStoreHook<T>(selector: (state: HubStoreState) => T): T;
+function useHubStoreHook<T>(selector?: (state: HubStoreState) => T) {
   return selector ? useStore(hubStore, selector) : useStore(hubStore);
 }
+export const useHubStore = Object.assign(useHubStoreHook, hubStore);
 
+/** 仅保留给旧测试与差分快照的兼容聚合入口；业务代码使用三个域 Store。 */
 function useOrbitStoreHook(): OrbitStoreState;
 function useOrbitStoreHook<T>(selector: (state: OrbitStoreState) => T): T;
 function useOrbitStoreHook<T>(selector?: (state: OrbitStoreState) => T) {

@@ -2,7 +2,7 @@ import { OrbitPermission } from '@shared/permissions';
 import { invalidateAdminCache } from '@/services/queryCache';
 import { MemberMention, resolveStudioMemberByHint } from '@/components/MemberMention';
 import { MemberProfileDialog, type MemberProfileSeed } from '@/components/MemberProfileDialog';
-import { useOrbitStore } from '@/stores/useOrbitStore';
+import { useSessionStore } from '@/stores/useOrbitStore';
 import { Table } from '@lec-space/ui/table';
 import { Textarea } from '@lec-space/ui/input';
 import { Tag } from '@lec-space/ui/tag';
@@ -22,7 +22,7 @@ const states = [{ value: 'open', label: '待处理' }, { value: 'processed', lab
 
 export function ReportsAdminPanel() {
   const [profile, setProfile] = useState<MemberProfileSeed | null>(null);
-  const studioMembers = useOrbitStore((state) => state.studioMembers);
+  const studioMembers = useSessionStore((state) => state.studioMembers);
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<AdminReportItem | null>(null);
   const load = useCallback(() => punchApi.fetchAdminReports(page), [page]);

@@ -48,7 +48,7 @@ import { TitleBadge, TitleBadgeList, TitleTierIcons } from '@/components/TitleBa
 import { getOrbitClient } from '@/services/orbitClient';
 import { notifyToast } from '@/services/orbitToast';
 import { punchApi } from '@/services/punchApi';
-import { useOrbitStore } from '@/stores/useOrbitStore';
+import { usePunchStore, useSessionStore } from '@/stores/useOrbitStore';
 import styles from './PunchGrowth.module.css';
 
 import { GrowthDrawerPanel, Status, type GrowthDrawerKind } from './GrowthDrawerPanel';
@@ -57,7 +57,7 @@ const fetchHistory = () => punchApi.fetchMyWeeklyHistory(12);
 const todayIso = () => punchDay(new Date().toISOString());
 
 export function PunchGrowthPage(): JSX.Element {
-  const auth = useOrbitStore((s) => s.auth);
+  const auth = useSessionStore((s) => s.auth);
   const shell = useRef<HTMLDivElement>(null);
   const [narrow, setNarrow] = useState(true);
   useEffect(() => {
@@ -66,15 +66,15 @@ export function PunchGrowthPage(): JSX.Element {
     observer.observe(shell.current);
     return () => observer.disconnect();
   }, []);
-  const weeklyStats = useOrbitStore((s) => s.weeklyStats);
-  const points = useOrbitStore((s) => s.points);
+  const weeklyStats = usePunchStore((s) => s.weeklyStats);
+  const points = usePunchStore((s) => s.points);
   // 背包 collection 每项对应一种卡牌，quantity 包含该种卡牌的重复持有张数。
-  const cardsCount = useOrbitStore(s => s.cardGame?.collection?.reduce((sum, item) => sum + item.quantity, 0));
-  const myTitles = useOrbitStore((s) => s.myTitles);
-  const equipTitle = useOrbitStore((s) => s.equipTitle);
-  const setTitleVisibility = useOrbitStore((s) => s.setTitleVisibility);
-  const segment = useOrbitStore((s) => s.growthSegment);
-  const setSegment = useOrbitStore((s) => s.setGrowthSegment);
+  const cardsCount = usePunchStore(s => s.cardGame?.collection?.reduce((sum, item) => sum + item.quantity, 0));
+  const myTitles = usePunchStore((s) => s.myTitles);
+  const equipTitle = usePunchStore((s) => s.equipTitle);
+  const setTitleVisibility = usePunchStore((s) => s.setTitleVisibility);
+  const segment = useSessionStore((s) => s.growthSegment);
+  const setSegment = useSessionStore((s) => s.setGrowthSegment);
 
   const [drawer, setDrawer] = useState<GrowthDrawerKind>(null);
   const [recordFilterDate, setRecordFilterDate] = useState<string | null>(null);

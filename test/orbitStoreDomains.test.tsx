@@ -23,7 +23,7 @@ test('useOrbitStore 由独立会话/Punch/Hub 三个 Zustand 域 Store 聚合，
   });
 
   const { createRoot } = await import('react-dom/client');
-  const { useOrbitStore, useSessionStore, usePunchStore, useHubStore } = await import(
+  const { useOrbitStore, useSessionStore, usePunchStore, useHubStore, getHubLaunchState } = await import(
     '../src/stores/useOrbitStore'
   );
   useOrbitStore.setState(useOrbitStore.getInitialState(), true);
@@ -86,6 +86,12 @@ test('useOrbitStore 由独立会话/Punch/Hub 三个 Zustand 域 Store 聚合，
   expect(typeof state.refreshPunchData).toBe('function');
   expect(typeof state.refreshHubData).toBe('function');
   expect(typeof state.setActiveTab).toBe('function');
+  const launchState = getHubLaunchState();
+  expect(launchState.authEpoch).toBe(state.authEpoch);
+  expect(launchState.hubRuntime).toEqual(state.hubRuntime);
+  expect(typeof launchState.refreshHubLocal).toBe('function');
+  expect(typeof launchState.refreshHubPresence).toBe('function');
+  expect(typeof launchState.setActiveTab).toBe('function');
 
   // zod 校验拒绝非法载荷与未知键，不会污染任何域 Store。
   expect(Reflect.apply(useOrbitStore.setState, undefined, [null])).toBeUndefined();

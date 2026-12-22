@@ -37,7 +37,7 @@ import { ChevronDown, PanelLeftClose, PanelLeftOpen, Compass, Gamepad2, Graduati
 import { MiniAppBackgroundTray } from '@/components/MiniAppBackgroundTray';
 import { getUpdateVersion } from '@/components/UpdateChangelogDialog';
 import { getOrbitClient, isDesktopRuntime } from '@/services/orbitClient';
-import { useOrbitStore, type OrbitNavTab } from '@/stores/useOrbitStore';
+import { usePunchStore, useSessionStore, type OrbitNavTab } from '@/stores/useOrbitStore';
 import styles from '../App.module.css';
 
 import { useAppPart1 } from './useAppLifecycle';
@@ -277,8 +277,8 @@ export function useAppPart2(prev: ReturnType<typeof useAppPart1>) {
     const offNav = system.onOpenInbox(() => setActiveTab(OrbitNavKey.Inbox));
     const offWallet = pet.onWalletChanged(() => {
       window.dispatchEvent(new Event('orbit:wallet-changed'));
-      const store = useOrbitStore.getState();
-      if (store.auth.authenticated) void store.refreshCardGame({ silent: true, afterWrite: true });
+      const session = useSessionStore.getState();
+      if (session.auth.authenticated) void usePunchStore.getState().refreshCardGame({ silent: true, afterWrite: true });
     });
     return () => { offNav(); offWallet(); };
   }, [isAuxiliaryWindow, setActiveTab]);
@@ -326,7 +326,7 @@ export function useAppPart2(prev: ReturnType<typeof useAppPart1>) {
       aria-label="打开命令面板"
       aria-keyshortcuts={isMac ? 'Meta+K' : 'Control+K'}
       aria-disabled={!ready || undefined}
-      onClick={() => { if (ready) useOrbitStore.getState().setCommandPaletteOpen(true); }}
+      onClick={() => { if (ready) useSessionStore.getState().setCommandPaletteOpen(true); }}
     >
       <Terminal size={16} aria-hidden="true" />
       {!sidebarCollapsed && <><span>快捷命令</span><kbd>{shortcut}</kbd></>}

@@ -87,7 +87,7 @@ import { useCalendarStore } from '@/stores/useCalendarStore';
 
 import { useHubLaunchStore } from '@/stores/useHubLaunchStore';
 
-import { useOrbitStore, type OrbitNavTab } from '@/stores/useOrbitStore';
+import { type OrbitNavTab } from '@/stores/useOrbitStore';
 
 import { useScheduleStore } from '@/stores/useScheduleStore';
 

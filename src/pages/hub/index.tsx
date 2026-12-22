@@ -72,7 +72,7 @@ import { getOrbitClient, isDesktopRuntime } from '@/services/orbitClient';
 import { orbitServerApi, type MiniAppLeaderboardItem } from '@/services/orbitServerApi';
 import { notifyToast } from '@/services/orbitToast';
 import { useHubLaunchStore } from '@/stores/useHubLaunchStore';
-import { selectAccountScope, useOrbitStore } from '@/stores/useOrbitStore';
+import { useSessionStore, selectAccountScope } from '@/stores/useOrbitStore';
 import { orbitQueries, queryKey } from '@/services/queryCache';
 import {
   MiniAppEngagementDialog,
@@ -91,7 +91,7 @@ import {
 import styles from './Hub.module.css';
 
 export function HubPage(): JSX.Element {
-  const scope = useOrbitStore(selectAccountScope);
+  const scope = useSessionStore(selectAccountScope);
   return <HubWorkspace key={scope} scope={scope} />;
 }
 

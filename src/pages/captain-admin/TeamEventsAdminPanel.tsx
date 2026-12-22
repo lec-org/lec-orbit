@@ -12,7 +12,7 @@ import { useState } from 'react';
 
 import type { AdminTeamEventItem } from '@shared/punch';
 import { punchApi } from '@/services/punchApi';
-import { useOrbitStore } from '@/stores/useOrbitStore';
+import { usePunchStore } from '@/stores/useOrbitStore';
 import { AdminEmpty, AdminQueryState, formatAdminTime, useAdminAction, useAdminQuery } from './adminPanelShared';
 import styles from './CaptainAdmin.module.css';
 import surfaceStyles from '@/components/AdminSurface.module.css';
@@ -26,7 +26,7 @@ export function TeamEventsAdminPanel() {
   const [editor, setEditor] = useState<AdminTeamEventItem | 'new' | null>(null);
   const events = useAdminQuery(punchApi.fetchAdminTeamEvents, '加载团队活动失败', true, { permission: OrbitPermission.PunchMemberManage, cacheKey: ['events'] });
   const action = useAdminAction();
-  const refreshPunchData = useOrbitStore((state) => state.refreshPunchData);
+  const refreshPunchData = usePunchStore((state) => state.refreshPunchData);
   const visible = events.data?.filter((event) => status === 'all' || event.status === status) ?? [];
 
   return (

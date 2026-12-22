@@ -19,7 +19,7 @@ import {
 } from '@shared/products';
 import { hasOrbitPermission } from '@shared/permissions';
 import { getOrbitClient } from '@/services/orbitClient';
-import { useOrbitStore } from '@/stores/useOrbitStore';
+import { useSessionStore } from '@/stores/useOrbitStore';
 import styles from './ProductNav.module.css';
 
 type FilterGroup = 'all' | ProductGroupId;
@@ -83,8 +83,8 @@ function renderProductIcon(icon: ProductIconKey): { node: JSX.Element; isBrandIm
 }
 
 export function ProductNavPage(): JSX.Element {
-  const setActiveTab = useOrbitStore((s) => s.setActiveTab);
-  const auth = useOrbitStore(s => s.auth);
+  const setActiveTab = useSessionStore((s) => s.setActiveTab);
+  const auth = useSessionStore(s => s.auth);
   const products = useMemo(() => STUDIO_PRODUCTS.filter(item =>
     !item.permission || hasOrbitPermission(auth, item.permission)), [auth]);
   const groups = STUDIO_PRODUCT_GROUPS.filter(group => products.some(item => item.group === group.id));
