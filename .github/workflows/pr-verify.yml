@@ -2,7 +2,7 @@ name: PR 只读质量校验
 
 on:
   pull_request:
-    branches: [main]
+    # 不限制目标分支：main、release/v* 以及堆叠在特性分支上的 PR 都需要在合并前跑校验。
 
 permissions:
   contents: read
@@ -25,8 +25,8 @@ jobs:
           bun-version: 1.4.4
       - name: 安装根依赖
         run: bun install --frozen-lockfile
-      - name: 类型检查（渲染层 / 共享类型）
-        run: bunx tsc -p tsconfig.json --noEmit
+      - name: 类型检查（渲染层 / 共享类型 / Electron 主进程）
+        run: bun run typecheck
       - name: 单元测试
         run: bun run test
       - name: 差分测试
