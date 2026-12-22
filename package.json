@@ -2,6 +2,11 @@
   "name": "@lec-orbit/desktop",
   "version": "0.2.11",
   "private": true,
+  "packageManager": "bun@1.4.4",
+  "engines": {
+    "node": ">=22",
+    "bun": ">=1.4.4"
+  },
   "description": "Orbit（伴程）— LEC 工作室统一桌面工作台与 LecSSO 原生桌面认证器",
   "author": "LEC Software Studio",
   "main": "./out/main/index.js",
@@ -21,7 +26,7 @@
     "bundle:doc:seed": "bun scripts/prepare-lec-doc-seed.ts",
     "bundle:doc:verify": "bun scripts/verify-lec-doc-seed.ts",
     "build:mac-wifi": "node scripts/build-mac-wifi-addon.mjs",
-    "pack:dir": "bun run bundle:doc:seed && bun run bundle:doc:verify && bun run build:mac-wifi && bun run build && node scripts/pack-dir.cjs",
+    "pack:dir": "bun run bundle:doc:seed && bun run bundle:doc:verify && bun run build:mac-wifi && bun run build && node scripts/pack-dir.mjs",
     "package:mac": "bun run bundle:doc:seed && bun run bundle:doc:verify && bun run build:mac-wifi && bun run build && electron-builder --mac dmg zip --arm64 --x64 --publish never",
     "package:win": "bun run bundle:doc:seed && bun run bundle:doc:verify && bun run build && electron-builder --win nsis --x64 --publish never",
     "docs:dev": "bun run --cwd docs --bun dev",
@@ -47,7 +52,7 @@
     "koffi": "2.16.4"
   },
   "devDependencies": {
-    "@lec-space/icons": "1.0.0",
+    "@lec-space/icons": "^1.3.0",
     "@lec-space/ui": "0.8.0",
     "@tiptap/extension-link": "^3.35.1",
     "@tiptap/extension-placeholder": "^3.35.1",
