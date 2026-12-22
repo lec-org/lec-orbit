@@ -184,8 +184,9 @@ async function ensureBundleMaterialized(
       }
 
       const wrapper = [
-        `import * as userMod from './src/${entryFile}';`,
+        // 必须先加载 _orbit_ctx 以封锁全局 fetch/WebSocket，再求值用户模块（防止顶层捕获原生 fetch）。
         `import { serveOrbitFunction } from './_orbit_ctx.ts';`,
+        `import * as userMod from './src/${entryFile}';`,
         `const handler = (userMod as Record<string, unknown>).default ?? (userMod as Record<string, unknown>).handler;`,
         `serveOrbitFunction(handler as never);`,
         '',

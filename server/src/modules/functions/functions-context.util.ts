@@ -43,6 +43,8 @@ const DANGEROUS_PATTERNS: Array<{ pattern: RegExp; reason: string }> = [
   { pattern: /\bprocess\s*\.\s*env\b/, reason: '禁止读取 process.env（请改用 ctx.secrets.get）' },
   { pattern: /\beval\s*\(/, reason: '禁止使用动态 eval()' },
   { pattern: /\bnew\s+Function\s*\(/, reason: '禁止使用 new Function() 动态执行代码' },
+  { pattern: /(?<![\w.$])fetch\s*\(/, reason: '禁止直接调用全局 fetch（请改用 ctx.fetch 并声明 permissions.networkDomains）' },
+  { pattern: /\bnew\s+WebSocket\s*\(/, reason: '禁止直接创建 WebSocket（请通过平台受控能力访问外网）' },
 ];
 
 /** 对上传的 .ts / .js / .mjs 云函数源码执行静态安全扫描，发现危险调用直接抛出中文错误。 */

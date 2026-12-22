@@ -161,7 +161,8 @@ export default async function (ctx, body) {
   const apiKey = await ctx.secrets.get('DEEPSEEK_API_KEY');
   if (!apiKey) return { error: '请先在应用密钥中配置 DEEPSEEK_API_KEY' };
 
-  // 仅允许请求 manifest.permissions.networkDomains 中声明的公网 HTTPS 域名
+  // 仅允许请求 manifest.permissions.networkDomains 中声明的公网 HTTPS 域名；
+  // 直接调用全局 fetch / WebSocket 会被运行时拦截
   const resp = await ctx.fetch('https://api.deepseek.com/chat/completions', {
     method: 'POST',
     headers: {

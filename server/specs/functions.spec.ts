@@ -180,7 +180,8 @@ describe('Orbit FaaS（方案 E）核心安全与平台底座能力', () => {
       /* eval('not-code') */
       export default async function (req, ctx) {
         const key = await ctx.secrets.get('DEEPSEEK_KEY');
-        return { ok: true, user: ctx.user.displayName, hasKey: Boolean(key) };
+        const resp = await ctx.fetch('https://api.deepseek.com/models');
+        return { ok: true, user: ctx.user.displayName, hasKey: Boolean(key), status: resp.status };
       }
     `;
     expect(() => scanFunctionSourceSafety(safeCode, 'functions/chat.ts')).not.toThrow();
@@ -193,6 +194,8 @@ describe('Orbit FaaS（方案 E）核心安全与平台底座能力', () => {
       `const fs = await import('node:fs');`,
       `eval('1+1')`,
       `new Function('return this')()`,
+      `const resp = await fetch('https://example.com');`,
+      `const ws = new WebSocket('wss://example.com');`,
       `EdgeRuntime.userWorkers.create({})`,
     ];
     for (const sample of blockedSamples) {
