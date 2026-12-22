@@ -67,6 +67,7 @@ export default defineConfig({
         text: '发布、分发与排错',
         items: [
           { text: '打包、上传与审核流', link: '/publish/packaging-and-upload' },
+          { text: 'Capsule 密钥轮换与交接 SOP', link: '/guide/capsule-key-rotation' },
           { text: '常见问题排错手册', link: '/publish/troubleshooting' },
         ],
       },
