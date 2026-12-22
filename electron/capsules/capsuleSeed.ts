@@ -2,13 +2,18 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
 import { validateArchivePath } from '../archive/secureZipExtractor';
-import { isCapsuleChannel } from '../../src/shared/capsule';
+import {
+  CAPSULE_BRIDGE_PROTOCOL_VERSION,
+  CAPSULE_DOC_API_CONTRACT,
+  isCapsuleChannel,
+} from '../../src/shared/capsule';
 import type { CapsuleChannelConfig, CapsuleScope, TrustedKeyRing } from './capsuleTypes';
 import { verifyCapsulePolicy, verifyDistEntry, verifySignedSeed } from './capsuleVerifier';
 
 export const lecDocChannelConfig = {
   channel: 'lec-doc', distDirName: 'lec-doc-dist', seedFileName: 'lec-doc-seed.json',
-  entryMarker: '<!--window-config-->', bridgeProtocols: [1], apiContracts: [1],
+  entryMarker: '<!--window-config-->', bridgeProtocols: [CAPSULE_BRIDGE_PROTOCOL_VERSION],
+  apiContracts: [CAPSULE_DOC_API_CONTRACT],
 } as const satisfies CapsuleChannelConfig;
 
 /** 目录和元数据共享资源根，禁止路径穿越、设备名及大小写别名。 */

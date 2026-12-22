@@ -4,7 +4,10 @@
  * 绝不暴露 Orbit 主进程鉴权 Token、本地密钥库或系统 Shell 能力。
  */
 import { contextBridge, ipcRenderer } from 'electron';
-import type { OrbitCapsuleBridgeV1 } from '../../src/shared/capsule';
+import {
+  CAPSULE_BRIDGE_PROTOCOL_VERSION,
+  type OrbitCapsuleBridgeV1,
+} from '../../src/shared/capsule';
 
 export interface OrbitDocPageContextPayload {
   pageId?: string;
@@ -31,7 +34,7 @@ function send(channel: string, payload: unknown) {
 
 const orbitCapsuleBridge: OrbitCapsuleBridgeV1 = {
   isOrbit: true,
-  protocolVersion: 1,
+  protocolVersion: CAPSULE_BRIDGE_PROTOCOL_VERSION,
   reportReady: (payload) => send('orbit:doc-bridge:ready', payload),
   reportBootFailed: (payload) => send('orbit:doc-bridge:bootFailed', payload),
   reportEditorState: (state) => send('orbit:doc-bridge:editorState', state),
