@@ -461,7 +461,7 @@ export class MiniAppPackageManager {
 
       reportProgress();
       signal.throwIfAborted();
-      const source = Readable.fromWeb(resp.body as NodeReadableStream<Uint8Array>);
+      const source = Readable.fromWeb(resp.body as unknown as NodeReadableStream<Uint8Array>);
       await pipeline(
         source,
         async function* (chunks: AsyncIterable<Buffer>) {
