@@ -49,6 +49,13 @@ base-uri 'self';
 - 容器内禁止顶层导航跳出 `orbit-app://<appId>` 源（防止恶意重定向钓鱼页）。
 - 点击 `<a target="_blank">` 或调用 `window.open()` 时，Orbit 会拦截并统一交由系统默认浏览器打开。
 
+## 云函数（FaaS）运行时边界
+
+- 云函数 User Worker 运行在独立 V8 Isolate 中，内存上限 64 MB；平台能力只能通过 `ctx` 访问。
+- 运行时 Pod 不再注入长效 `ORBIT_INTERNAL_TOKEN`：服务端为每次调用签发绑定 `appId / versionId / fnName` 的 20s/70s 短期上下文令牌，运行时凭该令牌向服务端校验调用、拉取函数包，User Worker 也凭同一短期令牌回连桥接接口。
+- 普通请求与流式请求使用独立并发池并限制单应用上限（普通全局 16 / 单应用 4，流式全局 8 / 单应用 2），流式响应结束、取消或出错时立即释放配额；运行时 Deployment 保持 2 副本并设置 70s 优雅退出时间。
+- 云函数目录中的 `.wasm` 仅作为纯计算模块加载；上传期静态扫描仍会拦截危险系统调用，生产环境须通过 `server/k8s/verify-network-policy.sh` 验证 `orbit-fn-runtime-isolation` 的内核级出网隔离实际生效。
+
 ## 跨源隔离（COOP / COEP）与 `SharedArrayBuffer`
 
 Godot 4 多线程 Web 导出与 Unity WebAssembly Threads 强依赖浏览器的 `SharedArrayBuffer`。根据 Chromium 安全规范，只有满足 `window.crossOriginIsolated === true` 才允许使用。

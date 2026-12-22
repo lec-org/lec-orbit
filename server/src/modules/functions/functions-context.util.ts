@@ -2,7 +2,7 @@
  * Orbit FaaS（方案 E）核心安全与基础设施纯函数工具：
  * - 云函数静态源码安全扫描（上传 ZIP 时拦截文件系统、子进程、环境变量、动态 eval 与 Runtime 逃逸）；
  * - 15 秒单次调用 HS256 上下文令牌签发与验签（防跨应用越权）；
- * - 应用级环形调用日志（保留最近 200 条）与窗口限流器。
+ * - 应用级环形调用日志（保留最近 200 条）、窗口限流器与普通/流式并发配额。 
  */
 import { createHmac, timingSafeEqual } from 'node:crypto';
 
@@ -85,6 +85,110 @@ export function signFnContextToken(
   return `${signingInput}.${sig}`;
 }
 
+export interface FnInvocationArtifactsInput {
+  secret: string;
+  appId: string;
+  versionId: string;
+  fnName: string;
+  requestId: string;
+  userId: string;
+  username?: string;
+  displayName: string;
+  isCaptain: boolean;
+  isTestAccount: boolean;
+  scopes: string[];
+  allowedDomains: string[];
+  ttlSeconds: number;
+}
+
+/** 组装 edge-runtime Main Worker 执行本次云函数调用所需的短期上下文令牌与脱敏元数据。 */
+export function buildFnInvocationHeaders(input: FnInvocationArtifactsInput): {
+  ctxToken: string;
+  metaB64: string;
+} {
+  const ctxToken = signFnContextToken(
+    input.secret,
+    {
+      appId: input.appId,
+      versionId: input.versionId,
+      fnName: input.fnName,
+      requestId: input.requestId,
+      userId: input.userId,
+      username: input.username,
+      displayName: input.displayName,
+      isCaptain: input.isCaptain,
+      isTestAccount: input.isTestAccount,
+      scopes: input.scopes,
+      allowedDomains: input.allowedDomains,
+    },
+    input.ttlSeconds,
+  );
+  const metaB64 = Buffer.from(
+    JSON.stringify({
+      appId: input.appId,
+      versionId: input.versionId,
+      fnName: input.fnName,
+      requestId: input.requestId,
+      allowedDomains: input.allowedDomains,
+      user: {
+        userId: input.userId,
+        username: input.username,
+        displayName: input.displayName,
+        isCaptain: input.isCaptain,
+        isTestAccount: input.isTestAccount,
+      },
+    }),
+    'utf8',
+  ).toString('base64');
+  return { ctxToken, metaB64 };
+}
+
+/** 解析云函数响应头中回传的 base64 环形日志。 */
+export function parseFnLogsHeader(raw: string | null): Array<{ level: string; text: string }> {
+  if (!raw) return [];
+  try {
+    const decoded = Buffer.from(raw, 'base64').toString('utf8');
+    const parsed = JSON.parse(decoded);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+/** 流式响应结束/取消/出错时释放并发配额，避免长连接泄漏占位。 */
+export function wrapStreamWithLease(
+  stream: ReadableStream<Uint8Array>,
+  release: () => void,
+): ReadableStream<Uint8Array> {
+  const reader = stream.getReader();
+  let released = false;
+  const finish = () => {
+    if (released) return;
+    released = true;
+    release();
+  };
+  return new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      try {
+        const { done, value } = await reader.read();
+        if (done) {
+          finish();
+          controller.close();
+          return;
+        }
+        if (value) controller.enqueue(value);
+      } catch (error) {
+        finish();
+        controller.error(error);
+      }
+    },
+    async cancel(reason) {
+      finish();
+      await reader.cancel(reason).catch(() => undefined);
+    },
+  });
+}
+
 /** 验签并解析短期 HS256 云函数桥接令牌。 */
 export function verifyFnContextToken(secret: string, token: string): FnContextClaims | null {
   const parts = token.trim().split('.');
@@ -124,6 +228,67 @@ export class FnRingLogger {
   list(appId: string, limit = 50): FnInvocationLogEntry[] {
     const safeLimit = Math.min(Math.max(limit, 1), this.maxPerApp);
     return (this.store.get(appId) ?? []).slice(0, safeLimit);
+  }
+}
+
+export type FnInvocationKind = 'request' | 'stream';
+
+export interface FnConcurrencyLimits {
+  request: { global: number; perApp: number };
+  stream: { global: number; perApp: number };
+}
+
+export interface FnConcurrencyLease {
+  release(): void;
+}
+
+/** 与 2 副本 × max-parallelism 16 的运行时容量匹配，并为单应用长流式请求保留隔离余量。 */
+export const DEFAULT_FN_CONCURRENCY_LIMITS: FnConcurrencyLimits = {
+  request: { global: 16, perApp: 4 },
+  stream: { global: 8, perApp: 2 },
+};
+
+/** 内存并发占用计数（普通/流式分池，含单应用上限，防止单应用打满运行时并发位）。 */
+export class FnConcurrencyLimiter {
+  private readonly active: Record<
+    FnInvocationKind,
+    { total: number; byApp: Map<string, number>; globalLimit: number; perAppLimit: number }
+  >;
+
+  constructor(limits: FnConcurrencyLimits = DEFAULT_FN_CONCURRENCY_LIMITS) {
+    this.active = {
+      request: {
+        total: 0,
+        byApp: new Map(),
+        globalLimit: limits.request.global,
+        perAppLimit: limits.request.perApp,
+      },
+      stream: {
+        total: 0,
+        byApp: new Map(),
+        globalLimit: limits.stream.global,
+        perAppLimit: limits.stream.perApp,
+      },
+    };
+  }
+
+  tryAcquire(kind: FnInvocationKind, appId: string): FnConcurrencyLease | null {
+    const slot = this.active[kind];
+    const appCount = slot.byApp.get(appId) ?? 0;
+    if (slot.total >= slot.globalLimit || appCount >= slot.perAppLimit) return null;
+    slot.total += 1;
+    slot.byApp.set(appId, appCount + 1);
+    let released = false;
+    return {
+      release: () => {
+        if (released) return;
+        released = true;
+        slot.total -= 1;
+        const next = (slot.byApp.get(appId) ?? 1) - 1;
+        if (next <= 0) slot.byApp.delete(appId);
+        else slot.byApp.set(appId, next);
+      },
+    };
   }
 }
 

@@ -1,9 +1,9 @@
 /**
  * Orbit FaaS 运行时主路由入口（运行于 supabase/edge-runtime:v1.67.4 Main Worker）：
- * - 监听内网端口 9000，仅接受携带有效 X-Orbit-Internal-Token 的 lec-orbit-server 转发请求；
- * - 按 appId / versionId 从 lec-orbit-server 内网按需拉取已过审函数包并物化到 /tmp/orbit-fn/；
+ * - 监听内网端口 9000，仅接受携带 lec-orbit-server 为每次调用签发的短期上下文令牌的转发请求（Pod 不注入长效内部令牌）；
+ * - 凭同一短期令牌向 lec-orbit-server 校验身份并按 appId / versionId 拉取已过审函数包并物化到 /tmp/orbit-fn/；
  * - 通过 EdgeRuntime.userWorkers.create() 为每个函数创建独立 V8 Isolate，强控 64MB 内存与超时熔断；
- * - 零敏感密钥注入 User Worker，所有平台能力均通过 15 秒单次上下文 JWT 回连 Orbit 内网桥接。
+ * - 零敏感密钥注入 User Worker，所有平台能力均通过 20s/70s 单次上下文 JWT 回连 Orbit 内网桥接。
  */
 declare const EdgeRuntime: {
   userWorkers: {
@@ -26,6 +26,24 @@ interface BundleFileEntry {
   isBinary: boolean;
 }
 
+interface RuntimeInvocationClaims {
+  appId: string;
+  versionId: string;
+  fnName: string;
+  requestId: string;
+  exp: number;
+}
+
+class RuntimeAuthError extends Error {
+  status: number;
+
+  constructor(status: number, message: string) {
+    super(message);
+    this.name = 'RuntimeAuthError';
+    this.status = status;
+  }
+}
+
 interface RemoteBundlePayload {
   appId: string;
   versionId: string;
@@ -39,7 +57,6 @@ interface RemoteBundlePayload {
 
 const CACHE_ROOT = '/var/lib/orbit-fn';
 const ORBIT_INTERNAL_URL = (Deno.env.get('ORBIT_INTERNAL_URL') ?? '').replace(/\/+$/, '');
-const ORBIT_INTERNAL_TOKEN = Deno.env.get('ORBIT_INTERNAL_TOKEN') ?? '';
 const CTX_SDK_PATH = '/home/deno/main/_orbit_ctx.ts';
 
 const materializeInFlight = new Map<string, Promise<RemoteBundlePayload>>();
@@ -82,6 +99,33 @@ function resolveRouteEntryFile(files: BundleFileEntry[], route: string): string 
   return null;
 }
 
+async function verifyInvocationToken(token: string): Promise<RuntimeInvocationClaims> {
+  if (!token || !ORBIT_INTERNAL_URL) {
+    throw new RuntimeAuthError(403, 'Forbidden: invalid invocation token');
+  }
+  let resp: Response;
+  try {
+    resp = await fetch(`${ORBIT_INTERNAL_URL}/internal/v1/functions/runtime/verify`, {
+      method: 'POST',
+      headers: { 'X-Orbit-Fn-Context-Token': token },
+    });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    throw new RuntimeAuthError(503, `校验云函数执行上下文失败：${message}`);
+  }
+  if (resp.status === 401 || resp.status === 403) {
+    throw new RuntimeAuthError(403, 'Forbidden: invalid invocation token');
+  }
+  if (!resp.ok) {
+    throw new RuntimeAuthError(502, `校验云函数执行上下文失败（HTTP ${resp.status}）`);
+  }
+  const claims = (await resp.json().catch(() => null)) as Partial<RuntimeInvocationClaims> | null;
+  if (!claims?.appId || !claims.versionId || !claims.fnName || !claims.requestId) {
+    throw new RuntimeAuthError(502, '云函数执行上下文响应无效');
+  }
+  return claims as RuntimeInvocationClaims;
+}
+
 async function loadCtxSdkSource(): Promise<string> {
   if (cachedCtxSdkSource !== null) return cachedCtxSdkSource;
   cachedCtxSdkSource = await Deno.readTextFile(CTX_SDK_PATH);
@@ -92,6 +136,7 @@ async function loadCtxSdkSource(): Promise<string> {
 async function ensureBundleMaterialized(
   appId: string,
   versionId: string,
+  runtimeToken: string,
 ): Promise<RemoteBundlePayload> {
   const cacheKey = `${appId}:${versionId}`;
   const cached = bundleMetaCache.get(cacheKey);
@@ -104,7 +149,7 @@ async function ensureBundleMaterialized(
     const resp = await fetch(
       `${ORBIT_INTERNAL_URL}/internal/v1/functions/bundle/${encodeURIComponent(appId)}/${encodeURIComponent(versionId)}`,
       {
-        headers: { 'X-Orbit-Internal-Token': ORBIT_INTERNAL_TOKEN },
+        headers: { 'X-Orbit-Fn-Context-Token': runtimeToken },
       },
     );
     if (!resp.ok) {
@@ -169,15 +214,6 @@ Deno.serve(async (req: Request): Promise<Response> => {
     );
   }
 
-  // 强校验内网服务令牌，阻断任何非 lec-orbit-server 直接调用
-  const gotToken = req.headers.get('x-orbit-internal-token') ?? '';
-  if (!ORBIT_INTERNAL_TOKEN || gotToken !== ORBIT_INTERNAL_TOKEN) {
-    return new Response(JSON.stringify({ error: 'Forbidden: invalid internal token' }), {
-      status: 403,
-      headers: { 'Content-Type': 'application/json' },
-    });
-  }
-
   // 匹配 POST /invoke/:appId/:versionId/:fnName
   const match = url.pathname.match(/^\/invoke\/([^/]+)\/([^/]+)\/([^/]+)$/);
   if (!match || req.method !== 'POST') {
@@ -197,8 +233,25 @@ Deno.serve(async (req: Request): Promise<Response> => {
     });
   }
 
+  // 使用每次调用签发的短期上下文令牌回连服务端校验，运行时不再持有长效内部令牌
+  const runtimeToken = req.headers.get('x-orbit-fn-context-token') ?? '';
+  if (!runtimeToken) {
+    return new Response(JSON.stringify({ error: 'Forbidden: invalid invocation token' }), {
+      status: 403,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
+
   try {
-    const bundle = await ensureBundleMaterialized(appId, versionId);
+    const claims = await verifyInvocationToken(runtimeToken);
+    if (claims.appId !== appId || claims.versionId !== versionId || claims.fnName !== fnName) {
+      return new Response(JSON.stringify({ error: 'Forbidden: invocation token mismatch' }), {
+        status: 403,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+
+    const bundle = await ensureBundleMaterialized(appId, versionId, runtimeToken);
     if (!bundle.routes.includes(fnName)) {
       return new Response(JSON.stringify({ error: `未声明的云函数路由：${fnName}` }), {
         status: 404,
@@ -225,6 +278,12 @@ Deno.serve(async (req: Request): Promise<Response> => {
     // 敏感请求头由 _orbit_ctx.ts 包装层在进入用户 handler 前统一脱敏剥离。
     return await worker.fetch(req);
   } catch (err) {
+    if (err instanceof RuntimeAuthError) {
+      return new Response(JSON.stringify({ error: err.message }), {
+        status: err.status,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
     const message = err instanceof Error ? err.message : String(err);
     return new Response(JSON.stringify({ error: `云函数执行异常：${message}` }), {
       status: 500,

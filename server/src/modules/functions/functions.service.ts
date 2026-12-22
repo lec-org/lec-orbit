@@ -43,10 +43,13 @@ import {
   MiniAppSecretEntity,
 } from './entities/functions.entities.js';
 import {
+  buildFnInvocationHeaders,
+  FnConcurrencyLimiter,
   FnRateLimiter,
   FnRingLogger,
-  signFnContextToken,
+  parseFnLogsHeader,
   verifyFnContextToken,
+  wrapStreamWithLease,
   type FnContextClaims,
   type FnInvocationLogEntry,
 } from './functions-context.util.js';
@@ -70,6 +73,7 @@ export class FunctionsService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(FunctionsService.name);
   private readonly ringLogger = new FnRingLogger(200);
   private readonly rateLimiter = new FnRateLimiter();
+  private readonly concurrencyLimiter = new FnConcurrencyLimiter();
 
   // Redis 客户端（无 Redis 时自动降级到进程内存，保证单测与本地联调零依赖）
   private redis: Redis | null = null;
@@ -229,7 +233,7 @@ export class FunctionsService implements OnModuleInit, OnModuleDestroy {
     };
   }
 
-  /** 供内网 orbit-fn-runtime 按需拉取函数包（仅受 InternalTokenGuard 保护）。 */
+  /** 供服务端内部按需读取函数包（运行时路径通过 getRuntimeBundle 校验短期上下文令牌后调用）。 */
   async getInternalBundle(appId: string, versionId: string) {
     await this.requireAvailableApp(appId);
     const bundle = await this.bundleRepo.findOne({ where: { appId, versionId } });
@@ -330,14 +334,25 @@ export class FunctionsService implements OnModuleInit, OnModuleDestroy {
       throw new NotFoundException(`应用 ${appId} 未提供云函数：${fnName}`);
     }
 
-    // 3. 签发单次短期上下文 JWT 并转发至内网 edge-runtime
-    const requestId = randomUUID();
-    const isTestAccount = Boolean(user.isTestAccount);
-    const isCaptain = user.isCaptain && !isTestAccount;
-    const ttlSec = bundle.allowStreaming ? 70 : 20;
-    const ctxToken = signFnContextToken(
-      this.getSigningSecret(),
-      {
+    // 3. 签发单次短期上下文 JWT，占用对应并发配额后转发至内网 edge-runtime
+    const invocationKind = bundle.allowStreaming ? 'stream' : 'request';
+    const lease = this.concurrencyLimiter.tryAcquire(invocationKind, app.id);
+    if (!lease) {
+      throw new HttpException(
+        invocationKind === 'stream'
+          ? '云函数流式并发已达上限，请稍后重试'
+          : '云函数并发已达上限，请稍后重试',
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+
+    let streamLeaseTransferred = false;
+    try {
+      const requestId = randomUUID();
+      const isTestAccount = Boolean(user.isTestAccount);
+      const isCaptain = user.isCaptain && !isTestAccount;
+      const { ctxToken, metaB64 } = buildFnInvocationHeaders({
+        secret: this.getSigningSecret(),
         appId: app.id,
         versionId: version.id,
         fnName,
@@ -349,69 +364,70 @@ export class FunctionsService implements OnModuleInit, OnModuleDestroy {
         isTestAccount,
         scopes,
         allowedDomains,
-      },
-      ttlSec,
-    );
+        ttlSeconds: bundle.allowStreaming ? 70 : 20,
+      });
 
-    const metaB64 = Buffer.from(
-      JSON.stringify({
-        appId: app.id,
-        versionId: version.id,
-        fnName,
-        requestId,
-        allowedDomains,
-        user: {
+      const startedAt = Date.now();
+      const invokeUrl = `${this.cfg.edgeRuntimeUrl}/invoke/${encodeURIComponent(app.id)}/${encodeURIComponent(version.id)}/${encodeURIComponent(fnName)}`;
+      const hardTimeoutMs = bundle.allowStreaming
+        ? Math.min(Math.max(bundle.timeoutMs, 5000), 65_000)
+        : Math.min(Math.max(bundle.timeoutMs, 1000), 16_000);
+
+      let resp: Response;
+      try {
+        resp = await fetch(invokeUrl, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Orbit-Fn-Context-Token': ctxToken,
+            'X-Orbit-Fn-Meta': metaB64,
+          },
+          body: JSON.stringify(rawBody ?? {}),
+          signal: AbortSignal.timeout(hardTimeoutMs + 1500),
+        });
+      } catch (err) {
+        const durationMs = Date.now() - startedAt;
+        const errMsg = err instanceof Error ? err.message : String(err);
+        this.ringLogger.push(app.id, {
+          requestId,
+          fnName,
           userId: user.userId,
-          username: user.username,
-          displayName: user.displayName,
-          isCaptain,
-          isTestAccount,
-        },
-      }),
-      'utf8',
-    ).toString('base64');
+          status: 504,
+          durationMs,
+          logs: [],
+          error: `运行时超时或不可达：${errMsg}`,
+          createdAt: new Date().toISOString(),
+        });
+        throw new BadGatewayException(`云函数执行超时或运行时暂不可用：${errMsg}`);
+      }
 
-    const startedAt = Date.now();
-    const invokeUrl = `${this.cfg.edgeRuntimeUrl}/invoke/${encodeURIComponent(app.id)}/${encodeURIComponent(version.id)}/${encodeURIComponent(fnName)}`;
-    const hardTimeoutMs = bundle.allowStreaming
-      ? Math.min(Math.max(bundle.timeoutMs, 5000), 65_000)
-      : Math.min(Math.max(bundle.timeoutMs, 1000), 16_000);
-
-    let resp: Response;
-    try {
-      resp = await fetch(invokeUrl, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Orbit-Internal-Token': this.cfg.internalServiceToken,
-          'X-Orbit-Fn-Context-Token': ctxToken,
-          'X-Orbit-Fn-Meta': metaB64,
-        },
-        body: JSON.stringify(rawBody ?? {}),
-        signal: AbortSignal.timeout(hardTimeoutMs + 1500),
-      });
-    } catch (err) {
       const durationMs = Date.now() - startedAt;
-      const errMsg = err instanceof Error ? err.message : String(err);
-      this.ringLogger.push(app.id, {
-        requestId,
-        fnName,
-        userId: user.userId,
-        status: 504,
-        durationMs,
-        logs: [],
-        error: `运行时超时或不可达：${errMsg}`,
-        createdAt: new Date().toISOString(),
-      });
-      throw new BadGatewayException(`云函数执行超时或运行时暂不可用：${errMsg}`);
-    }
+      const logs = parseFnLogsHeader(resp.headers.get('x-orbit-fn-logs'));
+      const contentType = resp.headers.get('content-type') || 'application/json; charset=utf-8';
+      const isStream = contentType.toLowerCase().includes('text/event-stream');
 
-    const durationMs = Date.now() - startedAt;
-    const logs = this.parseLogsHeader(resp.headers.get('x-orbit-fn-logs'));
-    const contentType = resp.headers.get('content-type') || 'application/json; charset=utf-8';
-    const isStream = contentType.toLowerCase().includes('text/event-stream');
+      if (isStream) {
+        this.ringLogger.push(app.id, {
+          requestId,
+          fnName,
+          userId: user.userId,
+          status: resp.status,
+          durationMs,
+          logs,
+          createdAt: new Date().toISOString(),
+        });
+        const bodyStream = resp.body
+          ? wrapStreamWithLease(resp.body, () => lease.release())
+          : null;
+        if (bodyStream) streamLeaseTransferred = true;
+        return { status: resp.status, contentType, isStream: true, bodyStream };
+      }
 
-    if (isStream) {
+      const bodyText = await resp.text();
+      let errorSummary: string | undefined;
+      if (!resp.ok) {
+        errorSummary = bodyText.slice(0, 300);
+      }
       this.ringLogger.push(app.id, {
         requestId,
         fnName,
@@ -419,37 +435,12 @@ export class FunctionsService implements OnModuleInit, OnModuleDestroy {
         status: resp.status,
         durationMs,
         logs,
+        ...(errorSummary ? { error: errorSummary } : {}),
         createdAt: new Date().toISOString(),
       });
-      return { status: resp.status, contentType, isStream: true, bodyStream: resp.body };
-    }
-
-    const bodyText = await resp.text();
-    let errorSummary: string | undefined;
-    if (!resp.ok) {
-      errorSummary = bodyText.slice(0, 300);
-    }
-    this.ringLogger.push(app.id, {
-      requestId,
-      fnName,
-      userId: user.userId,
-      status: resp.status,
-      durationMs,
-      logs,
-      ...(errorSummary ? { error: errorSummary } : {}),
-      createdAt: new Date().toISOString(),
-    });
-    return { status: resp.status, contentType, isStream: false, bodyText };
-  }
-
-  private parseLogsHeader(raw: string | null): Array<{ level: string; text: string }> {
-    if (!raw) return [];
-    try {
-      const decoded = Buffer.from(raw, 'base64').toString('utf8');
-      const parsed = JSON.parse(decoded);
-      return Array.isArray(parsed) ? parsed : [];
-    } catch {
-      return [];
+      return { status: resp.status, contentType, isStream: false, bodyText };
+    } finally {
+      if (!streamLeaseTransferred) lease.release();
     }
   }
 
@@ -461,6 +452,24 @@ export class FunctionsService implements OnModuleInit, OnModuleDestroy {
       throw new UnauthorizedException('无效或已过期的云函数上下文令牌');
     }
     return claims;
+  }
+
+  /** 供 edge-runtime 主路由校验每次调用签发的短期上下文令牌（运行时不再持有长效内部令牌）。 */
+  verifyRuntimeInvocationToken(token: string): Pick<
+    FnContextClaims,
+    'appId' | 'versionId' | 'fnName' | 'requestId' | 'exp'
+  > {
+    const { appId, versionId, fnName, requestId, exp } = this.verifyBridgeToken(token);
+    return { appId, versionId, fnName, requestId, exp };
+  }
+
+  /** 供 edge-runtime 凭本次调用的短期上下文令牌拉取绑定应用与版本的函数包。 */
+  async getRuntimeBundle(token: string, appId: string, versionId: string) {
+    const claims = this.verifyBridgeToken(token);
+    if (claims.appId !== appId || claims.versionId !== versionId) {
+      throw new ForbiddenException('云函数上下文令牌与应用版本不匹配');
+    }
+    return this.getInternalBundle(appId, versionId);
   }
 
   // 3.1 ctx.roomState（Redis + CAS 乐观锁）

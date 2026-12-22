@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import { strToU8, zipSync } from 'fflate';
 import {
+  FnConcurrencyLimiter,
   FnRateLimiter,
   FnRingLogger,
   scanFunctionSourceSafety,
@@ -12,7 +13,10 @@ import { validateZipBundle } from '../src/modules/miniapps/miniapp-validator.uti
 import { loadAppConfig } from '../src/config/env.config.js';
 import { OrbitPermission, type AuthUser } from '../src/modules/auth/auth.types.js';
 
-function createMockFunctionsService(appStatus = 'published') {
+function createMockFunctionsService(
+  appStatus = 'published',
+  bundleOverrides: Record<string, unknown> = {},
+) {
   const versionId = '00000000-0000-4000-8000-000000000001';
   const sentEvents: Array<{ userId: string; event: unknown }> = [];
   const hubMock = {
@@ -57,8 +61,11 @@ function createMockFunctionsService(appStatus = 'published') {
     { findOne: async () => ({ id: 'test-app', ownerId: 'test-author', status: appStatus, activeVersionId: versionId }) } as never,
     { findOne: async () => ({ id: versionId, status: 'approved', manifestJson: { permissions: { scopes: ['cloud.functions'] } } }) } as never,
     { findOne: async () => ({
+      appId: 'test-app',
+      versionId,
       routesJson: ['test'], timeoutMs: 1000, allowStreaming: false,
       filesJson: [{ path: 'test.ts', isBinary: false, contentBase64: Buffer.from('示例源码').toString('base64') }],
+      ...bundleOverrides,
     }) } as never,
     {} as never,
     { find: async () => [] } as never,
@@ -146,6 +153,7 @@ describe('Orbit FaaS（方案 E）核心安全与平台底座能力', () => {
           permissions: isCaptain ? [] : [OrbitPermission.MiniappManage],
         };
         expect((await service.invokeFunction(user, appId, 'test', null)).status).toBe(200);
+        expect(requestHeaders?.has('X-Orbit-Internal-Token')).toBe(false);
         const token = requestHeaders?.get('X-Orbit-Fn-Context-Token') ?? '';
         expect(verifyFnContextToken(cfg.internalServiceToken, token)?.isCaptain).toBe(isCaptain);
         const meta = JSON.parse(Buffer.from(requestHeaders?.get('X-Orbit-Fn-Meta') ?? '', 'base64').toString());
@@ -461,5 +469,86 @@ describe('Orbit FaaS（方案 E）核心安全与平台底座能力', () => {
     await expect(
       service.bridgeEconomyGetOrder(service.verifyBridgeToken(noEconomyToken), 'ord-own-spend'),
     ).rejects.toThrow('economy.*');
+  });
+
+  it('并发限流器按普通/流式分池并遵守全局与单应用上限，释放可幂等重入', () => {
+    const limiter = new FnConcurrencyLimiter();
+    const a1 = limiter.tryAcquire('stream', 'app-a');
+    const a2 = limiter.tryAcquire('stream', 'app-a');
+    expect(a1).not.toBeNull();
+    expect(a2).not.toBeNull();
+    expect(limiter.tryAcquire('stream', 'app-a')).toBeNull();
+    expect(limiter.tryAcquire('request', 'app-a')).not.toBeNull();
+    expect(limiter.tryAcquire('stream', 'app-b')).not.toBeNull();
+    a1!.release();
+    a1!.release();
+    const a3 = limiter.tryAcquire('stream', 'app-a');
+    expect(a3).not.toBeNull();
+    a2!.release();
+    a3!.release();
+    expect(limiter.tryAcquire('stream', 'app-a')).not.toBeNull();
+  });
+
+  it('流式调用占用独立并发配额，超过单应用上限时返回 429 且取消后释放', async () => {
+    const { service } = createMockFunctionsService('published', { allowStreaming: true });
+    const user = {
+      userId: 'u1', username: 'u1', displayName: 'U', avatar: '', organizations: [], roles: [],
+      permissions: [], isStudio: false, isCaptain: false,
+    } as AuthUser;
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = (async () =>
+      new Response(
+        new ReadableStream({
+          start(controller) {
+            controller.enqueue(new TextEncoder().encode('data: ok\n\n'));
+            controller.close();
+          },
+        }),
+        { status: 200, headers: { 'Content-Type': 'text/event-stream; charset=utf-8' } },
+      )) as unknown as typeof fetch;
+    try {
+      const first = await service.invokeFunction(user, 'test-app', 'test', null);
+      const second = await service.invokeFunction(user, 'test-app', 'test', null);
+      expect(first.isStream).toBe(true);
+      expect(first.bodyStream).not.toBeNull();
+      expect(second.bodyStream).not.toBeNull();
+      await expect(service.invokeFunction(user, 'test-app', 'test', null)).rejects.toMatchObject({ status: 429 });
+      await first.bodyStream!.cancel();
+      const third = await service.invokeFunction(user, 'test-app', 'test', null);
+      expect(third.isStream).toBe(true);
+      await third.bodyStream!.cancel();
+      await second.bodyStream!.cancel();
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  it('运行时短期令牌校验绑定应用与版本后才允许拉取函数包', async () => {
+    const { service, cfg, versionId } = createMockFunctionsService();
+    const token = signFnContextToken(
+      cfg.internalServiceToken,
+      {
+        appId: 'test-app',
+        versionId,
+        fnName: 'test',
+        requestId: 'req-runtime',
+        userId: 'u1',
+        displayName: 'U',
+        isCaptain: false,
+        scopes: ['cloud.functions'],
+        allowedDomains: [],
+      },
+      20,
+    );
+    expect(service.verifyRuntimeInvocationToken(token)).toMatchObject({
+      appId: 'test-app',
+      versionId,
+      fnName: 'test',
+      requestId: 'req-runtime',
+    });
+    const bundle = await service.getRuntimeBundle(token, 'test-app', versionId);
+    expect(bundle).toMatchObject({ appId: 'test-app', versionId, routes: ['test'] });
+    await expect(service.getRuntimeBundle(token, 'other-app', versionId)).rejects.toMatchObject({ status: 403 });
+    await expect(service.getRuntimeBundle(`${token}x`, 'test-app', versionId)).rejects.toMatchObject({ status: 401 });
   });
 });
