@@ -8,12 +8,15 @@
  */
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 
 const cwd = process.cwd();
 const serverDir = path.basename(cwd) === 'server' ? cwd : path.join(cwd, 'server');
 const orbitRoot = path.resolve(serverDir, '..');
+let workOrbitRoot = orbitRoot;
+let workServerDir = serverDir;
 const verbose = process.argv.includes('--verbose');
 const validateOnly = process.argv.includes('--validate');
 
@@ -205,8 +208,8 @@ const mutations = [
 const cache = new Map();
 function resolveMutationFile(mutation) {
   return mutation.runner === 'root'
-    ? path.join(orbitRoot, mutation.file)
-    : path.join(serverDir, mutation.file);
+    ? path.join(workOrbitRoot, mutation.file)
+    : path.join(workServerDir, mutation.file);
 }
 function readSource(filePath) {
   if (!cache.has(filePath)) cache.set(filePath, readFileSync(filePath, 'utf8'));
@@ -216,39 +219,35 @@ function sha256(text) {
   return createHash('sha256').update(text).digest('hex');
 }
 
-let activeMutation = null;
-function restoreActiveMutation() {
-  if (!activeMutation) return;
-  const { filePath, source, originalHash } = activeMutation;
+let isolatedTempRoot = null;
+let isolatedCopyCleaned = false;
+function cleanupIsolatedCopy() {
+  if (isolatedCopyCleaned || !isolatedTempRoot) return;
+  isolatedCopyCleaned = true;
   try {
-    writeFileSync(filePath, source, 'utf8');
-    const restored = readFileSync(filePath, 'utf8');
-    if (sha256(restored) !== originalHash) {
-      console.error(`❌ 恢复变异文件校验失败：${filePath}`);
-    }
+    rmSync(isolatedTempRoot, { recursive: true, force: true });
   } catch (error) {
-    console.error(`❌ 恢复变异文件失败：${filePath}`, error);
-  } finally {
-    activeMutation = null;
+    console.error(`❌ 清理隔离工作副本失败：${isolatedTempRoot}`, error);
+    process.exitCode = 1;
   }
 }
 for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
   process.on(signal, () => {
-    restoreActiveMutation();
+    cleanupIsolatedCopy();
     process.exit(130);
   });
 }
 process.on('uncaughtException', (error) => {
-  restoreActiveMutation();
+  cleanupIsolatedCopy();
   console.error(error);
   process.exit(1);
 });
-process.on('exit', restoreActiveMutation);
+process.on('exit', cleanupIsolatedCopy);
 // spawnSync 阻塞事件循环；每步之间让出事件循环，保证 SIGINT/SIGTERM 处理器能及时执行。
 const yieldToEventLoop = () => new Promise((resolve) => setImmediate(resolve));
 
 function runTestCommand(mutation) {
-  const runCwd = mutation.runner === 'root' ? orbitRoot : serverDir;
+  const runCwd = mutation.runner === 'root' ? workOrbitRoot : workServerDir;
   const runArgs = mutation.testFile
     ? ['test', mutation.testFile]
     : ['test', 'specs/differential/'];
@@ -313,6 +312,27 @@ if (validateOnly) {
   process.exit(0);
 }
 
+// 变异只在独立工作副本中进行，避免任何异常退出污染真实工作区源码。
+const isolatedBase = mkdtempSync(path.join(os.tmpdir(), 'orbit-mutation-'));
+isolatedTempRoot = isolatedBase;
+const isolatedRoot = path.join(isolatedBase, 'repo');
+const SKIP_COPY_DIRS = new Set(['.git', 'node_modules', 'out', 'release', 'dist']);
+cpSync(orbitRoot, isolatedRoot, {
+  recursive: true,
+  filter: (src) => {
+    const relative = path.relative(orbitRoot, src);
+    if (!relative) return true;
+    return relative.split(path.sep).every((segment) => !SKIP_COPY_DIRS.has(segment));
+  },
+});
+for (const relativeModules of ['node_modules', path.join('server', 'node_modules')]) {
+  const sourceModules = path.join(orbitRoot, relativeModules);
+  const targetModules = path.join(isolatedRoot, relativeModules);
+  if (existsSync(sourceModules)) symlinkSync(sourceModules, targetModules, 'dir');
+}
+workOrbitRoot = isolatedRoot;
+workServerDir = path.join(isolatedRoot, 'server');
+
 const seenBaselineKeys = new Set();
 for (const mutation of mutations) {
   const key = baselineKey(mutation);
@@ -341,7 +361,6 @@ for (const mutation of mutations) {
   const mutated = source.replace(mutation.find, mutation.replace);
   const originalHash = sha256(source);
   writeFileSync(filePath, mutated, 'utf8');
-  activeMutation = { filePath, source, originalHash };
   let result;
   try {
     const proc = runTestCommand(mutation);
@@ -354,7 +373,16 @@ for (const mutation of mutations) {
       console.log(`  存活变异详情：${mutation.label}\n${proc.stdout}\n${proc.stderr}`);
     }
   } finally {
-    restoreActiveMutation();
+    try {
+      writeFileSync(filePath, source, 'utf8');
+      if (sha256(readFileSync(filePath, 'utf8')) !== originalHash) {
+        throw new Error('恢复后文件内容与原始哈希不一致');
+      }
+    } catch (error) {
+      console.error(`❌ 恢复隔离工作副本中的变异文件失败：${filePath}`, error);
+      cleanupIsolatedCopy();
+      process.exit(2);
+    }
   }
   await yieldToEventLoop();
   const killed = result.status === 'killed';
@@ -388,11 +416,14 @@ console.log(`\n变异结果：${summary.killed}/${summary.total} killed（存活
 if (errored.length > 0) {
   console.error(`❌ 变异门禁错误（${errored.length}）：`);
   for (const item of errored) console.error(`   - ${item.file}: ${item.label}（${item.error}）`);
+  cleanupIsolatedCopy();
   process.exit(1);
 }
 if (survived.length > 0) {
   console.error(`❌ 存活变异（${survived.length}）：`);
   for (const item of survived) console.error(`   - ${item.file}: ${item.label}`);
+  cleanupIsolatedCopy();
   process.exit(1);
 }
 console.log('✅ 全部变异均被差分测试断言杀死');
+cleanupIsolatedCopy();
