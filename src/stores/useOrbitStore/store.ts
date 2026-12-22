@@ -221,17 +221,14 @@ function createDomainHandle<T>(store: StoreApi<T>, schema: z.ZodType<T>): Domain
   };
 }
 
-function assertKeys(label: string, actual: readonly string[], expected: readonly string[]): void {
-  const left = [...actual].sort();
-  const right = [...expected].sort();
-  if (left.length !== right.length || left.some((key, index) => key !== right[index])) {
-    throw new Error(`${label} 键集合与约定不一致`);
-  }
+function parseKeySet(actual: Record<string, unknown>, expected: readonly string[]): void {
+  const shape = Object.fromEntries(expected.map((key) => [key, z.unknown()]));
+  z.object(shape).strict().parse(actual);
 }
 
-assertKeys('session data', Object.keys(initialSessionData), SESSION_DATA_KEYS);
-assertKeys('punch data', Object.keys(initialPunchData), PUNCH_DATA_KEYS);
-assertKeys('hub data', Object.keys(initialHubData), HUB_DATA_KEYS);
+parseKeySet(initialSessionData, SESSION_DATA_KEYS);
+parseKeySet(initialPunchData, PUNCH_DATA_KEYS);
+parseKeySet(initialHubData, HUB_DATA_KEYS);
 
 type OrbitStoreListener = (state: OrbitStoreState, previousState: OrbitStoreState) => void;
 
@@ -334,9 +331,9 @@ const punchActions = {
 };
 const hubActions = createHubActions(bridgeSet, bridgeGet);
 
-assertKeys('session actions', Object.keys(sessionActions), SESSION_ACTION_KEYS);
-assertKeys('punch actions', Object.keys(punchActions), PUNCH_ACTION_KEYS);
-assertKeys('hub actions', Object.keys(hubActions), HUB_ACTION_KEYS);
+parseKeySet(sessionActions, SESSION_ACTION_KEYS);
+parseKeySet(punchActions, PUNCH_ACTION_KEYS);
+parseKeySet(hubActions, HUB_ACTION_KEYS);
 
 sessionStore = createStore<SessionStoreState>(() => ({
   ...initialSessionData,

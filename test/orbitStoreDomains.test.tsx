@@ -86,4 +86,11 @@ test('useOrbitStore 由独立会话/Punch/Hub 三个 Zustand 域 Store 聚合，
   expect(typeof state.refreshPunchData).toBe('function');
   expect(typeof state.refreshHubData).toBe('function');
   expect(typeof state.setActiveTab).toBe('function');
+
+  // zod 校验拒绝非法载荷与未知键，不会污染任何域 Store。
+  expect(Reflect.apply(useOrbitStore.setState, undefined, [null])).toBeUndefined();
+  expect(() =>
+    Reflect.apply(useOrbitStore.setState, undefined, [{ notAStoreKey: true }]),
+  ).toThrow(/未知键/);
+  expect(useOrbitStore.getState().punchLoading).toBe(true);
 });
