@@ -95,15 +95,15 @@ check_target() {
     if [ "$status" -eq 2 ]; then
       echo "  [ok] $target 可连通（符合放行规则）"
     else
-      echo "  [fail] $target 应可连通但被拦截/不可达：$line" >&2
+      echo "  [fail] $target 应可连通但被拦截/不可达：${line}" >&2
       failures=$((failures + 1))
     fi
     return
   fi
   if [ "$status" -eq 0 ]; then
-    echo "  [ok] $target 已被拦截（$line）"
+    echo "  [ok] $target 已被拦截（${line}）"
   else
-    echo "  [fail] $target 未被拦截：$line" >&2
+    echo "  [fail] $target 未被拦截：${line}" >&2
     failures=$((failures + 1))
   fi
 }
