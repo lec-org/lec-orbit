@@ -1,0 +1,369 @@
+/* Orbit 课程表工作台样式：遵循 Apple HIG + Liquid Glass，自动适配明暗主题。 */
+
+.page {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  padding: 20px 24px 16px;
+  gap: 12px;
+  overflow: hidden;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-shrink: 0;
+}
+
+.headerLeft {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+}
+
+.titleGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.weekHeadline {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.weekTitle {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--lg-fg);
+}
+
+.schedulePill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--lg-border);
+  background: var(--lg-surface);
+  color: var(--lg-fg);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 140ms ease, border-color 140ms ease;
+}
+
+.schedulePill:hover {
+  background: var(--lg-surface-elevated);
+  border-color: rgba(10, 132, 255, 0.35);
+}
+
+.subDate {
+  font-size: 12px;
+  color: var(--lg-fg-muted);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.weekStepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 11px;
+  border: 1px solid var(--lg-border);
+  background: var(--lg-surface);
+}
+
+.iconBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--lg-fg);
+  cursor: pointer;
+  transition: background 120ms ease;
+}
+
+.iconBtn:hover:not(:disabled) {
+  background: rgba(148, 163, 184, 0.16);
+}
+
+.iconBtn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.todayJumpBtn {
+  border: none;
+  border-radius: 7px;
+  padding: 4px 8px;
+  font-size: 12px;
+  font-weight: 600;
+  background: rgba(10, 132, 255, 0.12);
+  color: var(--lg-brand);
+  cursor: pointer;
+}
+
+.todayJumpBtn:hover {
+  background: rgba(10, 132, 255, 0.2);
+}
+
+.headerActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+/* 快捷控制面板（对标 WakeUp ... 面板） */
+.quickPanelBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+  background: rgba(15, 23, 42, 0.14);
+}
+
+.quickPanelInner {
+  width: 100%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+.quickPanel {
+  position: absolute;
+  top: 64px;
+  right: 22px;
+  width: 392px;
+  max-width: calc(100vw - 44px);
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border-radius: 18px;
+  border: 1px solid var(--lg-border);
+  background: var(--lg-surface-elevated);
+  box-shadow: 0 22px 48px rgba(15, 23, 42, 0.18);
+}
+
+.panelSection {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px;
+  border-radius: 14px;
+  background: var(--lg-surface);
+  border: 1px solid var(--lg-border);
+}
+
+.panelSectionHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.panelSectionTitle {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--lg-fg);
+}
+
+.panelLinkBtn {
+  border: none;
+  background: transparent;
+  color: var(--lg-brand);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 4px 4px;
+  border-radius: 6px;
+}
+
+.panelLinkBtn:hover {
+  background: rgba(10, 132, 255, 0.1);
+}
+
+.sliderRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.sliderWrap {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+}
+
+.sliderValueBadge {
+  min-width: 48px;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: rgba(10, 132, 255, 0.12);
+  color: var(--lg-brand);
+}
+
+.scheduleCardsRow {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+
+.scheduleTile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: 78px;
+  flex-shrink: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  padding: 0;
+  color: var(--lg-fg);
+}
+
+.scheduleTileBox {
+  width: 58px;
+  height: 58px;
+  border-radius: 14px;
+  border: 1px solid var(--lg-border);
+  background: linear-gradient(135deg, rgba(148, 163, 184, 0.2), rgba(100, 116, 139, 0.1));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #ffffff;
+  transition: transform 140ms ease, border-color 140ms ease;
+}
+
+.scheduleTile:hover .scheduleTileBox {
+  transform: translateY(-1px);
+  border-color: rgba(10, 132, 255, 0.4);
+}
+
+.scheduleTileActive .scheduleTileBox {
+  background: linear-gradient(135deg, #2563eb, #6366f1);
+  border-color: transparent;
+  box-shadow: 0 8px 18px rgba(37, 99, 235, 0.28);
+}
+
+.scheduleTileName {
+  font-size: 11.5px;
+  max-width: 76px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--lg-fg);
+}
+
+.toolGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.toolTile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px 8px;
+  border-radius: 12px;
+  border: 1px solid var(--lg-border);
+  background: var(--lg-surface);
+  color: var(--lg-fg);
+  font-size: 12px;
+  cursor: pointer;
+  transition: background 120ms ease, border-color 120ms ease;
+}
+
+.toolTile:hover {
+  background: var(--lg-surface-elevated);
+  border-color: rgba(10, 132, 255, 0.35);
+}
+
+.toolTileActive {
+  border-color: rgba(10, 132, 255, 0.45);
+  background: rgba(10, 132, 255, 0.12);
+  color: var(--lg-brand);
+}
+
+/* 周视图网格主体 */
+.boardCard {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border-radius: 18px;
+  border: 1px solid var(--lg-border);
+  background: var(--lg-surface);
+  overflow: hidden;
+}
+
+.dayHeaderRow {
+  display: grid;
+  grid-template-columns: 64px repeat(7, minmax(0, 1fr));
+  border-bottom: 1px solid var(--lg-border);
+  background: var(--lg-surface-elevated);
+  padding-inline-end: 6px;
+  box-sizing: border-box;
+  flex-shrink: 0;
+}
+
+.monthCell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 4px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--lg-fg-muted);
+  border-right: 1px solid var(--lg-border);
+}
+
+.dayHeaderCell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 4px;
+  padding: 8px 4px 8px;
+  min-width: 0;
+  border-right: 1px solid rgba(148, 163, 184, 0.08);
+}
+
+.scheduleHeaderPills {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 2px;
+}

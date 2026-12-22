@@ -1,0 +1,369 @@
+
+
+.fbMemberName {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--lg-fg);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fbMemberSub {
+  font-size: 11px;
+  color: var(--lg-fg-muted);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fbHeadAllDayList {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 2px;
+}
+
+.fbHeadAllDayPill {
+  display: block;
+  width: 100%;
+  padding: 4px 4px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border-left: 2.5px solid var(--fb-color, #3b82f6);
+  background: color-mix(in srgb, var(--fb-color, #3b82f6) 14%, transparent);
+  color: var(--lg-fg);
+  box-sizing: border-box;
+}
+
+.fbBodyGrid {
+  position: relative;
+  display: grid;
+}
+
+.fbTimeGutter {
+  position: relative;
+  border-right: 1px solid var(--lg-border);
+  background: rgba(148, 163, 184, 0.03);
+}
+
+.fbHourLabel {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  font-size: 11px;
+  font-family: var(--lg-font-mono);
+  color: var(--lg-fg-muted);
+  transform: translateY(-7px);
+  user-select: none;
+}
+
+.fbNowTimeTag {
+  position: absolute;
+  left: 3px;
+  right: 3px;
+  transform: translateY(-50%);
+  text-align: center;
+  font-size: 11px;
+  font-weight: 700;
+  font-family: var(--lg-font-mono);
+  color: #ef4444;
+  background: var(--lg-surface);
+  border-radius: 4px;
+  z-index: 10;
+}
+
+.fbSelectionBand {
+  position: absolute;
+  left: 54px;
+  right: 0;
+  background: rgba(59, 130, 246, 0.12);
+  border-top: 1.5px solid rgba(59, 130, 246, 0.55);
+  border-bottom: 1.5px solid rgba(59, 130, 246, 0.55);
+  pointer-events: none;
+  z-index: 6;
+}
+
+.fbSelectionTag {
+  position: absolute;
+  top: 2px;
+  right: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  font-family: var(--lg-font-mono);
+  color: #2563eb;
+  background: color-mix(in srgb, var(--lg-surface) 88%, transparent);
+  padding: 0 4px;
+  border-radius: 4px;
+}
+
+[data-theme="dark"] .fbSelectionTag {
+  color: #93c5fd;
+}
+
+.fbNowLine {
+  position: absolute;
+  left: 54px;
+  right: 0;
+  height: 1.5px;
+  background: #ef4444;
+  pointer-events: none;
+  z-index: 9;
+}
+
+.fbMemberCol {
+  position: relative;
+  border-right: 1px solid rgba(148, 163, 184, 0.15);
+}
+
+.fbMemberCol:last-child {
+  border-right: none;
+}
+
+.fbHourCell {
+  box-sizing: border-box;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+  display: flex;
+  flex-direction: column;
+}
+
+.fbHalfSlot {
+  flex: 1;
+  border: none;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.fbHalfSlot:hover {
+  background: rgba(59, 130, 246, 0.08);
+}
+
+.fbEventBlock {
+  position: absolute;
+  box-sizing: border-box;
+  border-radius: 6px;
+  padding: 4px 4px;
+  border: 1px solid color-mix(in srgb, var(--fb-color, #3b82f6) 28%, transparent);
+  border-left: 3px solid var(--fb-color, #3b82f6);
+  background: color-mix(in srgb, var(--fb-color, #3b82f6) 16%, var(--lg-surface));
+  color: color-mix(in srgb, var(--fb-color, #3b82f6) 78%, var(--lg-fg));
+  box-shadow: 0 0 0 1.5px var(--lg-surface), 0 1px 4px rgba(15, 23, 42, 0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  overflow: hidden;
+  transition: transform 120ms ease, box-shadow 120ms ease;
+}
+
+[data-theme="dark"] .fbEventBlock {
+  background: color-mix(in srgb, var(--fb-color, #3b82f6) 30%, var(--lg-surface));
+  color: #ffffff;
+}
+
+.fbEventBlock:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 0 0 1.5px var(--lg-surface), 0 6px 14px rgba(15, 23, 42, 0.16);
+  z-index: 20 !important;
+}
+
+.fbEventTentative {
+  border-style: dashed !important;
+  border-color: color-mix(in srgb, var(--fb-color, #7c3aed) 55%, transparent);
+  border-left: 3px dashed var(--fb-color, #7c3aed) !important;
+  background: color-mix(in srgb, var(--fb-color, #7c3aed) 10%, var(--lg-surface));
+}
+
+.fbEventDeclined {
+  opacity: 0.45;
+  text-decoration: line-through;
+}
+
+.fbEventTitle {
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.25;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fbEventTime {
+  font-size: 11px;
+  font-family: var(--lg-font-mono);
+  opacity: 0.85;
+  white-space: nowrap;
+}
+
+.fbEventSub {
+  font-size: 11px;
+  opacity: 0.82;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 860px) {
+  .eventSplitLayout {
+    grid-template-columns: 1fr;
+    height: auto;
+  }
+  .eventSplitRight {
+    border-left: none;
+    border-top: 1px solid var(--lg-border);
+    padding-left: 0;
+    padding-top: 12px;
+    min-height: 360px;
+  }
+}
+
+.page, .dialogContainer, .dialogBody, .quickPanelInner, .popoverCard, .fbPanel, .calRoot { font-variant-numeric: tabular-nums; }
+.calRoot {
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  color: var(--lg-fg);
+  background: var(--lg-surface);
+}
+.calTools { display: flex; align-items: center; gap: var(--lg-space-2); padding: var(--lg-space-2); }
+.calScroll { flex: 1; min-height: 0; }
+.calMonth, .calTime { display: grid; align-content: start; font-size: var(--lg-text-caption); }
+.monthViewport > div:has(> .calMonth) {
+  height: 100%;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+}
+.calMonth {
+  grid-template-columns: repeat(7, minmax(84px, 1fr));
+  grid-template-rows: auto repeat(var(--weeks), minmax(108px, 1fr));
+  align-content: stretch;
+}
+.calTime { grid-template-columns: 56px repeat(var(--days), minmax(88px, 1fr)); }
+
+/* 飞书风格顶部星期列头与左上角时区栏 */
+.calHeader, .calGutter {
+  background: var(--lg-surface);
+  border-bottom: 1px solid color-mix(in srgb, var(--lg-border) 75%, transparent);
+}
+.calHeader {
+  position: sticky;
+  top: 0;
+  z-index: 15;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 8px 10px 7px;
+  color: var(--lg-fg-muted);
+}
+.calMonthHeader {
+  padding: 9px 10px 7px;
+  font-size: 12px;
+  font-weight: 500;
+}
+.calHeaderWeekday {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--lg-fg-muted);
+  line-height: 1.25;
+}
+.calHeader[data-today="true"] .calHeaderWeekday {
+  color: var(--lg-brand);
+  font-weight: 600;
+}
+.calHeaderDayBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  height: 28px;
+  padding: 0 6px;
+  margin-left: -4px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--lg-fg);
+  font-family: inherit;
+  font-size: 19px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+.calHeaderDayBtn:hover {
+  background: color-mix(in srgb, var(--lg-fg) 6%, transparent);
+}
+.calHeaderDayBtn[data-today="true"] {
+  background: var(--lg-brand);
+  color: var(--lg-brand-fg, #ffffff);
+  font-size: 15px;
+  min-width: 28px;
+  margin-left: 0;
+}
+.calGutter {
+  position: sticky;
+  top: 0;
+  z-index: 16;
+  grid-row: span 2;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: flex-end;
+  padding: 8px 8px 6px 4px;
+  font-size: 10.5px;
+  font-weight: 500;
+  color: var(--lg-fg-faint, var(--lg-fg-muted));
+  border-inline-end: 1px solid color-mix(in srgb, var(--lg-border) 68%, transparent);
+}
+.calGutterTz { line-height: 1.2; }
+.calGutterAllDay { font-size: 11px; color: var(--lg-fg-muted); }
+
+/* 轻盈细腻网格线 */
+.calCell, .calAllDay, .calColumn {
+  min-width: 0;
+  border-inline-end: 1px solid color-mix(in srgb, var(--lg-border) 62%, transparent);
+  border-block-end: 1px solid color-mix(in srgb, var(--lg-border) 62%, transparent);
+}
+.calCell:nth-child(7n),
+.calColumn:last-child,
+.calAllDay:last-of-type {
+  border-inline-end: 0;
+}
+
+/* 月视图单元格：日期头固定在顶部，下方日程区支持无滚动条丝滑滚轮滚动 */
+.calCell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  min-height: 0;
+  padding: 28px 6px 5px;
+  background: var(--lg-surface);
+  transition: background-color 120ms ease;
+}
+.calCell[data-outside="true"] {
+  background: color-mix(in srgb, var(--lg-well) 46%, var(--lg-surface));
+}
+.calCell[data-outside="true"] .calDayNumber {
+  color: var(--lg-fg-faint, var(--lg-fg-muted));
+  opacity: 0.62;
+}
+.calCell[data-today="true"] {
+  background: color-mix(in srgb, var(--lg-brand) 3.5%, var(--lg-surface));
+}
+.calCell > .calMonthSlot {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-start;
+  padding: 6px 7px;
+}

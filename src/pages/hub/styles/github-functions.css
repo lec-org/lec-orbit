@@ -1,0 +1,87 @@
+.ghFnBox {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--lg-border);
+  background: var(--lg-muted);
+}
+
+.ghFnHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ghFnTitle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--lg-fg);
+}
+
+.ghFnActions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.ghFnFileList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 120px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ghFnFileItem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: var(--lg-surface, rgba(255, 255, 255, 0.4));
+}
+
+.ghFnFilePath {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  color: var(--lg-fg);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ghFnFileSize {
+  font-size: 11px;
+  color: var(--lg-fg-muted);
+  flex-shrink: 0;
+}
+
+.ghFnMeta {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 11px;
+  color: var(--lg-fg-muted);
+}
+
+.ghFnOk {
+  color: #16a34a;
+  font-weight: 500;
+}
+
+.ghFnWarn {
+  color: #d97706;
+  font-weight: 500;
+}

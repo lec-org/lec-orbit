@@ -1,0 +1,367 @@
+
+
+.cardSummary {
+  font-size: 12px;
+  color: var(--lg-fg-muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  min-height: 32px;
+}
+
+.eventsCard {
+  container-type: inline-size;
+  flex-shrink: 0;
+  width: min(100%, 800px);
+  padding: 4px 18px;
+}
+
+.eventList,
+.eventCards {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.eventRow {
+  display: grid;
+  grid-template-columns: 30px 88px minmax(0, 1fr);
+  align-items: center;
+  gap: 4px 12px;
+  padding: 10px 0;
+  font-size: 13px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.eventRow + .eventRow {
+  border-top: 1px solid var(--lg-border);
+}
+
+.eventIcon {
+  display: grid;
+  place-items: center;
+  align-self: start;
+  margin-top: 4px;
+  height: 30px;
+  border-radius: 50%;
+  color: var(--orbit-action-ink);
+  background: color-mix(in srgb, var(--lg-brand) 10%, transparent);
+}
+
+.eventMeta {
+  align-self: start;
+  display: flex;
+  flex-direction: column;
+}
+
+.eventTime {
+  font-size: 12px;
+  color: var(--lg-fg-muted);
+  white-space: nowrap;
+}
+
+.eventMsg {
+  margin: 0;
+  line-height: 2.1;
+}
+
+.eventMsg .rarityChip,
+.eventMention {
+  max-width: calc(100% - 4px);
+  margin-inline: 2px;
+  vertical-align: middle;
+}
+
+.eventMsg .rarityChip {
+  display: inline-block;
+  padding: 1px 3px;
+  border-radius: 5px;
+  font-size: inherit;
+  font-weight: 600;
+  line-height: 1.55;
+  letter-spacing: normal;
+}
+
+.eventGain,
+.eventLoss {
+  display: inline-block;
+  max-width: 100%;
+  line-height: 1.55;
+  font-variant-numeric: tabular-nums;
+}
+
+.eventGain {
+  color: color-mix(in srgb, var(--lg-success) 78%, var(--lg-fg));
+}
+
+.eventLoss {
+  color: color-mix(in srgb, var(--lg-danger) 85%, var(--lg-fg));
+}
+
+.eventDraw,
+.eventCards,
+.eventCards > li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.eventDraw,
+.eventCards {
+  flex-wrap: wrap;
+}
+
+.eventCards {
+  column-gap: 16px;
+}
+
+.eventCards .rarityChip {
+  flex-shrink: 0;
+  padding: 2px 6px;
+}
+
+.eventCards .qtyBadge {
+  white-space: nowrap;
+}
+
+/* 加深浅色背景上的小号文字，深色主题沿用背包的稀有度配色。 */
+:where(.eventList) .rarityChipSSR { color: #92400e; }
+:where(.eventList) .rarityChipSR { color: #7e22ce; }
+:where(.eventList) .rarityChipR { color: #075985; }
+
+@container (max-width: 480px) {
+  .eventRow { grid-template-columns: 30px minmax(0, 1fr); column-gap: 10px; }
+  .eventIcon { grid-row: span 2; margin-top: 0; }
+  .eventMeta { flex-flow: row wrap; align-items: baseline; column-gap: 10px; }
+}
+
+.detailDrawer {
+  width: min(880px, 100vw);
+  gap: 0;
+  padding: 0;
+  --detail-space: clamp(16px, 3vw, 28px);
+}
+
+:global(:root[data-platform]:not([data-platform='darwin'])) :is(.detailDrawer, .detailBackdrop) {
+  --titlebar: max(36px, calc(env(titlebar-area-y, 0px) + env(titlebar-area-height, 0px)));
+  margin-top: var(--titlebar);
+  height: calc(100% - var(--titlebar));
+}
+
+.detailHeader {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 20px var(--detail-space);
+  border-bottom: 1px solid var(--lg-border);
+}
+
+.detailTitle,
+.detailMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.detailTitle {
+  font-size: 20px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+
+.detailMeta {
+  font-size: 12px;
+  color: var(--lg-fg-muted);
+}
+
+.detailLayout {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  gap: var(--detail-space);
+  padding: var(--detail-space);
+  overscroll-behavior: contain;
+}
+
+.detailHero {
+  flex: none;
+  width: 38%;
+  align-self: flex-start;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  padding: 20px;
+  border-width: 1px;
+  border-style: solid;
+  border-radius: 18px;
+  background: linear-gradient(to bottom, color-mix(in srgb, var(--rarity-accent) 12%, transparent), transparent);
+}
+
+.detailArtWrap {
+  width: min(100%, clamp(140px, 30dvh, 240px));
+  flex: none;
+  border-radius: 11px;
+  box-shadow: 0 8px 20px color-mix(in srgb, var(--rarity-accent) 20%, transparent);
+}
+
+.detailBody {
+  min-width: 0;
+  width: 100%;
+  overflow-wrap: anywhere;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.detailEffect {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  font-weight: 600;
+}
+
+.detailDesc {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--lg-fg-muted);
+}
+
+.detailActionsBox,
+.actionView {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+}
+
+.actionModes {
+  flex: none;
+  width: 100%;
+}
+
+.actionModes button {
+  flex: 1 0 auto;
+  padding-inline: clamp(4px, 1vw, 12px);
+}
+
+/* 仅卡牌操作区采用内联候选，短窗口优先缩小列表，而非遮住下一项或提交按钮。 */
+.memberFields {
+  display: contents;
+}
+
+.memberFields > div,
+.actionView > .selectField,
+.actionView > .detailFooter {
+  flex: none;
+}
+
+.memberFields > div:has([role='listbox']) {
+  flex: 0 1 auto;
+  min-height: 148px;
+}
+
+.memberFields [role='listbox'] {
+  position: static;
+  box-shadow: none;
+  overscroll-behavior: contain;
+}
+
+.memberFields [role='option'] {
+  flex: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .actionView {
+    animation: enterAction 180ms var(--lg-ease-out);
+  }
+}
+
+@keyframes enterAction {
+  from { opacity: 0; translate: 0 5px; }
+}
+
+@media (max-width: 700px) {
+  .detailLayout {
+    flex-direction: column;
+  }
+
+  .detailHero {
+    width: 100%;
+    flex-direction: row;
+    gap: 12px;
+    padding: 12px;
+  }
+
+  .detailArtWrap {
+    width: clamp(64px, 14dvh, 104px);
+  }
+
+  .actionModes button {
+    font-size: 13px;
+  }
+}
+
+@media (max-height: 540px), (max-width: 700px) and (max-height: 680px) {
+  .detailDrawer { --detail-space: 12px; }
+  .detailHeader { padding-block: 10px; }
+  .detailHero { padding: 10px; }
+  .detailArtWrap { width: min(18vw, 22dvh); }
+  .detailLayout, .detailActionsBox, .actionView { gap: 10px; }
+  .detailBody, .detailMeta { gap: 4px; }
+  .detailDesc { font-size: 12px; }
+}
+
+.selectField {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--lg-fg-muted);
+}
+
+.select {
+  width: 100%;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--lg-border);
+  background: var(--lg-surface);
+  color: var(--lg-fg);
+  font-size: 13px;
+}
+
+.detailFooter {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+}
+
+.conversionForm {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.batchFuseFields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 12px;
+}
+
+.batchFuseStepper {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  color: var(--lg-fg);
+}

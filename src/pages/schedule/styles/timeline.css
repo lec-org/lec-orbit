@@ -1,0 +1,379 @@
+
+
+.miniTaskCheck {
+  width: 13px;
+  height: 13px;
+  border-radius: 4px;
+  border: 1.5px solid #10b981;
+  background: transparent;
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.miniTaskCheckDone {
+  background: #10b981;
+}
+
+.priorityDotHigh {
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--lg-danger);
+  flex-shrink: 0;
+}
+
+/* ── 周连续时间轴视图 & 日聚焦双栏视图 ── */
+.timelineWrap {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.allDayStripRow {
+  display: grid;
+  grid-template-columns: 64px repeat(7, minmax(0, 1fr));
+  border-bottom: 1px solid var(--lg-border);
+  background: rgba(148, 163, 184, 0.04);
+  flex-shrink: 0;
+}
+
+.allDayStripLabel {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--lg-fg-muted);
+  border-right: 1px solid var(--lg-border);
+  padding: 4px 4px;
+}
+
+.allDayStripCell {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px;
+  border-right: 1px solid rgba(148, 163, 184, 0.08);
+  min-width: 0;
+  max-height: 82px;
+  overflow-y: auto;
+}
+
+.allDayStripCell:last-child {
+  border-right: none;
+}
+
+.timelineHourAxis {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 4px;
+  font-size: 11px;
+  font-family: var(--lg-font-mono);
+  color: var(--lg-fg-muted);
+  border-bottom: 1px dashed rgba(148, 163, 184, 0.14);
+  user-select: none;
+}
+
+.nowLine {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: #ef4444;
+  z-index: 6;
+  pointer-events: none;
+}
+
+.nowLineDot {
+  position: absolute;
+  left: -4px;
+  top: -3px;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: #ef4444;
+}
+
+.timelineCourseCard {
+  position: absolute;
+  border-radius: 9px;
+  padding: 4px 8px;
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  box-shadow: 0 3px 10px rgba(15, 23, 42, 0.1);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  text-align: left;
+  overflow: hidden;
+  cursor: pointer;
+  z-index: 2;
+}
+
+.timelineEventCard {
+  position: absolute;
+  border-radius: 8px;
+  padding: 4px 8px;
+  border: 1px solid var(--lg-border);
+  border-left: 3.5px solid #2563eb;
+  background: var(--lg-surface-elevated);
+  color: var(--lg-fg);
+  box-shadow: 0 3px 10px rgba(15, 23, 42, 0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  text-align: left;
+  overflow: hidden;
+  cursor: pointer;
+  z-index: 3;
+}
+
+.timelineTaskCard {
+  position: absolute;
+  border-radius: 8px;
+  padding: 4px 8px;
+  border: 1px solid rgba(16, 185, 129, 0.28);
+  border-left: 3.5px solid #10b981;
+  background: var(--lg-surface-elevated);
+  color: var(--lg-fg);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow: hidden;
+  cursor: pointer;
+  z-index: 4;
+}
+
+.timelineCardTitle {
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.25;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.timelineCardSub {
+  font-size: 11px;
+  opacity: 0.9;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.timelineEventTitle {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--lg-fg);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.timelineEventSub {
+  font-size: 11px;
+  color: var(--lg-fg-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 日聚焦双栏 */
+.dayFocusLayout {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(260px, 1fr);
+  overflow: hidden;
+}
+
+.dayFocusTimeline {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-right: 1px solid var(--lg-border);
+}
+
+.dayAllDayBanner {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--lg-border);
+  background: var(--lg-surface-elevated);
+}
+
+.daySingleGrid {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+}
+
+.dayTaskPane {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  min-height: 0;
+  background: rgba(148, 163, 184, 0.03);
+}
+
+.dayTaskHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.quickTaskForm {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.dayTaskScroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-right: 4px;
+}
+
+.taskSubGroupLabel {
+  margin-top: 8px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--lg-fg-muted);
+}
+
+/* 课表视图顶部融合的「日程与任务」轻提示条 */
+.scheduleExtraStrip {
+  display: grid;
+  grid-template-columns: 64px repeat(7, minmax(0, 1fr));
+  border-bottom: 1px solid var(--lg-border);
+  background: rgba(37, 99, 235, 0.03);
+  flex-shrink: 0;
+}
+
+/* Liquid Glass 官方 ScheduleCalendar 承载容器与双栏联动工作台（左主画布 + 右侧纯 GPU 滑入双栏） */
+.workspaceSplit {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  align-items: stretch;
+  overflow: hidden;
+}
+
+.mainCanvasPane {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding-right: 0;
+}
+
+.mainCanvasWithRail {
+  padding-right: 300px;
+}
+
+/* 日、周、月和节次视图共享主画布，工具栏在右栏展开时仍占满工作区。 */
+.mainBoardCard {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border-radius: 20px;
+  background: var(--lg-surface);
+  border: 1px solid var(--lg-border);
+  contain: layout style;
+  overflow: hidden;
+}
+
+.unifiedToolbar {
+  display: grid;
+  grid-template-columns: minmax(max-content, 1fr) minmax(0, auto) minmax(max-content, 1fr);
+  align-items: center;
+  gap: 12px;
+  padding: 6px 12px;
+  min-height: 48px;
+  border: 1px solid var(--lg-border);
+  border-radius: 16px;
+  background: var(--lg-surface);
+  flex: none;
+}
+
+.unifiedToolbarLeft {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.periodNavigation {
+  width: max-content;
+  flex: none;
+  gap: 2px;
+  padding: 2px;
+}
+.periodNavigation button { width: 28px; height: 28px; }
+
+.periodTitle {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  overflow: hidden;
+}
+
+.unifiedHeading {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin: 0 2px;
+  font-size: 15.5px;
+  font-weight: 700;
+  color: var(--lg-fg);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.unifiedToolbarRight {
+  justify-self: end;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.mainBoardBody {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.dayHeaderClickable {
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  transition: background 120ms ease;
+}
+
+.dayHeaderClickable:hover {
+  background: rgba(148, 163, 184, 0.1);
+}

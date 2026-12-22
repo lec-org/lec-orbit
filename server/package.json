@@ -19,7 +19,12 @@
     "migration:run": "bun run src/database/run-migrations.ts",
     "migrate:mongo:dry-run": "bun run src/database/migration-tool/migrate-mongo-to-pg.ts --dry-run",
     "migrate:mongo": "bun run src/database/migration-tool/migrate-mongo-to-pg.ts",
-    "migrate:mongo:verify": "bun run src/database/migration-tool/migrate-mongo-to-pg.ts --verify-only"
+    "migrate:mongo:verify": "bun run src/database/migration-tool/migrate-mongo-to-pg.ts --verify-only",
+    "test:diff": "bun test --isolate specs/differential/ ../test/differential/",
+    "coverage:check": "node ../scripts/check-coverage.mjs",
+    "mutation:check": "node ../scripts/mutation-check.mjs",
+    "legacy:check": "node ../scripts/materialize-legacy.mjs --check",
+    "filesize:check": "node ../scripts/check-file-size.mjs"
   },
   "dependencies": {
     "@nestjs/common": "^12.6.0",
@@ -52,6 +57,7 @@
     "@types/sanitize-html": "^2.16.0",
     "@types/ws": "^8.18.2",
     "@types/yauzl": "^2.10.3",
+    "fast-check": "5.0.1",
     "fflate": "^0.8.2",
     "typescript": "^5.9.3"
   }

@@ -27,7 +27,12 @@
     "docs:dev": "bun run --cwd docs --bun dev",
     "docs:build": "bun run --cwd docs --bun build",
     "docs:preview": "bun run --cwd docs --bun preview",
-    "fn:dev": "bun run sdk/orbit-fn-dev.ts"
+    "fn:dev": "bun run sdk/orbit-fn-dev.ts",
+    "test:diff": "bun test --isolate server/specs/differential/ test/differential/",
+    "coverage:check": "node scripts/check-coverage.mjs",
+    "mutation:check": "node scripts/mutation-check.mjs",
+    "legacy:check": "node scripts/materialize-legacy.mjs --check",
+    "filesize:check": "node scripts/check-file-size.mjs"
   },
   "trustedDependencies": [
     "electron",
@@ -59,6 +64,7 @@
     "electron": "^40.0.0",
     "electron-builder": "^26.0.0",
     "electron-vite": "^6.0.0",
+    "fast-check": "^5.0.1",
     "fflate": "0.8.3",
     "happy-dom": "^21.0.4",
     "htmlparser2": "12.0.0",

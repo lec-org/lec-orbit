@@ -1,0 +1,8 @@
+{
+  "note": "由 node scripts/check-file-size.mjs --update 生成；>800 行文件只允许缩小或移除，禁止放大或新增。",
+  "thresholds": {
+    "warn": 500,
+    "block": 800
+  },
+  "files": {}
+}

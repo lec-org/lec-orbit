@@ -1,0 +1,373 @@
+
+
+.gradeChipActive {
+  background: rgba(59, 130, 246, 0.15) !important;
+  border-color: rgba(59, 130, 246, 0.55);
+  color: #2563eb !important;
+  font-weight: 600;
+}
+
+[data-theme="dark"] .gradeChipActive {
+  color: #93c5fd !important;
+}
+
+.attendeeSelectedList {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 152px;
+  overflow-y: auto;
+}
+
+.attendeeGroupCard {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  border-radius: 10px;
+  background: rgba(59, 130, 246, 0.08);
+  padding: 8px 8px;
+}
+
+.attendeeItemRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  padding: 4px 8px;
+  border-radius: 10px;
+  background: rgba(148, 163, 184, 0.1);
+}
+
+.attendeeGroupRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.attendeeGroupIcon {
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #22c55e, #0ea5e9);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.attendeeRowLabel {
+  flex: 1;
+  min-width: 0;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--lg-fg);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.attendeeRowSub {
+  font-size: 11px;
+  color: var(--lg-fg-muted);
+  margin-left: 4px;
+}
+
+.attendeeMiniActions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.attendeeMiniBtn {
+  width: 22px;
+  height: 22px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--lg-fg-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.attendeeMiniBtn:hover {
+  background: rgba(148, 163, 184, 0.2);
+  color: var(--lg-fg);
+}
+
+.attendeeGroupMembers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding-top: 4px;
+  border-top: 1px dashed rgba(148, 163, 184, 0.25);
+}
+
+.attendeeSubPill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  background: var(--lg-surface);
+  color: var(--lg-fg);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  cursor: pointer;
+}
+
+[data-theme="dark"] .attendeeSubPill {
+  background: var(--lg-surface);
+}
+
+.attendeeSubPillHidden {
+  opacity: 0.45;
+  text-decoration: line-through;
+}
+
+/* 冲突提示与推荐空档 */
+.conflictBar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  font-size: 12px;
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  background: rgba(245, 158, 11, 0.09);
+  color: var(--lg-fg);
+}
+
+.conflictBarFree {
+  border-color: rgba(16, 185, 129, 0.35);
+  background: rgba(16, 185, 129, 0.08);
+}
+
+.conflictSlotRow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.conflictSlotBtn {
+  border: 1px solid rgba(37, 99, 235, 0.35);
+  background: rgba(37, 99, 235, 0.1);
+  color: #2563eb;
+  border-radius: 999px;
+  padding: 4px 8px;
+  font-size: 11.5px;
+  font-family: var(--lg-font-mono);
+  cursor: pointer;
+}
+
+[data-theme="dark"] .conflictSlotBtn {
+  color: #93c5fd;
+}
+
+.conflictSlotBtn:hover {
+  background: rgba(37, 99, 235, 0.2);
+}
+
+/* 右侧多人时间轴面板 */
+.fbPanel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  gap: 8px;
+}
+
+.fbToolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.fbToolbarLeft {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.fbStepGroup {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.fbIconBtn {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  border: 1px solid var(--lg-border);
+  background: transparent;
+  color: var(--lg-fg-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.fbIconBtn:hover:not(:disabled) {
+  background: rgba(148, 163, 184, 0.16);
+  color: var(--lg-fg);
+}
+
+.fbDateHeading {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--lg-fg);
+}
+
+.fbToolbarRight {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.fbLegend {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--lg-fg-muted);
+}
+
+.fbLegendDot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  display: inline-block;
+  margin-left: 4px;
+}
+
+.fbNoticeBar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  font-size: 11.5px;
+  color: var(--lg-fg-muted);
+  background: rgba(148, 163, 184, 0.1);
+  flex-shrink: 0;
+}
+
+.fbEmpty {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  text-align: center;
+  padding: 24px;
+  color: var(--lg-fg-muted);
+  font-size: 12.5px;
+  border: 1px dashed var(--lg-border);
+  border-radius: 14px;
+}
+
+.fbScrollArea {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  border: 1px solid var(--lg-border);
+  border-radius: 14px;
+  background: var(--lg-surface);
+  position: relative;
+}
+
+.fbGridContainer {
+  position: relative;
+}
+
+.fbHeaderRow {
+  position: sticky;
+  top: 0;
+  z-index: 15;
+  display: grid;
+  background: var(--lg-surface);
+  border-bottom: 1px solid var(--lg-border);
+}
+
+.fbGutterHead {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding-bottom: 8px;
+  font-size: 11px;
+  color: var(--lg-fg-muted);
+  border-right: 1px solid var(--lg-border);
+}
+
+.fbMemberHead {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 8px 8px;
+  border-right: 1px solid rgba(148, 163, 184, 0.16);
+  min-width: 0;
+}
+
+.fbMemberHead:last-child {
+  border-right: none;
+}
+
+.fbMemberHeadConflict {
+  background: rgba(239, 68, 68, 0.06);
+}
+
+.fbAvatarWrap {
+  position: relative;
+  display: inline-flex;
+}
+
+.fbConflictBadge {
+  position: absolute;
+  right: -4px;
+  bottom: -2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  background: #ef4444;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 0 0 1.5px var(--lg-surface);
+}
+
+.fbHideColBtn {
+  position: absolute;
+  top: -4px;
+  right: -18px;
+  width: 18px;
+  height: 18px;
+  border: none;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.22);
+  color: var(--lg-fg-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+.fbMemberHead:hover .fbHideColBtn {
+  opacity: 1;
+}

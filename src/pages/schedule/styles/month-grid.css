@@ -1,0 +1,321 @@
+
+.calDayNumber {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 4px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--lg-fg);
+  line-height: 1;
+}
+.calDayNumber[data-first-of-month="true"] {
+  font-weight: 600;
+  padding: 0 2px;
+}
+.calDayNumber[data-today="true"] {
+  background: var(--lg-brand);
+  color: var(--lg-brand-fg, #ffffff);
+  font-weight: 600;
+  padding: 0 6px;
+}
+.calCellEvents {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: none;
+}
+.calCellEvents::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+.calMoreBtn {
+  height: 18px !important;
+  min-height: 18px !important;
+  padding: 0 5px !important;
+  justify-content: flex-start !important;
+  font-size: 11px !important;
+  font-weight: 500 !important;
+  color: var(--lg-fg-muted) !important;
+  border-radius: 5px !important;
+}
+
+/* 全天行：平时极简隐藏加号，悬停柔和显示 */
+.calAllDay {
+  position: relative;
+  min-height: 28px;
+  padding: 3px 4px;
+  background: var(--lg-surface);
+}
+.calAllDaySlot {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+.calAllDayPlus {
+  opacity: 0;
+  font-size: 12px;
+  color: var(--lg-fg-muted);
+  transition: opacity 120ms ease;
+}
+.calAllDay:hover .calAllDayPlus,
+.calAllDaySlot:focus-visible .calAllDayPlus {
+  opacity: 0.72;
+}
+.calAllDayList {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  pointer-events: none;
+}
+.calAllDayList > * {
+  pointer-events: auto;
+}
+
+/* 飞书风格三种日程条目：月视图圆点条 / 全天实底胶囊 / 周日视图时间块 */
+.calEvent {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  text-align: start;
+  font: inherit;
+  cursor: pointer;
+  border: 0;
+  transition: background-color 120ms ease, box-shadow 120ms ease;
+}
+.calEvent[data-kind="month-dot"] {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 19px;
+  padding: 0 5px;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--lg-fg);
+  font-size: 12px;
+  line-height: 1.25;
+}
+.calEvent[data-kind="month-dot"]:hover {
+  background: color-mix(in srgb, var(--event-color) 12%, transparent);
+}
+.calEventDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--event-color);
+}
+.calEventTime {
+  flex: none;
+  font-size: 11px;
+  color: var(--lg-fg-muted);
+  font-variant-numeric: tabular-nums;
+}
+.calEvent[data-kind="month-dot"] .calEventTitle,
+.calEvent[data-kind="allday"] .calEventTitle {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 500;
+}
+.calEvent[data-kind="allday"] {
+  display: flex;
+  align-items: center;
+  height: 21px;
+  padding: 0 7px;
+  border-radius: 5px;
+  border-inline-start: 3px solid var(--event-color);
+  background: color-mix(in srgb, var(--event-color) 16%, var(--lg-surface));
+  color: color-mix(in srgb, var(--event-color) 65%, var(--lg-fg));
+  font-size: 11.5px;
+  line-height: 1.2;
+}
+.calEvent[data-kind="allday"]:hover {
+  background: color-mix(in srgb, var(--event-color) 23%, var(--lg-surface));
+}
+.calEvent[data-kind="timed"] {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 2px;
+  padding: 4px 7px;
+  border-radius: 6px;
+  border-inline-start: 3px solid var(--event-color);
+  background: color-mix(in srgb, var(--event-color) 14%, var(--lg-surface));
+  color: color-mix(in srgb, var(--event-color) 68%, var(--lg-fg));
+  font-size: 12px;
+  line-height: 1.3;
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--event-color) 10%, transparent);
+}
+.calEvent[data-kind="timed"]:hover {
+  background: color-mix(in srgb, var(--event-color) 21%, var(--lg-surface));
+  box-shadow: 0 3px 10px color-mix(in srgb, var(--event-color) 18%, transparent);
+}
+.calEvent[data-kind="timed"] .calEventTitle {
+  width: 100%;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+.calEventMeta {
+  width: 100%;
+  font-size: 11px;
+  line-height: 1.28;
+  color: color-mix(in srgb, var(--event-color) 46%, var(--lg-fg-muted));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+:global([data-theme='dark']) .calEvent[data-kind="timed"],
+:global([data-theme='dark']) .calEvent[data-kind="allday"] {
+  background: color-mix(in srgb, var(--event-color) 22%, var(--lg-surface));
+  color: color-mix(in srgb, var(--event-color) 32%, var(--lg-fg));
+}
+:global([data-theme='dark']) .calEventMeta {
+  color: color-mix(in srgb, var(--event-color) 24%, var(--lg-fg-muted));
+}
+.calEvent[data-status="declined"] { text-decoration: line-through; opacity: 0.64; }
+.calEvent[data-status="tentative"] {
+  border: 1px dashed color-mix(in srgb, var(--event-color) 65%, transparent);
+  border-inline-start: 3px dashed var(--event-color);
+  background: color-mix(in srgb, var(--event-color) 7%, var(--lg-surface));
+}
+.calEvent:focus-visible, .calSlot:focus-visible { outline: var(--lg-ring-width, 2px) solid var(--lg-ring); outline-offset: -2px; z-index: 14 !important; }
+
+/* 周/日时间轴与实时红线 */
+.calColumn { position: relative; background: var(--lg-surface); }
+.calColumn[data-today="true"] {
+  background: color-mix(in srgb, var(--lg-brand) 2%, var(--lg-surface));
+}
+.calHours {
+  position: relative;
+  color: var(--lg-fg-faint, var(--lg-fg-muted));
+  border-inline-end: 1px solid color-mix(in srgb, var(--lg-border) 62%, transparent);
+  user-select: none;
+}
+.calHourRow {
+  position: relative;
+  box-sizing: border-box;
+  height: 52px;
+}
+.calHourLabel {
+  position: absolute;
+  top: 0;
+  right: 8px;
+  transform: translateY(-50%);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
+  color: var(--lg-fg-faint, var(--lg-fg-muted));
+}
+.calColumn > .calSlot {
+  box-sizing: border-box;
+  height: 52px;
+  border-bottom: 1px solid color-mix(in srgb, var(--lg-border) 55%, transparent);
+}
+.calSlot {
+  display: block;
+  width: 100%;
+  padding: var(--lg-space-1);
+  text-align: start;
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+.calSlot:hover {
+  background: color-mix(in srgb, var(--lg-brand) 4.5%, transparent);
+}
+.calNow {
+  position: absolute;
+  inset-inline: 0;
+  border-top: 1.5px solid #ef4444;
+  pointer-events: none;
+  z-index: 12;
+}
+.calNow::before {
+  content: '';
+  position: absolute;
+  left: -4px;
+  top: -4.5px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #ef4444;
+}
+.calNowTimeBadge {
+  position: absolute;
+  right: 4px;
+  transform: translateY(-50%);
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: #ef4444;
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.3;
+  z-index: 13;
+  pointer-events: none;
+}
+
+.fbViewport { overscroll-behavior: contain; }
+
+@media (prefers-reduced-motion: reduce) {
+  :is(.page, .dialogContainer, .fbPanel, .eventSplitLayout) * { animation-duration: 0.01ms; animation-iteration-count: 1; transition-duration: 0.01ms; }
+}
+
+.railAgendaItem, .attendeeOptionBtn, .toolTile, .scheduleTile { height: auto; white-space: normal; }
+
+/* 日程顶栏「+ 新建」液态玻璃菜单触发器：通过 data-glass-fill 让玻璃本身与拉出面板同步着染品牌冰川蓝。 */
+.createGlassTrigger {
+  height: 32px;
+  padding: 0 13px;
+  gap: 5px;
+  font-size: 13px;
+  font-weight: 600;
+  border-color: transparent;
+  background-color: var(--lg-brand);
+  color: var(--lg-brand-fg);
+}
+.createGlassTrigger svg { width: 14px; height: 14px; }
+.createGlassMenu {
+  z-index: 60;
+  color: var(--lg-brand-fg);
+}
+.createGlassMenu :global([role="menuitem"]) {
+  color: var(--lg-brand-fg);
+}
+.quickPanelGlassTrigger {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+}
+.quickPanelGlassContent {
+  z-index: 60;
+  width: 392px;
+  max-width: calc(100vw - 32px);
+  padding: 14px;
+  box-sizing: border-box;
+}

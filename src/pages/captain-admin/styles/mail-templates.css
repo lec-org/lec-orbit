@@ -1,0 +1,366 @@
+
+
+.messageItem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--lg-border);
+  background: var(--lg-surface);
+  flex-wrap: wrap;
+}
+
+.messageMain {
+  flex: 1;
+  min-width: 220px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.messageTop {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.messageSubject {
+  font-size: 13.5px;
+  font-weight: 650;
+  color: var(--lg-fg);
+}
+
+.messageMeta {
+  font-size: 12px;
+  color: var(--lg-fg-muted);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.messageError {
+  font-size: 12px;
+  color: var(--lg-danger);
+  word-break: break-word;
+}
+
+.dialogBody {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.dialogFooter {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.filterRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.filterChip {
+  padding: 4px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--lg-border);
+  background: var(--lg-surface);
+  color: var(--lg-fg-muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.filterChipActive {
+  border-color: var(--lg-brand);
+  background: color-mix(in srgb, var(--lg-brand) 14%, transparent);
+  color: var(--lg-brand);
+  font-weight: 600;
+}
+
+.switchRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--lg-border);
+  background: var(--lg-surface);
+}
+
+
+/* ── 发信页顶部极简模板选择栏 & 动态变量网格 ── */
+
+.composeTemplateBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 8px 16px;
+  border-radius: 14px;
+  border: 1px solid var(--lg-border);
+  background: var(--lg-surface);
+}
+
+.composeTemplateLeft {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+  flex: 1;
+}
+
+.templateSwatchDot {
+  width: 12px;
+  height: 12px;
+  border-radius: 999px;
+  flex-shrink: 0;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--lg-fg) 14%, transparent);
+}
+
+.templateSelectWrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.templateSelectLabel {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--lg-fg-muted);
+  white-space: nowrap;
+}
+
+.templateSelect {
+  height: 32px;
+  padding: 0 8px;
+  border-radius: 9px;
+  border: 1px solid var(--lg-border);
+  background: var(--lg-surface-elevated);
+  color: var(--lg-fg);
+  font-size: 13px;
+  font-weight: 600;
+  outline: none;
+  cursor: pointer;
+}
+
+.templateSelect:focus {
+  border-color: var(--lg-brand);
+}
+
+.composeTemplateDesc {
+  font-size: 12px;
+  color: var(--lg-fg-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dynamicFieldGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.dynamicFieldFull {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 720px) {
+  .dynamicFieldGrid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ── 独立「模板管理」工作台：模板库卡片与可视化编辑器 ── */
+
+.templateLibHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.templateGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+  gap: 16px;
+}
+
+.templateCard {
+  display: flex;
+  flex-direction: column;
+  border-radius: 16px;
+  overflow: hidden;
+  border: 1px solid var(--lg-border);
+  background: var(--lg-surface);
+  transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.templateCard:hover {
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--lg-brand) 35%, transparent);
+  box-shadow: 0 10px 24px color-mix(in srgb, var(--lg-fg) 14%, transparent);
+}
+
+.templateCardBanner {
+  padding: 16px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--lg-brand-fg);
+}
+
+.templateCardBannerSub {
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 1px;
+  opacity: 0.88;
+}
+
+.templateCardBannerSlogan {
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.35;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.templateCardBody {
+  padding: 16px 16px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1;
+}
+
+.templateCardTitleRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.templateCardTitle {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 650;
+  color: var(--lg-fg);
+}
+
+.templateCardDesc {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--lg-fg-muted);
+}
+
+.templateCardSubject {
+  padding: 8px 8px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--lg-fg-muted) 8%, transparent);
+  font-size: 12px;
+  color: var(--lg-fg);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.templateCardVars {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.templateVarTag {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  color: var(--lg-fg-muted);
+  background: color-mix(in srgb, var(--lg-fg-muted) 12%, transparent);
+}
+
+.templateCardFooter {
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px solid var(--lg-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.editorTopBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 8px 16px;
+  border-radius: 14px;
+  border: 1px solid var(--lg-border);
+  background: var(--lg-surface);
+}
+
+.editorHeading {
+  font-size: 14.5px;
+  color: var(--lg-fg);
+}
+
+.themeSwatchRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.themeSwatchBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 8px;
+  border-radius: 10px;
+  border: 1px solid var(--lg-border);
+  background: var(--lg-surface);
+  color: var(--lg-fg-muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.themeSwatchBtnActive {
+  border-color: var(--lg-brand);
+  background: color-mix(in srgb, var(--lg-brand) 12%, transparent);
+  color: var(--lg-fg);
+  font-weight: 600;
+}
+
+.fieldLabelRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.varChipBar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 4px;
+}

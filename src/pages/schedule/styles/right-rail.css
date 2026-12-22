@@ -1,0 +1,371 @@
+
+
+.dayHeaderSelected {
+  background: rgba(37, 99, 235, 0.08);
+}
+
+.scheduleCalendarHost {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ── 右侧可折叠双卡片栏（纯 GPU transform + opacity 合成层动画，零逐帧 Layout/Refraction 卡顿） ── */
+.rightRailWrap {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 288px;
+  z-index: 6;
+  display: flex;
+  opacity: 1;
+  visibility: visible;
+  transform: translate3d(0, 0, 0);
+  will-change: transform, opacity;
+  transition:
+    transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 180ms ease,
+    visibility 0ms linear 0ms;
+}
+
+.rightRailWrapCollapsed {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translate3d(304px, 0, 0);
+  transition:
+    transform 220ms cubic-bezier(0.4, 0, 0.2, 1),
+    opacity 160ms ease,
+    visibility 0ms linear 220ms;
+}
+
+.rightRail {
+  width: 288px;
+  flex-shrink: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow: hidden;
+}
+
+.railCard {
+  border-radius: 20px;
+  background: var(--lg-surface);
+  border: 1px solid var(--lg-border);
+  contain: layout style;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.railMiniTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 16px 8px;
+}
+
+.railMiniMeta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+
+.railCardCaption {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--lg-fg);
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.railMiniTerm {
+  font-size: 11.5px;
+  color: var(--lg-fg-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.railTodayLink {
+  border: none;
+  background: transparent;
+  color: var(--lg-brand);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 4px 8px;
+  border-radius: 6px;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.railTodayLink:hover {
+  background: rgba(37, 99, 235, 0.1);
+}
+
+/* 适配组件库官方 Calendar 到 288px 右上卡片，消除翻月按钮裁切与底部横向滚动条 */
+.railMiniCalendarWrap {
+  padding: 0 16px 12px;
+}
+
+.railCalendar {
+  display: flex;
+  width: 100%;
+  padding: 0;
+}
+
+.railCalendar div:has(> table), .railCalendar table {
+  width: 100%;
+}
+
+/* 右下联动面板卡片 */
+.railPanelCard {
+  flex: 1;
+  min-height: 0;
+  padding: 12px;
+  gap: 12px;
+}
+
+.railTabsWrap {
+  display: flex;
+  justify-content: stretch;
+}
+
+.railAgendaHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 4px;
+}
+
+.railAgendaDate {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--lg-fg-muted);
+}
+
+.railAgendaDate strong {
+  font-size: 14px;
+  color: var(--lg-fg);
+}
+
+.railIconAction {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  border: 1px solid var(--lg-border);
+  background: var(--lg-surface-elevated);
+  color: var(--lg-fg);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 120ms ease, border-color 120ms ease;
+}
+
+.railIconAction:hover {
+  border-color: rgba(37, 99, 235, 0.35);
+  color: var(--lg-brand);
+}
+
+.railScrollBody {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-right: 4px;
+}
+
+.railEmptyHint {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 24px 12px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--lg-fg-muted);
+}
+
+.railEmptyBtn {
+  border: 1px dashed var(--lg-border);
+  background: transparent;
+  color: var(--lg-brand);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 4px 12px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.railEmptyBtn:hover {
+  background: rgba(37, 99, 235, 0.08);
+  border-color: rgba(37, 99, 235, 0.35);
+}
+
+.railAgendaItem {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 12px 8px 8px;
+  border-radius: 12px;
+  border: 1px solid var(--lg-border);
+  text-align: left;
+  cursor: pointer;
+  transition: transform 110ms ease, border-color 120ms ease, background 120ms ease;
+}
+
+.railAgendaItem:hover {
+  transform: translateY(-1px);
+  border-color: color-mix(in srgb, var(--rail-accent, #2563eb) 45%, transparent);
+}
+
+.railAgendaCourse {
+  background: color-mix(in srgb, var(--rail-accent, #6366f1) 11%, var(--lg-surface-elevated));
+}
+
+.railAgendaEvent {
+  background: var(--lg-surface-elevated);
+}
+
+.railAgendaBar {
+  width: 3.5px;
+  border-radius: 999px;
+  background: var(--rail-accent, #2563eb);
+  flex-shrink: 0;
+}
+
+.railAgendaContent {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.railAgendaTopRow {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.railAgendaTitle {
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--lg-fg);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.railAgendaTime {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--lg-fg-muted);
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.railAgendaMeta {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--lg-fg-muted);
+  overflow: hidden;
+}
+
+.railAgendaMeta span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.railSubSection {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.railSubTitle {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--lg-fg-muted);
+  padding: 4px 4px 0;
+}
+
+.railTaskRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 8px;
+  border-radius: 10px;
+  background: var(--lg-surface-elevated);
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: background 120ms ease, border-color 120ms ease;
+}
+
+.railTaskRow:hover {
+  border-color: var(--lg-border);
+}
+
+.railTaskDone {
+  opacity: 0.6;
+}
+
+.railTaskDone .railTaskTitle {
+  text-decoration: line-through;
+}
+
+.railTaskCheck {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.railTaskMain {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.railTaskTitle {
+  font-size: 12.5px;
+  font-weight: 550;
+  color: var(--lg-fg);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.railTaskSub {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--lg-fg-muted);
+}

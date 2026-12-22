@@ -1,0 +1,93 @@
+
+
+.lbMain {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.lbTitleRow {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.lbName {
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--lg-fg);
+}
+
+.lbAuthor {
+  font-size: 11.5px;
+  color: var(--lg-fg-muted);
+}
+
+.lbDesc {
+  margin: 0;
+  font-size: 12px;
+  color: var(--lg-fg-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lbStats {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  flex-shrink: 0;
+  min-width: 96px;
+}
+
+.lbRating {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #d97706;
+  font-size: 13px;
+
+  span {
+    font-size: 11px;
+    color: var(--lg-fg-muted);
+  }
+}
+:global([data-theme='dark']) .lbRating {
+  color: #fbbf24;
+}
+
+.lbPlays {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--lg-fg-muted);
+}
+
+.lbActions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.cardMoreTrigger {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  font-size: 14px;
+  line-height: 1;
+}
+
+.cardMoreMenu {
+  z-index: 60;
+}
+
+.hiddenFileInput {
+  display: none;
+}
+
