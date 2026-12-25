@@ -29,6 +29,7 @@ import { MiniAppEntity } from './entities/mini-app.entity.js';
 import { MiniAppVersionEntity } from './entities/mini-app-version.entity.js';
 import { MiniAppKvEntity } from './entities/mini-app-kv.entity.js';
 import { MiniAppsEngagementService } from './miniapps-engagement.service.js';
+import { assertExtensionManifestCapabilities } from './extensionPolicy.js';
 import {
   isAllowedGitHubReleaseUrl,
   MINIAPP_MAX_BUNDLE_BYTES,
@@ -41,9 +42,9 @@ import {
 } from './miniapp-validator.util.js';
 import type { MiniAppsService } from './miniapps.service.js';
 import { GitHubMirrorPermanentError } from './miniappsShared.js';
-import { SHA256_HEX_RE, GITHUB_MIRROR_MAX_BYTES, GITHUB_MIRROR_DOWNLOAD_TIMEOUT_MS, GITHUB_MIRROR_UPLOAD_TIMEOUT_MS, GITHUB_MIRROR_KEY_PREFIX, GITHUB_MIRROR_TRANSIENT_COOLDOWN_MS, GITHUB_MIRROR_PERMANENT_COOLDOWN_MS, isPendingRelease, canViewPrivateApps, canDeleteGame, isDeletableGame, toCatalogDTO } from './miniappsShared.js';
-import type { MiniAppCatalogDTO } from './miniappsShared.js';
-export type { MiniAppVersionDTO, MiniAppCatalogDTO } from './miniappsShared.js';
+import { SHA256_HEX_RE, GITHUB_MIRROR_MAX_BYTES, GITHUB_MIRROR_DOWNLOAD_TIMEOUT_MS, GITHUB_MIRROR_UPLOAD_TIMEOUT_MS, GITHUB_MIRROR_KEY_PREFIX, GITHUB_MIRROR_TRANSIENT_COOLDOWN_MS, GITHUB_MIRROR_PERMANENT_COOLDOWN_MS, isPendingRelease, canViewPrivateApps, canDeleteGame, isDeletableGame, isTeamDirectEligible, toCatalogDTO } from './miniappsShared.js';
+import type { MiniAppCatalogDTO, MiniAppPublishMode, MiniAppVisibility } from './miniappsShared.js';
+export type { MiniAppVersionDTO, MiniAppCatalogDTO, MiniAppVisibility, MiniAppPublishMode } from './miniappsShared.js';
 
 export async function miniAppsService_mirrorGitHubVersion(this: MiniAppsService, versionId: string): Promise<void> {
     if (!this.isMirrorStorageReady() || this.mirrorAbortController.signal.aborted) {
@@ -261,20 +262,29 @@ export async function miniAppsService_list(this: MiniAppsService, user: AuthUser
     }
 
     const canViewAll = canViewPrivateApps(user);
+    // 审核员待审队列是内部审核入口，需允许看到待审的 unlisted 作品；下方 pending 过滤只保留确有 pending 版本的条目
+    const includeUnlistedPending = Boolean(query.pending && canViewAll);
     if (query.mine) {
       qb.andWhere('a.owner_id = :ownerId', { ownerId: user.userId });
-    } else if (!canViewAll) {
-      qb.andWhere('(a.status = :pub OR a.owner_id = :ownerId)', {
-        pub: 'published',
-        ownerId: user.userId,
-      });
+    } else {
+      // unlisted 仅允许通过作品 ID 直访或审核员待审队列看到，不进入公开目录与搜索
+      if (!includeUnlistedPending) {
+        qb.andWhere('a.visibility = :visibility', { visibility: 'public' });
+      }
+      if (!canViewAll) {
+        qb.andWhere('(a.status = :pub OR a.owner_id = :ownerId)', {
+          pub: 'published',
+          ownerId: user.userId,
+        });
+      }
     }
 
-    const apps = await qb
+    const apps = (await qb
       .orderBy('a.featured_rank', 'DESC')
       .addOrderBy('a.play_count', 'DESC')
       .addOrderBy('a.updated_at', 'DESC')
-      .getMany();
+      .getMany())
+      .filter((app) => query.mine || includeUnlistedPending || app.visibility !== 'unlisted');
 
     if (apps.length === 0) return [];
     const activeIds = [...new Set(apps.map(a => a.activeVersionId).filter((id): id is string => Boolean(id)))];
@@ -387,10 +397,15 @@ export async function miniAppsService_persistVersion(this: MiniAppsService, user
       channel: string;
       changelog: string;
       directPublish: boolean;
+      visibility?: MiniAppVisibility;
       functionBundle?: ExtractedFunctionBundle;
     }): Promise<MiniAppCatalogDTO> {
+    try {
+      assertExtensionManifestCapabilities(input.manifest);
+    } catch (err) {
+      throw new BadRequestException(err instanceof Error ? err.message : '扩展能力校验失败');
+    }
     const verId = randomUUID();
-    const status = input.directPublish ? 'approved' : 'pending';
 
     const { savedApp, savedVer, active } = await this.dataSource.transaction(async (manager) => {
       let app = await manager.findOne(MiniAppEntity, {
@@ -400,6 +415,16 @@ export async function miniAppsService_persistVersion(this: MiniAppsService, user
       const versions = manager.getRepository(MiniAppVersionEntity);
       if (input.targetAppId) await this.assertQueueEmpty(versions, input.targetAppId);
       const now = await this.submissionTime(manager, input.manifest.id);
+      const visibility: MiniAppVisibility = input.visibility ?? app?.visibility ?? 'public';
+      const teamDirect = isTeamDirectEligible(
+        user,
+        app ? app.ownerId : user.userId,
+        input.manifest,
+        visibility,
+      );
+      const directPublish = input.directPublish || teamDirect;
+      const publishMode: MiniAppPublishMode = teamDirect ? 'team_direct' : 'review';
+      const status = directPublish ? 'approved' : 'pending';
       const iconUrl = input.iconUrl || app?.iconUrl || '';
       if (!app) {
         app = manager.create(MiniAppEntity, {
@@ -413,30 +438,46 @@ export async function miniAppsService_persistVersion(this: MiniAppsService, user
           ownerId: user.userId,
           ownerName: user.displayName,
           ownerAvatar: user.avatar,
-          status: input.directPublish ? 'published' : 'draft',
-          activeVersionId: input.directPublish ? verId : null,
+          status: directPublish ? 'published' : 'draft',
+          visibility,
+          publishMode,
+          activeVersionId: directPublish ? verId : null,
           featuredRank: 0,
           playCount: '0',
           createdAt: now,
           updatedAt: now,
         });
         await manager.insert(MiniAppEntity, app);
-      } else if (app.status === 'deleted' || input.directPublish || (!app.activeVersionId && app.status !== 'published')) {
-        if (!app.activeVersionId || input.directPublish) {
-          app.name = input.manifest.name;
-          app.type = input.manifest.type;
-          app.engine = input.manifest.engine;
-          app.description = input.manifest.description;
-          app.tagsJson = input.manifest.tags;
-          app.iconUrl = iconUrl;
+      } else {
+        let appChanged = false;
+        if (app.status === 'deleted' || directPublish || (!app.activeVersionId && app.status !== 'published')) {
+          if (!app.activeVersionId || directPublish) {
+            app.name = input.manifest.name;
+            app.type = input.manifest.type;
+            app.engine = input.manifest.engine;
+            app.description = input.manifest.description;
+            app.tagsJson = input.manifest.tags;
+            app.iconUrl = iconUrl;
+          }
+          if (app.status === 'deleted') app.status = app.activeVersionId ? 'suspended' : 'draft';
+          if (directPublish) {
+            app.status = 'published';
+            app.activeVersionId = verId;
+          }
+          appChanged = true;
         }
-        if (app.status === 'deleted') app.status = app.activeVersionId ? 'suspended' : 'draft';
-        if (input.directPublish) {
-          app.status = 'published';
-          app.activeVersionId = verId;
+        if (app.visibility !== visibility) {
+          app.visibility = visibility;
+          appChanged = true;
         }
-        app.updatedAt = now;
-        await manager.save(MiniAppEntity, app);
+        if (app.publishMode !== publishMode) {
+          app.publishMode = publishMode;
+          appChanged = true;
+        }
+        if (appChanged) {
+          app.updatedAt = now;
+          await manager.save(MiniAppEntity, app);
+        }
       }
 
       const ver = manager.create(MiniAppVersionEntity, {
@@ -454,10 +495,10 @@ export async function miniAppsService_persistVersion(this: MiniAppsService, user
         manifestJson: input.manifest as unknown as Record<string, unknown>,
         changelog: input.changelog,
         uploaderId: user.userId,
-        reviewerId: input.directPublish ? user.userId : null,
+        reviewerId: directPublish ? user.userId : null,
         reviewNote: null,
         createdAt: now,
-        reviewedAt: input.directPublish ? now : null,
+        reviewedAt: directPublish ? now : null,
       });
       await manager.save(MiniAppVersionEntity, ver);
       if (input.functionBundle && this.functionsService) {
@@ -470,10 +511,10 @@ export async function miniAppsService_persistVersion(this: MiniAppsService, user
           now,
         );
       }
-      if (input.directPublish) await this.supersedeEarlierReleases(manager, ver);
+      if (directPublish) await this.supersedeEarlierReleases(manager, ver);
 
       const resolveActive = async () => {
-        if (input.directPublish) {
+        if (directPublish) {
           return ver;
         }
         if (app.activeVersionId) {
@@ -509,6 +550,7 @@ export async function miniAppsService_importFromGitHub(this: MiniAppsService, us
       channel?: string;
       changelog?: string;
       directPublish?: boolean;
+      visibility?: MiniAppVisibility;
       manifest: Partial<MiniAppManifest>;
       functionFiles?: RawFunctionFileInput[];
     }): Promise<MiniAppCatalogDTO> {
@@ -579,6 +621,7 @@ export async function miniAppsService_importFromGitHub(this: MiniAppsService, us
       channel: targetAppId || input.channel?.trim() === 'release' ? 'release' : 'preview',
       changelog: (input.changelog ?? '').trim(),
       directPublish: Boolean(!targetAppId && hasPermission(user, OrbitPermission.MiniappReview) && input.directPublish),
+      visibility: input.visibility,
       functionBundle,
     });
   }

@@ -1,13 +1,22 @@
 import { MiniAppInstallStage, MiniAppKind } from '../../../src/shared/business-enums';
 import type { OfficialFloating } from '../../officialFloating';
 import type { TrayPunchSummary, QuickPunchRequest, FloatingPunchResult } from '../../../src/shared/ipc';
-import type { snapshotPetScript } from '../../pet/petPackManager';
-import { scriptAssetResponse, isAllowedPetFrameNavigation } from '../../pet/petProtocol';
-import type { OfficialPet } from '../../officialPet';
 import { checkOverlayVersion, verifyOfficialOverlay } from '../../officialOverlay';
 import { MiniAppReminderScheduler } from '../../reminders/miniAppReminderScheduler';
-import type { createOverlay } from '../overlay';
+import type { OverlaySurfaceFactory } from '../overlaySurface';
 import { WorkspaceDisplayMode } from '../../../src/shared/business-enums';
+import type { ExtensionDescriptor } from '../../../src/shared/extension';
+import { isOfficialOverlayExtensionId } from '../../../src/shared/officialExtensions';
+import {
+  deriveRuntimeExtensionDescriptor,
+  hasExtensionCapability,
+  hasExtensionSurface,
+  officialExtensionAllowsCapability,
+} from '../../extensions/runtime';
+import {
+  installPetHostPartitionProtocol,
+  petHostDocumentCspExtension,
+} from '../../extensions/petHost';
 /**
  * Orbit 工坊三态无损容器管理器（MiniAppContainerManager）：
  * - 独立会话分区：每个应用运行在 `persist:orbit-app-<appId>`，绝不共享 Orbit 主认证 Cookie
@@ -141,7 +150,7 @@ export const launchRepo = {
     }
   },
 
-  ensurePartitionProtocol(this: ContainerHost, appId: string, partition: string): Electron.Session {
+  ensurePartitionProtocol(this: ContainerHost, appId: string, partition: string, descriptor: ExtensionDescriptor): Electron.Session {
     const ses = session.fromPartition(partition);
     if (!this.registeredSessions.has(partition)) {
       this.registeredSessions.add(partition);
@@ -152,17 +161,14 @@ export const launchRepo = {
         callback(allowed);
       });
 
-      if (appId === 'orbit-desktop-pet' && partition.startsWith('persist:orbit-overlay-')) {
-        ses.protocol.handle('orbit-pet', request => {
-          const inst = this.instances.get(appId);
-          const pack = inst?.scriptPack;
-          if (!pack || !inst?.overlayDispatch || inst.view.webContents.session !== ses ||
-              !this.ownsOverlay(inst)) {
-            return new Response(null, { status: 403 });
-          }
-          return scriptAssetResponse(request, pack);
-        });
-      }
+      installPetHostPartitionProtocol({
+        session: ses,
+        appId,
+        descriptor,
+        getInstance: id => this.instances.get(id),
+        ownsOverlay: inst => this.ownsOverlay(inst),
+      });
+      const documentCspExtension = petHostDocumentCspExtension(descriptor);
       ses.protocol.handle(MINIAPP_PROTOCOL_SCHEME, async (request) => {
         try {
           const url = new URL(request.url);
@@ -182,8 +188,8 @@ export const launchRepo = {
           const isDocument = assetHeaders.contentType.startsWith('text/html');
           const securityHeaders = buildContainerSecurityHeaders(target.manifest, { isDocument });
           const headers = new Headers(securityHeaders);
-          if (isDocument && appId === 'orbit-desktop-pet' && partition.startsWith('persist:orbit-overlay-')) {
-            headers.set('Content-Security-Policy', securityHeaders['Content-Security-Policy'] + '; frame-src orbit-pet://pack');
+          if (isDocument && documentCspExtension) {
+            headers.set('Content-Security-Policy', securityHeaders['Content-Security-Policy'] + documentCspExtension);
           }
           headers.set('Content-Type', assetHeaders.contentType);
           if (assetHeaders.contentEncoding) {
@@ -245,13 +251,14 @@ export const launchRepo = {
     const { appId, remoteBundle } = input;
     if (!remoteBundle) return null;
     const install = Symbol(appId);
-    const official = appId === 'orbit-desktop-pet' || appId === 'orbit-floating-ball';
+    const official = isOfficialOverlayExtensionId(appId);
     if (official) {
       checkOverlayVersion(app.getVersion(), remoteBundle.manifest?.runtime?.minOrbitVersion);
       this.overlayInstalls.set(appId, install);
     }
+    let installed: InstalledMiniAppRecord | null = null;
     try {
-      return await this.deps.packageManager.ensureRemoteInstalled(
+      installed = await this.deps.packageManager.ensureRemoteInstalled(
         {
           appId,
           version: remoteBundle.version,
@@ -269,9 +276,14 @@ export const launchRepo = {
         },
         (progress) => this.reportInstallProgress(progress),
       );
+      return installed;
     } finally {
       if (this.overlayInstalls.get(appId) === install) this.overlayInstalls.delete(appId);
-      if (appId === 'orbit-floating-ball') this.reminders.refresh();
+      const manifest = installed?.manifest ?? remoteBundle.manifest;
+      const reminderCapable = manifest
+        ? hasExtensionCapability(deriveRuntimeExtensionDescriptor(manifest, 'installed'), 'reminders.schedule')
+        : officialExtensionAllowsCapability(appId, 'reminders.schedule');
+      if (reminderCapable) this.reminders.refresh();
     }
   },
 
@@ -359,8 +371,9 @@ export const launchRepo = {
     if (!installed) {
       throw new Error(`未找到已安装的应用：${input.appId}`);
     }
-    let verifiedOverlay: typeof createOverlay | undefined;
-    if (installed.manifest.window.supportedModes.includes(WorkspaceDisplayMode.Overlay)) {
+    let verifiedOverlay: OverlaySurfaceFactory | undefined;
+    const descriptor = deriveRuntimeExtensionDescriptor(installed.manifest, 'installed');
+    if (hasExtensionSurface(descriptor, WorkspaceDisplayMode.Overlay)) {
       checkOverlayVersion(app.getVersion(), installed.manifest.runtime.minOrbitVersion);
       if (input.appId !== installed.manifest.id) throw new Error('悬浮应用 ID 不匹配');
       if (overlaySession !== this.overlaySession || scope !== this.deps.getScopeKey()) {
@@ -371,7 +384,7 @@ export const launchRepo = {
       this.overlayChecks.set(input.appId, check);
       try {
         await verifyOfficialOverlay(input.appId, installed.sha256.toLowerCase(), await this.deps.getOrbitApiToken(), check.signal);
-        verifiedOverlay = (await import('../overlay')).createOverlay;
+        verifiedOverlay = (await import('../overlaySurface')).createOverlaySurface;
         check.signal.throwIfAborted();
       } finally {
         if (this.overlayChecks.get(input.appId) === check) this.overlayChecks.delete(input.appId);

@@ -1,7 +1,6 @@
 import { MiniAppInstallStage, MiniAppKind } from '../../../src/shared/business-enums';
 import type { OfficialFloating } from '../../officialFloating';
 import type { TrayPunchSummary, QuickPunchRequest, FloatingPunchResult } from '../../../src/shared/ipc';
-import type { OfficialPet } from '../../officialPet';
 import { verifyOfficialOverlay } from '../../officialOverlay';
 import { MiniAppReminderScheduler } from '../../reminders/miniAppReminderScheduler';
 import type { createOverlay } from '../overlay';
@@ -121,6 +120,14 @@ export const lifecycleRepo = {
     if (!inst) return;
     this.instances.delete(appId);
     this.protocolTargets.delete(appId);
+
+    const localWatcher = inst.localWatcher;
+    inst.localWatcher = undefined;
+    try {
+      localWatcher?.stop();
+    } catch {
+      // 忽略监听器关闭异常
+    }
 
     if (inst.presenceTimer) {
       clearInterval(inst.presenceTimer);

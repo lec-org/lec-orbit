@@ -16,6 +16,7 @@ import { MiniAppRatingEntity } from '../modules/miniapps/entities/mini-app-ratin
 import { UserBotTokenEntity } from '../modules/bot-pet/entities/user-bot-token.entity.js';
 import { UserPetProfileEntity } from '../modules/bot-pet/entities/user-pet-profile.entity.js';
 import { AddUserBotTokensAndPetProfiles1766100000000 } from './migrations/1766100000000-AddUserBotTokensAndPetProfiles.js';
+import { AddMiniAppWorkshopVisibility1766200000000 } from './migrations/1766200000000-AddMiniAppWorkshopVisibility.js';
 import { EconomyAccountEntity } from '../modules/economy/entities/economy-account.entity.js';
 import { EconomyHoldEntity } from '../modules/economy/entities/economy-hold.entity.js';
 import { EconomyLedgerEntryEntity } from '../modules/economy/entities/economy-ledger-entry.entity.js';
@@ -168,6 +169,7 @@ export const ALL_MIGRATIONS = [
   AddCalendarOccurrences1765900000000,
   AddCapsuleRegistryTables1766000000000,
   AddUserBotTokensAndPetProfiles1766100000000,
+  AddMiniAppWorkshopVisibility1766200000000,
 ];
 
 export function buildTypeOrmOptions(cfg: AppConfig): DataSourceOptions {

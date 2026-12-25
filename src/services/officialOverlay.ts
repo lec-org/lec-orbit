@@ -3,8 +3,9 @@ import { orbitServerApi } from './orbitServerApi';
 import { OrbitHttpError } from './dutySync';
 import { useHubStore, useSessionStore } from '@/stores/useOrbitStore';
 import { HubLaunchSchema, type MiniAppDetail } from '@shared/miniapp';
+import type { OfficialExtensionId } from '@shared/officialExtensions';
 
-export type OfficialOverlayId = 'orbit-desktop-pet' | 'orbit-floating-ball';
+export type OfficialOverlayId = OfficialExtensionId;
 
 export function officialRelease(appId: OfficialOverlayId, detail: MiniAppDetail) {
   const v = detail.activeVersion;

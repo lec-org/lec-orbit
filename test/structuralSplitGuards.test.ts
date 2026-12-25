@@ -115,4 +115,79 @@ describe('拆分结构防回归检查', () => {
     expect(readFileSync(path.join(ROOT, 'electron/auth/authService.ts'), 'utf8'))
       .toContain('pendingExternalCancel: (() => void) | null = null;');
   });
+
+  test('通用扩展描述符与能力策略模块不出现业务 appId 字面量', () => {
+    // 官方 appId 只允许登记在 officialExtensions 注册表中；通用运行时与能力路由
+    // 必须通过注册表 / descriptor 查询官方身份。
+    const genericFiles = [
+      'src/shared/extension.ts',
+      'server/src/modules/miniapps/extensionPolicy.ts',
+      'electron/extensions/runtime.ts',
+      'electron/miniapp/overlaySurface.ts',
+      'electron/officialOverlay.ts',
+      'src/services/officialOverlay.ts',
+    ];
+    for (const file of genericFiles) {
+      const source = readFileSync(path.join(ROOT, file), 'utf8');
+      expect(source).not.toMatch(/orbit-desktop-pet|orbit-floating-ball/);
+    }
+  });
+
+  test('悬浮运行时、能力路由与主进程通用文件不出现官方 appId 业务字面量', () => {
+    // 业务 appId 只允许登记在 officialExtensions 注册表与 official-apps / 测试中；
+    // 容器、扩展适配层与主进程通用编排不得直接写死官方 appId。
+    const runtimeFiles = [
+      ...sourceFiles(path.join('electron', 'miniapp')),
+      ...sourceFiles(path.join('electron', 'extensions')),
+      ...sourceFiles(path.join('electron', 'main')),
+    ];
+    for (const file of runtimeFiles) {
+      const source = readFileSync(path.join(ROOT, file), 'utf8');
+      expect(source).not.toMatch(/orbit-floating-ball|orbit-desktop-pet/);
+    }
+  });
+
+  test('通用容器不直接包含桌宠协议与敏感能力分支', () => {
+    const containerFiles = sourceFiles(path.join('electron', 'miniapp'));
+    for (const file of containerFiles) {
+      const source = readFileSync(path.join(ROOT, file), 'utf8');
+      expect(source).not.toMatch(/orbit-pet|pet\.feed|events\.bot|isAllowedPetFrameNavigation|frame-src orbit-pet/);
+    }
+  });
+
+  test('通用主进程、扩展运行时与通用源码不出现业务 appId 字面量（仅豁免官方注册表）', () => {
+    // 官方 appId 唯一合法位置是客户端 / 服务端官方扩展注册表；
+    // official-apps 源码、测试与文档不在本守卫扫描范围内。
+    const officialRegistryFiles = new Set([
+      path.join('src', 'shared', 'officialExtensions.ts'),
+      path.join('server', 'src', 'modules', 'miniapps', 'officialExtensions.ts'),
+    ]);
+    const genericDirs = [
+      path.join('electron', 'miniapp'),
+      path.join('electron', 'extensions'),
+      path.join('electron', 'main'),
+      'src',
+      path.join('server', 'src'),
+    ];
+    const violations = genericDirs
+      .flatMap((dir) => sourceFiles(dir))
+      .filter((file) => !officialRegistryFiles.has(file))
+      .filter((file) => /orbit-desktop-pet|orbit-floating-ball/.test(
+        readFileSync(path.join(ROOT, file), 'utf8'),
+      ));
+    expect(violations).toEqual([]);
+  });
+
+  test('桌宠协议与桌宠专属能力字面量只允许出现在宿主能力适配层', () => {
+    const petHostFile = path.join('electron', 'extensions', 'petHost.ts');
+    const runtimeFiles = [
+      ...sourceFiles(path.join('electron', 'miniapp')),
+      ...sourceFiles(path.join('electron', 'extensions')),
+      ...sourceFiles(path.join('electron', 'main')),
+    ].filter((file) => file !== petHostFile);
+    for (const file of runtimeFiles) {
+      const source = readFileSync(path.join(ROOT, file), 'utf8');
+      expect(source).not.toMatch(/orbit-pet|pet\.feed|events\.bot/);
+    }
+  });
 });

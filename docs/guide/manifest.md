@@ -40,6 +40,10 @@
 | `runtime.gamepad` | `boolean` | `true` | 是否使用标准 Gamepad API 手柄输入 |
 | `runtime.minOrbitVersion` | `string` | — | 可选最低 Orbit 客户端版本要求 |
 
+### 扩展分类与信任等级（由宿主派生）
+
+`orbit.manifest.json` 继续保持 `schemaVersion: 1`，不在清单中新增或自报 `kind` / `trust` 字段。客户端与服务端会在内部通过 `ExtensionDescriptor` 从来源元数据派生 `tool / game / system` 类型与 `local / team / public / official` 信任等级；`window.overlay`、`attendance.punch`、`events.bot`、`pet.feed`、`reminders.schedule` 等敏感能力只授予官方注册表登记的系统扩展。详见 [扩展模型与工具发布](/guide/extensions)。
+
 ### `permissions` 沙箱权限声明
 
 | 字段 | 类型 | 默认值 | 说明 |

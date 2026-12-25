@@ -209,8 +209,8 @@ for (const history of [1, 10, 50]) {
           return hits.map(({ id }) => versions.find((v) => v.id === id)!);
         },
       };
-      db.exec(`CREATE TABLE mini_apps(id TEXT, owner_id TEXT, status TEXT);
-        INSERT INTO mini_apps VALUES('游戏','甲','suspended');
+      db.exec(`CREATE TABLE mini_apps(id TEXT, owner_id TEXT, status TEXT, visibility TEXT);
+        INSERT INTO mini_apps VALUES('游戏','甲','suspended','public');
         CREATE TABLE orbit_members(user_id TEXT, is_test_account INT);
         INSERT INTO orbit_members VALUES('甲',0);`);
       const clauses: string[] = [];

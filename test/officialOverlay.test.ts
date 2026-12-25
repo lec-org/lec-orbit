@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 import { OrbitAppManifestSchema } from '../src/shared/miniapp';
+import { deriveExtensionDescriptor, authorizeExtensionCapability } from '../src/shared/extension';
 import { checkOverlayVersion, verifyOfficialOverlay } from '../electron/officialOverlay';
 
 const manifest = {
@@ -8,15 +9,19 @@ const manifest = {
   permissions: { scopes: ['window.overlay'] },
 };
 
-test('overlay is exclusive, bounded and opt-in for official manifests only', () => {
+test('overlay shape is exclusive and bounded while official identity is enforced by capability policy', () => {
   expect(OrbitAppManifestSchema.parse(manifest).window.width).toBe(240);
   for (const patch of [
-    { id: 'untrusted' }, { permissions: {} },
+    { permissions: {} },
     { window: { ...manifest.window, width: 641 } },
     { window: { ...manifest.window, supportedModes: ['overlay', 'workspace'] } },
-    { window: { width: 240 }, permissions: {} },
   ]) expect(OrbitAppManifestSchema.safeParse({ ...manifest, ...patch }).success).toBe(false);
   expect(OrbitAppManifestSchema.parse({ ...manifest, window: undefined, permissions: {} }).window.supportedModes).not.toContain('overlay');
+
+  const untrusted = OrbitAppManifestSchema.parse({ ...manifest, id: 'untrusted' });
+  const descriptor = deriveExtensionDescriptor(untrusted, { trust: 'public', distribution: 'workshop' });
+  expect(descriptor.kind).toBe('tool');
+  expect(authorizeExtensionCapability(descriptor, 'window.overlay')).toBe(false);
 });
 
 test('official overlay verification requires the active release digest and a session', async () => {

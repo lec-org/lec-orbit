@@ -1,13 +1,22 @@
 import { MiniAppInstallStage, MiniAppKind } from '../../../src/shared/business-enums';
 import type { OfficialFloating } from '../../officialFloating';
 import type { TrayPunchSummary, QuickPunchRequest, FloatingPunchResult } from '../../../src/shared/ipc';
-import type { snapshotPetScript } from '../../pet/petPackManager';
-import { scriptAssetResponse, isAllowedPetFrameNavigation } from '../../pet/petProtocol';
-import type { OfficialPet } from '../../officialPet';
 import { checkOverlayVersion, verifyOfficialOverlay } from '../../officialOverlay';
 import { MiniAppReminderScheduler } from '../../reminders/miniAppReminderScheduler';
-import type { createOverlay } from '../overlay';
+import type { OverlaySurfaceFactory } from '../overlaySurface';
 import { WorkspaceDisplayMode } from '../../../src/shared/business-enums';
+import {
+  deriveRuntimeExtensionDescriptor,
+  hasExtensionSurface,
+  isOfficialOverlayExtensionDescriptor,
+  unauthorizedExtensionScopes,
+} from '../../extensions/runtime';
+import {
+  installPetHostNavigationGuards,
+  petHostBeginLoading,
+  petHostBlocksWindowOpen,
+  petHostShouldIgnoreStopLoading,
+} from '../../extensions/petHost';
 /**
  * Orbit 工坊三态无损容器管理器（MiniAppContainerManager）：
  * - 独立会话分区：每个应用运行在 `persist:orbit-app-<appId>`，绝不共享 Orbit 主认证 Cookie
@@ -31,6 +40,7 @@ import {
   type MessageBoxOptions,
 } from 'electron';
 import fs from 'node:fs';
+import path from 'node:path';
 import { Readable } from 'node:stream';
 import { z } from 'zod';
 import { getOrbitEndpoints } from '../../../src/shared/env';
@@ -59,6 +69,11 @@ import {
 import type { LocalDB } from '../../storage/localDb';
 import { safeSendToWindow } from '../../windows/safeSend';
 import type { MiniAppPackageManager } from '../packageManager';
+import { LocalDirWatcher } from '../localDirWatcher';
+import {
+  assertLocalDevExtensionAllowed,
+  LocalDevExtensionCapabilityError,
+} from '../localDevPolicy';
 import {
   buildContainerSecurityHeaders,
   resolveAssetHeaders,
@@ -69,7 +84,7 @@ import { MINIAPP_PROTOCOL_SCHEME, STANDALONE_HEADER_HEIGHT, registerMiniAppProto
 
 export const mountRepo = {
   mountBundle(this: ContainerHost, params: {
-    verifiedOverlay?: typeof createOverlay;
+    verifiedOverlay?: OverlaySurfaceFactory;
     manifest: OrbitAppManifest;
     rootDir?: string;
     devUrl?: string;
@@ -83,9 +98,18 @@ export const mountRepo = {
     const { manifest } = params;
     const appId = manifest.id;
 
-    const overlay = manifest.window.supportedModes.includes(WorkspaceDisplayMode.Overlay);
+    if (params.source === 'local-dir' || params.source === 'dev-url') {
+      assertLocalDevExtensionAllowed(manifest, params.source);
+    }
+
+    const descriptor = deriveRuntimeExtensionDescriptor(manifest, params.source);
+    const deniedScopes = unauthorizedExtensionScopes(descriptor);
+    if (deniedScopes.length > 0) {
+      throw new Error(`扩展无权申请敏感能力：${deniedScopes.join('、')}`);
+    }
+    const overlay = hasExtensionSurface(descriptor, WorkspaceDisplayMode.Overlay);
     if (overlay && (!params.verifiedOverlay || params.source !== 'installed' ||
-      manifest.window.supportedModes.length !== 1 || !manifest.permissions.scopes.includes('window.overlay'))) {
+      manifest.window.supportedModes.length !== 1 || !isOfficialOverlayExtensionDescriptor(descriptor))) {
       throw new Error('悬浮模式仅限经过验证的官方独占悬浮应用');
     }
 
@@ -98,7 +122,7 @@ export const mountRepo = {
     this.evictConflictingHostSlot(targetMode, appId);
 
     const partition = overlay ? overlayPartition(appId, this.deps.getScopeKey()) : `persist:orbit-app-${appId}`;
-    this.ensurePartitionProtocol(appId, partition);
+    this.ensurePartitionProtocol(appId, partition, descriptor);
     if (params.rootDir) {
       this.protocolTargets.set(appId, { rootDir: params.rootDir, manifest });
     }
@@ -124,6 +148,7 @@ export const mountRepo = {
       overlayOwner: overlay ? { subject: this.currentUser()!, session: this.overlaySession } : undefined,
       appId,
       manifest,
+      extension: descriptor,
       source: params.source,
       bundleSha256: params.bundleSha256,
       mode: targetMode,
@@ -165,7 +190,7 @@ export const mountRepo = {
       : `${MINIAPP_PROTOCOL_SCHEME}://${appId}`;
 
     wc.setWindowOpenHandler(({ url }) => {
-      if (instance.scriptPack) return { action: 'deny' };
+      if (petHostBlocksWindowOpen(instance)) return { action: 'deny' };
       if (url.startsWith('https://') || url.startsWith('http://')) {
         void shell.openExternal(url);
       }
@@ -181,31 +206,18 @@ export const mountRepo = {
     });
 
     const startLoading = () => {
-      instance.botMessages = false;
+      petHostBeginLoading(instance);
       instance.loading = true;
       instance.error = undefined;
       this.emitRuntimeChanged();
     };
-    const petOverlay = overlay && appId === 'orbit-desktop-pet';
-    if (petOverlay) {
-      wc.on('will-frame-navigate', event => {
-        if (!event.isMainFrame && !isAllowedPetFrameNavigation(event.url, instance.scriptPack?.id ?? '')) {
-          event.preventDefault();
-        }
-      });
-      wc.on('did-start-navigation', event => {
-        if (!event.isMainFrame || event.isSameDocument) return;
-        instance.scriptPack = undefined;
-        instance.scriptPending = undefined;
-        startLoading();
-      });
-    } else {
+    if (!installPetHostNavigationGuards(instance, startLoading)) {
       wc.on('did-start-loading', startLoading);
     }
 
     wc.on('did-stop-loading', () => {
       // 子帧也会收到 did-stop-loading，只有主文档导航需要同步壳层。
-      if (petOverlay && !instance.loading) return;
+      if (petHostShouldIgnoreStopLoading(instance)) return;
       instance.loading = false;
       if (!wc.isDestroyed()) {
         wc.send('orbit:sdk:event:themeChanged', this.resolveEffectiveTheme());
@@ -231,7 +243,7 @@ export const mountRepo = {
 
     if (overlay) {
       try {
-        const { win, dispatch } = params.verifiedOverlay!(view, manifest.window.width, manifest.window.height);
+        const { win, dispatch } = params.verifiedOverlay!(descriptor, view);
         instance.standaloneWindow = win;
         instance.overlayDispatch = dispatch;
         wc.once('render-process-gone', () => {
@@ -254,6 +266,9 @@ export const mountRepo = {
     }
 
     void wc.loadURL(loadTarget);
+    if (params.source === 'local-dir' && params.localDir) {
+      this.startLocalDirWatcher(instance, params.localDir);
+    }
     this.emitRuntimeChanged();
     return this.toState(instance);
   },
@@ -473,6 +488,26 @@ export const mountRepo = {
     }
   },
 
+  startLocalDirWatcher(this: ContainerHost, inst: RunningMiniAppInstance, dirPath: string): void {
+    const appId = inst.appId;
+    const onChange = () => {
+      if (this.instances.get(appId) !== inst) return;
+      this.reload(appId);
+    };
+    try {
+      const resolvedDir = path.resolve(dirPath);
+      if (this.deps.createLocalDirWatcher) {
+        inst.localWatcher = this.deps.createLocalDirWatcher(resolvedDir, onChange);
+        return;
+      }
+      const watcher = new LocalDirWatcher(resolvedDir, { onChange });
+      watcher.start();
+      inst.localWatcher = watcher;
+    } catch (error) {
+      console.warn('[orbit:hub] local-dir watcher start failed:', error);
+    }
+  },
+
   reload(this: ContainerHost, appId: string): void {
     const inst = this.instances.get(appId);
     if (!inst || inst.view.webContents.isDestroyed()) return;
@@ -480,9 +515,15 @@ export const mountRepo = {
     if (inst.source === 'local-dir' && inst.localDir) {
       try {
         const refreshed = this.deps.packageManager.readLocalDirManifest(inst.localDir);
+        assertLocalDevExtensionAllowed(refreshed, 'local-dir');
         inst.manifest = refreshed;
         this.protocolTargets.set(appId, { rootDir: inst.localDir, manifest: refreshed });
-      } catch {
+      } catch (error) {
+        if (error instanceof LocalDevExtensionCapabilityError) {
+          // 拒绝把敏感的清单热应用到本地开发扩展，保留旧清单且不刷新
+          console.warn('[orbit:hub] local-dir manifest rejected:', error.message);
+          return;
+        }
         // 保留旧 manifest
       }
     }

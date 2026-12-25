@@ -1,7 +1,6 @@
 import { MiniAppInstallStage, MiniAppKind } from '../../../../src/shared/business-enums';
 import { OfficialFloating } from '../../../officialFloating';
 import type { TrayPunchSummary, QuickPunchRequest, FloatingPunchResult } from '../../../../src/shared/ipc';
-import { OfficialPet } from '../../../officialPet';
 import { verifyOfficialOverlay } from '../../../officialOverlay';
 import { MiniAppReminderScheduler } from '../../../reminders/miniAppReminderScheduler';
 import { createOverlay } from '../../overlay';
@@ -66,7 +65,7 @@ import { MINIAPP_PROTOCOL_SCHEME, STANDALONE_HEADER_HEIGHT, registerMiniAppProto
 import type { SdkShared } from './index';
 
 export function registerEconomySdkIpc(this: ContainerHost, shared: SdkShared): void {
-  const { resolveCaller, officialCaller } = shared;
+  const { resolveCaller } = shared;
     // ── 通用乐币（coin）与本周打卡时长（punch_minutes）受控交易 IPC ──
 
     const showConfirmDialog = (

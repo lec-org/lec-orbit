@@ -33,6 +33,7 @@ import {
   MiniAppPermissionScopeSchema,
   MiniAppTypeSchema,
 } from '../../src/shared/miniapp';
+import { getOfficialExtension } from '../../src/shared/officialExtensions';
 import {
   ImportIcsFileInputSchema,
   SaveCalendarCategoryInputSchema,
@@ -179,7 +180,8 @@ export function registerHubIpcHandlers(): void {
   ipcMain.handle('orbit:hub:uninstall', async (_e, rawAppId) => {
     const appId = MiniAppIdSchema.parse(rawAppId);
     state.miniAppContainerManager.close(appId);
-    await state.miniAppPackageManager.uninstall(appId, appId === 'orbit-floating-ball'
+    const reminderCapable = getOfficialExtension(appId)?.scopes.includes('reminders.schedule') ?? false;
+    await state.miniAppPackageManager.uninstall(appId, reminderCapable
       ? () => state.miniAppContainerManager.reminders.invalidateApp(appId)
       : undefined);
   });

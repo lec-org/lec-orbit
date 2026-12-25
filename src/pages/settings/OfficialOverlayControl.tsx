@@ -7,6 +7,7 @@ import { Card } from '@lec-space/ui/plain-card';
 import { Tag, type TagTone } from '@lec-space/ui/tag';
 import { OrbitAlertDialog } from '@/components/ui';
 import { getOfficialRelease, getOfficialStatus, reloadOfficial, startOfficial, stopOfficial, uninstallOfficial, type OfficialOverlayId } from '@/services/officialOverlay';
+import { OFFICIAL_DESKTOP_PET_ID, OFFICIAL_FLOATING_BALL_ID } from '@shared/officialExtensions';
 import { useHubStore, useSessionStore, selectAccountScope } from '@/stores/useOrbitStore';
 import styles from './OfficialOverlayControl.module.css';
 
@@ -30,15 +31,17 @@ const phaseTones: Record<keyof typeof phaseLabels, TagTone> = {
   blocked: 'warning',
 };
 
-const appMeta: Record<OfficialOverlayId, { name: string; desc: string; icon: typeof Bot }> = {
-  'orbit-desktop-pet': {
+const appMeta: Record<OfficialOverlayId, { name: string; desc: string; uninstallNote: string; icon: typeof Bot }> = {
+  [OFFICIAL_DESKTOP_PET_ID]: {
     name: '桌宠',
     desc: '桌面互动陪伴、自定义皮肤、乐币投喂与机器人消息气泡，独立安装更新。',
+    uninstallNote: '个人皮肤会保留。',
     icon: Bot,
   },
-  'orbit-floating-ball': {
+  [OFFICIAL_FLOATING_BALL_ID]: {
     name: '悬浮球',
     desc: '桌面悬浮快捷打卡、饮水与久坐健康记录，支持贴边隐藏与独立更新。',
+    uninstallNote: '已设置的小程序提醒会取消，健康记录会保留。',
     icon: Clock,
   },
 };
@@ -70,7 +73,7 @@ export function OfficialOverlayControl({ appId, active }: Props) {
 }
 
 function OverlayActions({ appId, active }: Props) {
-  const { name, desc, icon: Icon } = appMeta[appId];
+  const { name, desc, uninstallNote, icon: Icon } = appMeta[appId];
   const instance = useHubStore(state => state.hubRuntime.apps.find(app => app.appId === appId));
   const installed = useHubStore(state => state.hubInstalled.find(app => app.appId === appId));
   const [status, setStatus] = useState<Status>();
@@ -198,7 +201,7 @@ function OverlayActions({ appId, active }: Props) {
         open={confirm}
         onOpenChange={setConfirm}
         title={`卸载官方${name}小程序？`}
-        description={`这台设备上的所有账号共享安装包。卸载后其他账号也需要重新安装。${appId === 'orbit-floating-ball' ? '已设置的小程序提醒会取消，健康记录会保留。' : '个人皮肤会保留。'}`}
+        description={`这台设备上的所有账号共享安装包。卸载后其他账号也需要重新安装。${uninstallNote}`}
         confirmLabel="确认卸载"
         busy={busy}
         confirmDisabled={!canUninstall}

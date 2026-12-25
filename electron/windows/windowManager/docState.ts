@@ -131,9 +131,7 @@ export const docStateRepo = {
     const staged = state?.stagedArtifactId ?? null;
     if (this.docStaged !== staged && !this.docRecovery) this.docMessage = undefined;
     this.docStaged = staged;
-    if (this.docMount && this.docAdmission?.force && this.docAdmission.targetId !== this.docMount.artifactId && !staged) {
-      this.docMessage = '云文档需要更新，请先同步编辑内容';
-    }
+    // 后台暂存与策略变更只作为诊断状态，不打断当前文档视图，也不把普通用户带入恢复页。
     this.emitDocState();
   },
 

@@ -75,7 +75,7 @@ app.whenReady().then(async () => {
   assert.equal(wm.acceptsDocBridge(event, identity, report), true);
   assert.equal(await event.sender.executeJavaScript('document.visibilityState'), 'hidden');
   assert.deepEqual(stages, ['H1']);
-  assert.equal(wm.getDocState().capsulePreparing, true);
+  assert.equal(wm.getDocState().capsulePreparing, false);
   assert.equal(win.contentView.children.includes(view), false);
   assert.equal(view.getVisible(), false);
 

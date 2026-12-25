@@ -1,4 +1,5 @@
 import { getOrbitEndpoints } from '../src/shared/env';
+import { isOfficialOverlayExtensionId } from '../src/shared/officialExtensions';
 import { compareSemVer } from './capsules/capsulePolicy';
 
 export function checkOverlayVersion(host: string, minimum?: string) {
@@ -7,7 +8,7 @@ export function checkOverlayVersion(host: string, minimum?: string) {
 
 export async function verifyOfficialOverlay(appId: string, sha256: string, token: string | null, signal?: AbortSignal): Promise<void> {
   signal?.throwIfAborted();
-  if (!token || !['orbit-desktop-pet', 'orbit-floating-ball'].includes(appId) || !/^[a-f0-9]{64}$/i.test(sha256)) {
+  if (!token || !isOfficialOverlayExtensionId(appId) || !/^[a-f0-9]{64}$/i.test(sha256)) {
     throw new Error('仅允许登录后启动官方悬浮应用');
   }
   const response = await fetch(`${getOrbitEndpoints().orbitApiBase}/api/v1/apps/${appId}/overlay-release`, {

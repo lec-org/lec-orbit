@@ -99,6 +99,7 @@ import { useHubWorkspacePart1 } from './hooks/useHubWorkspaceState';
 import { useHubWorkspacePart2 } from './hooks/useHubUploadActions';
 import { useHubWorkspacePart3 } from './hooks/useHubWorkspacePanels';
 import { useHubWorkspacePart4 } from './hooks/useHubWorkspaceView';
+import { MiniAppShareDialog } from './MiniAppShareDialog';
 import { workshopActionLabels, describeWorkshopAction, MiniAppWorkspaceHost } from './hubWorkspaceShared';
 import type { HubFilterTab, LeaderboardSort, LeaderboardTypeFilter, EngineFilter } from './hubWorkspaceShared';
 
@@ -107,7 +108,7 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
   const part2 = useHubWorkspacePart2(part1);
   const part3 = useHubWorkspacePart3({ ...part1, ...part2 });
   const part4 = useHubWorkspacePart4({ ...part1, ...part2, ...part3 });
-  const { auth, canReview, canManageApps, hubRuntime, hubBuiltins, hubInstalled, hubCatalog, hubPresence, hubLoading, hubError, refreshHubData, refreshHubLocal, pollHubPresence, refreshHubPresence, launchingAppIds, installProgressByAppId, launchTasks, tab, setTab, engineFilter, setEngineFilter, query, setQuery, devOpen, setDevOpen, devTab, setDevTab, pickedDirPath, setPickedDirPath, pickedDirManifest, setPickedDirManifest, devDirMode, setDevDirMode, devUrl, setDevUrl, devUrlName, setDevUrlName, devUrlAppId, setDevUrlAppId, devUrlMode, setDevUrlMode, devUrlIso, setDevUrlIso, uploadOpen, setUploadOpen, uploadTarget, setUploadTarget, uploadSource, setUploadSource, zipInfo, setZipInfo, uploadChannel, setUploadChannel, workshopAction, setWorkshopAction, workshopActionSubmitting, setWorkshopActionSubmitting, workshopActionError, setWorkshopActionError, uploadChangelog, setUploadChangelog, directPublish, setDirectPublish, uploadSubmitting, setUploadSubmitting, uploadErr, setUploadErr, ghUrl, setGhUrl, ghSha256, setGhSha256, ghIconUrl, setGhIconUrl, ghManifestText, setGhManifestText, ghFnFiles, setGhFnFiles, ghFnLoading, setGhFnLoading, ghFnReadSeqRef, ghFnLoadingRef, ghFnFilesInputRef, ghFnDirInputRef, ghManifestFunctions, ghMissingRoutes, ghFnTotalBytes, fnDialogTarget, setFnDialogTarget, engagementTarget, setEngagementTarget, profileSeed, setProfileSeed, leaderboardSort, setLeaderboardSort, leaderboardType, setLeaderboardType, defaultItems, defaultBoard, filteredItems, setLeaderboardItems, leaderboardItems, leaderboardLoading, setLeaderboardLoading, prevRunningCountRef, previousBoard, leaderboardRequest, loadLeaderboard, workspaceApp, pendingCount, unifiedCards, filteredCards, handleLaunchCard, handlePickLocalDir, handleLaunchLocalDir, handleLaunchDevUrl, invalidateGitHubFnSelection, handleUploadOpenChange, handleUploadSourceChange, openUploadDialog, handleSelectGitHubFnFiles, handlePickZip, handleSubmitUpload, approveVersion, openWorkshopAction, submitWorkshopAction, handleClearCache, resolveSegItems, segItems, getSubmissionLabel, renderUploadSource, renderDeveloperTools, canLaunchShortcut, renderLeaderboard, renderPresence, resolveHubWorkspace } = { ...part1, ...part2, ...part3, ...part4 };
+  const { auth, canReview, canManageApps, hubRuntime, hubBuiltins, hubInstalled, hubCatalog, hubPresence, hubLoading, hubError, refreshHubData, refreshHubLocal, pollHubPresence, refreshHubPresence, launchingAppIds, installProgressByAppId, launchTasks, tab, setTab, engineFilter, setEngineFilter, query, setQuery, devOpen, setDevOpen, devTab, setDevTab, pickedDirPath, setPickedDirPath, pickedDirManifest, setPickedDirManifest, devDirMode, setDevDirMode, devUrl, setDevUrl, devUrlName, setDevUrlName, devUrlAppId, setDevUrlAppId, devUrlMode, setDevUrlMode, devUrlIso, setDevUrlIso, uploadOpen, setUploadOpen, uploadTarget, setUploadTarget, uploadSource, setUploadSource, zipInfo, setZipInfo, uploadChannel, setUploadChannel, setUploadVisibility, resolvedUploadVisibility, lookupOpen, setLookupOpen, lookupAppId, setLookupAppId, detailAppId, setDetailAppId, refreshMyCatalog, workshopAction, setWorkshopAction, workshopActionSubmitting, setWorkshopActionSubmitting, workshopActionError, setWorkshopActionError, uploadChangelog, setUploadChangelog, directPublish, setDirectPublish, uploadSubmitting, setUploadSubmitting, uploadErr, setUploadErr, ghUrl, setGhUrl, ghSha256, setGhSha256, ghIconUrl, setGhIconUrl, ghManifestText, setGhManifestText, ghFnFiles, setGhFnFiles, ghFnLoading, setGhFnLoading, ghFnReadSeqRef, ghFnLoadingRef, ghFnFilesInputRef, ghFnDirInputRef, ghManifestFunctions, ghMissingRoutes, ghFnTotalBytes, fnDialogTarget, setFnDialogTarget, engagementTarget, setEngagementTarget, profileSeed, setProfileSeed, leaderboardSort, setLeaderboardSort, leaderboardType, setLeaderboardType, defaultItems, defaultBoard, filteredItems, setLeaderboardItems, leaderboardItems, leaderboardLoading, setLeaderboardLoading, prevRunningCountRef, previousBoard, leaderboardRequest, loadLeaderboard, workspaceApp, pendingCount, unifiedCards, filteredCards, handleLaunchCard, handlePickLocalDir, handleLaunchLocalDir, handleLaunchDevUrl, invalidateGitHubFnSelection, handleUploadOpenChange, handleUploadSourceChange, openUploadDialog, handleSelectGitHubFnFiles, handlePickZip, handleSubmitUpload, approveVersion, openWorkshopAction, submitWorkshopAction, handleClearCache, resolveSegItems, segItems, getSubmissionLabel, renderUploadSource, renderDeveloperTools, canLaunchShortcut, renderLeaderboard, renderPresence, resolveHubWorkspace } = { ...part1, ...part2, ...part3, ...part4 };
   if (workspaceApp) {
     return <MiniAppWorkspaceHost app={workspaceApp} />;
   }
@@ -117,6 +118,14 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
         <h1 className={styles.heading}>工坊</h1>
 
         <div className={styles.headerActions}>
+          <Button
+            variant="secondary"
+            size="sm"
+            icon={<ExternalLink size={14} />}
+            onClick={() => setLookupOpen(true)}
+          >
+            按 ID 打开
+          </Button>
           <Button
             variant="secondary"
             size="sm"
@@ -200,7 +209,10 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
             size="sm"
             icon={<RefreshCw size={13} />}
             disabled={hubLoading}
-            onClick={() => void refreshHubData()}
+            onClick={() => {
+              void refreshHubData();
+              if (tab === 'mine') void refreshMyCatalog();
+            }}
           >
             刷新
           </Button>
@@ -344,7 +356,7 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
         size="md"
         title={uploadTarget ? `上传《${uploadTarget.name}》的新版本` : '发布作品到 Orbit 工坊'}
         description={uploadTarget
-          ? `请保留清单中的作品 ID「${uploadTarget.appId}」，建议调高版本号（version）后重新打包。新版本需审核，历史版本和存档会保留。`
+          ? `请保留清单中的作品 ID「${uploadTarget.appId}」，建议调高版本号（version）后重新打包。${resolvedUploadVisibility === 'unlisted' ? 'unlisted 团队直发免审核，' : '新版本需审核，'}历史版本和存档会保留。`
           : '构建包超过 100 MB 时，请通过 GitHub Releases 链接导入。'}
       >
         <form className={styles.dialogBody} onSubmit={handleSubmitUpload}>
@@ -370,6 +382,24 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
               ]}
             />
           </div>}
+
+          <div className={styles.modeSelectRow}>
+            <span className={styles.fieldLabel}>可见性</span>
+            <SegmentedControl
+              value={resolvedUploadVisibility}
+              onValueChange={(v) => {
+                if (v === 'public' || v === 'unlisted') setUploadVisibility(v);
+              }}
+              options={[
+                { value: 'public', label: '公开（需审核）' },
+                { value: 'unlisted', label: 'unlisted 团队可见（工具免审核）' },
+              ]}
+            />
+          </div>
+
+          <Callout tone="info">
+            unlisted 不会进入公开目录、搜索与排行榜，可通过作品链接分享给内部成员；公开作品仍需审核。工具类小程序默认团队直发免审核。
+          </Callout>
 
           <Input
             placeholder="更新日志（选填，例如：新增双人对战模式）"
@@ -405,6 +435,40 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
           </div>
         </form>
       </OrbitModalDialog>
+      <OrbitModalDialog
+        open={lookupOpen}
+        onOpenChange={setLookupOpen}
+        size="sm"
+        title="按作品 ID 打开详情"
+        description="内部成员可输入作品 ID 查看详情；unlisted 不会出现在公开目录中。"
+      >
+        <div className={styles.dialogBody}>
+          <Input
+            placeholder="输入作品 ID（例如 team-tool）"
+            value={lookupAppId}
+            onValueChange={setLookupAppId}
+          />
+          <div className={styles.dialogFooter}>
+            <Button variant="secondary" size="sm" onClick={() => setLookupOpen(false)}>
+              取消
+            </Button>
+            <Button
+              variant="primary"
+              size="sm"
+              disabled={!lookupAppId.trim()}
+              onClick={() => {
+                const appId = lookupAppId.trim();
+                setLookupOpen(false);
+                setLookupAppId('');
+                setDetailAppId(appId);
+              }}
+            >
+              打开详情
+            </Button>
+          </div>
+        </div>
+      </OrbitModalDialog>
+      <MiniAppShareDialog appId={detailAppId} onClose={() => setDetailAppId(null)} />
       <MiniAppFunctionsDialog
         target={fnDialogTarget}
         onClose={() => setFnDialogTarget(null)}
