@@ -9,6 +9,10 @@ export type MiniAppType = z.infer<typeof MiniAppTypeSchema>;
 export const MiniAppEngineSchema = z.enum(['web', 'cocos', 'unity', 'godot', 'other']);
 export type MiniAppEngine = z.infer<typeof MiniAppEngineSchema>;
 
+export type MiniAppVisibility = 'public' | 'unlisted';
+
+export type MiniAppPublishMode = 'review' | 'team_direct';
+
 export const MiniAppDisplayModeSchema = z.enum(['sidepanel', 'workspace', 'standalone', 'overlay']);
 export type MiniAppDisplayMode = z.infer<typeof MiniAppDisplayModeSchema>;
 
@@ -192,13 +196,9 @@ export const OrbitAppManifestSchema = z.object({
   permissions: MiniAppPermissionsSchema,
   functions: MiniAppFunctionsConfigSchema.optional(),
 })
-  .refine(m => !m.permissions.scopes.includes('attendance.punch') || (m.id === 'orbit-floating-ball' && m.window.defaultMode === 'overlay'), '无权申请 attendance.punch')
-  .refine(m => !m.permissions.scopes.includes('events.bot') || (m.id === 'orbit-desktop-pet' && m.window.defaultMode === 'overlay'), '无权申请 events.bot')
-  .refine(m => !m.permissions.scopes.includes('pet.feed') || (m.id === 'orbit-desktop-pet' && m.window.defaultMode === 'overlay'), '无权申请 pet.feed')
-  .refine(m => !m.permissions.scopes.includes('reminders.schedule') || (m.id === 'orbit-floating-ball' && m.window.defaultMode === 'overlay'), '无权申请 reminders.schedule')
   .refine(m => m.window.defaultMode === 'overlay'
-  ? ['orbit-desktop-pet', 'orbit-floating-ball'].includes(m.id) && m.permissions.scopes.includes('window.overlay')
-  : !m.permissions.scopes.includes('window.overlay'), '仅官方悬浮应用可声明 window.overlay');
+    ? m.permissions.scopes.includes('window.overlay')
+    : !m.permissions.scopes.includes('window.overlay'), '悬浮模式与 window.overlay 权限必须同时声明');
 export type OrbitAppManifest = z.infer<typeof OrbitAppManifestSchema>;
 
 export type MiniAppLaunchSource = 'builtin' | 'installed' | 'local-dir' | 'dev-url';
@@ -403,6 +403,8 @@ export interface MiniAppCatalogItem {
   ownerName: string;
   ownerAvatar: string;
   status: `${MiniAppPublicationState}`;
+  visibility?: MiniAppVisibility;
+  publishMode?: MiniAppPublishMode;
   featuredRank: number;
   playCount: number;
   uniquePlayers?: number;

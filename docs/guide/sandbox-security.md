@@ -21,6 +21,7 @@ Orbit 客户端保存着工作室成员的 **LecSSO 刷新令牌、全机免密�
   - `clipboard`：写入系统剪贴板。
   - `economy.*`：查询乐币/打卡时长余额（`economy.read`）、发起受控对赌（`economy.wager.coin` / `economy.wager.punch`）、打赏（`economy.tip`）或应用内乐币消费销毁（`economy.spend`），敏感扣款均由主进程弹出原生二次确认框。
 - **内置 Nakama 多人联机安全隔离**：`multiplayer.getNakamaSession()` 由 Orbit 服务端使用集群内网私有 `Server Key` 代签短期 Nakama JWT，小游戏前端永远无法触碰主认证 Token 或 Nakama 服务端密钥。
+- **敏感能力只授予官方系统扩展**：`window.overlay`、`attendance.punch`、`events.bot`、`pet.feed`、`reminders.schedule` 仅允许官方扩展注册表登记的系统扩展在 `official + system + overlay` 条件下使用；本地、团队与公开扩展即使声明也会被拒绝。详见 [扩展模型与工具发布](/guide/extensions)。
 - 浏览器硬件权限默认只放行游戏必需的 `pointerLock` 与 `fullscreen`，默认拒绝摄像头、麦克风与精确地理位置请求。
 
 ### 4. 内容安全策略（CSP）与外域拦截

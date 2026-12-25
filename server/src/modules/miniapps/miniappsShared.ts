@@ -32,7 +32,11 @@ import { FunctionsService } from '../functions/functions.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { RosterService } from '../roster/roster.service.js';
 import { S3StorageService } from '../storage/s3-storage.service.js';
-import { MiniAppEntity } from './entities/mini-app.entity.js';
+import {
+  MiniAppEntity,
+  type MiniAppPublishMode,
+  type MiniAppVisibility,
+} from './entities/mini-app.entity.js';
 import { MiniAppVersionEntity } from './entities/mini-app-version.entity.js';
 import { MiniAppKvEntity } from './entities/mini-app-kv.entity.js';
 import { MiniAppsEngagementService } from './miniapps-engagement.service.js';
@@ -46,6 +50,10 @@ import {
   type MiniAppManifest,
   type RawFunctionFileInput,
 } from './miniapp-validator.util.js';
+import { isOfficialExtensionId } from './officialExtensions.js';
+import { isSensitiveExtensionScope } from './extensionPolicy.js';
+
+export type { MiniAppPublishMode, MiniAppVisibility } from './entities/mini-app.entity.js';
 
 export const KV_MAX_VALUE_BYTES = 64 * 1024;
 
@@ -112,6 +120,8 @@ export interface MiniAppCatalogDTO {
   ownerName: string;
   ownerAvatar: string;
   status: string;
+  visibility: MiniAppVisibility;
+  publishMode: MiniAppPublishMode;
   featuredRank: number;
   playCount: number;
   uniquePlayers?: number;
@@ -164,6 +174,24 @@ export function isPendingRelease(version: MiniAppVersionEntity): boolean {
 
 export function canViewPrivateApps(user: AuthUser): boolean {
   return hasAnyPermission(user, [OrbitPermission.MiniappReview, OrbitPermission.MiniappManage]);
+}
+
+/**
+ * 判断当前用户是否可通过 unlisted 团队直发路径跳过人工审核。
+ * 仅限非测试账号、作品所有者本人、非官方扩展、无敏感 scope 的 miniapp 类型作品。
+ */
+export function isTeamDirectEligible(
+  user: AuthUser,
+  appOwnerId: string | null,
+  manifest: Pick<MiniAppManifest, 'id' | 'type' | 'permissions'>,
+  visibility: MiniAppVisibility,
+): boolean {
+  if (visibility !== 'unlisted') return false;
+  if (user.isTestAccount) return false;
+  if (manifest.type !== 'miniapp') return false;
+  if (isOfficialExtensionId(manifest.id)) return false;
+  if (manifest.permissions.scopes.some(isSensitiveExtensionScope)) return false;
+  return appOwnerId === user.userId;
 }
 
 export function canDeleteGame(user: AuthUser, app: MiniAppEntity): boolean {
@@ -230,6 +258,8 @@ export function toCatalogDTO(
     ownerName: a.ownerName,
     ownerAvatar: a.ownerAvatar,
     status: a.status,
+    visibility: a.visibility ?? 'public',
+    publishMode: a.publishMode ?? 'review',
     featuredRank: Number(a.featuredRank ?? 0),
     playCount: Number(a.playCount ?? 0),
     activeVersion: active ? toVersionDTO(active, resolveMirrorUrl) : undefined,

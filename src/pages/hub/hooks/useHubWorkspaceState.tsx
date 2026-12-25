@@ -43,6 +43,7 @@ import {
   type MiniAppDisplayMode,
   type MiniAppEngine,
   type MiniAppInstallProgress,
+  type MiniAppVisibility,
   type OrbitAppManifest,
   type RunningMiniAppState,
 } from '@shared/miniapp';
@@ -69,8 +70,9 @@ import {
   type SelectedGitHubFunctionFile,
 } from '../githubFunctionsHelper';
 import styles from '../Hub.module.css';
-import { getPendingRelease, getCardVersion, canLaunchVersion } from '../hubWorkspaceShared';
+import { getPendingRelease, getCardVersion, canLaunchVersion, isToolCard } from '../hubWorkspaceShared';
 import type { HubFilterTab, LeaderboardSort, LeaderboardTypeFilter, EngineFilter, WorkshopWork, WorkshopAction, UnifiedHubCard } from '../hubWorkspaceShared';
+import { parseHubAppDeepLink } from '../hubExtensionUx';
 
 export function useHubWorkspacePart1({ scope }: { scope: string }) {
   const auth = useSessionStore((s) => s.auth);
@@ -118,6 +120,43 @@ export function useHubWorkspacePart1({ scope }: { scope: string }) {
   const [workshopActionError, setWorkshopActionError] = useState('');
   const [uploadChangelog, setUploadChangelog] = useState('');
   const [directPublish, setDirectPublish] = useState(false);
+  const [uploadVisibility, setUploadVisibility] = useState<MiniAppVisibility | null>(null);
+  const [lookupOpen, setLookupOpen] = useState(false);
+  const [lookupAppId, setLookupAppId] = useState('');
+  const [detailAppId, setDetailAppId] = useState<string | null>(() => (
+    typeof window === 'undefined' ? null : parseHubAppDeepLink(window.location.hash)
+  ));
+  const [myCatalogItems, setMyCatalogItems] = useState<MiniAppCatalogItem[]>([]);
+  const myCatalogRequestRef = useRef(0);
+  const refreshMyCatalog = async () => {
+    if (!auth.authenticated) {
+      setMyCatalogItems([]);
+      return;
+    }
+    const request = ++myCatalogRequestRef.current;
+    try {
+      const items = await orbitServerApi.listMiniApps({ mine: true });
+      if (request !== myCatalogRequestRef.current) return;
+      setMyCatalogItems(items.filter((item) => typeof item.id === 'string' && item.id.length > 0));
+    } catch {
+      // 我的作品读取失败不阻塞公开目录展示。
+    }
+  };
+  useEffect(() => {
+    if (tab !== 'mine' || !auth.authenticated) return undefined;
+    void refreshMyCatalog();
+    return () => {
+      myCatalogRequestRef.current += 1;
+    };
+  }, [tab, auth.authenticated, auth.profile?.subject]);
+  useEffect(() => {
+    const syncDetailFromHash = () => {
+      const appId = parseHubAppDeepLink(window.location.hash);
+      if (appId) setDetailAppId(appId);
+    };
+    window.addEventListener('hashchange', syncDetailFromHash);
+    return () => window.removeEventListener('hashchange', syncDetailFromHash);
+  }, []);
   const [uploadSubmitting, setUploadSubmitting] = useState(false);
   const [uploadErr, setUploadErr] = useState<string | null>(null);
   const [ghUrl, setGhUrl] = useState('');
@@ -146,6 +185,17 @@ export function useHubWorkspacePart1({ scope }: { scope: string }) {
     () => ghFnFiles.reduce((sum, item) => sum + item.sizeBytes, 0),
     [ghFnFiles],
   );
+  const ghManifestPreview = useMemo(() => {
+    const text = ghManifestText.trim();
+    if (!text) return null;
+    try {
+      const parsed: unknown = JSON.parse(text);
+      const result = OrbitAppManifestSchema.safeParse(parsed);
+      return result.success ? result.data : null;
+    } catch {
+      return null;
+    }
+  }, [ghManifestText]);
   const [fnDialogTarget, setFnDialogTarget] = useState<MiniAppFunctionsDialogTarget | null>(null);
   useLayoutEffect(() => {
     setFnDialogTarget(null);
@@ -225,8 +275,10 @@ export function useHubWorkspacePart1({ scope }: { scope: string }) {
     const cards: UnifiedHubCard[] = [];
     const seen = new Set<string>();
 
-    // 1. 线上工坊目录
-    for (const item of hubCatalog) {
+    // 1. 线上工坊目录；“我的作品”视图合并 mine=true 结果以包含 unlisted 作品
+    const catalogSource = tab === 'mine' ? [...myCatalogItems, ...hubCatalog] : hubCatalog;
+    for (const item of catalogSource) {
+      if (!item?.id || seen.has(item.id)) continue;
       const targetVer = getCardVersion(item, tab);
       if (!targetVer) continue;
       seen.add(item.id);
@@ -245,6 +297,7 @@ export function useHubWorkspacePart1({ scope }: { scope: string }) {
         defaultMode: targetVer.manifest.window.defaultMode,
         supportedModes: targetVer.manifest.window.supportedModes,
         crossOriginIsolated: targetVer.manifest.runtime.crossOriginIsolated,
+        manifest: targetVer.manifest,
         isBuiltin: false,
         isInstalled: Boolean(inst && inst.version === targetVer.version),
         installedSizeBytes: inst?.sizeBytes ?? targetVer.bundleSize,
@@ -269,6 +322,7 @@ export function useHubWorkspacePart1({ scope }: { scope: string }) {
         defaultMode: builtin.manifest.window.defaultMode,
         supportedModes: builtin.manifest.window.supportedModes,
         crossOriginIsolated: builtin.manifest.runtime.crossOriginIsolated,
+        manifest: builtin.manifest,
         isBuiltin: true,
         isInstalled: true,
         ownerName: 'LEC 官方示例',
@@ -276,10 +330,13 @@ export function useHubWorkspacePart1({ scope }: { scope: string }) {
     }
 
     return cards;
-  }, [hubBuiltins, hubCatalog, hubInstalled, tab]);
+  }, [hubBuiltins, hubCatalog, hubInstalled, myCatalogItems, tab]);
   const filteredCards = useMemo(() => {
     const needle = query.trim().toLowerCase();
     return unifiedCards.filter((card) => {
+      const isUnlisted = card.catalogItem?.visibility === 'unlisted';
+      if (isUnlisted && tab !== 'mine' && !(tab === 'pending' && canReview)) return false;
+      if (tab === 'tool' && !isToolCard(card)) return false;
       if (tab === 'miniapp' && card.type !== MiniAppKind.Miniapp) return false;
       if (tab === 'minigame' && card.type !== MiniAppKind.Minigame) return false;
       if (tab === 'mine') {
@@ -295,7 +352,7 @@ export function useHubWorkspacePart1({ scope }: { scope: string }) {
         .toLowerCase();
       return hay.includes(needle);
     });
-  }, [unifiedCards, tab, engineFilter, query, auth.profile?.subject]);
+  }, [unifiedCards, tab, engineFilter, query, auth.profile?.subject, canReview]);
   const handleLaunchCard = (card: UnifiedHubCard, explicitMode?: MiniAppDisplayMode) => {
     const targetVer = card.catalogItem && !card.isBuiltin ? getCardVersion(card.catalogItem, tab) : undefined;
     if (!canLaunchVersion(card, targetVer)) return;
@@ -348,7 +405,7 @@ export function useHubWorkspacePart1({ scope }: { scope: string }) {
       notifyToast({
         tone: 'success',
         title: `本地调试已启动：${launched.name}`,
-        description: '修改构建文件后，点击顶部的「刷新」查看更改。',
+        description: '保存文件后自动刷新，无需手动点击顶部的「刷新」。',
       });
     } catch (err) {
       notifyToast({
@@ -420,6 +477,7 @@ export function useHubWorkspacePart1({ scope }: { scope: string }) {
     } else {
       invalidateGitHubFnSelection();
     }
+    setUploadVisibility(null);
     setUploadTarget(target);
     setUploadErr(null);
     setUploadOpen(true);
@@ -466,5 +524,5 @@ export function useHubWorkspacePart1({ scope }: { scope: string }) {
       manifest: res.manifest,
     });
   };
-  return { auth, canReview, canManageApps, hubRuntime, hubBuiltins, hubInstalled, hubCatalog, hubPresence, hubLoading, hubError, refreshHubData, refreshHubLocal, pollHubPresence, refreshHubPresence, launchingAppIds, installProgressByAppId, launchTasks, tab, setTab, engineFilter, setEngineFilter, query, setQuery, devOpen, setDevOpen, devTab, setDevTab, pickedDirPath, setPickedDirPath, pickedDirManifest, setPickedDirManifest, devDirMode, setDevDirMode, devUrl, setDevUrl, devUrlName, setDevUrlName, devUrlAppId, setDevUrlAppId, devUrlMode, setDevUrlMode, devUrlIso, setDevUrlIso, uploadOpen, setUploadOpen, uploadTarget, setUploadTarget, uploadSource, setUploadSource, zipInfo, setZipInfo, uploadChannel, setUploadChannel, workshopAction, setWorkshopAction, workshopActionSubmitting, setWorkshopActionSubmitting, workshopActionError, setWorkshopActionError, uploadChangelog, setUploadChangelog, directPublish, setDirectPublish, uploadSubmitting, setUploadSubmitting, uploadErr, setUploadErr, ghUrl, setGhUrl, ghSha256, setGhSha256, ghIconUrl, setGhIconUrl, ghManifestText, setGhManifestText, ghFnFiles, setGhFnFiles, ghFnLoading, setGhFnLoading, ghFnReadSeqRef, ghFnLoadingRef, ghFnFilesInputRef, ghFnDirInputRef, ghManifestFunctions, ghMissingRoutes, ghFnTotalBytes, fnDialogTarget, setFnDialogTarget, engagementTarget, setEngagementTarget, profileSeed, setProfileSeed, leaderboardSort, setLeaderboardSort, leaderboardType, setLeaderboardType, defaultItems, defaultBoard, filteredItems, setLeaderboardItems, leaderboardItems, leaderboardLoading, setLeaderboardLoading, prevRunningCountRef, previousBoard, leaderboardRequest, loadLeaderboard, workspaceApp, pendingCount, unifiedCards, filteredCards, handleLaunchCard, handlePickLocalDir, handleLaunchLocalDir, handleLaunchDevUrl, invalidateGitHubFnSelection, handleUploadOpenChange, handleUploadSourceChange, openUploadDialog, handleSelectGitHubFnFiles, handlePickZip };
+  return { auth, canReview, canManageApps, hubRuntime, hubBuiltins, hubInstalled, hubCatalog, hubPresence, hubLoading, hubError, refreshHubData, refreshHubLocal, pollHubPresence, refreshHubPresence, launchingAppIds, installProgressByAppId, launchTasks, tab, setTab, engineFilter, setEngineFilter, query, setQuery, devOpen, setDevOpen, devTab, setDevTab, pickedDirPath, setPickedDirPath, pickedDirManifest, setPickedDirManifest, devDirMode, setDevDirMode, devUrl, setDevUrl, devUrlName, setDevUrlName, devUrlAppId, setDevUrlAppId, devUrlMode, setDevUrlMode, devUrlIso, setDevUrlIso, uploadOpen, setUploadOpen, uploadTarget, setUploadTarget, uploadSource, setUploadSource, zipInfo, setZipInfo, uploadChannel, setUploadChannel, uploadVisibility, setUploadVisibility, lookupOpen, setLookupOpen, lookupAppId, setLookupAppId, detailAppId, setDetailAppId, myCatalogItems, refreshMyCatalog, ghManifestPreview, workshopAction, setWorkshopAction, workshopActionSubmitting, setWorkshopActionSubmitting, workshopActionError, setWorkshopActionError, uploadChangelog, setUploadChangelog, directPublish, setDirectPublish, uploadSubmitting, setUploadSubmitting, uploadErr, setUploadErr, ghUrl, setGhUrl, ghSha256, setGhSha256, ghIconUrl, setGhIconUrl, ghManifestText, setGhManifestText, ghFnFiles, setGhFnFiles, ghFnLoading, setGhFnLoading, ghFnReadSeqRef, ghFnLoadingRef, ghFnFilesInputRef, ghFnDirInputRef, ghManifestFunctions, ghMissingRoutes, ghFnTotalBytes, fnDialogTarget, setFnDialogTarget, engagementTarget, setEngagementTarget, profileSeed, setProfileSeed, leaderboardSort, setLeaderboardSort, leaderboardType, setLeaderboardType, defaultItems, defaultBoard, filteredItems, setLeaderboardItems, leaderboardItems, leaderboardLoading, setLeaderboardLoading, prevRunningCountRef, previousBoard, leaderboardRequest, loadLeaderboard, workspaceApp, pendingCount, unifiedCards, filteredCards, handleLaunchCard, handlePickLocalDir, handleLaunchLocalDir, handleLaunchDevUrl, invalidateGitHubFnSelection, handleUploadOpenChange, handleUploadSourceChange, openUploadDialog, handleSelectGitHubFnFiles, handlePickZip };
 }

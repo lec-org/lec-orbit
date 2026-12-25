@@ -1,7 +1,6 @@
 import { MiniAppInstallStage, MiniAppKind } from '../../../../src/shared/business-enums';
 import { OfficialFloating } from '../../../officialFloating';
 import type { TrayPunchSummary, QuickPunchRequest, FloatingPunchResult } from '../../../../src/shared/ipc';
-import { OfficialPet } from '../../../officialPet';
 import { verifyOfficialOverlay } from '../../../officialOverlay';
 import { MiniAppReminderScheduler } from '../../../reminders/miniAppReminderScheduler';
 import { createOverlay } from '../../overlay';
@@ -66,7 +65,7 @@ import { MINIAPP_PROTOCOL_SCHEME, STANDALONE_HEADER_HEIGHT, registerMiniAppProto
 import type { SdkShared } from './index';
 
 export function registerCloudRealtimeSdkIpc(this: ContainerHost, shared: SdkShared): void {
-  const { resolveCaller, officialCaller } = shared;
+  const { resolveCaller } = shared;
     // ── Orbit 托管云函数 FaaS（方案 E）调用与 SSE 流式转发 IPC ──
 
     const LOCAL_FN_DEV_URL = 'http://127.0.0.1:8787';

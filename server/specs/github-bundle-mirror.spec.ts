@@ -654,6 +654,8 @@ describe('GitHub Releases RustFS 懒回源缓存镜像', () => {
       ownerName: 'Owner',
       ownerAvatar: '',
       status: 'published',
+      visibility: 'public',
+      publishMode: 'review',
       activeVersionId: verId,
       featuredRank: 0,
       playCount: '0',

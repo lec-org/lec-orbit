@@ -1,12 +1,12 @@
 import { MiniAppInstallStage, MiniAppKind } from '../../../src/shared/business-enums';
 import type { OfficialFloating } from '../../officialFloating';
 import type { TrayPunchSummary, QuickPunchRequest, FloatingPunchResult } from '../../../src/shared/ipc';
-import type { snapshotPetScript } from '../../pet/petPackManager';
-import type { OfficialPet } from '../../officialPet';
 import { verifyOfficialOverlay } from '../../officialOverlay';
 import { MiniAppReminderScheduler } from '../../reminders/miniAppReminderScheduler';
 import type { createOverlay } from '../overlay';
 import { WorkspaceDisplayMode } from '../../../src/shared/business-enums';
+import type { ExtensionDescriptor } from '../../../src/shared/extension';
+import { petHostPrivilegedSchemes } from '../../extensions/petHost';
 /**
  * Orbit 工坊三态无损容器管理器（MiniAppContainerManager）：
  * - 独立会话分区：每个应用运行在 `persist:orbit-app-<appId>`，绝不共享 Orbit 主认证 Cookie
@@ -64,6 +64,7 @@ import {
   resolveAssetHeaders,
   resolveSafeBundleFile,
 } from '../protocolHeaders';
+import type { LocalDirWatcherHandle } from '../localDirWatcher';
 import type { LaunchRepo } from './launch';
 import type { LifecycleRepo } from './lifecycle';
 import type { MountRepo } from './mount';
@@ -81,7 +82,7 @@ export function overlayPartition(appId: string, scope: string) {
 /** 必须在 app.whenReady() 之前调用，将 orbit-app:// 注册为安全标准协议以启用 WebGL/WASM/Fetch/SharedArrayBuffer。 */
 export function registerMiniAppProtocolScheme(): void {
   protocol.registerSchemesAsPrivileged([
-    { scheme: 'orbit-pet', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } },
+    ...petHostPrivilegedSchemes(),
     {
       scheme: MINIAPP_PROTOCOL_SCHEME,
       privileges: {
@@ -103,14 +104,11 @@ export interface ActiveProtocolTarget {
 
 export interface RunningMiniAppInstance {
   floating?: OfficialFloating;
-  scriptPack?: Awaited<ReturnType<typeof snapshotPetScript>>;
-  scriptPending?: symbol;
   overlayOwner?: { subject: string; session: number };
-  botMessages?: boolean | symbol;
-  pet?: OfficialPet;
   overlayDispatch?: ReturnType<typeof createOverlay>['dispatch'];
   appId: string;
   manifest: OrbitAppManifest;
+  extension: ExtensionDescriptor;
   source: MiniAppLaunchSource;
   bundleSha256?: string;
   mode: MiniAppDisplayMode;
@@ -118,6 +116,7 @@ export interface RunningMiniAppInstance {
   iconUrl?: string;
   devUrl?: string;
   localDir?: string;
+  localWatcher?: LocalDirWatcherHandle;
   view: WebContentsView;
   standaloneWindow: BrowserWindow | null;
   loading: boolean;
@@ -146,6 +145,8 @@ export interface ContainerManagerDeps {
   getLegacyConfig: () => import('../../../src/shared/ipc').OrbitConfig;
   notifyPetWalletChanged: () => void;
   rendererEntry: { devUrl?: string; htmlPath: string; iconPath?: string };
+  /** 可选注入 local-dir 监听器工厂（测试或定制监听实现），默认使用真实 fs.watch。 */
+  createLocalDirWatcher?: (dirPath: string, onChange: () => void) => LocalDirWatcherHandle;
   onToastRequested: (payload: {
     appId: string;
     appName: string;

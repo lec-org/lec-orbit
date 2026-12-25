@@ -70,8 +70,25 @@ import styles from '../Hub.module.css';
 import { useHubWorkspacePart1 } from './useHubWorkspaceState';
 import { workshopActionLabels, getPendingRelease } from '../hubWorkspaceShared';
 import type { WorkshopAction, UnifiedHubCard } from '../hubWorkspaceShared';
+import { resolveDefaultUploadVisibility } from '../hubExtensionUx';
 export function useHubWorkspacePart2(prev: ReturnType<typeof useHubWorkspacePart1>) {
-  const { auth, canReview, canManageApps, hubRuntime, hubBuiltins, hubInstalled, hubCatalog, hubPresence, hubLoading, hubError, refreshHubData, refreshHubLocal, pollHubPresence, refreshHubPresence, launchingAppIds, installProgressByAppId, launchTasks, tab, setTab, engineFilter, setEngineFilter, query, setQuery, devOpen, setDevOpen, devTab, setDevTab, pickedDirPath, setPickedDirPath, pickedDirManifest, setPickedDirManifest, devDirMode, setDevDirMode, devUrl, setDevUrl, devUrlName, setDevUrlName, devUrlAppId, setDevUrlAppId, devUrlMode, setDevUrlMode, devUrlIso, setDevUrlIso, uploadOpen, setUploadOpen, uploadTarget, setUploadTarget, uploadSource, setUploadSource, zipInfo, setZipInfo, uploadChannel, setUploadChannel, workshopAction, setWorkshopAction, workshopActionSubmitting, setWorkshopActionSubmitting, workshopActionError, setWorkshopActionError, uploadChangelog, setUploadChangelog, directPublish, setDirectPublish, uploadSubmitting, setUploadSubmitting, uploadErr, setUploadErr, ghUrl, setGhUrl, ghSha256, setGhSha256, ghIconUrl, setGhIconUrl, ghManifestText, setGhManifestText, ghFnFiles, setGhFnFiles, ghFnLoading, setGhFnLoading, ghFnReadSeqRef, ghFnLoadingRef, ghFnFilesInputRef, ghFnDirInputRef, ghManifestFunctions, ghMissingRoutes, ghFnTotalBytes, fnDialogTarget, setFnDialogTarget, engagementTarget, setEngagementTarget, profileSeed, setProfileSeed, leaderboardSort, setLeaderboardSort, leaderboardType, setLeaderboardType, defaultItems, defaultBoard, filteredItems, setLeaderboardItems, leaderboardItems, leaderboardLoading, setLeaderboardLoading, prevRunningCountRef, previousBoard, leaderboardRequest, loadLeaderboard, workspaceApp, pendingCount, unifiedCards, filteredCards, handleLaunchCard, handlePickLocalDir, handleLaunchLocalDir, handleLaunchDevUrl, invalidateGitHubFnSelection, handleUploadOpenChange, handleUploadSourceChange, openUploadDialog, handleSelectGitHubFnFiles, handlePickZip } = prev;
+  const { auth, canReview, canManageApps, hubRuntime, hubBuiltins, hubInstalled, hubCatalog, myCatalogItems, hubPresence, hubLoading, hubError, refreshHubData, refreshHubLocal, pollHubPresence, refreshHubPresence, launchingAppIds, installProgressByAppId, launchTasks, tab, setTab, engineFilter, setEngineFilter, query, setQuery, devOpen, setDevOpen, devTab, setDevTab, pickedDirPath, setPickedDirPath, pickedDirManifest, setPickedDirManifest, devDirMode, setDevDirMode, devUrl, setDevUrl, devUrlName, setDevUrlName, devUrlAppId, setDevUrlAppId, devUrlMode, setDevUrlMode, devUrlIso, setDevUrlIso, uploadOpen, setUploadOpen, uploadTarget, setUploadTarget, uploadSource, setUploadSource, zipInfo, setZipInfo, uploadChannel, setUploadChannel, uploadVisibility, setUploadVisibility, refreshMyCatalog, ghManifestPreview, workshopAction, setWorkshopAction, workshopActionSubmitting, setWorkshopActionSubmitting, workshopActionError, setWorkshopActionError, uploadChangelog, setUploadChangelog, directPublish, setDirectPublish, uploadSubmitting, setUploadSubmitting, uploadErr, setUploadErr, ghUrl, setGhUrl, ghSha256, setGhSha256, ghIconUrl, setGhIconUrl, ghManifestText, setGhManifestText, ghFnFiles, setGhFnFiles, ghFnLoading, setGhFnLoading, ghFnReadSeqRef, ghFnLoadingRef, ghFnFilesInputRef, ghFnDirInputRef, ghManifestFunctions, ghMissingRoutes, ghFnTotalBytes, fnDialogTarget, setFnDialogTarget, engagementTarget, setEngagementTarget, profileSeed, setProfileSeed, leaderboardSort, setLeaderboardSort, leaderboardType, setLeaderboardType, defaultItems, defaultBoard, filteredItems, setLeaderboardItems, leaderboardItems, leaderboardLoading, setLeaderboardLoading, prevRunningCountRef, previousBoard, leaderboardRequest, loadLeaderboard, workspaceApp, pendingCount, unifiedCards, filteredCards, handleLaunchCard, handlePickLocalDir, handleLaunchLocalDir, handleLaunchDevUrl, invalidateGitHubFnSelection, handleUploadOpenChange, handleUploadSourceChange, openUploadDialog, handleSelectGitHubFnFiles, handlePickZip } = prev;
+  const resolveUploadVisibilityDefault = () => {
+    if (uploadTarget) {
+      const existing = myCatalogItems.find((item) => item.id === uploadTarget.appId)
+        ?? hubCatalog.find((item) => item.id === uploadTarget.appId);
+      if (existing?.visibility) return existing.visibility;
+      const existingManifest = existing?.activeVersion?.manifest ?? existing?.latestVersion?.manifest;
+      if (existingManifest) return resolveDefaultUploadVisibility(existingManifest);
+    }
+    if (uploadSource === 'zip') {
+      if (zipInfo) return resolveDefaultUploadVisibility(zipInfo.manifest);
+    } else if (ghManifestPreview) {
+      return resolveDefaultUploadVisibility(ghManifestPreview);
+    }
+    return 'public';
+  };
+  const resolvedUploadVisibility = uploadVisibility ?? resolveUploadVisibilityDefault();
   const handleSubmitUpload = async (e: FormEvent) => {
     e.preventDefault();
     if (uploadSource === 'github' && (ghFnLoadingRef.current || ghFnLoading)) {
@@ -86,7 +103,9 @@ export function useHubWorkspacePart2(prev: ReturnType<typeof useHubWorkspacePart
         channel: uploadTarget ? 'release' as const : uploadChannel,
         changelog: uploadChangelog.trim(),
         directPublish: !uploadTarget && canReview && uploadChannel === 'release' && directPublish,
+        visibility: resolvedUploadVisibility,
       };
+      let uploaded: MiniAppCatalogItem | null = null;
       if (uploadSource === 'zip') {
         if (!zipInfo) {
           setUploadErr('请先选择有效的 .zip / .lecapp 构建包');
@@ -99,7 +118,7 @@ export function useHubWorkspacePart2(prev: ReturnType<typeof useHubWorkspacePart
           bytes[i] = binary.charCodeAt(i);
         }
         const blob = new Blob([bytes], { type: 'application/zip' });
-        await orbitServerApi.uploadMiniAppZip({
+        uploaded = await orbitServerApi.uploadMiniAppZip({
           blob,
           fileName: fileData.fileName,
           ...submission,
@@ -138,7 +157,7 @@ export function useHubWorkspacePart2(prev: ReturnType<typeof useHubWorkspacePart
           setUploadErr('已选择云函数源码文件，请先在 orbit.manifest.json 中声明 functions 与 cloud.functions 权限');
           return;
         }
-        await orbitServerApi.importGitHubMiniApp({
+        uploaded = await orbitServerApi.importGitHubMiniApp({
           bundleUrl: ghUrl.trim(),
           bundleSha256: ghSha256.trim(),
           iconUrl: ghIconUrl.trim() || undefined,
@@ -159,8 +178,13 @@ export function useHubWorkspacePart2(prev: ReturnType<typeof useHubWorkspacePart
       setGhIconUrl('');
       invalidateGitHubFnSelection({ clearFiles: true });
       setUploadChangelog('');
+      setUploadVisibility(null);
       await refreshHubData({ afterWrite: true });
+      if (tab === 'mine') void refreshMyCatalog();
       const resolveTitle = () => {
+        if (uploaded?.publishMode === 'team_direct') {
+          return uploadTarget ? '新版本已团队直发' : '作品已团队直发';
+        }
         if (submission.directPublish) {
           return '作品已直接上架';
         }
@@ -169,14 +193,18 @@ export function useHubWorkspacePart2(prev: ReturnType<typeof useHubWorkspacePart
         }
         return '作品上传成功';
       };
+      const resolveDescription = () => {
+        if (submission.visibility === 'unlisted') {
+          return '仅内部成员可通过作品 ID 或链接查看，不进入公开目录、搜索与排行榜。';
+        }
+        if (submission.channel === 'preview') return undefined;
+        if (submission.directPublish) return '所有成员都可以在工坊打开这部作品。';
+        return '审核通过后，所有成员都能看到此版本。';
+      };
       notifyToast({
         tone: 'success',
         title: resolveTitle(),
-        description: submission.channel === 'preview'
-          ? undefined
-          : submission.directPublish
-            ? '所有成员都可以在工坊打开这部作品。'
-            : '审核通过后，所有成员都能看到此版本。',
+        description: resolveDescription(),
       });
     } catch (err) {
       setUploadErr(err instanceof Error ? err.message : '上传失败，请检查网络或配置');
@@ -230,6 +258,7 @@ export function useHubWorkspacePart2(prev: ReturnType<typeof useHubWorkspacePart
         await orbitServerApi.updateMiniAppStatus(workshopAction.appId, { status: MiniAppPublicationState.Suspended });
       }
       await refreshHubData({ afterWrite: true });
+      if (tab === 'mine') void refreshMyCatalog();
       setWorkshopAction(null);
       notifyToast({
         tone: 'success',
@@ -260,6 +289,7 @@ export function useHubWorkspacePart2(prev: ReturnType<typeof useHubWorkspacePart
   };
   const segItems = [
     { value: 'all', label: '全部' },
+    { value: 'tool', label: '工具' },
     { value: 'miniapp', label: '小程序' },
     { value: 'minigame', label: '小游戏' },
     { value: 'mine', label: '我的作品' },
@@ -439,5 +469,5 @@ export function useHubWorkspacePart2(prev: ReturnType<typeof useHubWorkspacePart
       )}
     </div>;
   };
-  return { handleSubmitUpload, approveVersion, openWorkshopAction, submitWorkshopAction, handleClearCache, resolveSegItems, segItems, getSubmissionLabel, renderUploadSource };
+  return { handleSubmitUpload, approveVersion, openWorkshopAction, submitWorkshopAction, handleClearCache, resolveSegItems, segItems, getSubmissionLabel, renderUploadSource, resolvedUploadVisibility };
 }

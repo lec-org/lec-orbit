@@ -54,6 +54,7 @@ export class WindowManager {
   docQueue = Promise.resolve();
   docEpoch = 0;
   docReady = false;
+  docOpening = false;
   docPreparing = false;
   docRecovery = false;
   /** 只有因缺少目标而阻塞的打开才随暂存完成继续，登录失败和内存不足须等用户重试。 */

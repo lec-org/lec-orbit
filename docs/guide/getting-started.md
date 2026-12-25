@@ -151,7 +151,7 @@ hello-orbit/
 
 1. 打开 Orbit，点击左侧导航栏 **「工坊」**；
 2. 点击右上角 **「本地调试」**：
-   - **静态构建目录模式（推荐给 Cocos / Unity / Godot）**：点击「选择应用目录」选中 `hello-orbit/`，选择启动形态后点击「在容器中运行」。之后每次重新导出构建，点容器顶栏的 **刷新按钮** 即可立刻重载。
+   - **静态构建目录模式（推荐给 Cocos / Unity / Godot）**：点击「选择应用目录」选中 `hello-orbit/`，选择启动形态后点击「在容器中运行」。之后每次重新导出构建，目录变化会自动触发热刷新（忽略 `node_modules`、`.git`、`dist` 等构建与依赖目录），也可以继续点击容器顶栏的刷新按钮手动重载。
    - **Localhost 热重载模式（推荐给 React / Vue / Vite）**：先启动本地 `vite dev`，填入 `http://localhost:5173`，即可享受完整 HMR 与 `window.orbitSDK` 真实环境联调。
 3. 点击容器顶栏的 **虫子图标（DevTools）** 可打开独立的 Chromium 开发者工具查看 Console / Network / Memory。
 
@@ -163,6 +163,7 @@ hello-orbit/
 
 ::: tip 接下来看什么？
 - 查阅完整的 [`orbit.manifest.json` 规范](/guide/manifest)
+- 了解扩展分类、敏感能力、`unlisted` 团队直发与 Capsule 本地优先： [扩展模型与工具发布](/guide/extensions)
 - 想做实时多人联机小游戏（免自建后端）：查看 [多人联机指南（Nakama BaaS）](/guide/multiplayer)
 - 根据你使用的技术栈直接跳转：
   - [小程序（Web / React / Liquid Glass）](/engines/miniapp-web)

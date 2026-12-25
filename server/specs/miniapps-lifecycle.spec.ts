@@ -13,6 +13,7 @@ import { AddOrbitMemberProfileFields1764400000000 } from '../src/database/migrat
 import { AddMiniAppEngagementTables1764500000000 } from '../src/database/migrations/1764500000000-AddMiniAppEngagementTables.js';
 import { AddMiniAppPlayDaily1764600000000 } from '../src/database/migrations/1764600000000-AddMiniAppPlayDaily.js';
 import { AddOrbitMemberTestAccountFlag1765300000000 } from '../src/database/migrations/1765300000000-AddOrbitMemberTestAccountFlag.js';
+import { AddMiniAppWorkshopVisibility1766200000000 } from '../src/database/migrations/1766200000000-AddMiniAppWorkshopVisibility.js';
 import { AuthService, orbitPermissions } from '../src/modules/auth/auth.service.js';
 import { OrbitPermission, type AuthUser } from '../src/modules/auth/auth.types.js';
 import { MiniAppKvEntity } from '../src/modules/miniapps/entities/mini-app-kv.entity.js';
@@ -117,6 +118,7 @@ describe.skipIf(!dsn)('Workshop release lifecycle (PostgreSQL)', () => {
       await new AddMiniAppEngagementTables1764500000000().up(runner);
       await new AddMiniAppPlayDaily1764600000000().up(runner);
       await new AddOrbitMemberTestAccountFlag1765300000000().up(runner);
+      await new AddMiniAppWorkshopVisibility1766200000000().up(runner);
     } finally {
       await runner.release();
     }
@@ -183,6 +185,8 @@ describe.skipIf(!dsn)('Workshop release lifecycle (PostgreSQL)', () => {
         appId: legacyAppId, version: '0.9.0', iconUrl: null,
         bundleUrl: 'https://bundles.example.test/legacy.zip', bundleSha256: 'a'.repeat(64),
       });
+    expect(await db.getRepository(MiniAppEntity).findOneByOrFail({ id: legacyAppId }))
+      .toMatchObject({ visibility: 'public', publishMode: 'review' });
   });
 
   it('待审通知只发给本组织活跃的正式审核人，多角色不重复发，测试投稿不通知', async () => {
