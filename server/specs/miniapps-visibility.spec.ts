@@ -461,6 +461,19 @@ describe('工坊 unlisted 可见性与团队直发', () => {
     });
     expect(minigameResult.activeVersion).toBeUndefined();
 
+    const nativeResult = await importGitHub(service, author, 'unlisted-native-engine', {
+      type: 'miniapp',
+      visibility: 'unlisted',
+      manifest: { ...makeManifest('unlisted-native-engine', 'miniapp'), engine: 'cocos' },
+    });
+    expect(nativeResult).toMatchObject({
+      status: 'draft',
+      visibility: 'unlisted',
+      publishMode: 'review',
+      pendingVersion: { status: 'pending' },
+    });
+    expect(nativeResult.activeVersion).toBeUndefined();
+
     const testResult = await importGitHub(service, testAccount, 'test-tool', {
       type: 'miniapp',
       visibility: 'unlisted',

@@ -178,17 +178,17 @@ export function canViewPrivateApps(user: AuthUser): boolean {
 
 /**
  * 判断当前用户是否可通过 unlisted 团队直发路径跳过人工审核。
- * 仅限非测试账号、作品所有者本人、非官方扩展、无敏感 scope 的 miniapp 类型作品。
+ * 仅限非测试账号、作品所有者本人、非官方扩展、无敏感 scope 的 Web miniapp 类型作品。
  */
 export function isTeamDirectEligible(
   user: AuthUser,
   appOwnerId: string | null,
-  manifest: Pick<MiniAppManifest, 'id' | 'type' | 'permissions'>,
+  manifest: Pick<MiniAppManifest, 'id' | 'type' | 'engine' | 'permissions'>,
   visibility: MiniAppVisibility,
 ): boolean {
   if (visibility !== 'unlisted') return false;
   if (user.isTestAccount) return false;
-  if (manifest.type !== 'miniapp') return false;
+  if (manifest.type !== 'miniapp' || manifest.engine !== 'web') return false;
   if (isOfficialExtensionId(manifest.id)) return false;
   if (manifest.permissions.scopes.some(isSensitiveExtensionScope)) return false;
   return appOwnerId === user.userId;
