@@ -26,7 +26,7 @@ import {
 } from 'lucide-react';
 import { engineDisplayLabel, type RunningMiniAppState } from '@shared/miniapp';
 import { getOrbitClient, isDesktopRuntime } from '@/services/orbitClient';
-import { useOrbitStore } from '@/stores/useOrbitStore';
+import { useSessionStore } from '@/stores/useOrbitStore';
 import styles from './MiniAppSidepanelHost.module.css';
 
 interface Props {
@@ -34,7 +34,7 @@ interface Props {
 }
 
 export function MiniAppSidepanelHost({ app }: Props): JSX.Element {
-  const setActiveTab = useOrbitStore((s) => s.setActiveTab);
+  const setActiveTab = useSessionStore((s) => s.setActiveTab);
   const clampSidepanelWidth = (raw: number) => {
     const sidebarRaw = parseInt(
       getComputedStyle(document.documentElement).getPropertyValue('--orbit-sidebar-width') || '214',

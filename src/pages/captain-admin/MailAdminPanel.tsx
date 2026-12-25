@@ -33,7 +33,7 @@ import {
   orbitServerApi, type OrbitMailStatusCounts,
 } from '@/services/orbitServerApi';
 import { notifyToast } from '@/services/orbitToast';
-import { selectAccountScope, useOrbitStore } from '@/stores/useOrbitStore';
+import { useSessionStore, selectAccountScope } from '@/stores/useOrbitStore';
 import { MailComposeView } from './MailComposeView';
 import { MailOutboxView } from './MailOutboxView';
 import { MailTemplatesView } from './MailTemplatesView';
@@ -53,13 +53,13 @@ interface MailAdminPanelProps {
 }
 
 export function MailAdminPanel(props: MailAdminPanelProps) {
-  const allowed = useOrbitStore(s => hasOrbitPermission(s.auth, OrbitPermission.MailManage));
-  const scope = useOrbitStore(selectAccountScope);
+  const allowed = useSessionStore(s => hasOrbitPermission(s.auth, OrbitPermission.MailManage));
+  const scope = useSessionStore(selectAccountScope);
   return allowed ? <MailAdminPanelContent key={scope} {...props} /> : null;
 }
 
 function MailAdminPanelContent({ onImmersiveChange }: MailAdminPanelProps): JSX.Element {
-  const userSubject = useOrbitStore((s) => s.auth.profile?.subject ?? 'guest');
+  const userSubject = useSessionStore((s) => s.auth.profile?.subject ?? 'guest');
   const draftScope = useMemo(() => {
     const apiBase = getOrbitEndpoints().orbitApiBase;
     return `${apiBase}::${userSubject}`;
@@ -158,8 +158,8 @@ function MailAdminPanelContent({ onImmersiveChange }: MailAdminPanelProps): JSX.
 
   const executeMigrateLocalDrafts = async () => {
     if (pendingLocalDrafts.length === 0 || migratingDrafts) return;
-    const scope = selectAccountScope(useOrbitStore.getState());
-    const current = () => mounted.current && scope === selectAccountScope(useOrbitStore.getState());
+    const scope = selectAccountScope(useSessionStore.getState());
+    const current = () => mounted.current && scope === selectAccountScope(useSessionStore.getState());
     const remoteCodes = new Set(templates.map((t) => t.code));
     setMigratingDrafts(true);
     let synced = 0;

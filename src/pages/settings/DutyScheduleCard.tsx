@@ -26,7 +26,7 @@ import { orbitServerApi } from '@/services/orbitServerApi';
 import { punchApi } from '@/services/punchApi';
 import { DutyVersionError, OrbitHttpError } from '@/services/dutySync';
 import { invalidateAdminCache, orbitQueries, queryKey } from '@/services/queryCache';
-import { selectAccountScope, useOrbitStore } from '@/stores/useOrbitStore';
+import { useSessionStore, selectAccountScope } from '@/stores/useOrbitStore';
 import styles from './DutyScheduleCard.module.css';
 
 type EditorMode = 'visual' | 'text';
@@ -51,18 +51,18 @@ interface RosterCandidate {
 }
 
 export function DutyScheduleCard() {
-  const allowed = useOrbitStore(s => hasOrbitPermission(s.auth, OrbitPermission.DutyManage));
+  const allowed = useSessionStore(s => hasOrbitPermission(s.auth, OrbitPermission.DutyManage));
   return allowed ? <DutyScheduleCardContent /> : null;
 }
 
 function DutyScheduleCardContent(): JSX.Element {
-  const scope = useOrbitStore(selectAccountScope);
+  const scope = useSessionStore(selectAccountScope);
   const key = queryKey(scope, 'admin/duty');
   const readSchedule = () => orbitServerApi.getEditableDutySchedule();
   const draftChanged = useRef(false);
   const readSequence = useRef(0);
-  const studioMembers = useOrbitStore((s) => s.studioMembers);
-  const refreshStudioMembers = useOrbitStore((s) => s.refreshStudioMembers);
+  const studioMembers = useSessionStore((s) => s.studioMembers);
+  const refreshStudioMembers = useSessionStore((s) => s.refreshStudioMembers);
 
   const nextGroupSeqRef = useRef(1);
   const textModeSnapshotRef = useRef<string | null>(null);

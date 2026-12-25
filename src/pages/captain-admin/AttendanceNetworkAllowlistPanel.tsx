@@ -13,14 +13,14 @@ import { formatMemberDisplayName, type AttendanceNetworkAllowlistItem } from '@s
 import { MemberCombobox } from '@/components/MemberCombobox';
 import surfaceStyles from '@/components/AdminSurface.module.css';
 import { punchApi } from '@/services/punchApi';
-import { useOrbitStore } from '@/stores/useOrbitStore';
+import { useSessionStore } from '@/stores/useOrbitStore';
 import { AdminConfirm, AdminEmpty, AdminQueryState, useAdminAction, useAdminQuery } from './adminPanelShared';
 import styles from './AttendanceNetworkAllowlistPanel.module.css';
 
 export function AttendanceNetworkAllowlistPanel() {
   const list = useAdminQuery(punchApi.fetchAdminNetworkAllowlist, '加载打卡白名单失败', true, { permission: OrbitPermission.PunchNetworkManage, cacheKey: ['network/allowlist'], ttlMs: 20_000 });
   const action = useAdminAction();
-  const refreshNetworkStatus = useOrbitStore((state) => state.refreshNetworkStatus);
+  const refreshNetworkStatus = useSessionStore((state) => state.refreshNetworkStatus);
   const [profile, setProfile] = useState<MemberProfileSeed | null>(null);
   const [selectedId, setSelectedId] = useState('');
   const [change, setChange] = useState<{ member: AttendanceNetworkAllowlistItem; enabled: boolean } | null>(null);

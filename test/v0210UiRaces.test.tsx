@@ -1,6 +1,7 @@
 import { afterEach, expect, mock, spyOn, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { act } from 'react';
+import axios from 'axios';
 import { mount, setupDom } from './helpers/queryDom';
 import { flush, member, setupOrbit, state } from './helpers/orbitQueries';
 import { useOrbitStore } from '../src/stores/useOrbitStore';
@@ -200,6 +201,22 @@ test('邮件本地草稿批量同步中途卸载面板时立即中止后续上�
   expect(createSpy).toHaveBeenCalledTimes(1);
 });
 
+test('orbitServerApi 通知已读接口对路径参数编码并提交 POST', async () => {
+  setupUiEnv();
+  const request = spyOn(axios.Axios.prototype, 'request').mockResolvedValue({
+    data: {},
+    status: 200,
+    statusText: 'OK',
+    headers: {},
+    config: {},
+  } as never);
+  await orbitServerApi.markNotificationRead('notif/甲');
+  expect(request).toHaveBeenCalledWith(expect.objectContaining({
+    url: '/api/v1/notifications/notif%2F%E7%94%B2/read',
+    method: 'post',
+  }));
+});
+
 test('InboxPage 切号立即隔离私密通知详情，并防御公告回执乱序响应导致的误提醒', async () => {
   const f = setupUiEnv();
   f.bridge.auth.listStudioMembers.mockResolvedValue({ ok: true, items: [{ name: '甲', id: '甲', social: {}, roles: ['member'] }] });
@@ -238,6 +255,8 @@ test('InboxPage 切号立即隔离私密通知详情，并防御公告回执乱�
   f.notices.mockResolvedValue([privateNotif] as never);
   f.announcements.mockResolvedValue([annA, annB] as never);
 
+  // 明确失败路径：点开私密通知时标已读请求失败应被吞掉，不影响详情展示与后续切号隔离。
+  spyOn(orbitServerApi, 'markNotificationRead').mockRejectedValue(new Error('network unavailable'));
   const receiptsA = Promise.withResolvers<any>();
   const receiptsB = Promise.withResolvers<any>();
   spyOn(orbitServerApi, 'getAnnouncementReceipts').mockImplementation((id: string) =>
@@ -500,7 +519,10 @@ test('MiniAppFunctionsDialog 切号/登出时重挂载并丢弃上一账号迟�
   }
 
   // 验证 HubPage 在切号/登出时自动清空 fnDialogTarget 关闭云函数弹窗
-  const hubSource = readFileSync(new URL('../src/pages/hub/index.tsx', import.meta.url), 'utf8');
+  const hubSource = [
+    readFileSync(new URL('../src/pages/hub/index.tsx', import.meta.url), 'utf8'),
+    readFileSync(new URL('../src/pages/hub/hooks/useHubWorkspaceState.tsx', import.meta.url), 'utf8'),
+  ].join('\n');
   expect(hubSource).toMatch(/useLayoutEffect\(\(\)\s*=>\s*\{\s*setFnDialogTarget\(null\);\s*\},\s*\[scope\]\)/);
 });
 

@@ -1,0 +1,287 @@
+.wifiSettings {
+  container-type: inline-size;
+}
+
+.wifiThresholdRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+.wifiThresholdRow > :first-child {
+  flex: 1 1 22rem;
+  min-width: 0;
+}
+
+@container (max-width: 320px) {
+  .wifiThresholdOptions { max-inline-size: 100%; }
+  .wifiThresholdRow { display: grid; grid-template-columns: minmax(0, 1fr); }
+}
+
+.wifiHeaderTags {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.wifiLead {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--lg-fg-muted);
+}
+
+.wifiActionBar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding-top: 4px;
+}
+
+.wifiPanel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 16px;
+  border-radius: 14px;
+  background: var(--lg-surface);
+  border: 1px solid var(--lg-border);
+}
+
+.wifiPanelHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.wifiQuickBtns {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.wifiList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 260px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.wifiItem,
+.wifiSavedRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 8px;
+  border-radius: 10px;
+  border: 1px solid var(--lg-border);
+  background: var(--lg-surface-elevated);
+}
+
+.wifiItem {
+  cursor: pointer;
+  transition: border-color 140ms ease, background 140ms ease;
+}
+
+.wifiItemSelected {
+  border-color: color-mix(in srgb, var(--lg-brand) 45%, transparent);
+  background: color-mix(in srgb, var(--lg-brand) 6%, transparent);
+}
+
+.wifiSavedRow {
+  justify-content: space-between;
+}
+
+.wifiItemMain {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  flex: 1;
+}
+
+.wifiItemTop {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.wifiSsid {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--lg-fg);
+}
+
+.wifiBssid {
+  font-family: var(--orbit-mono);
+  font-size: 11.5px;
+  color: var(--lg-fg-muted);
+  padding: 1px 8px;
+  border-radius: 6px;
+  background: var(--lg-surface);
+}
+
+.wifiItemSub {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 11.5px;
+  color: var(--lg-fg-muted);
+}
+
+.wifiSaveRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding-top: 4px;
+}
+
+.socialHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.socialMessage {
+  margin-bottom: 12px;
+}
+
+.socialRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--lg-space-3);
+  flex-wrap: wrap;
+  padding-block: var(--lg-space-2);
+  min-width: 0;
+}
+
+.socialLeft {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  flex: 1 1 200px;
+}
+
+.socialIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: var(--lg-surface-elevated);
+  border: 1px solid var(--lg-border);
+  color: var(--lg-fg);
+  flex-shrink: 0;
+}
+
+.socialAvatarWrap {
+  position: relative;
+  display: inline-flex;
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+}
+
+.socialAvatarImg {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1px solid var(--lg-border);
+  background: var(--lg-surface-elevated);
+}
+
+.socialCornerBadge {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  background: var(--lg-surface-elevated);
+  border: 1px solid var(--lg-border);
+  box-shadow: 0 1px 4px color-mix(in srgb, var(--lg-fg) 16%, transparent);
+}
+
+.socialIconGithub {
+  background: var(--lg-surface);
+  border-color: color-mix(in srgb, var(--lg-fg-muted) 14%, transparent);
+}
+
+.socialIconFeishu {
+  background: var(--lg-surface);
+  border-color: color-mix(in srgb, var(--lg-brand) 22%, transparent);
+}
+
+.socialInfo {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.socialTitleRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.socialMetaLine {
+  display: flex;
+  align-items: flex-start;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.socialPrimaryText {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--lg-fg);
+  word-break: break-all;
+}
+
+.socialProfileLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  font-size: 12.5px;
+  font-weight: 550;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  color: var(--orbit-accent, var(--lg-brand));
+  cursor: pointer;
+
+  &:hover {
+    text-decoration: underline;
+  }
+}
+
+.socialSub {
+  font-size: 12px;
+  color: var(--lg-fg-muted);
+  word-break: break-all;
+}

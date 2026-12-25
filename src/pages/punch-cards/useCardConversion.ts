@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { z } from 'zod';
 import { PunchApiError, punchApi } from '@/services/punchApi';
-import { useOrbitStore } from '@/stores/useOrbitStore';
+
 import type { AuthState } from '@shared/ipc';
 import type { CardGameActionResponse, CardGameView } from '@shared/punch';
+import { usePunchStore, useSessionStore } from '@/stores/useOrbitStore';
 
 const boostTierSchema = z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3)]);
 const singleRequestSchema = z.object({
@@ -103,8 +104,9 @@ export function useCardConversion(
   const pending = recovery?.pending;
 
   const isCurrent = useCallback((session: RecoverySession) => {
-    const { auth, cardGame } = useOrbitStore.getState();
-    return active.current === session && getCardConversionScope(auth, cardGame) === session.scope;
+    const sessionState = useSessionStore.getState();
+    const punchState = usePunchStore.getState();
+    return active.current === session && getCardConversionScope(sessionState.auth, punchState.cardGame) === session.scope;
   }, []);
 
   const update = useCallback((session: RecoverySession, change: Partial<Omit<RecoveryState, 'session'>>) => {

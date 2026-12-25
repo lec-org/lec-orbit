@@ -7,7 +7,7 @@ import type { StudioMemberCard } from '@shared/ipc';
 import type { CardEventPart, CardGameEvent, CardGameView, CardRarity } from '@shared/punch';
 import { MemberMention } from '@/components/MemberMention';
 import { MemberProfileDialog, type MemberProfileSeed } from '@/components/MemberProfileDialog';
-import { useOrbitStore } from '@/stores/useOrbitStore';
+import { useSessionStore } from '@/stores/useOrbitStore';
 import styles from './PunchCards.module.css';
 
 const EVENT_TYPES = {
@@ -79,7 +79,7 @@ function timeChange(text: string, negative: boolean, key: number) {
 }
 
 export function CardActivityList({ events, collection }: Pick<CardGameView, 'events' | 'collection'>) {
-  const members = useOrbitStore((s) => s.studioMembers);
+  const members = useSessionStore((s) => s.studioMembers);
   const [profile, setProfile] = useState<MemberProfileSeed | null>(null);
   const directory = new Map<string, StudioMemberCard | null>();
   for (const member of members) {

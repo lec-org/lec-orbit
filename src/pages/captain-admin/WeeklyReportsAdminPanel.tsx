@@ -13,7 +13,7 @@ import { resolveStudioMemberByHint } from '@shared/memberMatch';
 import { getCurrentPunchIsoWeek, type AdminWeeklyReportRow } from '@shared/punch';
 import { getOrbitClient } from '@/services/orbitClient';
 import { punchApi } from '@/services/punchApi';
-import { useOrbitStore } from '@/stores/useOrbitStore';
+import { useSessionStore } from '@/stores/useOrbitStore';
 import {
   AdminEmpty, AdminQueryState, AdminWeekPicker, formatAdminAdjustment, formatAdminTime,
   useAdminAction, useAdminQuery,
@@ -29,7 +29,7 @@ const statuses = [
 const reportStatus = { generated: '已提交', pending: '待生成', missing: '未提交' };
 
 export function WeeklyReportsAdminPanel() {
-  const studioMembers = useOrbitStore((s) => s.studioMembers);
+  const studioMembers = useSessionStore((s) => s.studioMembers);
   const [week, setWeek] = useState(getCurrentPunchIsoWeek);
   const [search, setSearch] = useState('');
   const [grade, setGrade] = useState('all');

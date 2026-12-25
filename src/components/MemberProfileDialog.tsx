@@ -50,163 +50,26 @@ import {
 import { notifyToast } from '@/services/orbitToast';
 import { useCalendarStore } from '@/stores/useCalendarStore';
 import { isStudioCaptain } from '@shared/permissions';
-import { useOrbitStore } from '@/stores/useOrbitStore';
+import { usePunchStore, useSessionStore } from '@/stores/useOrbitStore';
 import { useScheduleStore } from '@/stores/useScheduleStore';
 import styles from './MemberProfileDialog.module.css';
 
 /** 可从成员名录、本周排行榜或今日在岗伙伴任一卡片传入的定位种子。 */
-export interface MemberProfileSeed {
-  id?: string;
-  username?: string | null;
-  displayName?: string;
-  realName?: string;
-  nickname?: string;
-  avatar?: string | null;
-  teamName?: string;
-  titles?: MemberTitleBadge[];
-  studioMember?: StudioMemberCard;
-  ranking?: TeamWeeklyRankingItem;
-  active?: TeamActiveMember;
-}
-
-const ROLE_LABELS: Record<string, { label: string; tone: 'info' | 'warning' | 'neutral' }> = {
-  'studio-admin': { label: '超管', tone: 'info' },
-  maintainer: { label: '维护者', tone: 'info' },
-  'release-ops': { label: '发布运维', tone: 'info' },
-  'economy-admin': { label: '财务专员', tone: 'info' },
-  captain: { label: '工作室队长', tone: 'info' },
-  'lec-captain': { label: '工作室队长', tone: 'info' },
-  admin: { label: '管理员', tone: 'info' },
-  'senior-captain': { label: '往届队长', tone: 'warning' },
-  member: { label: '正式成员', tone: 'neutral' },
-};
-
-/** 从角色列表中提炼展示优先级最高的角色徽章。 */
-export function resolvePrimaryStudioRole(roles: readonly string[]): {
-  label: string;
-  tone: 'info' | 'warning' | 'neutral';
-} {
-  const lowered = roles.map((r) => r.toLowerCase());
-  for (const key of ['studio-admin', 'captain', 'lec-captain', 'maintainer', 'release-ops', 'economy-admin', 'admin', 'senior-captain', 'member']) {
-    if (lowered.includes(key)) {
-      return ROLE_LABELS[key]!;
-    }
-  }
-  return { label: '工作室成员', tone: 'neutral' };
-}
-
-/** 根据 username（优先）或真名匹配 LecSSO 成员名片与 LecPunch 数据。 */
-export function matchStudioMember(
-  seed: MemberProfileSeed,
-  members: readonly StudioMemberCard[],
-): StudioMemberCard | undefined {
-  if (seed.studioMember) return seed.studioMember;
-  const targetHandle = seed.username?.trim().toLowerCase();
-  if (targetHandle) {
-    const byHandle = members.find((m) => m.username?.toLowerCase() === targetHandle);
-    if (byHandle) return byHandle;
-  }
-  if (seed.id) {
-    const byId = members.find((m) => m.id === seed.id);
-    if (byId) return byId;
-  }
-  const targetName = (seed.realName || seed.displayName || '').trim();
-  if (targetName) {
-    const exact = members.find((m) => m.name && m.name.trim() === targetName);
-    if (exact) return exact;
-    const stripped = targetName.replace(/[（(].*[）)]$/, '').trim();
-    if (stripped) {
-      return members.find((m) => m.name && m.name.trim() === stripped);
-    }
-  }
-  return undefined;
-}
-
-function matchByMember<T extends { username?: string; realName?: string; displayName: string }>(
-  member: StudioMemberCard | undefined,
-  seed: MemberProfileSeed,
-  list: readonly T[],
-): T | undefined {
-  const targetHandle = (member?.username || seed.username || '').trim().toLowerCase();
-  if (targetHandle) {
-    const byHandle = list.find((item) => item.username?.trim().toLowerCase() === targetHandle);
-    if (byHandle) return byHandle;
-  }
-  const targetName = (member?.name || seed.realName || '').trim();
-  if (targetName) {
-    // 只给缺少账号的旧记录按姓名兜底，不能借用另一账号的在岗或周榜数据。
-    const byRealName = list.find((item) =>
-      (!targetHandle || !item.username?.trim()) &&
-      (item.realName?.trim() === targetName ||
-        item.displayName.replace(/[（(].*[）)]$/, '').trim() === targetName),
-    );
-    if (byRealName) return byRealName;
-  }
-  return undefined;
-}
-
-function SmallSocialAvatar({
-  avatar,
-  target,
-  alt,
-}: {
-  avatar: string | null;
-  target: 'github' | 'feishu';
-  alt: string;
-}): JSX.Element {
-  const [failed, setFailed] = useState(false);
-  useEffect(() => setFailed(false), [avatar]);
-
-  if (avatar && !failed) {
-    return (
-      <span className={styles.socialAvatarWrap}>
-        <img
-          src={avatar}
-          alt={alt}
-          className={styles.socialAvatarImg}
-          onError={() => setFailed(true)}
-        />
-        <span className={styles.socialCorner} aria-hidden="true">
-          <SocialBrandGlyph target={target} size={11} />
-        </span>
-      </span>
-    );
-  }
-  return (
-    <span className={styles.socialIconCircle} aria-hidden="true">
-      <SocialBrandGlyph target={target} size={18} />
-    </span>
-  );
-}
-
-export interface MemberProfileDialogProps {
-  seed: MemberProfileSeed | null;
-  onClose: () => void;
-}
-
-function computeNextHalfHourRange(): { startTime: string; endTime: string } {
-  const now = new Date();
-  const total = now.getHours() * 60 + now.getMinutes();
-  const nextHalf = Math.min(22 * 60, Math.ceil((total + 1) / 30) * 30);
-  const startMin = Math.max(8 * 60, nextHalf);
-  const endMin = Math.min(23 * 60 + 30, startMin + 60);
-  return {
-    startTime: formatMinutesToHm(startMin),
-    endTime: formatMinutesToHm(endMin),
-  };
-}
+import { MemberProfileSeed, resolvePrimaryStudioRole, matchStudioMember, matchByMember, SmallSocialAvatar, MemberProfileDialogProps, computeNextHalfHourRange } from './memberProfileHelpers';
+export type { MemberProfileSeed, MemberProfileDialogProps } from './memberProfileHelpers';
+export { resolvePrimaryStudioRole, matchStudioMember } from './memberProfileHelpers';
 
 export function MemberProfileDialog({ seed, onClose }: MemberProfileDialogProps): JSX.Element {
-  const auth = useOrbitStore((s) => s.auth);
-  const studioMembers = useOrbitStore((s) => s.studioMembers);
-  const studioMembersLoading = useOrbitStore((s) => s.studioMembersLoading);
-  const studioMembersError = useOrbitStore((s) => s.studioMembersError);
-  const teamRanking = useOrbitStore((s) => s.teamRanking);
-  const teamActive = useOrbitStore((s) => s.teamActive);
-  const memberBlogs = useOrbitStore((s) => s.memberBlogs);
-  const openBlogTarget = useOrbitStore((s) => s.openBlogTarget);
-  const setActiveTab = useOrbitStore((s) => s.setActiveTab);
-  const refreshStudioMembers = useOrbitStore((s) => s.refreshStudioMembers);
+  const auth = useSessionStore((s) => s.auth);
+  const studioMembers = useSessionStore((s) => s.studioMembers);
+  const studioMembersLoading = useSessionStore((s) => s.studioMembersLoading);
+  const studioMembersError = useSessionStore((s) => s.studioMembersError);
+  const teamRanking = usePunchStore((s) => s.teamRanking);
+  const teamActive = usePunchStore((s) => s.teamActive);
+  const memberBlogs = useSessionStore((s) => s.memberBlogs);
+  const openBlogTarget = useSessionStore((s) => s.openBlogTarget);
+  const setActiveTab = useSessionStore((s) => s.setActiveTab);
+  const refreshStudioMembers = useSessionStore((s) => s.refreshStudioMembers);
 
   // 本地课表与日程状态（用于双人对比视图兜底合并“我”的实时课表与个人日程）
   const calLoaded = useCalendarStore((s) => s.loaded);

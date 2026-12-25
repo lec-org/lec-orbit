@@ -62,6 +62,30 @@ export interface OrbitFnContext {
 
 type UserHandler = (ctx: OrbitFnContext, body: unknown, req: Request) => unknown | Promise<unknown>;
 
+// 捕获原生 fetch 供平台桥接与 ctx.fetch 使用；用户代码只能通过白名单 ctx.fetch 出网。
+const nativeFetch: typeof fetch = globalThis.fetch.bind(globalThis);
+function blockedDirectNetwork(api: string): never {
+  throw new Error(
+    `安全拦截：云函数禁止直接调用全局 ${api}，请使用 ctx.fetch 并在 manifest.permissions.networkDomains 中声明目标域名`,
+  );
+}
+try {
+  globalThis.fetch = ((..._args: Parameters<typeof fetch>) => blockedDirectNetwork('fetch')) as typeof fetch;
+} catch {
+  // 宿主若冻结全局对象，仍可在运行期由静态扫描与 NetworkPolicy 兜底
+}
+try {
+  if (typeof globalThis.WebSocket !== 'undefined') {
+    globalThis.WebSocket = class BlockedWebSocket {
+      constructor() {
+        blockedDirectNetwork('WebSocket');
+      }
+    } as unknown as typeof WebSocket;
+  }
+} catch {
+  // 同上，保留只读宿主实现时由 NetworkPolicy 兜底
+}
+
 function isBlockedPrivateHost(hostname: string): boolean {
   const h = hostname.toLowerCase().replace(/^\[|\]$/g, '');
   if (
@@ -182,7 +206,7 @@ export function serveOrbitFunction(handler: UserHandler): void {
       path: string,
       payload?: unknown,
     ): Promise<T> => {
-      const resp = await fetch(`${bridgeBase}/internal/v1/fn-bridge${path}`, {
+      const resp = await nativeFetch(`${bridgeBase}/internal/v1/fn-bridge${path}`, {
         method,
         headers: {
           'Content-Type': 'application/json',
@@ -323,7 +347,7 @@ export function serveOrbitFunction(handler: UserHandler): void {
             `安全拦截：域名 ${parsed.hostname} 未在 orbit.manifest.json 的 permissions.networkDomains 中声明`,
           );
         }
-        return fetch(parsed.href, init);
+        return nativeFetch(parsed.href, init);
       },
     };
 

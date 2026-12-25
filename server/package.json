@@ -4,9 +4,10 @@
   "private": true,
   "description": "乐程 Orbit & LecPunch 统一核心后端（NestJS 12 + @nestjs/platform-node + TypeORM + PostgreSQL）",
   "type": "module",
+  "packageManager": "bun@1.4.4",
   "engines": {
     "node": ">=20.19.0",
-    "bun": ">=1.3.0"
+    "bun": ">=1.4.4"
   },
   "scripts": {
     "dev": "bun --watch src/main.ts",
@@ -14,12 +15,20 @@
     "build": "tsc -p tsconfig.build.json",
     "start": "bun run dist/main.js",
     "start:node": "node dist/main.js",
+    "start:core": "ORBIT_SERVER_ROLE=core bun run dist/main.js",
+    "start:workshop": "ORBIT_SERVER_ROLE=workshop bun run dist/main.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "bun test specs/",
+    "test:capsule": "node --test scripts/capsule/release.test.mjs",
     "migration:run": "bun run src/database/run-migrations.ts",
     "migrate:mongo:dry-run": "bun run src/database/migration-tool/migrate-mongo-to-pg.ts --dry-run",
     "migrate:mongo": "bun run src/database/migration-tool/migrate-mongo-to-pg.ts",
-    "migrate:mongo:verify": "bun run src/database/migration-tool/migrate-mongo-to-pg.ts --verify-only"
+    "migrate:mongo:verify": "bun run src/database/migration-tool/migrate-mongo-to-pg.ts --verify-only",
+    "test:diff": "bun test --isolate specs/differential/ ../test/differential/",
+    "coverage:check": "node ../scripts/check-coverage.mjs",
+    "mutation:check": "node ../scripts/mutation-check.mjs",
+    "legacy:check": "node ../scripts/materialize-legacy.mjs --check",
+    "filesize:check": "node ../scripts/check-file-size.mjs"
   },
   "dependencies": {
     "@nestjs/common": "^12.6.0",
@@ -52,6 +61,7 @@
     "@types/sanitize-html": "^2.16.0",
     "@types/ws": "^8.18.2",
     "@types/yauzl": "^2.10.3",
+    "fast-check": "5.0.1",
     "fflate": "^0.8.2",
     "typescript": "^5.9.3"
   }

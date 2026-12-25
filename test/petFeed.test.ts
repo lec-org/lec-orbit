@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { OrbitHttpError } from '../src/services/dutySync';
 import { orbitServerApi } from '../src/services/orbitServerApi';
 import { usePetFeed } from '../src/services/petFeed';
-import { useOrbitStore } from '../src/stores/useOrbitStore';
+import { useSessionStore } from '../src/stores/useOrbitStore';
 
 const storage = new Map<string, string>();
 const originalStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
@@ -33,8 +33,8 @@ beforeEach(() => {
     setItem: (key: string, value: string) => storage.set(key, value),
     removeItem: (key: string) => storage.delete(key),
   } });
-  const state = useOrbitStore.getState();
-  spyOn(useOrbitStore, 'getState').mockImplementation(() => ({
+  const state = useSessionStore.getState();
+  spyOn(useSessionStore, 'getState').mockImplementation(() => ({
     ...state, auth: { ...state.auth, authenticated: !!subject, profile: { ...state.auth.profile!, subject } },
   }));
   spyOn(orbitServerApi, 'feedPet').mockImplementation(async (_, key) => {

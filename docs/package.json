@@ -2,6 +2,11 @@
   "name": "@lec-orbit/docs",
   "private": true,
   "type": "module",
+  "packageManager": "bun@1.4.4",
+  "engines": {
+    "node": ">=22",
+    "bun": ">=1.4.4"
+  },
   "scripts": {
     "dev": "vitepress dev . --host 127.0.0.1 --port 5176",
     "build": "vitepress build .",

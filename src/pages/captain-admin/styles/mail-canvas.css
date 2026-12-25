@@ -1,0 +1,371 @@
+
+
+.previewBodyStage {
+  width: 100%;
+  background: color-mix(in srgb, var(--lg-fg-muted) 16%, transparent);
+}
+
+.previewBodyStageMobile {
+  display: flex;
+  justify-content: center;
+  padding: 16px 12px;
+}
+
+.previewCanvasFrame {
+  width: 100%;
+  overflow: hidden;
+}
+
+.previewCanvasMobile {
+  width: 100%;
+  max-width: 380px;
+  border-radius: 18px;
+  border: 1px solid color-mix(in srgb, var(--lg-fg-muted) 22%, transparent);
+  box-shadow: 0 14px 36px color-mix(in srgb, var(--lg-fg) 34%, transparent);
+}
+
+.previewCanvasDark {
+  background: var(--lg-surface);
+}
+
+.previewCanvasLight {
+  background: var(--lg-surface);
+}
+
+.previewCanvasIframe {
+  width: 100%;
+  height: 560px;
+  border: none;
+  display: block;
+}
+
+.previewPlainText {
+  margin: 0;
+  padding: 16px 16px;
+  min-height: 460px;
+  max-height: 580px;
+  overflow: auto;
+  color: var(--lg-fg);
+  font-size: 13px;
+  line-height: 1.75;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+
+.templateHighlightBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--lg-brand) 42%, transparent);
+  background: color-mix(in srgb, var(--lg-brand) 14%, transparent);
+  color: var(--lg-brand-fg);
+  font-size: 13px;
+  font-weight: 650;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+}
+
+.templateHighlightBadge:hover {
+  background: color-mix(in srgb, var(--lg-brand) 24%, transparent);
+  border-color: color-mix(in srgb, var(--lg-brand) 72%, transparent);
+  transform: translateY(-0.5px);
+}
+
+.templateHighlightArrow {
+  opacity: 0.8;
+}
+
+
+.inlineIconGroup {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.iconActionBtn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.varDefInputs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.formSelect {
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 12px;
+  border: 1px solid var(--lg-border);
+  background: var(--lg-surface-elevated);
+  color: var(--lg-fg);
+  font-size: 13.5px;
+  outline: none;
+  cursor: pointer;
+}
+
+.formSelect:focus {
+  border-color: var(--lg-brand);
+}
+
+
+/* ── 紧凑单行顶栏 & 沉浸式所见即所得邮件画板编辑器（MailCanvasEditor） ── */
+
+.mailCompactTitle {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--lg-fg);
+  margin-right: 4px;
+  white-space: nowrap;
+}
+
+.subContentImmersive {
+  padding: 12px 16px 16px !important;
+}
+
+.canvasStudio {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: calc(100vh - 70px);
+}
+
+.canvasTopBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 8px 12px;
+  border-radius: 14px;
+  border: 1px solid var(--lg-border);
+  background: var(--lg-surface);
+}
+
+.canvasTopLeft {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+
+.canvasTopRight {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.canvasTitleInput {
+  min-width: 140px;
+  max-width: 280px;
+  flex: 1;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--lg-fg);
+  font-size: 15px;
+  font-weight: 700;
+  outline: none;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+
+.canvasTitleInput:hover {
+  background: color-mix(in srgb, var(--lg-fg-muted) 5%, transparent);
+}
+
+.canvasTitleInput:focus {
+  border-color: var(--lg-brand);
+  background: color-mix(in srgb, var(--lg-fg-muted) 7%, transparent);
+}
+
+.canvasPreviewStage {
+  display: flex;
+  justify-content: center;
+  padding: 4px 0 24px;
+}
+
+.canvasPreviewInner {
+  width: 100%;
+  max-width: 760px;
+}
+
+.canvasBodyGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 304px;
+  gap: 16px;
+  align-items: start;
+}
+
+@media (max-width: 960px) {
+  .canvasBodyGrid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.canvasScrollStage {
+  display: flex;
+  justify-content: center;
+  padding: 12px 8px 32px;
+  border-radius: 16px;
+  border: 1px solid var(--lg-border);
+  background: color-mix(in srgb, var(--lg-fg-muted) 14%, transparent);
+}
+
+.canvasPaper {
+  width: 100%;
+  max-width: 620px;
+  border-radius: 16px;
+  /* 允许内部 `/` 变量浮层、超链接气泡与头封调色气泡向下或向外自然伸展，不被容器裁切 */
+  overflow: visible;
+  border: 1px solid color-mix(in srgb, var(--lg-fg-muted) 20%, transparent);
+  box-shadow: 0 18px 44px color-mix(in srgb, var(--lg-fg) 28%, transparent);
+  transition: background 0.18s ease, color 0.18s ease;
+}
+
+.canvasPaperDark {
+  background: var(--lg-surface);
+  color: var(--lg-fg);
+  --paper-text: var(--lg-fg);
+  --paper-muted: var(--lg-fg-muted);
+  --paper-border: color-mix(in srgb, var(--lg-fg-muted) 18%, transparent);
+  --paper-hover: color-mix(in srgb, var(--lg-fg-muted) 8%, transparent);
+  --paper-focus: color-mix(in srgb, var(--lg-brand) 8%, transparent);
+}
+
+.canvasPaperLight {
+  background: var(--lg-surface);
+  color: var(--lg-fg);
+  --paper-text: var(--lg-fg);
+  --paper-muted: var(--lg-fg-muted);
+  --paper-border: var(--lg-border-strong);
+  --paper-hover: color-mix(in srgb, var(--lg-fg-muted) 4%, transparent);
+  --paper-focus: color-mix(in srgb, var(--lg-brand) 6%, transparent);
+}
+
+.canvasEnvelope {
+  padding: 16px 24px 16px;
+  border-bottom: 1px solid var(--paper-border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.canvasSubjectRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.canvasSubjectLabel {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--paper-muted);
+  white-space: nowrap;
+}
+
+.canvasSubjectInput {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  border-radius: 8px;
+  padding: 4px 8px;
+  background: transparent;
+  color: var(--paper-text);
+  font-size: 16px;
+  font-weight: 700;
+  outline: none;
+}
+
+.canvasSubjectInput:hover,
+.canvasSubjectInput:focus {
+  background: var(--paper-hover);
+}
+
+.canvasSenderRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.canvasSenderMeta {
+  font-size: 11.5px;
+  color: var(--paper-muted);
+}
+
+.canvasSenderMeta code {
+  padding: 1px 4px;
+  border-radius: 5px;
+  background: var(--paper-hover);
+  color: var(--lg-brand);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.canvasBanner {
+  position: relative;
+  z-index: 30;
+  margin: 18px 24px 6px;
+  padding: 24px 20px 24px;
+  border-radius: 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.canvasBannerSwatches {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  z-index: 35;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--lg-fg-muted) 28%, transparent);
+}
+
+.canvasBannerDot {
+  width: 13px;
+  height: 13px;
+  border-radius: 999px;
+  border: 1.5px solid color-mix(in srgb, var(--lg-fg-muted) 55%, transparent);
+  cursor: pointer;
+  padding: 0;
+  transition: transform 0.12s ease, border-color 0.12s ease;
+}
+
+.canvasBannerDot:hover {
+  transform: scale(1.15);
+}
+
+.canvasBannerDotActive {
+  border-color: var(--lg-border-strong);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--lg-fg) 45%, transparent);
+  transform: scale(1.15);
+}
+
+.canvasBannerSubInput {
+  width: 100%;
+  border: none;
+  background: transparent;
+  text-align: center;
+  color: color-mix(in srgb, var(--lg-brand-fg) 90%, transparent);
+  font-size: 11.5px;
+  font-weight: 650;
+  letter-spacing: 1.2px;
+  outline: none;
+  padding: 2px 8px;
+  border-radius: 6px;
+}

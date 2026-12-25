@@ -14,7 +14,7 @@ import { X } from 'lucide-react';
 import { SocialBrandGlyph } from '@/components/SocialBrandGlyph';
 import { getOrbitClient } from '@/services/orbitClient';
 import { notifyToast } from '@/services/orbitToast';
-import { useOrbitStore } from '@/stores/useOrbitStore';
+import { useSessionStore } from '@/stores/useOrbitStore';
 import type { AuthState, ExternalSignInOptions, SignInStepResult } from '@shared/ipc';
 import styles from './LoginModal.module.css';
 
@@ -32,11 +32,11 @@ const EXTERNAL_WAIT_COPY: Record<ExternalSignInTarget, string> = {
 };
 
 export function LoginModal({ open, onOpenChange }: LoginModalProps): JSX.Element {
-  const auth = useOrbitStore((s) => s.auth);
-  const setAuthState = useOrbitStore((s) => s.setAuthState);
-  const authRestoreRetrying = useOrbitStore((s) => s.authRestoreRetrying);
-  const retryAuthRestore = useOrbitStore((s) => s.retryAuthRestore);
-  const lastLoginHandle = useOrbitStore((s) => s.config.lastLoginHandle);
+  const auth = useSessionStore((s) => s.auth);
+  const setAuthState = useSessionStore((s) => s.setAuthState);
+  const authRestoreRetrying = useSessionStore((s) => s.authRestoreRetrying);
+  const retryAuthRestore = useSessionStore((s) => s.retryAuthRestore);
+  const lastLoginHandle = useSessionStore((s) => s.config.lastLoginHandle);
 
   const [step, setStep] = useState<'password' | 'mfa'>('password');
   const [handle, setHandle] = useState(() => lastLoginHandle ?? '');

@@ -27,6 +27,9 @@ const GITHUB_MAX_BUNDLE_BYTES = 500 * 1024 * 1024; // GitHub Releases 大包兜�
 const GITHUB_MAX_UNCOMPRESSED_BYTES = 800 * 1024 * 1024;
 const MIRROR_INACTIVITY_TIMEOUT_MS = 15_000;
 
+/** 已安装应用构建目录的磁盘配额；超限后按 lastOpenedAt 自动淘汰最久未使用且未运行的缓存。 */
+export const MINIAPP_CACHE_QUOTA_BYTES = 2 * 1024 * 1024 * 1024;
+
 interface RemoteInstallParams {
   verifyOverlay?: (manifest: OrbitAppManifest, sha256: string, signal: AbortSignal) => Promise<void>;
   appId: string;
@@ -99,12 +102,14 @@ export class MiniAppPackageManager {
     settled: Promise<unknown>;
   }>();
   private pendingCacheClear?: Promise<{ freedBytes: number }>;
+  private pendingCachePrune: Promise<void> = Promise.resolve();
 
   constructor(
     userDataDir: string,
     private readonly localDb: LocalDB,
     private readonly builtinSearchDirs: string[],
     private readonly mirrorInactivityTimeoutMs: number = MIRROR_INACTIVITY_TIMEOUT_MS,
+    private readonly cacheQuotaBytes: number = MINIAPP_CACHE_QUOTA_BYTES,
   ) {
     this.appsRootDir = path.join(userDataDir, 'mini-apps');
     fs.mkdirSync(this.appsRootDir, { recursive: true });
@@ -249,6 +254,7 @@ export class MiniAppPackageManager {
 
   mountInstalledDir(appId: string, dir: string): void {
     this.mountedDirs.set(appId, dir);
+    this.localDb.touchInstalledApp(appId);
   }
 
   releaseInstalledDir(appId: string): Promise<void> {
@@ -256,11 +262,15 @@ export class MiniAppPackageManager {
     if (!dir) return Promise.resolve();
     this.mountedDirs.delete(appId);
     // Serialize with installs, including one that hasn't committed its DB record yet.
-    return this.queueAppOperation(appId, async () => {
+    const released = this.queueAppOperation(appId, async () => {
       if (this.localDb.getInstalledApp(appId)?.installDir !== dir && this.mountedDirs.get(appId) !== dir) {
         await fs.promises.rm(dir, { recursive: true, force: true });
       }
     }, this.pendingAppOperations.get(appId)?.controller);
+    return released.then(() => {
+      void this.requestCachePrune().catch((error) =>
+        console.warn('[orbit:hub] cache prune after release failed:', error));
+    });
   }
 
   private queueAppOperation<T>(
@@ -400,7 +410,70 @@ export class MiniAppPackageManager {
       // 忽略清理异常
     }
 
+    await this.requestCachePrune(params.appId);
     return record!;
+  }
+
+  private isAppProtected(appId: string, protectedAppId?: string): boolean {
+    if (appId === protectedAppId || this.pendingAppOperations.has(appId)) return true;
+    const appBaseDir = path.join(this.appsRootDir, appId);
+    for (const mountedDir of this.mountedDirs.values()) {
+      if (mountedDir === appBaseDir || mountedDir.startsWith(`${appBaseDir}${path.sep}`)) return true;
+    }
+    return false;
+  }
+
+  private requestCachePrune(protectedAppId?: string): Promise<void> {
+    const task = this.pendingCachePrune
+      .catch(() => undefined)
+      .then(() => this.pruneCacheToQuota(protectedAppId));
+    this.pendingCachePrune = task.catch(() => undefined);
+    return task;
+  }
+
+  /** 自动清理孤儿构建目录，并按 lastOpenedAt LRU 淘汰超出磁盘配额的已安装构建。 */
+  private async pruneCacheToQuota(protectedAppId?: string): Promise<void> {
+    const records = this.localDb.listInstalledApps();
+    const knownApps = new Set(records.map((rec) => rec.appId));
+    try {
+      for (const entry of await fs.promises.readdir(this.appsRootDir, { withFileTypes: true })) {
+        if (!entry.isDirectory()) continue;
+        if (knownApps.has(entry.name) || this.isAppProtected(entry.name, protectedAppId)) continue;
+        await fs.promises.rm(path.join(this.appsRootDir, entry.name), { recursive: true, force: true });
+      }
+    } catch {
+      // 目录不存在或暂时不可读时忽略，由下次安装重试
+    }
+
+    let totalBytes = getDirSizeBytes(this.appsRootDir);
+    if (totalBytes <= this.cacheQuotaBytes) return;
+
+    const candidates = [...records]
+      .filter((rec) => !this.isAppProtected(rec.appId, protectedAppId))
+      .sort((a, b) =>
+        a.lastOpenedAt - b.lastOpenedAt ||
+        a.installedAt - b.installedAt ||
+        a.appId.localeCompare(b.appId));
+    for (const rec of candidates) {
+      if (totalBytes <= this.cacheQuotaBytes) break;
+      const appBaseDir = path.join(this.appsRootDir, rec.appId);
+      if (path.dirname(appBaseDir) !== this.appsRootDir) continue;
+      const appBytes = getDirSizeBytes(appBaseDir);
+      this.localDb.removeInstalledApp(rec.appId);
+      try {
+        await fs.promises.rm(appBaseDir, { recursive: true, force: true });
+      } catch {
+        // 清理失败时保留记录已删除状态，下次安装继续重试
+      }
+      totalBytes = Math.max(0, totalBytes - appBytes);
+      console.info(`[orbit:hub] auto-evicted cached app ${rec.appId}@${rec.version} (${appBytes} bytes)`);
+    }
+
+    if (totalBytes > this.cacheQuotaBytes) {
+      console.warn(
+        `[orbit:hub] miniapp cache exceeds quota after LRU cleanup: ${totalBytes} > ${this.cacheQuotaBytes}`,
+      );
+    }
   }
 
   private async downloadBundle(
@@ -461,7 +534,7 @@ export class MiniAppPackageManager {
 
       reportProgress();
       signal.throwIfAborted();
-      const source = Readable.fromWeb(resp.body as NodeReadableStream<Uint8Array>);
+      const source = Readable.fromWeb(resp.body as unknown as NodeReadableStream<Uint8Array>);
       await pipeline(
         source,
         async function* (chunks: AsyncIterable<Buffer>) {
@@ -506,6 +579,7 @@ export class MiniAppPackageManager {
     // 后续安装和卸载等本次清理完成，清理只等待此前排队的操作。
     const clear = Promise.allSettled([
       this.pendingCacheClear,
+      this.pendingCachePrune,
       ...operations.map(({ settled }) => settled),
     ]).then(() => {
       const freedBytes = getDirSizeBytes(this.appsRootDir);

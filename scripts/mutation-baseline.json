@@ -1,0 +1,603 @@
+{
+  "note": "由 node scripts/mutation-check.mjs 生成的变异测试基线；所有变异必须被差分测试断言杀死。",
+  "total": 99,
+  "killed": 99,
+  "survived": [],
+  "errors": [],
+  "results": [
+    {
+      "file": "src/modules/punch/cards/constants.ts",
+      "label": "CARD_PITY_LIMITS.ssr 70→71",
+      "status": "killed",
+      "killed": true
+    },
+    {
+      "file": "src/modules/punch/cards/constants.ts",
+      "label": "WEEKLY_FREE_DRAWS 2→3",
+      "status": "killed",
+      "killed": true
+    },
+    {
+      "file": "src/modules/punch/cards/constants.ts",
+      "label": "COIN_COST_PER_DRAW 60→61",
+      "status": "killed",
+      "killed": true
+    },
+    {
+      "file": "src/modules/punch/cards/constants.ts",
+      "label": "WEEKLY_MAX_PAID_DRAWS 20→21",
+      "status": "killed",
+      "killed": true
+    },
+    {
+      "file": "src/modules/punch/cards/constants.ts",
+      "label": "CARD_SSR_SOFT_PITY_START 40→41",
+      "status": "killed",
+      "killed": true
+    },
+    {
+      "file": "src/modules/punch/cards/constants.ts",
+      "label": "BATCH_FUSE_MAX_GROUPS 10→9",
+      "status": "killed",
+      "killed": true
+    },
+    {
+      "file": "src/modules/punch/cards/helpers.ts",
+      "label": "resolveConversionBoostTier 返回常量 0",
+      "status": "killed",
+      "killed": true
+    },
+    {
+      "file": "src/modules/punch/cards/helpers.ts",
+      "label": "toPublicCardId 边界 >=0→>0",
+      "status": "killed",
+      "killed": true
+    },
+    {
+      "file": "src/modules/punch/cards/helpers.ts",
+      "label": "getCardTargetMode r-add 匹配失效",
+      "status": "killed",
+      "killed": true
+    },
+    {
+      "file": "src/modules/punch/cards/catalog.ts",
+      "label": "isCardCopyable 取反",
+      "status": "killed",
+      "killed": true
+    },
+    {
+      "file": "src/modules/punch/cards/helpers.ts",
+      "label": "getWeeklyPaidDrawLimitBreakdown 少算 cardBonus",
+      "status": "killed",
+      "killed": true
+    },
+    {
+      "file": "src/modules/punch/cards/helpers.ts",
+      "label": "resolveInternalCardId 编号位数 padStart 2→3",
+      "status": "killed",
+      "killed": true
+    },
+    {
+      "file": "src/modules/punch/cards/helpers.ts",
+      "label": "getEffectiveCardDrawWeights 软保底阈值边界 <→<=",
+      "status": "killed",
+      "killed": true
+    },
+    {
+      "file": "src/modules/punch/titles/time.ts",
+      "label": "MAX_VALID_SESSION_SECONDS 18000→19000",
+      "status": "killed",
+      "killed": true
+    },
+    {
+      "file": "src/modules/punch/titles/time.ts",
+      "label": "SHANGHAI_OFFSET_MS 8h→9h",
+      "status": "killed",
+      "killed": true
+    },
+    {
+      "file": "src/modules/punch/titles/time.ts",
+      "label": "addShanghaiDays 结果偏移 +1 天",
+      "status": "killed",
+      "killed": true
+    },
+    {
+      "file": "src/modules/punch/titles/time.ts",
+      "label": "getTitleLookbackStartDate 往回多减 1 天",
+      "status": "killed",
+      "killed": true
+    },
+    {
+      "file": "src/modules/punch/titles/time.ts",
+      "label": "shanghaiWeekKeyOfMs 周一计算偏移 1 天",
+      "status": "killed",
+      "killed": true
+    },
+    {
+      "file": "src/modules/punch/titles/receipts.ts",
+      "label": "extractGambleEventFromReceipt 幸运匹配失效",
+      "status": "killed",
+      "killed": true
+    },
+    {
+      "file": "src/modules/punch/titles/receipts.ts",
+      "label": "extractCardInteractionsFromReceipt 五谷丰登匹配失效",
+      "status": "killed",
+      "killed": true
+    },
+    {
+      "file": "src/modules/punch/titles/receipts.ts",
+      "label": "extractAngelDevilEventFromReceipt card-12 别名失效",
+      "status": "killed",
+      "killed": true
+    },
+    {
+      "file": "src/modules/punch/titles/receipts.ts",
+      "label": "hasSsrPityInReceipt 判断条件放宽",
+      "status": "killed",
+      "killed": true
+    },
+    {
+      "file": "src/modules/punch/titles/streak.ts",
+      "label": "extractNonOverlappingStreakKeys 轮次条件 === → >",
+      "status": "killed",
+      "killed": true
+    },
+    {
+      "file": "electron/storage/localDb/schedules.ts",
+      "label": "createSchedule setActive 默认值 true→false",
+      "status": "killed",
+      "killed": true
+    },
+    {
+      "file": "electron/storage/localDb/cache.ts",
+      "label": "clearScope 误删 doc_recents 而非 kv_cache",
+      "status": "killed",
+      "killed": true
+    },
+    {
+      "file": "electron/storage/localDb/miniapps.ts",
+      "label": "getAppPref 空记录返回 pinned",
+      "status": "killed",
+      "killed": true
+    },
+    {
+      "file": "electron/storage/localDb/cache.ts",
+      "label": "listDocRecents 丢弃 query 过滤",
+      "status": "killed",
+      "killed": true
+    },
+    {
+      "file": "electron/storage/localDb/calendar.ts",
+      "label": "upsertCalendarTask 未完成时写入 completedAt",
+      "status": "killed",
+      "killed": true
+    },
+    {
+      "file": "electron/storage/localDb/schedules.ts",
+      "label": "createSchedule id 截断长度 12→10",
+      "status": "killed",
+      "killed": true
+    },
+    {
+      "file": "electron/windows/windowManager/mainWindow.ts",
+      "label": "syncTheme 不再设置 nativeTheme.themeSource",
+      "status": "killed",
+      "killed": true
+    },
+    {
+      "file": "electron/windows/windowManager/docState.ts",
+      "label": "getDocState active 恒为 false",
+      "status": "killed",
+      "killed": true
+    },
+    {
+      "file": "electron/windows/windowManager/docAuth.ts",
+      "label": "updateDocPageContext 不保存上下文",
+      "status": "killed",
+      "killed": true
+    },
+    {
+      "file": "electron/auth/authService/types.ts",
+      "label": "normalizeTokenSlot 映射错误",
+      "status": "killed",
+      "killed": true
+    },
+    {
+      "file": "electron/auth/authService/tokens.ts",
+      "label": "getApiToken 请求 resource 槽位颠倒",
+      "status": "killed",
+      "killed": true
+    },
+    {
+      "file": "electron/auth/authService/session.ts",
+      "label": "getState isStudioMember 恒为 false",
+      "status": "killed",
+      "killed": true
+    },
+    {
+      "file": "electron/auth/authService/account.ts",
+      "label": "patchAvatarUrl 写死错误头像",
+      "status": "killed",
+      "killed": true
+    },
+    {
+      "file": "electron/auth/authService/studio.ts",
+      "label": "listStudioMembers 跳过 Orbit 实时花名册",
+      "status": "killed",
+      "killed": true
+    },
+    {
+      "file": "electron/miniapp/containerManager/types.ts",
+      "label": "isLocalhostDevUrl 恒为 false",
+      "status": "killed",
+      "killed": true
+    },
+    {
+      "file": "electron/miniapp/containerManager/runtime.ts",
+      "label": "toState loading 恒为 false",
+      "status": "killed",
+      "killed": true
+    },
+    {
+      "file": "electron/miniapp/containerManager/mount.ts",
+      "label": "switchMode 不更新 mode",
+      "status": "killed",
+      "killed": true
+    },
+    {
+      "file": "electron/miniapp/containerManager/sdk/core.ts",
+      "label": "env:getInfo 返回错误 appId",
+      "status": "killed",
+      "killed": true
+    },
+    {
+      "file": "electron/miniapp/containerManager/sdk/multiplayer.ts",
+      "label": "storage:set 拒绝所有存档",
+      "status": "killed",
+      "killed": true
+    },
+    {
+      "file": "electron/main/state.ts",
+      "label": "handleProtocolUrl 传错 challengeId",
+      "status": "killed",
+      "killed": true
+    },
+    {
+      "file": "electron/main/docIpc.ts",
+      "label": "doc deactivate 误调 activateDoc",
+      "status": "killed",
+      "killed": true
+    },
+    {
+      "file": "electron/main/systemIpc.ts",
+      "label": "storage:setCache 误清空 scope",
+      "status": "killed",
+      "killed": true
+    },
+    {
+      "file": "src/stores/useOrbitStore/runtime.ts",
+      "label": "selectAccountScope 代际偏移",
+      "status": "killed",
+      "killed": true
+    },
+    {
+      "file": "src/stores/useOrbitStore/sessionNav.ts",
+      "label": "readSessionNavState 默认页错误",
+      "status": "killed",
+      "killed": true
+    },
+    {
+      "file": "src/stores/useOrbitStore/startup.ts",
+      "label": "bootstrap 未登录不弹登录框",
+      "status": "killed",
+      "killed": true
+    },
+    {
+      "file": "src/stores/useOrbitStore/nav.ts",
+      "label": "setActiveTab 切页不生效",
+      "status": "killed",
+      "killed": true
+    },
+    {
+      "file": "src/stores/useOrbitStore/auth.ts",
+      "label": "setAuthState 已登录仍显示登录框",
+      "status": "killed",
+      "killed": true
+    },
+    {
+      "file": "src/stores/useOrbitStore/blog.ts",
+      "label": "setMyBlog 忽略代际校验",
+      "status": "killed",
+      "killed": true
+    },
+    {
+      "file": "src/stores/useOrbitStore/hub.ts",
+      "label": "refreshHubData 丢弃在线排行",
+      "status": "killed",
+      "killed": true
+    },
+    {
+      "file": "src/stores/useOrbitStore/ui.ts",
+      "label": "dismissUpdateBanner 不隐藏横幅",
+      "status": "killed",
+      "killed": true
+    },
+    {
+      "file": "src/stores/useOrbitStore/punch.ts",
+      "label": "submitFloatingPunch 方向判断取反",
+      "status": "killed",
+      "killed": true
+    },
+    {
+      "file": "src/stores/useOrbitStore/sync.ts",
+      "label": "心跳环境未命中不累计",
+      "status": "killed",
+      "killed": true
+    },
+    {
+      "file": "src/stores/useOrbitStore/realtime.ts",
+      "label": "denyHubRoomInvite 状态写错",
+      "status": "killed",
+      "killed": true
+    },
+    {
+      "file": "src/stores/useOrbitStore/titles.ts",
+      "label": "ackNotification Toast 标题被改写",
+      "status": "killed",
+      "killed": true
+    },
+    {
+      "file": "src/pages/settings/index.tsx",
+      "label": "Windows 自启平台判断错误",
+      "status": "killed",
+      "killed": true
+    },
+    {
+      "file": "src/pages/settings/index.tsx",
+      "label": "改密最小长度校验放宽",
+      "status": "killed",
+      "killed": true
+    },
+    {
+      "file": "src/pages/settings/SettingsHeader.tsx",
+      "label": "管理中心按钮文案被改写",
+      "status": "killed",
+      "killed": true
+    },
+    {
+      "file": "src/pages/settings/AccountSettingsPanel.tsx",
+      "label": "修改密码按钮误开头像弹窗",
+      "status": "killed",
+      "killed": true
+    },
+    {
+      "file": "src/pages/settings/AppearanceSettingsPanel.tsx",
+      "label": "底板流动开关取反",
+      "status": "killed",
+      "killed": true
+    },
+    {
+      "file": "src/pages/settings/RemindersSettingsPanel.tsx",
+      "label": "专注日程提醒开关取反",
+      "status": "killed",
+      "killed": true
+    },
+    {
+      "file": "src/pages/settings/StorageSettingsPanel.tsx",
+      "label": "更新日志按钮误开清缓存",
+      "status": "killed",
+      "killed": true
+    },
+    {
+      "file": "src/pages/settings/AccountDialogs.tsx",
+      "label": "改密弹窗提交被阻断",
+      "status": "killed",
+      "killed": true
+    },
+    {
+      "file": "src/shared/homeWidgets/constants.ts",
+      "label": "布局存储版本号错误",
+      "status": "killed",
+      "killed": true
+    },
+    {
+      "file": "src/shared/homeWidgets/catalog.ts",
+      "label": "专注打卡组件标题被改写",
+      "status": "killed",
+      "killed": true
+    },
+    {
+      "file": "src/shared/homeWidgets/presets.ts",
+      "label": "默认预设名称被改写",
+      "status": "killed",
+      "killed": true
+    },
+    {
+      "file": "src/shared/homeWidgets/constants.ts",
+      "label": "行高宽高比偏移",
+      "status": "killed",
+      "killed": true
+    },
+    {
+      "file": "src/shared/homeWidgets/layout.ts",
+      "label": "同基准列数快速路径被移除",
+      "status": "killed",
+      "killed": true
+    },
+    {
+      "file": "src/shared/homeWidgets/edit.ts",
+      "label": "必选组件可被删除",
+      "status": "killed",
+      "killed": true
+    },
+    {
+      "file": "src/pages/punch-growth/index.tsx",
+      "label": "周报草稿防抖时间被拉长",
+      "status": "killed",
+      "killed": true
+    },
+    {
+      "file": "src/pages/punch-growth/GrowthDrawerPanel.tsx",
+      "label": "历史周下钻标题错误",
+      "status": "killed",
+      "killed": true
+    },
+    {
+      "file": "src/pages/punch-growth/GrowthDrawerPanel.tsx",
+      "label": "看全部误关闭侧栏",
+      "status": "killed",
+      "killed": true
+    },
+    {
+      "file": "src/pages/punch-growth/GrowthTitleCollection.tsx",
+      "label": "升阶规则无法折叠",
+      "status": "killed",
+      "killed": true
+    },
+    {
+      "file": "src/pages/punch-growth/GrowthTitleCollection.tsx",
+      "label": "隐藏称号按钮文案颠倒",
+      "status": "killed",
+      "killed": true
+    },
+    {
+      "file": "src/pages/punch-studio/index.tsx",
+      "label": "排行榜默认筛选错误",
+      "status": "killed",
+      "killed": true
+    },
+    {
+      "file": "src/pages/punch-studio/MemberSocialStrip.tsx",
+      "label": "社交标签容器类名丢失",
+      "status": "killed",
+      "killed": true
+    },
+    {
+      "file": "src/pages/punch-studio/PunchStudioMemberCard.tsx",
+      "label": "成员卡片时长格式化为整小时",
+      "status": "killed",
+      "killed": true
+    },
+    {
+      "file": "src/pages/punch-studio/StudioRankingList.tsx",
+      "label": "达标标签文案写错",
+      "status": "killed",
+      "killed": true
+    },
+    {
+      "file": "src/shared/punch/constants.ts",
+      "label": "默认周目标被改写",
+      "status": "killed",
+      "killed": true
+    },
+    {
+      "file": "src/shared/punch/titleTypes.ts",
+      "label": "称号升阶进位基数错误",
+      "status": "killed",
+      "killed": true
+    },
+    {
+      "file": "src/shared/punch/timeFunctions.ts",
+      "label": "考勤周时区错误",
+      "status": "killed",
+      "killed": true
+    },
+    {
+      "file": "src/shared/punch/adminFormatting.ts",
+      "label": "人工调时负数符号丢失",
+      "status": "killed",
+      "killed": true
+    },
+    {
+      "file": "src/shared/schedule/schemas.ts",
+      "label": "默认作息表 ID 被改写",
+      "status": "killed",
+      "killed": true
+    },
+    {
+      "file": "src/shared/schedule/dateTime.ts",
+      "label": "本地日期月份偏移",
+      "status": "killed",
+      "killed": true
+    },
+    {
+      "file": "src/shared/schedule/weeks.ts",
+      "label": "周次位图索引偏移",
+      "status": "killed",
+      "killed": true
+    },
+    {
+      "file": "src/shared/schedule/swpuParser.ts",
+      "label": "西柚排课来源写错",
+      "status": "killed",
+      "killed": true
+    },
+    {
+      "file": "src/shared/schedule/ical.ts",
+      "label": "ICS 文本未转义逗号",
+      "status": "killed",
+      "killed": true
+    },
+    {
+      "file": "src/shared/schedule/share.ts",
+      "label": "分享包格式标识写错",
+      "status": "killed",
+      "killed": true
+    },
+    {
+      "file": "src/shared/schedule/reminders.ts",
+      "label": "当前时间线比例偏移",
+      "status": "killed",
+      "killed": true
+    },
+    {
+      "file": "src/shared/mailTemplates/links.ts",
+      "label": "绝对链接校验被跳过",
+      "status": "killed",
+      "killed": true
+    },
+    {
+      "file": "src/shared/mailTemplates/systemTemplates.ts",
+      "label": "默认免责声明文案被改写",
+      "status": "killed",
+      "killed": true
+    },
+    {
+      "file": "src/shared/mailTemplates/systemTemplates.ts",
+      "label": "Offer 主题模板被改写",
+      "status": "killed",
+      "killed": true
+    },
+    {
+      "file": "src/shared/mailTemplates/render.ts",
+      "label": "主题编辑器 HTML 未转义",
+      "status": "killed",
+      "killed": true
+    },
+    {
+      "file": "src/shared/mailTemplates/variables.ts",
+      "label": "服务端发送变量组装为空",
+      "status": "killed",
+      "killed": true
+    },
+    {
+      "file": "src/modules/miniapps/miniAppsCatalogMethods.ts",
+      "label": "永久回源错误误用瞬态 5 分钟冷却",
+      "status": "killed",
+      "killed": true
+    },
+    {
+      "file": "src/modules/mail/mailShared.ts",
+      "label": "邮件重试退避指数 2→3",
+      "status": "killed",
+      "killed": true
+    },
+    {
+      "file": "src/pages/schedule/calendarMeetingSettings.ts",
+      "label": "关闭自动文档时错误提交 autoDocEnabled: true",
+      "status": "killed",
+      "killed": true
+    }
+  ]
+}

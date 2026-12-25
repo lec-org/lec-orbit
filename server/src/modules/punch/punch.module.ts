@@ -1,6 +1,6 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { EconomyModule } from '../economy/economy.module.js';
+import { EconomyCoreModule } from '../economy/economy-core.module.js';
 import { MemberBusySnapshotEntity } from '../calendar/entities/member-busy-snapshot.entity.js';
 import { OrbitMemberEntity } from '../roster/entities/orbit-member.entity.js';
 import { StorageModule } from '../storage/storage.module.js';
@@ -61,7 +61,7 @@ import { PunchShopController } from './punch-shop.controller.js';
 
 @Module({
   imports: [
-    EconomyModule,
+    EconomyCoreModule,
     StorageModule,
     TypeOrmModule.forFeature([
       PunchTeamEntity,

@@ -1,0 +1,239 @@
+/* 队长工作区的表格与独有布局。 */
+.networkSections {
+  min-width: 0;
+  overflow-x: auto;
+  padding: 2px;
+}
+
+.networkSections > * {
+  min-width: max-content;
+  white-space: nowrap;
+}
+
+.adminTable {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: 13px;
+  text-align: left;
+  color: var(--lg-fg);
+}
+
+.adminTable :is(th, td) {
+  padding: 8px 8px;
+  border-bottom: 1px solid var(--lg-border);
+  overflow-wrap: anywhere;
+}
+
+.adminTable th {
+  color: var(--lg-fg-muted);
+  font-weight: 600;
+}
+
+.compactRecordsWrap {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.compactRecordsTable {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.compactRecordsTable :is(th, td) { padding: 4px 8px; }
+.recordActions, .recordStatusGroup { display: inline-flex; align-items: center; gap: 4px; }
+@media (pointer: coarse) {
+  .recordActions button { min-height: 44px; }
+}
+
+.recordTimeRange {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.recordStatusGroup,
+.recordActions {
+  white-space: nowrap;
+}
+
+.adminActionsCol {
+  width: 152px;
+}
+
+.adminClickableRow {
+  cursor: pointer;
+}
+
+.adminClickableRow:hover {
+  background: var(--lg-surface);
+}
+
+.adminDetails {
+  display: grid;
+  grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
+  gap: 8px 12px;
+  margin: 0;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.adminDetails dt {
+  color: var(--lg-fg-muted);
+}
+
+.adminDetails dd {
+  margin: 0;
+}
+
+.adminEvent {
+  justify-content: space-between;
+}
+
+.adminEvent > div {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.adminLongText {
+  margin: 6px 0 0;
+  color: var(--lg-fg-muted);
+  white-space: pre-wrap;
+}
+
+.weeklyReportContent {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--lg-border);
+  background: var(--lg-surface-elevated);
+  color: var(--lg-fg);
+  font-size: 13px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 320px;
+  overflow-y: auto;
+}
+
+.adminViewport {
+  container-type: inline-size;
+  min-width: 0;
+}
+
+@container (max-width: 680px) {
+  .adminTable,
+  .adminTable tbody {
+    display: grid;
+    gap: 8px;
+  }
+
+  .adminTable thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .adminTable tr {
+    display: grid;
+    padding: 8px 8px;
+    border: 1px solid var(--lg-border);
+    border-radius: 12px;
+    background: var(--lg-surface);
+  }
+
+  .adminTable td {
+    display: grid;
+    grid-template-columns: 5.5em minmax(0, 1fr);
+    align-items: center;
+    gap: 8px;
+    padding: 4px 0;
+    border: 0;
+  }
+
+  .adminTable td::before {
+    content: attr(data-label);
+    color: var(--lg-fg-muted);
+  }
+}
+
+.phase2LargeImage { display: block; max-width: 100%; max-height: min(48vh, 450px); object-fit: contain; }
+.phase2Income { color: var(--lg-success); font-variant-numeric: tabular-nums; }
+.phase2Expense { color: var(--lg-danger); font-variant-numeric: tabular-nums; }
+.phase2Secret { display: block; white-space: pre-wrap; user-select: text; overflow-wrap: anywhere; }
+
+.page, .splitShell, .adminTable, .dialogBody, .compactRecordsWrap { font-variant-numeric: tabular-nums; }
+
+/* 高对比度下用明确边线区分相邻卡片；降透模式下内容和编辑气泡使用实底。 */
+@media (prefers-contrast: more) {
+  .hubCard, .shortcutCard, .canvasPaper, .ttBlockPopover { border-color: var(--lg-border-strong); }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .subSidebar, .hubCard, .ttBlockPopover, .bannerColorPopover { background: var(--lg-surface); }
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(.page, .splitShell, .dialogBody) *, :is(.page, .splitShell, .dialogBody) *::after {
+    animation-duration: 0.01ms;
+    transition-duration: 0.01ms;
+  }
+  .hubCard:hover, .shortcutCard:hover { transform: none; }
+}
+
+/* 仅兜底管理端自定义裸控件的键盘焦点环，避免覆写 @lec-space/ui DatePicker/Input 等复合输入框内部元素产生双框。 */
+:is(.page, .splitShell, .dialogBody, .bannerColorPopover) :is(button, select, [tabindex]):not([data-slot]):not([data-slot] *):focus-visible {
+  outline: var(--lg-ring-width) solid var(--lg-ring);
+  outline-offset: 2px;
+}
+
+.attendanceHeader, .attendanceFilters {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+.splitShell { --lg-tabs-highlight-bg: color-mix(in srgb, var(--lg-brand) 15%, var(--lg-surface)); }
+.attendanceHeader { justify-content: space-between; }
+.attendanceFilters > * { min-width: 0; }
+.attendanceFilters > :is(input, [data-input-root]) { flex: 1 1 80px; width: 100px; }
+.attendanceFilters > [role="combobox"] { width: auto; }
+.attendanceFilters button { white-space: nowrap; }
+.dateFilter { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; gap: 8px; width: 155px; font-size: 13px; }
+.memberIdentity {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 3px 10px 3px 4px;
+  background: var(--lg-well);
+  border: 0;
+  border-radius: 10px;
+  color: var(--lg-fg);
+  font: inherit;
+  font-weight: 600;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+.memberIdentity:hover {
+  background: color-mix(in srgb, var(--lg-brand) 10%, var(--lg-well));
+  color: var(--lg-brand);
+}
+.memberCellStack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+}
+.reportTime { display: block; margin-top: 5px; color: var(--lg-fg-muted); font-size: 11px; }
+.splitShell :is(button, a, select, [role="option"], [role="radio"], [role="switch"], [role="combobox"]):not(:disabled, [aria-disabled="true"]) { cursor: pointer; }
+.rowAction, .rowDanger {
+  --row-tint: var(--lg-brand);
+  background: color-mix(in srgb, var(--row-tint) 10%, var(--lg-surface));
+  border-color: color-mix(in srgb, var(--row-tint) 18%, transparent);
+  color: var(--row-tint);
+  box-shadow: none;
+}
+.rowDanger { --row-tint: var(--lg-danger); }
+:is(.rowAction, .rowDanger):hover:not(:disabled) {
+  background: color-mix(in srgb, var(--row-tint) 18%, var(--lg-surface));
+}

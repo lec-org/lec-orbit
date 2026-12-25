@@ -1,4 +1,7 @@
 import { z } from 'zod';
+import { CAPSULE_BRIDGE_PROTOCOL_VERSION } from './capsuleContract';
+
+export { CAPSULE_BRIDGE_PROTOCOL_VERSION, CAPSULE_DOC_API_CONTRACT } from './capsuleContract';
 
 /** 渠道同时用于路由和本地目录，保留管理接口的路径段。 */
 export function isCapsuleChannel(value: unknown): value is string {
@@ -25,7 +28,7 @@ interface CapsuleEditorState {
 /** 业务视图仅通过尝试标识上报生命周期，挂载身份始终来自宿主。 */
 export interface OrbitCapsuleBridgeV1 {
   readonly isOrbit: true;
-  readonly protocolVersion: 1;
+  readonly protocolVersion: typeof CAPSULE_BRIDGE_PROTOCOL_VERSION;
   /** 应用壳提交后上报。H1/H2 期间视图可能隐藏，禁止仅依赖 requestAnimationFrame。 */
   reportReady(payload: { attemptId: string }): void;
   reportBootFailed(payload: { attemptId: string; reason?: string }): void;

@@ -61,6 +61,10 @@ export class FunctionsController {
       res.setHeader('Cache-Control', 'no-cache');
       res.setHeader('X-Accel-Buffering', 'no');
       const reader = result.bodyStream.getReader();
+      const onClose = () => {
+        void reader.cancel().catch(() => undefined);
+      };
+      res.once('close', onClose);
       try {
         while (true) {
           const { done, value } = await reader.read();
@@ -68,6 +72,7 @@ export class FunctionsController {
           if (value) res.write(Buffer.from(value));
         }
       } finally {
+        res.off('close', onClose);
         reader.releaseLock();
         res.end();
       }

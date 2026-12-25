@@ -24,7 +24,7 @@ import {
 import { MemberMention, MemberMentionList } from '@/components/MemberMention';
 import { MemberProfileDialog, type MemberProfileSeed } from '@/components/MemberProfileDialog';
 import { getOrbitClient } from '@/services/orbitClient';
-import { useOrbitStore } from '@/stores/useOrbitStore';
+import { useSessionStore } from '@/stores/useOrbitStore';
 import styles from './UpdateChangelogDialog.module.css';
 
 export function getUpdateVersion(info: UpdateCheckResult | null): string {
@@ -57,8 +57,8 @@ export function UpdateChangelogDialog({
   changelog: providedChangelog,
   updateInfo,
 }: UpdateChangelogDialogProps): JSX.Element {
-  const studioMembers = useOrbitStore((s) => s.studioMembers);
-  const refreshStudioMembers = useOrbitStore((s) => s.refreshStudioMembers);
+  const studioMembers = useSessionStore((s) => s.studioMembers);
+  const refreshStudioMembers = useSessionStore((s) => s.refreshStudioMembers);
 
   const [fetchedChangelog, setFetchedChangelog] = useState<UpdateChangelog | null>(null);
   const [loading, setLoading] = useState(false);

@@ -1,6 +1,6 @@
 import { canAccessAdminWorkspace, hasOrbitPermission, type OrbitPermission } from '@shared/permissions';
 import { orbitQueries, queryKey } from '@/services/queryCache';
-import { selectAccountScope, useOrbitStore } from '@/stores/useOrbitStore';
+import { useSessionStore, selectAccountScope } from '@/stores/useOrbitStore';
 import { Spinner } from '@lec-space/ui/progress';
 import { Skeleton } from '@lec-space/ui/skeleton';
 import { Callout } from '@lec-space/ui/callout';
@@ -51,8 +51,8 @@ interface AdminQueryOptions {
 export function useAdminQuery<T>(
   load: (isCurrent: () => boolean) => Promise<T>, errorTitle: string, requested = true, { permission, cacheKey, ttlMs = 0 }: AdminQueryOptions = {},
 ) {
-  const scope = useOrbitStore(selectAccountScope);
-  const authorized = useOrbitStore(({ auth }) =>
+  const scope = useSessionStore(selectAccountScope);
+  const authorized = useSessionStore(({ auth }) =>
     permission ? hasOrbitPermission(auth, permission) : canAccessAdminWorkspace(auth));
   const enabled = requested && authorized;
   const domain = authorized && cacheKey ? 'admin/' + cacheKey[0] : undefined;

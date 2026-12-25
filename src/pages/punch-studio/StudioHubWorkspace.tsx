@@ -1,6 +1,6 @@
 import { GlassTabs } from '@lec-space/ui/tabs';
 import { BlogHubPage } from '@/pages/blog-hub';
-import { useOrbitStore } from '@/stores/useOrbitStore';
+import { useSessionStore } from '@/stores/useOrbitStore';
 import { PunchStudioPage } from './index';
 import styles from './PunchStudio.module.css';
 
@@ -8,8 +8,8 @@ type StudioTab = 'punch-studio' | 'blogs';
 
 /** 切换栏目时仅替换正文，保留同一条标签栏和液态滑块。 */
 export function StudioHubWorkspace({ activeTab }: { activeTab: StudioTab }) {
-  const count = useOrbitStore((state) => state.memberBlogs.length);
-  const setActiveTab = useOrbitStore((state) => state.setActiveTab);
+  const count = useSessionStore((state) => state.memberBlogs.length);
+  const setActiveTab = useSessionStore((state) => state.setActiveTab);
   return (
     <section className={styles.workspace} aria-labelledby="studio-title">
       <header className={styles.workspaceHeader}>

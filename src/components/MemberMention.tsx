@@ -6,7 +6,7 @@ import { resolveStudioMemberByHint, type MemberMentionHint } from '@shared/membe
 import type { MemberProfileSeed } from '@/components/MemberProfileDialog';
 import { SocialBrandGlyph } from '@/components/SocialBrandGlyph';
 import { getOrbitClient } from '@/services/orbitClient';
-import { useOrbitStore } from '@/stores/useOrbitStore';
+import { useSessionStore } from '@/stores/useOrbitStore';
 
 export { resolveStudioMemberByHint, type MemberMentionHint };
 
@@ -32,7 +32,7 @@ export function MemberMention({
   fallbackProfile,
   className,
 }: MemberMentionProps): JSX.Element {
-  const studioMembers = useOrbitStore((s) => s.studioMembers);
+  const studioMembers = useSessionStore((s) => s.studioMembers);
 
   const matched = useMemo(
     () => resolveStudioMemberByHint({ githubLogin, handle, name }, studioMembers),
@@ -120,7 +120,7 @@ export function MemberMentionList({
   onSelectMember,
   className,
 }: MemberMentionListProps): JSX.Element {
-  const studioMembers = useOrbitStore((s) => s.studioMembers);
+  const studioMembers = useSessionStore((s) => s.studioMembers);
 
   const deduped = useMemo(() => {
     const seen = new Set<string>();

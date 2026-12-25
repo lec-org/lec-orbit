@@ -1,0 +1,142 @@
+
+
+.catalogItem {
+  padding: 12px 12px;
+  border-radius: 16px;
+  border: 1px solid var(--lg-border);
+  background: var(--lg-surface);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.catalogItemTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.catalogItemTitleRow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.catalogItemTitle {
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.catalogItemDesc {
+  margin: 0;
+  font-size: 12px;
+  color: var(--lg-fg-muted);
+  line-height: 1.45;
+}
+
+.catalogItemSize {
+  font-size: 11px;
+  color: var(--lg-fg-muted);
+  opacity: 0.85;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ───────────────────────────────────────────────────────────────────────────
+ * 成员在岗浮层弹窗（保留原有逻辑）
+ * ─────────────────────────────────────────────────────────────────────────── */
+
+.memberPopover {
+  width: min(272px, 90vw);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+.popoverHeader {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.popoverTitleWrap {
+  min-width: 0;
+  flex: 1;
+}
+
+.popoverNameRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.popoverTitle {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 650;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.popoverLiveBadge {
+  flex-shrink: 0;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 4px 8px;
+  border-radius: 999px;
+  color: var(--lg-success);
+  background: color-mix(in srgb, var(--lg-success) 14%, transparent);
+}
+
+.popoverSub {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--lg-fg-muted);
+}
+
+.popoverTitles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.popoverRows {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.popoverInfoRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: var(--lg-surface);
+  border: 1px solid var(--lg-border);
+  font-size: 12px;
+  color: var(--lg-fg-muted);
+}
+
+.popoverInfoRow strong {
+  color: var(--lg-fg);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) { .page *, .memberPopover { animation: none !important; transition: none !important; } }
+
+.presenceChip, .taskRow, .myRankFooter, .presetCard {
+  height: auto;
+  white-space: normal;
+}
+
+.presetCard {
+  display: block;
+}

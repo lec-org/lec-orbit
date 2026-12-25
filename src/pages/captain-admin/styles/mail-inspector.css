@@ -1,0 +1,375 @@
+
+
+/* ── 右侧 304px 极简变量与设置检查器（Inspector） ── */
+
+.canvasInspector {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - 110px);
+  border-radius: 16px;
+  border: 1px solid var(--lg-border);
+  background: var(--lg-surface);
+  overflow: hidden;
+}
+
+.inspectorTabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border-bottom: 1px solid var(--lg-border);
+  background: color-mix(in srgb, var(--lg-fg-muted) 2%, transparent);
+}
+
+.inspectorTabBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 38px;
+  border: none;
+  background: transparent;
+  color: var(--lg-fg-muted);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  border-bottom: 2px solid transparent;
+  transition: color 0.14s ease, border-color 0.14s ease;
+}
+
+.inspectorTabBtnActive {
+  color: var(--lg-fg);
+  border-bottom-color: var(--lg-brand);
+  background: color-mix(in srgb, var(--lg-brand) 6%, transparent);
+}
+
+.inspectorScroll {
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow-y: auto;
+}
+
+.syncVarsBanner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px 8px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--lg-brand) 45%, transparent);
+  background: color-mix(in srgb, var(--lg-brand) 14%, transparent);
+  color: var(--lg-brand);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.syncVarsBanner:hover {
+  background: color-mix(in srgb, var(--lg-brand) 24%, transparent);
+}
+
+.inspectorHint {
+  font-size: 11.5px;
+  color: var(--lg-fg-muted);
+  line-height: 1.5;
+}
+
+.inspectorHint code {
+  padding: 0 4px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--lg-fg-muted) 16%, transparent);
+}
+
+.accordionList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.accordionItem {
+  border-radius: 10px;
+  border: 1px solid var(--lg-border);
+  background: color-mix(in srgb, var(--lg-fg-muted) 2%, transparent);
+  overflow: hidden;
+}
+
+.accordionItemOpen {
+  border-color: color-mix(in srgb, var(--lg-brand) 42%, transparent);
+  background: color-mix(in srgb, var(--lg-brand) 5%, transparent);
+}
+
+.accordionHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 8px;
+}
+
+.accordionToggle {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: none;
+  background: transparent;
+  color: var(--lg-fg);
+  text-align: left;
+  cursor: pointer;
+  padding: 2px 0;
+}
+
+.accordionTitleWrap {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.accordionLabel {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--lg-fg);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.accordionKey {
+  font-size: 11px;
+  color: var(--lg-fg-muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.insertQuickBtn {
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  border: 1px solid var(--lg-border);
+  background: color-mix(in srgb, var(--lg-brand) 10%, transparent);
+  color: var(--lg-brand);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.insertQuickBtn:hover {
+  background: color-mix(in srgb, var(--lg-brand) 22%, transparent);
+}
+
+.accordionBody {
+  padding: 8px;
+  border-top: 1px solid var(--lg-border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.varSwitchPair {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 2px 0;
+}
+
+.accordionFooterActions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 4px;
+  border-top: 1px dashed var(--lg-border);
+}
+
+.accordionFooterActions .iconActionBtn {
+  margin-left: 0;
+}
+
+
+/* ── TipTap 连续 WYSIWYG 邮件编辑器、原子变量芯片与极简变量目录 ── */
+
+.canvasBodyGrid {
+  grid-template-columns: minmax(0, 1fr) 276px;
+}
+
+.ttSubjectBox {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+
+.ttSubjectProse {
+  outline: none;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.5;
+  color: var(--paper-text);
+  padding: 4px 8px;
+  border-radius: 8px;
+  transition: background 0.14s ease;
+}
+
+.ttSubjectProse:hover,
+.ttSubjectProse:focus {
+  background: var(--paper-hover);
+}
+
+.ttSubjectProse p {
+  margin: 0;
+}
+
+.ttBodyWrap {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+
+.ttToolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 10px 24px 0;
+  padding: 8px 8px;
+  border-radius: 10px;
+  border: 1px solid var(--paper-border);
+  background: var(--paper-hover);
+}
+
+.ttToolGroup {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.ttToolDivider {
+  width: 1px;
+  height: 16px;
+  background: var(--paper-border);
+  margin: 0 2px;
+}
+
+.ttToolBtn {
+  width: 26px;
+  height: 26px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--paper-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+
+.ttToolBtn:hover {
+  background: var(--paper-hover);
+  color: var(--paper-text);
+}
+
+.ttToolBtnActive {
+  background: color-mix(in srgb, var(--lg-brand) 20%, transparent);
+  color: var(--lg-brand);
+}
+
+.canvasPaperLight .ttToolBtnActive {
+  background: color-mix(in srgb, var(--lg-brand) 14%, transparent);
+  color: var(--lg-brand);
+}
+
+.ttInsertVarBtn {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 7px;
+  border: 1px solid color-mix(in srgb, var(--lg-brand) 40%, transparent);
+  background: color-mix(in srgb, var(--lg-brand) 14%, transparent);
+  color: var(--lg-brand);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.canvasPaperLight .ttInsertVarBtn {
+  border-color: color-mix(in srgb, var(--lg-brand) 35%, transparent);
+  background: color-mix(in srgb, var(--lg-brand) 10%, transparent);
+  color: var(--lg-brand);
+}
+
+.ttInsertVarBtn:hover {
+  background: color-mix(in srgb, var(--lg-brand) 24%, transparent);
+}
+
+.ttLinkBar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 8px 24px 0;
+  padding: 8px 8px;
+  border-radius: 9px;
+  border: 1px solid color-mix(in srgb, var(--lg-brand) 35%, transparent);
+  background: color-mix(in srgb, var(--lg-brand) 8%, transparent);
+}
+
+.ttLinkInput {
+  flex: 1;
+  min-width: 160px;
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid var(--paper-border);
+  background: transparent;
+  color: var(--paper-text);
+  font-size: 12px;
+  outline: none;
+}
+
+.ttLinkVarBtn {
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid var(--paper-border);
+  background: var(--paper-hover);
+  color: var(--paper-text);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.ttLinkConfirmBtn {
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: none;
+  background: var(--lg-brand);
+  color: var(--lg-brand-fg);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ttBodyProse {
+  outline: none;
+  padding: 16px 24px 8px;
+  min-height: 220px;
+  font-size: 14.5px;
+  line-height: 1.85;
+  color: var(--paper-text);
+}
+
+.ttBodyProse p {
+  margin: 0 0 14px;
+}
+
+.ttBodyProse p:last-child {
+  margin-bottom: 0;
+}

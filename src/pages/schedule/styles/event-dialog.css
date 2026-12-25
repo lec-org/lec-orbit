@@ -1,0 +1,373 @@
+
+
+.railOverdueText {
+  color: #dc2626;
+  font-weight: 600;
+}
+
+.railPriorityHigh {
+  color: #dc2626;
+  font-weight: 650;
+}
+
+.railRowDelete {
+  opacity: 0;
+  border: none;
+  background: transparent;
+  color: var(--lg-fg-muted);
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: opacity 120ms ease, color 120ms ease, background 120ms ease;
+}
+
+.railTaskRow:hover .railRowDelete {
+  opacity: 1;
+}
+
+.railRowDelete:hover {
+  color: #dc2626;
+  background: rgba(220, 38, 38, 0.1);
+}
+
+.railCollapseBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: none;
+  background: transparent;
+  color: var(--lg-fg-muted);
+  font-size: 11.5px;
+  font-weight: 650;
+  padding: 4px 0;
+  cursor: pointer;
+}
+
+.railQuickForm {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--lg-border);
+}
+
+.railSearchWrap {
+  min-width: 0;
+}
+
+.railLayerRow {
+  min-height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 8px;
+  border-radius: 9px;
+  transition: background 120ms ease;
+}
+
+.railLayerRow:hover {
+  background: rgba(148, 163, 184, 0.12);
+}
+
+.railLayerLabel {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.railLayerName {
+  font-size: 12.5px;
+  color: var(--lg-fg);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.railTeamPill {
+  font-size: 11px;
+  font-weight: 650;
+  line-height: 1;
+  padding: 4px 4px;
+  border-radius: 999px;
+  background: rgba(124, 58, 237, 0.12);
+  color: #7c3aed;
+  flex-shrink: 0;
+}
+
+:global([data-theme='dark']) .railTeamPill {
+  color: #c4b5fd;
+}
+
+.railLayerActions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+.railLayerRow:hover .railLayerActions,
+.railLayerRow:focus-within .railLayerActions {
+  opacity: 1;
+}
+
+.railLayerBtn {
+  width: 22px;
+  height: 22px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--lg-fg-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease;
+}
+
+.railLayerBtn:hover:not(:disabled) {
+  background: rgba(148, 163, 184, 0.22);
+  color: var(--lg-fg);
+}
+
+.railLayerBtnDanger:hover:not(:disabled) {
+  background: rgba(220, 38, 38, 0.14);
+  color: #dc2626;
+}
+
+.railLayerBtn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+@keyframes orbitSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.spinIcon {
+  animation: orbitSpin 0.9s linear infinite;
+}
+
+.railLayerFooter {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--lg-border);
+}
+
+.popoverCard {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 240px;
+  max-width: 320px;
+  padding: 12px;
+}
+
+.popoverCardHead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.popoverCardTitle {
+  flex: 1;
+  min-width: 0;
+  font-size: 14px;
+  color: var(--lg-fg);
+  word-break: break-word;
+}
+
+.popoverCardMeta {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--lg-fg-muted);
+}
+
+.popoverCardDesc {
+  margin-top: 4px;
+  color: var(--lg-fg);
+  white-space: pre-wrap;
+  line-height: 1.5;
+}
+
+.popoverCardActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--lg-border);
+}
+
+/* ── 仿飞书双栏「创建/编辑日程 + 右侧多人忙闲时间轴」样式 ── */
+
+.dialogFooterBar {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.eventDialogWide {
+  width: min(94vw, 1080px);
+  max-width: 1080px;
+  height: min(88dvh, 760px);
+}
+
+.eventSingleLayout {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+.eventSplitLayout {
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+  display: grid;
+  grid-template-columns: minmax(340px, 430px) minmax(0, 1fr);
+  gap: 16px;
+  align-items: stretch;
+}
+
+.eventSplitLeft {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow-y: auto;
+  padding-right: 8px;
+  min-height: 0;
+}
+
+.eventSplitRight {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  border-left: 1px solid var(--lg-border);
+  padding-left: 16px;
+}
+
+/* 参与人选择器（按年级 + 单独挑人） */
+.attendeeSection {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 12px;
+  border-radius: 14px;
+  background: rgba(148, 163, 184, 0.08);
+  border: 1px solid var(--lg-border);
+}
+
+.attendeeSectionHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.attendeeTitle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--lg-fg);
+}
+
+.attendeeSearchWrap {
+  position: relative;
+}
+
+.attendeeDropdown {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 30;
+  max-height: 210px;
+  overflow-y: auto;
+  border-radius: 12px;
+  padding: 4px;
+  background: var(--lg-surface);
+  border: 1px solid var(--lg-border);
+  box-shadow: 0 12px 30px rgba(15, 23, 42, 0.18);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.attendeeOptionBtn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 8px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--lg-fg);
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.attendeeOptionBtn:hover {
+  background: rgba(59, 130, 246, 0.1);
+}
+
+.attendeeOptionMeta {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--lg-fg-muted);
+}
+
+.gradeChipRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.gradeChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--lg-border);
+  background: var(--lg-surface);
+  color: var(--lg-fg-muted);
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 140ms ease;
+}
+
+[data-theme="dark"] .gradeChip {
+  background: var(--lg-surface);
+}
+
+.gradeChip:hover {
+  border-color: rgba(59, 130, 246, 0.45);
+  color: var(--lg-fg);
+}
