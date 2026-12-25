@@ -31,11 +31,7 @@ import {
 import { ADMIN_PANEL_PERMISSIONS, canAccessAdminWorkspace, hasOrbitPermission, OrbitPermission } from '@shared/permissions';
 import { getOrbitClient } from '@/services/orbitClient';
 import { useMailStatus } from './useMailStatus';
-import {
-  selectAccountScope, useOrbitStore,
-  type CaptainAdminSection,
-  type OrbitNavTab,
-} from '@/stores/useOrbitStore';
+import { useSessionStore, selectAccountScope, type CaptainAdminSection, type OrbitNavTab } from '@/stores/useOrbitStore';
 import { DutyScheduleCard } from '@/pages/settings/DutyScheduleCard';
 import { AttendanceAdminPanel } from './AttendanceAdminPanel';
 import { MembersAdminPanel } from './MembersAdminPanel';
@@ -80,15 +76,15 @@ const adminGroups = [
 ] satisfies { title: string; ids: CaptainAdminSection[] }[];
 
 export function CaptainAdminPage(): JSX.Element {
-  const auth = useOrbitStore((s) => s.auth);
-  const requested = useOrbitStore((s) => s.captainAdminSection);
+  const auth = useSessionStore((s) => s.auth);
+  const requested = useSessionStore((s) => s.captainAdminSection);
   const allowed = (key: CaptainAdminSection) => hasOrbitPermission(auth, ADMIN_PANEL_PERMISSIONS[key]);
   // 同一帧拦截无权深链，避免子面板在重置导航之前就发出请求。
   const section = requested && allowed(requested) ? requested : null;
-  const setSection = useOrbitStore((s) => s.setCaptainAdminSection);
-  const setActiveTab = useOrbitStore((s) => s.setActiveTab);
+  const setSection = useSessionStore((s) => s.setCaptainAdminSection);
+  const setActiveTab = useSessionStore((s) => s.setActiveTab);
 
-  const scope = useOrbitStore(selectAccountScope);
+  const scope = useSessionStore(selectAccountScope);
   const { status: mailStatus, read: readMailStatus } = useMailStatus();
   const [mailImmersive, setMailImmersive] = useState(false);
 

@@ -50,7 +50,7 @@ import {
 import { notifyToast } from '@/services/orbitToast';
 import { useCalendarStore } from '@/stores/useCalendarStore';
 import { isStudioCaptain } from '@shared/permissions';
-import { useOrbitStore } from '@/stores/useOrbitStore';
+import { usePunchStore, useSessionStore } from '@/stores/useOrbitStore';
 import { useScheduleStore } from '@/stores/useScheduleStore';
 import styles from './MemberProfileDialog.module.css';
 
@@ -60,16 +60,16 @@ export type { MemberProfileSeed, MemberProfileDialogProps } from './memberProfil
 export { resolvePrimaryStudioRole, matchStudioMember } from './memberProfileHelpers';
 
 export function MemberProfileDialog({ seed, onClose }: MemberProfileDialogProps): JSX.Element {
-  const auth = useOrbitStore((s) => s.auth);
-  const studioMembers = useOrbitStore((s) => s.studioMembers);
-  const studioMembersLoading = useOrbitStore((s) => s.studioMembersLoading);
-  const studioMembersError = useOrbitStore((s) => s.studioMembersError);
-  const teamRanking = useOrbitStore((s) => s.teamRanking);
-  const teamActive = useOrbitStore((s) => s.teamActive);
-  const memberBlogs = useOrbitStore((s) => s.memberBlogs);
-  const openBlogTarget = useOrbitStore((s) => s.openBlogTarget);
-  const setActiveTab = useOrbitStore((s) => s.setActiveTab);
-  const refreshStudioMembers = useOrbitStore((s) => s.refreshStudioMembers);
+  const auth = useSessionStore((s) => s.auth);
+  const studioMembers = useSessionStore((s) => s.studioMembers);
+  const studioMembersLoading = useSessionStore((s) => s.studioMembersLoading);
+  const studioMembersError = useSessionStore((s) => s.studioMembersError);
+  const teamRanking = usePunchStore((s) => s.teamRanking);
+  const teamActive = usePunchStore((s) => s.teamActive);
+  const memberBlogs = useSessionStore((s) => s.memberBlogs);
+  const openBlogTarget = useSessionStore((s) => s.openBlogTarget);
+  const setActiveTab = useSessionStore((s) => s.setActiveTab);
+  const refreshStudioMembers = useSessionStore((s) => s.refreshStudioMembers);
 
   // 本地课表与日程状态（用于双人对比视图兜底合并“我”的实时课表与个人日程）
   const calLoaded = useCalendarStore((s) => s.loaded);

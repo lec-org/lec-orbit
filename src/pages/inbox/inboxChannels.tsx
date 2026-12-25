@@ -68,7 +68,7 @@ import {
   type OrbitNotificationItem,
 } from '@/services/orbitServerApi';
 import { notifyToast } from '@/services/orbitToast';
-import { useOrbitStore } from '@/stores/useOrbitStore';
+
 import { getKnownAppDisplayName, parseNotificationReleaseDetail } from './releaseMeta';
 import { OrbitAlertDialog, OrbitContextMenu, OrbitGlassPopover } from '@/components/ui';
 import { ContextMenuTrigger, ContextMenuItem, ContextMenuContent } from '@lec-space/ui/context-menu';

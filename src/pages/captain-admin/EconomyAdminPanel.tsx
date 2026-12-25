@@ -16,7 +16,7 @@ import type { EconomyAsset, EconomyCredential, EconomyCredentialInput, EconomyIs
 import { EconomyTransferForm } from '@/components/EconomyTransferForm';
 import { getOrbitClient } from '@/services/orbitClient';
 import { orbitServerApi } from '@/services/orbitServerApi';
-import { useOrbitStore } from '@/stores/useOrbitStore';
+import { useSessionStore } from '@/stores/useOrbitStore';
 import { AdminConfirm, AdminEmpty, AdminQueryState, useAdminAction, useAdminQuery } from './adminPanelShared';
 import styles from './CaptainAdmin.module.css';
 import surfaceStyles from '@/components/AdminSurface.module.css';
@@ -142,8 +142,8 @@ function CredentialEditor({ credential, busy, onClose, onSave }: {
 }
 
 function Disputes() {
-  const members = useOrbitStore((state) => state.studioMembers);
-  const refreshMembers = useOrbitStore((state) => state.refreshStudioMembers);
+  const members = useSessionStore((state) => state.studioMembers);
+  const refreshMembers = useSessionStore((state) => state.refreshStudioMembers);
   useEffect(() => { void refreshMembers(); }, [refreshMembers]);
   const memberById = new Map(members.map((member) => [member.id, member]));
   const participantLabel = (userId: string) => {

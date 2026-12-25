@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { getOrbitEndpoints } from '@shared/env';
-import { useOrbitStore } from '@/stores/useOrbitStore';
+import { useSessionStore } from '@/stores/useOrbitStore';
 import { getOrbitClient } from './orbitClient';
 import type { PetFoodId } from '@shared/pet';
 import { OrbitHttpError } from './dutySync';
@@ -30,11 +30,11 @@ export function usePetFeed() {
   const fallback = useRef(new Map<PetFoodId, PendingFeed>());
   useEffect(() => getOrbitClient().auth.onStateChanged(() => fallback.current.clear()), []);
   return async (id: PetFoodId, expectedCostCoins: number) => {
-    const { auth, authEpoch } = useOrbitStore.getState();
+    const { auth, authEpoch } = useSessionStore.getState();
     let subject = auth.authenticated && auth.profile?.subject;
     if (!subject) {
       const current = await getOrbitClient().auth.getState().catch(() => null);
-      if (authEpoch !== useOrbitStore.getState().authEpoch) throw new Error('账号已切换，请重新确认投喂。');
+      if (authEpoch !== useSessionStore.getState().authEpoch) throw new Error('账号已切换，请重新确认投喂。');
       subject = current?.authenticated && current.profile?.subject;
     }
     const storageKey = subject && `orbit:pet-feed-pending:v1:${getOrbitEndpoints().orbitApiBase}:${subject}:${id}`;

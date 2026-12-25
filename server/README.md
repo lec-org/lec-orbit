@@ -2,6 +2,26 @@
 
 基于 **NestJS 12 (`@nestjs/platform-node` 官方原生 HTTP 底层)** + **TypeORM 1.1** + **PostgreSQL**，同时兼容 **Bun 1.3+** 与 **Node.js 22+** 运行时。
 
+## Core / Workshop 进程边界
+
+服务端支持通过 `ORBIT_SERVER_ROLE` 拆分进程，默认 `all` 保持单进程兼容：
+
+| 角色 | 加载模块 | 说明 |
+| --- | --- | --- |
+| `all` | `AppModule`（Core + Workshop） | 兼容现有单进程部署 |
+| `core` | `CoreAppModule` | 认证、打卡、胶囊、通知、公告、日历、邮件、BotPet；不挂载工坊/云函数/Nakama/Economy HTTP |
+| `workshop` | `WorkshopAppModule` | 工坊小程序、云函数 FaaS、Economy HTTP、Nakama；不挂载 Punch/Capsule/通知等 Core 路由 |
+
+共享的 `Auth` / `Storage` / `Realtime` / `EconomyCore` / `RosterCore` / `NotificationsCore` 是无 HTTP 控制器的基础设施或领域内核，保证分离后两进程仍通过同一 PostgreSQL 读写且不复制路由。拆分部署时为两进程分别设置 `PORT` 并让 Gateway 把 `/api/v1/apps*`、`/api/miniapps/*`、`/internal/v1/functions/*`、`/internal/v1/fn-bridge/*`、`/api/v1/nakama/*` 路由到 Workshop，其余路由到 Core；跨进程 WebSocket 推送依赖共享 `REDIS_URL` 的 Pub/Sub。
+
+```bash
+# 单进程兼容
+bun run start
+# 拆分部署（示例）
+PORT=8080 ORBIT_SERVER_ROLE=core bun run start:core
+PORT=8081 ORBIT_SERVER_ROLE=workshop bun run start:workshop
+```
+
 ## 核心能力模块
 
 - **认证与成员花名册**（`AuthModule` / `RosterModule`）：LecSSO JWKS 验签 + Opaque Token 校验 + M2M 组织成员定时同步。

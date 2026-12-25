@@ -9,7 +9,7 @@ import { getOrbitClient, isDesktopRuntime } from '@/services/orbitClient';
 import { orbitServerApi } from '@/services/orbitServerApi';
 import { notifyToast } from '@/services/orbitToast';
 import { DesktopUpdateStage } from '@/shared/business-enums';
-import { selectAccountScope, useOrbitStore } from '@/stores/useOrbitStore';
+import { useSessionStore, selectAccountScope } from '@/stores/useOrbitStore';
 import styles from './DocWorkspace.module.css';
 
 function extractDocPageKey(rawUrl: string): string | null {
@@ -32,9 +32,9 @@ function formatSize(bytes: number) {
 }
 
 export function DocWorkspacePage(): JSX.Element {
-  const docState = useOrbitStore((s) => s.docState);
-  const setDocState = useOrbitStore((s) => s.setDocState);
-  const scope = useOrbitStore(selectAccountScope);
+  const docState = useSessionStore((s) => s.docState);
+  const setDocState = useSessionStore((s) => s.setDocState);
+  const scope = useSessionStore(selectAccountScope);
   const hostRef = useRef<HTMLDivElement>(null);
   const reqSessionRef = useRef(0);
   const prevScopeRef = useRef(scope);
@@ -104,9 +104,9 @@ export function DocWorkspacePage(): JSX.Element {
       };
       if (activate) {
         // 主进程可能先推送就绪状态，再返回激活时的准备快照。
-        const previous = useOrbitStore.getState().docState;
+        const previous = useSessionStore.getState().docState;
         void orbit.doc.activate(bounds).then((snapshot) => {
-          if (!disposed && useOrbitStore.getState().docState === previous) setDocState(snapshot);
+          if (!disposed && useSessionStore.getState().docState === previous) setDocState(snapshot);
         });
       } else {
         void orbit.doc.setBounds(bounds);
@@ -166,7 +166,7 @@ export function DocWorkspacePage(): JSX.Element {
   const handleSubmitEditRequest = async (e: FormEvent) => {
     e.preventDefault();
     if (reqSubmitting) return;
-    const submitScope = selectAccountScope(useOrbitStore.getState());
+    const submitScope = selectAccountScope(useSessionStore.getState());
     if (submitScope !== scope) return;
     const targetPageKey = activeRequestPageKey;
     if (!targetPageKey) {
@@ -175,7 +175,7 @@ export function DocWorkspacePage(): JSX.Element {
     }
     const session = reqSessionRef.current;
     const isStillCurrent = () =>
-      reqSessionRef.current === session && selectAccountScope(useOrbitStore.getState()) === submitScope;
+      reqSessionRef.current === session && selectAccountScope(useSessionStore.getState()) === submitScope;
     const reason = reqReason.trim() || '申请协作编辑该文档';
     setReqSubmitting(true);
     setReqError(null);

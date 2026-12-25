@@ -1,6 +1,6 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { EconomyModule } from '../economy/economy.module.js';
+import { EconomyCoreModule } from '../economy/economy-core.module.js';
 import { MiniAppEntity } from '../miniapps/entities/mini-app.entity.js';
 import { MiniAppVersionEntity } from '../miniapps/entities/mini-app-version.entity.js';
 import {
@@ -24,7 +24,7 @@ import { FunctionsService } from './functions.service.js';
       MiniAppGlobalKvEntity,
       MiniAppSecretEntity,
     ]),
-    EconomyModule,
+    EconomyCoreModule,
   ],
   controllers: [
     FunctionsController,

@@ -2,7 +2,7 @@ import { OrbitPermission } from '@shared/permissions';
 import { LedgerDirection } from '../../shared/business-enums';
 import { LedgerEntryState } from '../../shared/business-enums';
 import { invalidateAdminCache, orbitQueries, queryKey } from '@/services/queryCache';
-import { selectAccountScope, useOrbitStore } from '@/stores/useOrbitStore';
+import { useSessionStore, selectAccountScope } from '@/stores/useOrbitStore';
 import { DatePicker } from '@lec-space/ui/date-picker';
 import { formatLocalDate } from '@shared/schedule';
 import { GlassButton } from '@lec-space/ui/button';
@@ -58,7 +58,7 @@ function unwrapLedgerPart<T>(part: PromiseSettledResult<T>): T {
 }
 
 export function LedgerAdminPanel() {
-  const scope = useOrbitStore(selectAccountScope);
+  const scope = useSessionStore(selectAccountScope);
   const [section, setSection] = useState('entries');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import * as ts from 'typescript';
 
@@ -46,7 +46,22 @@ function topLevelDeclarations(relPath: string): Array<{ name: string; text: stri
   return out;
 }
 
+function sourceFiles(dir: string): string[] {
+  return readdirSync(path.join(ROOT, dir), { withFileTypes: true }).flatMap((entry) => {
+    const rel = path.join(dir, entry.name);
+    if (entry.isDirectory()) return sourceFiles(rel);
+    return /\.(ts|tsx)$/.test(entry.name) ? [rel] : [];
+  });
+}
+
 describe('拆分结构防回归检查', () => {
+  test('业务代码不再使用兼容聚合 useOrbitStore，统一走 session / punch / hub 域 Store', () => {
+    const violations = sourceFiles('src')
+      .filter((file) => !file.startsWith(path.join('src', 'stores', 'useOrbitStore')))
+      .filter((file) => /(?<![/\w])useOrbitStore\b/.test(readFileSync(path.join(ROOT, file), 'utf8')));
+    expect(violations).toEqual([]);
+  });
+
   test('拆分家族内不存在重复的顶层声明（统一由 shared 模块提供）', () => {
     const failures: string[] = [];
     for (const family of SPLIT_FAMILIES) {

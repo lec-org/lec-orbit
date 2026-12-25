@@ -15,6 +15,8 @@
     "build": "tsc -p tsconfig.build.json",
     "start": "bun run dist/main.js",
     "start:node": "node dist/main.js",
+    "start:core": "ORBIT_SERVER_ROLE=core bun run dist/main.js",
+    "start:workshop": "ORBIT_SERVER_ROLE=workshop bun run dist/main.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "bun test specs/",
     "test:capsule": "node --test scripts/capsule/release.test.mjs",

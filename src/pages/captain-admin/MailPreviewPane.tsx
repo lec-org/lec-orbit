@@ -8,7 +8,7 @@ import { Button } from '@lec-space/ui/plain-button';
 import { useEffect, useMemo, useState, type JSX, type ReactNode } from 'react';
 import { Monitor, Moon, Smartphone, Sun, FileText } from 'lucide-react';
 import type { LiveRenderedMail } from '@shared/mailTemplates';
-import { useOrbitStore } from '@/stores/useOrbitStore';
+import { useSessionStore } from '@/stores/useOrbitStore';
 import styles from './CaptainAdmin.module.css';
 
 type PreviewMode = 'desktop' | 'mobile' | 'text';
@@ -16,7 +16,7 @@ export type OrbitColorScheme = 'dark' | 'light';
 
 /** 与 App.tsx 同源解析 Orbit 软件当前明暗主题（支持 system 自动跟随系统）。 */
 export function useOrbitResolvedTheme(): OrbitColorScheme {
-  const themeSetting = useOrbitStore((s) => s.config.theme);
+  const themeSetting = useSessionStore((s) => s.config.theme);
   const [systemDark, setSystemDark] = useState<boolean>(() =>
     typeof window !== 'undefined' && typeof window.matchMedia === 'function'
       ? window.matchMedia('(prefers-color-scheme: dark)').matches

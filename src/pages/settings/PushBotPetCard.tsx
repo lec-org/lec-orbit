@@ -13,7 +13,7 @@ import { OrbitHttpError } from '@/services/dutySync';
 import { notifyToast } from '@/services/orbitToast';
 import { isBotApiUnavailable, usePetFeed } from '@/services/petFeed';
 import { orbitServerApi } from '@/services/orbitServerApi';
-import { useOrbitStore } from '@/stores/useOrbitStore';
+import { useSessionStore } from '@/stores/useOrbitStore';
 import { usePersonalAction, usePersonalQuery } from './usePersonalResource';
 import styles from './PushBotPetCard.module.css';
 
@@ -57,8 +57,8 @@ curl -X POST '${endpoint}' -H "Authorization: Bearer $ORBIT_BOT_TOKEN" -H 'Conte
 
 export function PushBotPetCard({ active }: { active: boolean }) {
   const { pet } = getOrbitClient();
-  const signedIn = useOrbitStore(s => s.auth.authenticated);
-  const epoch = useOrbitStore(s => s.authEpoch);
+  const signedIn = useSessionStore(s => s.auth.authenticated);
+  const epoch = useSessionStore(s => s.authEpoch);
   const [name, setName] = useState('');
   const [secret, setSecret] = useState('');
   const [revoke, setRevoke] = useState<UserBotTokenItemDTO>();
@@ -78,22 +78,22 @@ export function PushBotPetCard({ active }: { active: boolean }) {
   }, [profile.reload]);
 
   async function snack() {
-    if (snackPrice === undefined || epoch !== useOrbitStore.getState().authEpoch) return;
+    if (snackPrice === undefined || epoch !== useSessionStore.getState().authEpoch) return;
     let result;
     try {
       result = await feedPet('snack', snackPrice);
     } catch (error) {
-      if (epoch !== useOrbitStore.getState().authEpoch) return;
+      if (epoch !== useSessionStore.getState().authEpoch) return;
       if (!(error instanceof OrbitHttpError && error.status === 412)) throw error;
       profile.reload();
       notifyToast({ tone: 'error', title: '小饼干价格已变，请确认新价格后再投喂。' });
       return;
     }
-    if (epoch !== useOrbitStore.getState().authEpoch) return;
+    if (epoch !== useSessionStore.getState().authEpoch) return;
     const { reaction } = result;
     notifyToast({ tone: 'success', title: '已投喂小饼干' });
     await pet.notifyWalletChanged();
-    if (epoch !== useOrbitStore.getState().authEpoch) return;
+    if (epoch !== useSessionStore.getState().authEpoch) return;
     await pet.pushMessage({
       title: '桌宠', level: 'success', mood: reaction.mood, bubbleText: reaction.speech,
     });
@@ -101,7 +101,7 @@ export function PushBotPetCard({ active }: { active: boolean }) {
 
   async function create() {
     const { rawToken } = await orbitServerApi.createBotToken(name.trim());
-    if (epoch !== useOrbitStore.getState().authEpoch) return;
+    if (epoch !== useSessionStore.getState().authEpoch) return;
     setSecret(rawToken);
     setName('');
     tokens.reload();

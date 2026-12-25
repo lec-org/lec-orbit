@@ -4,10 +4,8 @@
  * 绝不暴露 Orbit 主进程鉴权 Token、本地密钥库或系统 Shell 能力。
  */
 import { contextBridge, ipcRenderer } from 'electron';
-import {
-  CAPSULE_BRIDGE_PROTOCOL_VERSION,
-  type OrbitCapsuleBridgeV1,
-} from '../../src/shared/capsule';
+import { CAPSULE_BRIDGE_PROTOCOL_VERSION } from '../../src/shared/capsuleContract';
+import type { OrbitCapsuleBridgeV1 } from '../../src/shared/capsule';
 
 export interface OrbitDocPageContextPayload {
   pageId?: string;

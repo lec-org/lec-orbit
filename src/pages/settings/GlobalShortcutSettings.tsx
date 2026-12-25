@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from
 import { Button } from '@lec-space/ui/plain-button';
 import { formatShortcut, normalizeShortcut, shortcutFromEvent, withShortcutPositions, type GlobalShortcutAction } from '@shared/shortcuts';
 import { getOrbitClient, isDesktopRuntime } from '@/services/orbitClient';
-import { useOrbitStore } from '@/stores/useOrbitStore';
+import { useSessionStore } from '@/stores/useOrbitStore';
 import styles from './Settings.module.css';
 
 const modifiers = [
@@ -17,7 +17,7 @@ function shortcutError(error: unknown, fallback: string) {
 function ShortcutRecorder({ action, label }: { action: GlobalShortcutAction; label: string }) {
   const client = getOrbitClient();
   const desktop = isDesktopRuntime();
-  const shortcut = useOrbitStore((s) => s.config.globalShortcuts[action]);
+  const shortcut = useSessionStore((s) => s.config.globalShortcuts[action]);
   const [mode, setMode] = useState<'idle' | 'recording' | 'saving'>('idle');
   const [preview, setPreview] = useState('');
   const draft = useRef({ keys: new Set<string>(), accelerator: '' });
@@ -69,7 +69,7 @@ function ShortcutRecorder({ action, label }: { action: GlobalShortcutAction; lab
     setError('');
     try {
       await client.system.setGlobalShortcut(action, accelerator);
-      useOrbitStore.setState(({ config }) => ({
+      useSessionStore.setState(({ config }) => ({
         config: { ...config, globalShortcuts: { ...config.globalShortcuts, [action]: accelerator } },
       }));
       setActivationError('');

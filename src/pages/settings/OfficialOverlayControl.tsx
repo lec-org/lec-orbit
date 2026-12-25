@@ -7,7 +7,7 @@ import { Card } from '@lec-space/ui/plain-card';
 import { Tag, type TagTone } from '@lec-space/ui/tag';
 import { OrbitAlertDialog } from '@/components/ui';
 import { getOfficialRelease, getOfficialStatus, reloadOfficial, startOfficial, stopOfficial, uninstallOfficial, type OfficialOverlayId } from '@/services/officialOverlay';
-import { selectAccountScope, useOrbitStore } from '@/stores/useOrbitStore';
+import { useHubStore, useSessionStore, selectAccountScope } from '@/stores/useOrbitStore';
 import styles from './OfficialOverlayControl.module.css';
 
 type Props = { appId: OfficialOverlayId; active: boolean };
@@ -44,8 +44,8 @@ const appMeta: Record<OfficialOverlayId, { name: string; desc: string; icon: typ
 };
 
 export function OfficialOverlayControl({ appId, active }: Props) {
-  const account = useOrbitStore(selectAccountScope);
-  const signedIn = useOrbitStore(state => state.auth.authenticated);
+  const account = useSessionStore(selectAccountScope);
+  const signedIn = useSessionStore(state => state.auth.authenticated);
   const { name, desc, icon: Icon } = appMeta[appId];
   if (!signedIn) {
     return active ? (
@@ -71,8 +71,8 @@ export function OfficialOverlayControl({ appId, active }: Props) {
 
 function OverlayActions({ appId, active }: Props) {
   const { name, desc, icon: Icon } = appMeta[appId];
-  const instance = useOrbitStore(state => state.hubRuntime.apps.find(app => app.appId === appId));
-  const installed = useOrbitStore(state => state.hubInstalled.find(app => app.appId === appId));
+  const instance = useHubStore(state => state.hubRuntime.apps.find(app => app.appId === appId));
+  const installed = useHubStore(state => state.hubInstalled.find(app => app.appId === appId));
   const [status, setStatus] = useState<Status>();
   const [release, setRelease] = useState<Release>();
   const [versionError, setVersionError] = useState('');

@@ -9,7 +9,7 @@ import { getOrbitEndpoints } from '@shared/env';
 import { getUpdateVersion, UpdateChangelogDialog } from '@/components/UpdateChangelogDialog';
 import { getOrbitClient } from '@/services/orbitClient';
 import { notifyToast } from '@/services/orbitToast';
-import { useOrbitStore } from '@/stores/useOrbitStore';
+import { usePunchStore, useSessionStore } from '@/stores/useOrbitStore';
 import type { BackdropTheme } from '@/components/ui/backdropPresets';
 import { OfficialOverlayControl } from './OfficialOverlayControl';
 import { PushBotPetCard } from './PushBotPetCard';
@@ -28,9 +28,9 @@ async function refreshWindowsAutoLaunch() {
   if (client.platform !== 'win32') return;
   try {
     const { autoLaunch, autoLaunchUnavailable } = await client.system.getConfig();
-    useOrbitStore.setState(({ config }) => ({ config: { ...config, autoLaunch, autoLaunchUnavailable } }));
+    useSessionStore.setState(({ config }) => ({ config: { ...config, autoLaunch, autoLaunchUnavailable } }));
   } catch (err) {
-    useOrbitStore.setState(({ config }) => ({ config: { ...config, autoLaunchUnavailable: true } }));
+    useSessionStore.setState(({ config }) => ({ config: { ...config, autoLaunchUnavailable: true } }));
     notifyToast({
       tone: 'error', title: '无法读取 Windows 启动项',
       description: err instanceof Error ? err.message : '请稍后重试',
@@ -39,22 +39,22 @@ async function refreshWindowsAutoLaunch() {
 }
 
 export function SettingsPage({ theme }: { theme: BackdropTheme }): JSX.Element {
-  const authEpoch = useOrbitStore((s) => s.authEpoch);
-  const auth = useOrbitStore((s) => s.auth);
-  const category = useOrbitStore((s) => s.settingsCategory);
+  const authEpoch = useSessionStore((s) => s.authEpoch);
+  const auth = useSessionStore((s) => s.auth);
+  const category = useSessionStore((s) => s.settingsCategory);
   const identity = `${authEpoch}:${auth.authenticated}:${auth.profile?.subject ?? ''}`;
-  const config = useOrbitStore((s) => s.config);
-  const feverThreshold = useOrbitStore((s) => s.feverThreshold);
-  const updateConfig = useOrbitStore((s) => s.updateConfig);
-  const setAuthState = useOrbitStore((s) => s.setAuthState);
-  const signOut = useOrbitStore((s) => s.signOut);
-  const setLoginModalOpen = useOrbitStore((s) => s.setLoginModalOpen);
-  const setActiveTab = useOrbitStore((s) => s.setActiveTab);
+  const config = useSessionStore((s) => s.config);
+  const feverThreshold = usePunchStore((s) => s.feverThreshold);
+  const updateConfig = useSessionStore((s) => s.updateConfig);
+  const setAuthState = useSessionStore((s) => s.setAuthState);
+  const signOut = useSessionStore((s) => s.signOut);
+  const setLoginModalOpen = useSessionStore((s) => s.setLoginModalOpen);
+  const setActiveTab = useSessionStore((s) => s.setActiveTab);
 
-  const updateInfo = useOrbitStore((s) => s.updateInfo);
+  const updateInfo = useSessionStore((s) => s.updateInfo);
   const currentVersion = updateInfo?.currentVersion?.trim().replace(/^v/i, '') ?? '';
   const latestVersion = getUpdateVersion(updateInfo);
-  const setUpdateInfo = useOrbitStore((s) => s.setUpdateInfo);
+  const setUpdateInfo = useSessionStore((s) => s.setUpdateInfo);
   const [clearCacheOpen, setClearCacheOpen] = useState(false);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [changelogDialogOpen, setChangelogDialogOpen] = useState(false);
@@ -103,7 +103,7 @@ export function SettingsPage({ theme }: { theme: BackdropTheme }): JSX.Element {
   const isDockCustom = dockBaseSize !== 38 || Math.abs(dockMagnification - 1.35) > 0.005;
 
   const scheduleDockUpdate = (patch: { dockBaseSize?: number; dockMagnification?: number }) => {
-    useOrbitStore.setState((state) => ({ config: { ...state.config, ...patch } }));
+    useSessionStore.setState((state) => ({ config: { ...state.config, ...patch } }));
     pendingDockPatchRef.current = { ...pendingDockPatchRef.current, ...patch };
     if (dockSaveTimerRef.current !== null) window.clearTimeout(dockSaveTimerRef.current);
     dockSaveTimerRef.current = window.setTimeout(() => {
@@ -120,7 +120,7 @@ export function SettingsPage({ theme }: { theme: BackdropTheme }): JSX.Element {
       dockSaveTimerRef.current = null;
     }
     pendingDockPatchRef.current = {};
-    useOrbitStore.setState((state) => ({
+    useSessionStore.setState((state) => ({
       config: { ...state.config, dockBaseSize: 38, dockMagnification: 1.35 },
     }));
     void safeUpdateConfig({ dockBaseSize: 38, dockMagnification: 1.35 });
@@ -194,7 +194,7 @@ export function SettingsPage({ theme }: { theme: BackdropTheme }): JSX.Element {
   }, [authEpoch, auth.authenticated, auth.profile?.subject, closeAvatarDialog, closePasswordDialog]);
 
   const isCurrentAccount = () => {
-    const current = useOrbitStore.getState();
+    const current = useSessionStore.getState();
     return current.authEpoch === authEpoch && current.auth.authenticated &&
       current.auth.profile?.subject === auth.profile?.subject;
   };
@@ -390,7 +390,7 @@ export function SettingsPage({ theme }: { theme: BackdropTheme }): JSX.Element {
         onOpenAdmin={() => setActiveTab(OrbitNavKey.CaptainAdmin)}
       />
 
-      <SettingsNavigation value={category} onChange={settingsCategory => useOrbitStore.setState({ settingsCategory })} />
+      <SettingsNavigation value={category} onChange={settingsCategory => useSessionStore.setState({ settingsCategory })} />
 
       <AccountSettingsPanel
         category={category}

@@ -1,9 +1,9 @@
 import { useLayoutEffect } from 'react';
-import { useOrbitStore } from '@/stores/useOrbitStore';
+import { useSessionStore } from '@/stores/useOrbitStore';
 
 /** 登记一次遮挡并返回对应的释放函数，允许指针取消和组件卸载走同一清理路径。 */
 function acquireOverlay() {
-  const { pushOverlay, popOverlay } = useOrbitStore.getState();
+  const { pushOverlay, popOverlay } = useSessionStore.getState();
   pushOverlay();
   let released = false;
   return () => {

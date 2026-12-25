@@ -18,7 +18,7 @@ import { useState } from 'react';
 import { formatMemberDisplayName, type AdminMemberItem, type AdminUpdateMemberInput, type MemberEligibilityEntry } from '@shared/punch';
 import { resolveStudioMemberByHint } from '@shared/memberMatch';
 import { punchApi } from '@/services/punchApi';
-import { useOrbitStore } from '@/stores/useOrbitStore';
+import { useSessionStore } from '@/stores/useOrbitStore';
 import { AdminConfirm, AdminEmpty, AdminQueryState, formatAdminTime, useAdminAction, useAdminQuery } from './adminPanelShared';
 import styles from './CaptainAdmin.module.css';
 import surfaceStyles from '@/components/AdminSurface.module.css';
@@ -42,7 +42,7 @@ const eligibilityStatuses = [
 
 export function MembersAdminPanel() {
   const [section, setSection] = useState('members');
-  const auth = useOrbitStore(s => s.auth);
+  const auth = useSessionStore(s => s.auth);
   return (
     <div className={surfaceStyles.adminStack}>
       <div className={surfaceStyles.adminToolbar}><GlassTabs aria-label="成员管理区" options={sections} value={section} onValueChange={setSection} /></div>
@@ -54,7 +54,7 @@ export function MembersAdminPanel() {
 
 function FormalMembers() {
   const members = useAdminQuery(punchApi.fetchAdminMembers, '加载成员列表失败', true, { permission: OrbitPermission.PunchMemberManage, cacheKey: ['members'], ttlMs: 60_000 });
-  const studioMembers = useOrbitStore((s) => s.studioMembers);
+  const studioMembers = useSessionStore((s) => s.studioMembers);
   const [search, setSearch] = useState('');
   const [grade, setGrade] = useState('all');
   const [status, setStatus] = useState('all');

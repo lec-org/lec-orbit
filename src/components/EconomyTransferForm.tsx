@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Button } from '@lec-space/ui/plain-button';
 import { Input, Textarea } from '@lec-space/ui/input';
 import { MemberCombobox } from '@/components/MemberCombobox';
-import { useOrbitStore } from '@/stores/useOrbitStore';
+import { useSessionStore } from '@/stores/useOrbitStore';
 import { notifyToast } from '@/services/orbitToast';
 import styles from '@/components/AdminSurface.module.css';
 
@@ -15,11 +15,11 @@ export function EconomyTransferForm({ mode, max, onSubmit }: {
   max: number;
   onSubmit: (userId: string, amount: number, description: string, idempotencyKey: string) => Promise<void>;
 }) {
-  const members = useOrbitStore((state) => state.studioMembers);
-  const subject = useOrbitStore((state) => state.auth.profile?.subject);
-  const loading = useOrbitStore((state) => state.studioMembersLoading);
-  const loadError = useOrbitStore((state) => state.studioMembersError);
-  const refresh = useOrbitStore((state) => state.refreshStudioMembers);
+  const members = useSessionStore((state) => state.studioMembers);
+  const subject = useSessionStore((state) => state.auth.profile?.subject);
+  const loading = useSessionStore((state) => state.studioMembersLoading);
+  const loadError = useSessionStore((state) => state.studioMembersError);
+  const refresh = useSessionStore((state) => state.refreshStudioMembers);
   const [target, setTarget] = useState('');
   const [amount, setAmount] = useState('');
   const [description, setDescription] = useState('');

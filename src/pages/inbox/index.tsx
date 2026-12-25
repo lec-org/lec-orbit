@@ -68,7 +68,7 @@ import {
   type OrbitNotificationItem,
 } from '@/services/orbitServerApi';
 import { notifyToast } from '@/services/orbitToast';
-import { useOrbitStore } from '@/stores/useOrbitStore';
+import { useSessionStore } from '@/stores/useOrbitStore';
 import { getKnownAppDisplayName, parseNotificationReleaseDetail } from './releaseMeta';
 import { OrbitAlertDialog, OrbitContextMenu, OrbitGlassPopover } from '@/components/ui';
 import { ContextMenuTrigger, ContextMenuItem, ContextMenuContent } from '@lec-space/ui/context-menu';
@@ -84,7 +84,7 @@ import styles from './Inbox.module.css';
 const MARK_ALL_READ_LABEL = '全部标为已读（仅限所有频道的 Orbit 通知，不包括工作室公告和本地考勤消息）';
 
 export function InboxPage(): JSX.Element {
-  const scope = useOrbitStore((s) => `${s.authEpoch}:${s.auth.authenticated}:${s.auth.profile?.subject ?? ''}`);
+  const scope = useSessionStore((s) => `${s.authEpoch}:${s.auth.authenticated}:${s.auth.profile?.subject ?? ''}`);
   return <InboxContent key={scope} />;
 }
 

@@ -52,7 +52,7 @@ import { getOrbitClient } from '@/services/orbitClient';
 import { orbitServerApi, type MiniAppLeaderboardItem } from '@/services/orbitServerApi';
 import { notifyToast } from '@/services/orbitToast';
 import { useHubLaunchStore } from '@/stores/useHubLaunchStore';
-import { useOrbitStore } from '@/stores/useOrbitStore';
+import { getHubLaunchState, useHubStore, useSessionStore } from '@/stores/useOrbitStore';
 import { orbitQueries, queryKey } from '@/services/queryCache';
 import {
   MiniAppEngagementDialog,
@@ -73,20 +73,20 @@ import { getPendingRelease, getCardVersion, canLaunchVersion } from '../hubWorks
 import type { HubFilterTab, LeaderboardSort, LeaderboardTypeFilter, EngineFilter, WorkshopWork, WorkshopAction, UnifiedHubCard } from '../hubWorkspaceShared';
 
 export function useHubWorkspacePart1({ scope }: { scope: string }) {
-  const auth = useOrbitStore((s) => s.auth);
+  const auth = useSessionStore((s) => s.auth);
   const canReview = hasOrbitPermission(auth, OrbitPermission.MiniappReview);
   const canManageApps = hasOrbitPermission(auth, OrbitPermission.MiniappManage);
-  const hubRuntime = useOrbitStore((s) => s.hubRuntime);
-  const hubBuiltins = useOrbitStore((s) => s.hubBuiltins);
-  const hubInstalled = useOrbitStore((s) => s.hubInstalled);
-  const hubCatalog = useOrbitStore((s) => s.hubCatalog);
-  const hubPresence = useOrbitStore((s) => s.hubPresence);
-  const hubLoading = useOrbitStore((s) => s.hubLoading);
-  const hubError = useOrbitStore((s) => s.hubError);
-  const refreshHubData = useOrbitStore((s) => s.refreshHubData);
-  const refreshHubLocal = useOrbitStore((s) => s.refreshHubLocal);
-  const pollHubPresence = useOrbitStore(s => s.pollHubPresence);
-  const refreshHubPresence = useOrbitStore((s) => s.refreshHubPresence);
+  const hubRuntime = useHubStore((s) => s.hubRuntime);
+  const hubBuiltins = useHubStore((s) => s.hubBuiltins);
+  const hubInstalled = useHubStore((s) => s.hubInstalled);
+  const hubCatalog = useHubStore((s) => s.hubCatalog);
+  const hubPresence = useHubStore((s) => s.hubPresence);
+  const hubLoading = useHubStore((s) => s.hubLoading);
+  const hubError = useHubStore((s) => s.hubError);
+  const refreshHubData = useHubStore((s) => s.refreshHubData);
+  const refreshHubLocal = useHubStore((s) => s.refreshHubLocal);
+  const pollHubPresence = useSessionStore(s => s.pollHubPresence);
+  const refreshHubPresence = useHubStore((s) => s.refreshHubPresence);
   const launchingAppIds = useHubLaunchStore((s) => s.launchingAppIds);
   const installProgressByAppId = useHubLaunchStore((s) => s.installProgressByAppId);
   const launchTasks = useHubLaunchStore((s) => s.tasksByAppId);
@@ -154,7 +154,7 @@ export function useHubWorkspacePart1({ scope }: { scope: string }) {
   const [profileSeed, setProfileSeed] = useState<MemberProfileSeed | null>(null);
   const [leaderboardSort, setLeaderboardSort] = useState<LeaderboardSort>('composite');
   const [leaderboardType, setLeaderboardType] = useState<LeaderboardTypeFilter>('all');
-  const defaultItems = useOrbitStore(s => s.hubLeaderboard);
+  const defaultItems = useHubStore(s => s.hubLeaderboard);
   const defaultBoard = leaderboardSort === 'composite' && leaderboardType === 'all';
   const [filteredItems, setLeaderboardItems] = useState<MiniAppLeaderboardItem[]>([]);
   const leaderboardItems = defaultBoard ? defaultItems : filteredItems;
@@ -168,7 +168,7 @@ export function useHubWorkspacePart1({ scope }: { scope: string }) {
     setLeaderboardLoading(true);
     try {
       if (sort === 'composite' && type === 'all') {
-        await useOrbitStore.getState().refreshHubDefaultLeaderboard();
+        await useHubStore.getState().refreshHubDefaultLeaderboard();
         return;
       }
       const key = queryKey(scope, 'hub/leaderboard', { sort, type });
@@ -320,7 +320,7 @@ export function useHubWorkspacePart1({ scope }: { scope: string }) {
       engine: targetVer?.manifest?.engine ?? card.engine,
       type: card.type,
       iconUrl: card.iconUrl,
-    }, useOrbitStore.getState);
+    }, getHubLaunchState);
   };
   const handlePickLocalDir = async () => {
     const res = await getOrbitClient().hub.pickLocalDir();

@@ -12,7 +12,7 @@ import { Select } from '@lec-space/ui/plain-select';
 import { Tag } from '@lec-space/ui/tag';
 import type { EconomyAsset } from '@shared/economy';
 import { orbitServerApi } from '@/services/orbitServerApi';
-import { useOrbitStore } from '@/stores/useOrbitStore';
+import { usePunchStore, useSessionStore } from '@/stores/useOrbitStore';
 import { formatAdminTime } from '@/pages/captain-admin/adminPanelShared';
 import { usePersonalQuery } from '@/pages/settings/usePersonalResource';
 import { EconomyTransferForm } from './EconomyTransferForm';
@@ -54,7 +54,7 @@ const loadWalletOrders = () => orbitServerApi.listMyEconomyOrders();
 function WalletView({ onClose }: { onClose: () => void }) {
   const [section, setSection] = useState('ledger');
   const [asset, setAsset] = useState('all');
-  const signedIn = useOrbitStore((state) => state.auth.authenticated);
+  const signedIn = useSessionStore((state) => state.auth.authenticated);
   // 个人钱包、账单与交易订单面向所有已登录成员开放，不能复用仅限管理员工作台的 useAdminQuery
   const wallet = usePersonalQuery(loadMyWallet, '加载钱包失败', signedIn);
   const loadLedger = useCallback(() => orbitServerApi.listMyEconomyLedger({
@@ -72,7 +72,7 @@ function WalletView({ onClose }: { onClose: () => void }) {
     return () => window.removeEventListener('orbit:wallet-changed', refresh);
   }, [reloadWallet, reloadLedger, section]);
   const orders = usePersonalQuery(loadWalletOrders, '加载交易订单失败', signedIn && section === 'orders');
-  const refreshCardGame = useOrbitStore((state) => state.refreshCardGame);
+  const refreshCardGame = usePunchStore((state) => state.refreshCardGame);
   const info = wallet.data;
   const tipLimit = info ? Math.min(info.coinBalance, info.quotas.maxCoinPerOrder, info.quotas.dailyCoinRemaining) : 0;
   const resolveWalletView = () => {

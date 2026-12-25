@@ -14,7 +14,7 @@ import type {
 import { type MemberComboboxOption } from '@/components/MemberCombobox';
 import { notifyToast } from '@/services/orbitToast';
 import { punchApi } from '@/services/punchApi';
-import { useOrbitStore } from '@/stores/useOrbitStore';
+import { usePunchStore, useSessionStore } from '@/stores/useOrbitStore';
 import { CardActivityList } from '../CardActivityList';
 import { CardConversionPending } from '../CardConversionForm';
 import { getCardConversionScope, useCardConversion } from '../useCardConversion';
@@ -23,14 +23,14 @@ import { RARITY_ORDER, CardArtwork } from '../punchCardsShared';
 import type { CardsTab, RarityFilter } from '../punchCardsShared';
 
 export function usePunchCardsPagePart1() {
-  const auth = useOrbitStore((s) => s.auth);
-  const game = useOrbitStore((s) => s.cardGame);
+  const auth = useSessionStore((s) => s.auth);
+  const game = usePunchStore((s) => s.cardGame);
   const conversionScope = getCardConversionScope(auth, game);
-  const error = useOrbitStore((s) => s.cardGameError);
-  const studioMembers = useOrbitStore((s) => s.studioMembers);
-  const setGame = useOrbitStore((s) => s.setCardGame);
-  const refreshCardGame = useOrbitStore((s) => s.refreshCardGame);
-  const setLoginModalOpen = useOrbitStore((s) => s.setLoginModalOpen);
+  const error = usePunchStore((s) => s.cardGameError);
+  const studioMembers = useSessionStore((s) => s.studioMembers);
+  const setGame = usePunchStore((s) => s.setCardGame);
+  const refreshCardGame = usePunchStore((s) => s.refreshCardGame);
+  const setLoginModalOpen = useSessionStore((s) => s.setLoginModalOpen);
   const [otherBusyAction, setBusyAction] = useState<string | null>(null);
   const [tab, setTab] = useState<CardsTab>('inventory');
   const [rarityFilter, setRarityFilter] = useState<RarityFilter>('ALL');

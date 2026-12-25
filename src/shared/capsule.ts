@@ -1,8 +1,7 @@
 import { z } from 'zod';
+import { CAPSULE_BRIDGE_PROTOCOL_VERSION } from './capsuleContract';
 
-/** Orbit Capsule 桥接协议与云文档 API 契约的当前版本；升级时必须同步迁移与策略向量。 */
-export const CAPSULE_BRIDGE_PROTOCOL_VERSION = 1 as const;
-export const CAPSULE_DOC_API_CONTRACT = 1 as const;
+export { CAPSULE_BRIDGE_PROTOCOL_VERSION, CAPSULE_DOC_API_CONTRACT } from './capsuleContract';
 
 /** 渠道同时用于路由和本地目录，保留管理接口的路径段。 */
 export function isCapsuleChannel(value: unknown): value is string {

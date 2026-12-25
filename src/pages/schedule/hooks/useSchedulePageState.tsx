@@ -62,7 +62,7 @@ import {
 } from '@shared/schedule';
 import { orbitServerApi } from '@/services/orbitServerApi';
 import { useCalendarStore } from '@/stores/useCalendarStore';
-import { useOrbitStore } from '@/stores/useOrbitStore';
+import { useSessionStore } from '@/stores/useOrbitStore';
 import { useScheduleStore } from '@/stores/useScheduleStore';
 import {
   CategoryEditorDialog,
@@ -82,12 +82,12 @@ import styles from '../Schedule.module.css';
 
 export function useSchedulePagePart1() {
   const { confirm, dialog } = useScheduleConfirmation();
-  const auth = useOrbitStore((s) => s.auth);
+  const auth = useSessionStore((s) => s.auth);
   const canManageCalendar = hasOrbitPermission(auth, OrbitPermission.CalendarManage);
-  const config = useOrbitStore((s) => s.config);
-  const studioMembers = useOrbitStore((s) => s.studioMembers);
-  const refreshStudioMembers = useOrbitStore((s) => s.refreshStudioMembers);
-  const updateConfig = useOrbitStore((s) => s.updateConfig);
+  const config = useSessionStore((s) => s.config);
+  const studioMembers = useSessionStore((s) => s.studioMembers);
+  const refreshStudioMembers = useSessionStore((s) => s.refreshStudioMembers);
+  const updateConfig = useSessionStore((s) => s.updateConfig);
   const scheduleLoaded = useScheduleStore((s) => s.loaded);
   const scheduleLoadedSubject = useScheduleStore((s) => s.loadedSubject);
   const schedules = useScheduleStore((s) => s.schedules);

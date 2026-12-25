@@ -1,7 +1,7 @@
 import { useEffect, type ReactNode } from 'react';
 import { UIProvider, type ColorScheme } from '@lec-space/ui/provider';
 import { GlassToastRegion } from '@lec-space/ui/glass-toast';
-import { useOrbitStore } from '@/stores/useOrbitStore';
+import { useSessionStore } from '@/stores/useOrbitStore';
 
 export interface OrbitUIProviderProps {
   children: ReactNode;
@@ -17,7 +17,7 @@ export interface OrbitUIProviderProps {
 export function OrbitUIProvider({
   children, colorScheme, syncNativeOverlay = false, withToastRegion = false,
 }: OrbitUIProviderProps) {
-  const setCount = useOrbitStore((state) => state.setUiProviderOverlayCount);
+  const setCount = useSessionStore((state) => state.setUiProviderOverlayCount);
   useEffect(() => {
     if (syncNativeOverlay) return () => setCount(0);
   }, [syncNativeOverlay, setCount]);

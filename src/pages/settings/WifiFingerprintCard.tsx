@@ -15,7 +15,7 @@ import type { WifiAnchorItem, WifiFingerprintConfig } from '@shared/punch';
 import { getOrbitClient } from '@/services/orbitClient';
 import { notifyToast } from '@/services/orbitToast';
 import { punchApi, PunchApiError } from '@/services/punchApi';
-import { useOrbitStore } from '@/stores/useOrbitStore';
+import { useSessionStore } from '@/stores/useOrbitStore';
 import styles from './Settings.module.css';
 
 function formatRssiLabel(rssi?: number): string {
@@ -27,12 +27,12 @@ function formatRssiLabel(rssi?: number): string {
 }
 
 export function WifiFingerprintCard() {
-  const allowed = useOrbitStore(s => hasOrbitPermission(s.auth, OrbitPermission.PunchNetworkManage));
+  const allowed = useSessionStore(s => hasOrbitPermission(s.auth, OrbitPermission.PunchNetworkManage));
   return allowed ? <WifiFingerprintCardContent /> : null;
 }
 
 function WifiFingerprintCardContent(): JSX.Element {
-  const refreshNetworkStatus = useOrbitStore((s) => s.refreshNetworkStatus);
+  const refreshNetworkStatus = useSessionStore((s) => s.refreshNetworkStatus);
 
   const [config, setConfig] = useState<WifiFingerprintConfig | null>(null);
   const [loading, setLoading] = useState(true);

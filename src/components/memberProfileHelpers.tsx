@@ -51,7 +51,7 @@ import {
 import { notifyToast } from '@/services/orbitToast';
 import { useCalendarStore } from '@/stores/useCalendarStore';
 import { isStudioCaptain } from '@shared/permissions';
-import { useOrbitStore } from '@/stores/useOrbitStore';
+
 import { useScheduleStore } from '@/stores/useScheduleStore';
 import styles from './MemberProfileDialog.module.css';
 

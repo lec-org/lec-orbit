@@ -59,7 +59,7 @@ export const runtime = {
   lastOverlayRequest: undefined as { visible: boolean } | undefined,
 };
 
-export function selectAccountScope(state: OrbitStoreState) {
+export function selectAccountScope(state: Pick<OrbitStoreState, 'auth' | 'authEpoch'>) {
   return accountScope(state.auth, state.authEpoch);
 }
 
