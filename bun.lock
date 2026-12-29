@@ -12,6 +12,9 @@
       "devDependencies": {
         "@lec-space/icons": "1.0.0",
         "@lec-space/ui": "0.8.0",
+        "@lezer/highlight": "1.2.5",
+        "@lezer/javascript": "1.5.8",
+        "@lezer/json": "1.0.3",
         "@tiptap/extension-link": "^3.35.1",
         "@tiptap/extension-placeholder": "^3.35.1",
         "@tiptap/extension-text-align": "^3.35.1",
@@ -129,6 +132,16 @@
     "@lec-space/icons": ["@lec-space/icons@1.0.0", "", { "dependencies": { "lucide-react": "1.71.0" }, "peerDependencies": { "react": ">=18" } }, "sha512-Y5b5GCOgnA2HDoekEVRPWw/1vA/k00F8I+RniCeHvHuivf3frW816OEJsn9ZrxM5YcpbesiLjhWjR97e3ibF3A=="],
 
     "@lec-space/ui": ["@lec-space/ui@0.8.0", "", { "dependencies": { "@tanstack/charts": "^1.4.0", "@tanstack/react-form": "^1.33.6", "@ui-sdk/core": "0.1.0-beta.20", "@ui-sdk/react": "0.1.0-beta.20" }, "peerDependencies": { "react": ">=19", "react-dom": ">=19" } }, "sha512-PE0ugzJCw/25YTBgBDH4/SfeZqG7HtseC2I6vId/YieckpskUF4destXHzp2kbKXrjIzywUu8RcRmBkZagnRjQ=="],
+
+    "@lezer/common": ["@lezer/common@1.5.7", "", {}, "sha512-3+3PN+M/3xSjrlQz8/wBPOl+JYGJ+G37ZszHfnhphFwj41qPUPxsz4WEic3ZyVpL23rX1qefaGqz0lA7jGUqwg=="],
+
+    "@lezer/highlight": ["@lezer/highlight@1.2.5", "", { "dependencies": { "@lezer/common": "^1.3.0" } }, "sha512-O1GMVKgtf5YspFaRzpmqkVgMtIk2HG9uMAbH6wdAIdNh3TVzCsch/+cRi+6l2//UGDKe6NB9BW3cvuR5ezMQ0w=="],
+
+    "@lezer/javascript": ["@lezer/javascript@1.5.8", "", { "dependencies": { "@lezer/common": "^1.2.0", "@lezer/highlight": "^1.1.3", "@lezer/lr": "^1.3.0" } }, "sha512-iUlrcmNPQNI4oK+a4dQsuswiLrXcUqXH2lWuVSxaRsLyWkQC/sla2qKwQQeiEL/lMDTwGNinQUQwRCvEjkiO8A=="],
+
+    "@lezer/json": ["@lezer/json@1.0.3", "", { "dependencies": { "@lezer/common": "^1.2.0", "@lezer/highlight": "^1.0.0", "@lezer/lr": "^1.0.0" } }, "sha512-BP9KzdF9Y35PDpv04r0VeSTKDeox5vVr3efE7eBbx3r4s3oNLfunchejZhjArmeieBH+nVOpgIiBJpEAv8ilqQ=="],
+
+    "@lezer/lr": ["@lezer/lr@1.4.14", "", { "dependencies": { "@lezer/common": "^1.0.0" } }, "sha512-f1RBJ41YrcpBXZZyQ29T47mF0QiMlkyPzmAfjejqBIl4pbtsF2lXMVcxI6KR4JjDvT4Jn3Jl2KlQECP74L8r3Q=="],
 
     "@malept/cross-spawn-promise": ["@malept/cross-spawn-promise@2.0.0", "", { "dependencies": { "cross-spawn": "^7.0.1" } }, "sha512-1DpKU0Z5ThltBwjNySMC14g0CkbyhCaz9FkhxqNsZI6uAPJXFS8cMXlBKo26FJ8ZuW6S9GCMcR9IO5k2X5/9Fg=="],
 

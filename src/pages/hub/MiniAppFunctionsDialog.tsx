@@ -4,7 +4,7 @@
  * - 加密 Secrets：作者自助配置 AES-256-GCM 静态加密环境变量，保存后永不回显明文；
  * - 调用日志：实时查看最近 50 次调用状态码、耗时与 console 输出，便于线上排错。
  */
-import { useCallback, useEffect, useRef, useState, type FormEvent, type JSX } from 'react';
+import { lazy, memo, Suspense, useCallback, useEffect, useRef, useState, type FormEvent, type JSX } from 'react';
 import { Button } from '@lec-space/ui/plain-button';
 import { OrbitModalDialog } from '@/components/ui/OrbitModalDialog';
 import { Empty } from '@lec-space/ui/empty';
@@ -53,6 +53,43 @@ interface MiniAppFunctionsDialogProps {
 }
 
 const SECRET_NAME_RE = /^[A-Z][A-Z0-9_]{1,47}$/;
+
+const SourceHighlight = lazy(() => import('./MiniAppSourceHighlight').catch(() => ({
+  default: ({ source }: { source: string }) => source,
+})));
+
+function sourceLanguage(path: string) {
+  if (/\.ts$/i.test(path)) return 'ts';
+  if (/\.m?js$/i.test(path)) return 'js';
+  if (/\.json$/i.test(path)) return 'json';
+  return null;
+}
+
+function sourceLineNumbers(source: string) {
+  // 整栏只用一个文本节点；极端密集的空行不再生成比源码大数倍的行号串。
+  const breaks = /\r\n?|\n/g;
+  let numbers = '1';
+  for (let line = 2; breaks.test(source); line++) {
+    if (line > 50_000) return null;
+    numbers += `\n${line}`;
+  }
+  return numbers;
+}
+
+const SourcePreview = memo(function SourcePreview({ path, source }: { path: string; source: string }) {
+  const numbers = sourceLineNumbers(source);
+  const language = source.length <= 64 * 1024 ? sourceLanguage(path) : null;
+  return (
+    <div className={styles.codeScroll} role="region" aria-label={`functions/${path} 源码`} tabIndex={0}>
+      {numbers && <span className={styles.lineNumbers} aria-hidden="true">{numbers}</span>}
+      <pre className={styles.codePre}><code>{language && source ? (
+        <Suspense fallback={source}>
+          <SourceHighlight source={source} language={language} />
+        </Suspense>
+      ) : source}</code></pre>
+    </div>
+  );
+});
 
 function formatTimeCompact(iso: string): string {
   const d = new Date(iso);
@@ -363,7 +400,7 @@ function FunctionsDialogContent({
       if (selectedFile) {
         return <>
           <div className={styles.codeHeader}>
-            <span>functions/{selectedFile.path}</span>
+            <span title={`functions/${selectedFile.path}`}>functions/{selectedFile.path}</span>
             <span>{formatBytesCompact(selectedFile.sizeBytes)}</span>
           </div>
           {selectedFile.isBinary ? (
@@ -375,7 +412,7 @@ function FunctionsDialogContent({
               </span>
             </div>
           ) : (
-            <pre className={styles.codePre}>{selectedFile.source ?? ''}</pre>
+            <SourcePreview key={selectedFile.path} path={selectedFile.path} source={selectedFile.source ?? ''} />
           )}
         </>;
       }
@@ -401,6 +438,7 @@ function FunctionsDialogContent({
             <Button variant="ghost" size="sm"
               key={file.path}
               type="button"
+              aria-pressed={selectedFilePath === file.path}
               className={`${styles.fileBtn} ${selectedFilePath === file.path ? styles.fileBtnActive : ''}`}
               onClick={() => setSelectedFilePath(file.path)}
             >
@@ -430,6 +468,7 @@ function FunctionsDialogContent({
     <OrbitModalDialog
       open={target !== null}
       transitionKey={activeTab}
+      className={activeTab === 'source' ? styles.sourceDialog : undefined}
       onOpenChange={(open) => {
         if (!open) onClose();
       }}
