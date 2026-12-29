@@ -44,6 +44,9 @@
   "devDependencies": {
     "@lec-space/icons": "1.0.0",
     "@lec-space/ui": "0.8.0",
+    "@lezer/highlight": "1.2.5",
+    "@lezer/javascript": "1.5.8",
+    "@lezer/json": "1.0.3",
     "@tiptap/extension-link": "^3.35.1",
     "@tiptap/extension-placeholder": "^3.35.1",
     "@tiptap/extension-text-align": "^3.35.1",
