@@ -13,11 +13,13 @@ import type {
   MiniAppLaunchDevUrlInput,
   MiniAppLaunchInput,
   MiniAppLaunchLocalDirInput,
+  MiniAppPermissionScope,
   MiniAppRuntimeSnapshot,
   MiniAppUserPref,
   OrbitAppManifest,
   RunningMiniAppState,
 } from './miniapp';
+import type { ExtensionGrantState } from './extension';
 import type {
   ApplySwpuImportInput,
   CreateScheduleInput,
@@ -621,6 +623,10 @@ export interface OrbitBridge {
     getAppPref: (appId: string) => Promise<MiniAppUserPref>;
     setAppPref: (appId: string, patch: Partial<Omit<MiniAppUserPref, 'appId'>>) => Promise<MiniAppUserPref>;
     listAppPrefs: () => Promise<MiniAppUserPref[]>;
+    getExtensionState: (appId: string) => Promise<ExtensionGrantState>;
+    grantExtensionScopes: (appId: string, scopes: MiniAppPermissionScope[]) => Promise<ExtensionGrantState>;
+    revokeExtensionScopes: (appId: string, scopes: MiniAppPermissionScope[]) => Promise<ExtensionGrantState>;
+    setExtensionEnabled: (appId: string, enabled: boolean) => Promise<ExtensionGrantState>;
     onRuntimeChanged: (listener: (snapshot: MiniAppRuntimeSnapshot) => void) => () => void;
     onInstallProgress: (listener: (progress: MiniAppInstallProgress) => void) => () => void;
     onToastRequested: (listener: (payload: { appId: string; appName: string; message: string; tone?: 'info' | 'success' | 'warning' | 'error' }) => void) => () => void;

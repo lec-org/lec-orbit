@@ -73,9 +73,10 @@ import styles from '../Hub.module.css';
 import { useHubWorkspacePart1 } from './useHubWorkspaceState';
 import { useHubWorkspacePart2 } from './useHubUploadActions';
 import { useHubWorkspacePart3 } from './useHubWorkspacePanels';
-import { getPendingRelease, getCardVersion, canLaunchVersion, InstallProgress, isToolCard } from '../hubWorkspaceShared';
+import { getPendingRelease, getCardVersion, canLaunchVersion, InstallProgress, resolveCardExtensionKind } from '../hubWorkspaceShared';
+import { hubExtensionKindLabel, manifestCapabilityLabels } from '../hubExtensionUx';
 export function useHubWorkspacePart4(prev: ReturnType<typeof useHubWorkspacePart1> & ReturnType<typeof useHubWorkspacePart2> & ReturnType<typeof useHubWorkspacePart3>) {
-  const { auth, canReview, canManageApps, hubRuntime, hubBuiltins, hubInstalled, hubCatalog, hubPresence, hubLoading, hubError, refreshHubData, refreshHubLocal, pollHubPresence, refreshHubPresence, launchingAppIds, installProgressByAppId, launchTasks, tab, setTab, engineFilter, setEngineFilter, query, setQuery, devOpen, setDevOpen, devTab, setDevTab, pickedDirPath, setPickedDirPath, pickedDirManifest, setPickedDirManifest, devDirMode, setDevDirMode, devUrl, setDevUrl, devUrlName, setDevUrlName, devUrlAppId, setDevUrlAppId, devUrlMode, setDevUrlMode, devUrlIso, setDevUrlIso, uploadOpen, setUploadOpen, uploadTarget, setUploadTarget, uploadSource, setUploadSource, zipInfo, setZipInfo, uploadChannel, setUploadChannel, workshopAction, setWorkshopAction, workshopActionSubmitting, setWorkshopActionSubmitting, workshopActionError, setWorkshopActionError, uploadChangelog, setUploadChangelog, directPublish, setDirectPublish, uploadSubmitting, setUploadSubmitting, uploadErr, setUploadErr, ghUrl, setGhUrl, ghSha256, setGhSha256, ghIconUrl, setGhIconUrl, ghManifestText, setGhManifestText, ghFnFiles, setGhFnFiles, ghFnLoading, setGhFnLoading, ghFnReadSeqRef, ghFnLoadingRef, ghFnFilesInputRef, ghFnDirInputRef, ghManifestFunctions, ghMissingRoutes, ghFnTotalBytes, fnDialogTarget, setFnDialogTarget, engagementTarget, setEngagementTarget, profileSeed, setProfileSeed, setDetailAppId, leaderboardSort, setLeaderboardSort, leaderboardType, setLeaderboardType, defaultItems, defaultBoard, filteredItems, setLeaderboardItems, leaderboardItems, leaderboardLoading, setLeaderboardLoading, prevRunningCountRef, previousBoard, leaderboardRequest, loadLeaderboard, workspaceApp, pendingCount, unifiedCards, filteredCards, handleLaunchCard, handlePickLocalDir, handleLaunchLocalDir, handleLaunchDevUrl, invalidateGitHubFnSelection, handleUploadOpenChange, handleUploadSourceChange, openUploadDialog, handleSelectGitHubFnFiles, handlePickZip, handleSubmitUpload, approveVersion, openWorkshopAction, submitWorkshopAction, handleClearCache, resolveSegItems, segItems, getSubmissionLabel, renderUploadSource, renderDeveloperTools, canLaunchShortcut, renderLeaderboard, renderPresence } = prev;
+  const { auth, canReview, canManageApps, hubRuntime, hubBuiltins, hubInstalled, hubCatalog, hubPresence, hubLoading, hubError, refreshHubData, refreshHubLocal, pollHubPresence, refreshHubPresence, launchingAppIds, installProgressByAppId, launchTasks, tab, setTab, engineFilter, setEngineFilter, query, setQuery, devOpen, setDevOpen, devTab, setDevTab, pickedDirPath, setPickedDirPath, pickedDirManifest, setPickedDirManifest, devDirMode, setDevDirMode, devUrl, setDevUrl, devUrlName, setDevUrlName, devUrlAppId, setDevUrlAppId, devUrlMode, setDevUrlMode, devUrlIso, setDevUrlIso, uploadOpen, setUploadOpen, uploadTarget, setUploadTarget, uploadSource, setUploadSource, zipInfo, setZipInfo, uploadChannel, setUploadChannel, workshopAction, setWorkshopAction, workshopActionSubmitting, setWorkshopActionSubmitting, workshopActionError, setWorkshopActionError, uploadChangelog, setUploadChangelog, directPublish, setDirectPublish, uploadSubmitting, setUploadSubmitting, uploadErr, setUploadErr, ghUrl, setGhUrl, ghSha256, setGhSha256, ghIconUrl, setGhIconUrl, ghManifestText, setGhManifestText, ghFnFiles, setGhFnFiles, ghFnLoading, setGhFnLoading, ghFnReadSeqRef, ghFnLoadingRef, ghFnFilesInputRef, ghFnDirInputRef, ghManifestFunctions, ghMissingRoutes, ghFnTotalBytes, fnDialogTarget, setFnDialogTarget, engagementTarget, setEngagementTarget, profileSeed, setProfileSeed, setDetailAppId, leaderboardSort, setLeaderboardSort, leaderboardType, setLeaderboardType, defaultItems, defaultBoard, filteredItems, setLeaderboardItems, leaderboardItems, leaderboardLoading, setLeaderboardLoading, prevRunningCountRef, previousBoard, leaderboardRequest, loadLeaderboard, workspaceApp, pendingCount, unifiedCards, filteredCards, handleLaunchCard, handlePickLocalDir, handleLaunchLocalDir, handleLaunchDevUrl, invalidateGitHubFnSelection, handleUploadOpenChange, handleUploadSourceChange, openUploadDialog, handleSelectGitHubFnFiles, handlePickZip, handleSubmitUpload, approveVersion, openWorkshopAction, submitWorkshopAction, handleClearCache, resolveSegItems, segItems, getSubmissionLabel, renderUploadSource, renderDeveloperTools, canLaunchShortcut, renderLeaderboard, renderPresence, extensionStates, extensionBusyIds, setExtensionEnabled, requestExtensionUninstall, openExtensionPermissions } = prev;
   const resolveHubWorkspace = () => {
     if (hubLoading && !filteredCards.length) {
       return <Skeleton height={160} />;
@@ -88,7 +89,10 @@ export function useHubWorkspacePart4(prev: ReturnType<typeof useHubWorkspacePart
     return <div className={styles.grid}>
       {filteredCards.map((card) => {
         const pendingVersion = getPendingRelease(card.catalogItem);
-        const isTool = isToolCard(card);
+        const kind = resolveCardExtensionKind(card);
+        const isTool = kind === 'tool';
+        const isGame = kind === 'game';
+        const isExtension = kind === 'extension';
         const isUnlisted = card.catalogItem?.visibility === 'unlisted';
         const isOwner = Boolean(auth.authenticated && auth.profile?.subject && card.catalogItem?.ownerId === auth.profile.subject);
         const isMyWork = tab === 'mine' && isOwner;
@@ -115,9 +119,15 @@ export function useHubWorkspacePart4(prev: ReturnType<typeof useHubWorkspacePart
         const hasLaunchTask = task && task.status !== AppLaunchState.Cancelled;
         const installProgress = hasLaunchTask ? undefined : installProgressByAppId.get(card.appId);
         const isLaunching = launchingAppIds.has(card.appId) || Boolean(installProgress);
+        const installedRecord = isExtension ? hubInstalled.find((item) => item.appId === card.appId) : undefined;
+        const extensionState = extensionStates[card.appId];
+        const extensionBusy = extensionBusyIds.has(card.appId);
+        const extensionDisabled = isExtension && extensionState?.enabled === false;
+        const capabilityLabels = isExtension ? manifestCapabilityLabels(card.manifest) : [];
         // 右键、键盘和可见菜单共用动作，同一处判断待审作品是否允许启动。
         const resolveActions = () => {
           if (unavailableOverlay) return [{ label: '仅可打开当前上架的正式版', disabled: true, run: () => {} }];
+          if (extensionDisabled) return [{ label: '扩展已停用，请先启用', disabled: true, run: () => {} }];
           if (canOpen) {
             return [{ label: hasLaunchTask ? '查看启动任务' : '打开作品', run: () => void handleLaunchCard(card), disabled: isLaunching && !hasLaunchTask }];
           }
@@ -126,9 +136,10 @@ export function useHubWorkspacePart4(prev: ReturnType<typeof useHubWorkspacePart
         const actions = [
           ...resolveActions(),
           ...(isUnlisted ? [{ label: '查看详情与分享', run: () => setDetailAppId(card.appId), disabled: false }] : []),
-          ...(card.catalogItem && !overlay && !isTool ? [{ label: '游玩数据与评分', run: () => setEngagementTarget({ appId: card.appId, name: card.name }), disabled: false }] : []),
+          ...(card.catalogItem && !overlay && isGame ? [{ label: '游玩数据与评分', run: () => setEngagementTarget({ appId: card.appId, name: card.name }), disabled: false }] : []),
         ];
         const renderLaunchAction = () => {
+          if (extensionDisabled) return '已停用';
           if (hasLaunchTask) {
             if (task.status === AppLaunchState.Ready) {
               return '已就绪';
@@ -177,10 +188,13 @@ export function useHubWorkspacePart4(prev: ReturnType<typeof useHubWorkspacePart
                   </div>
                   <div className={styles.cardTags}>
                     <Tag size="sm" tone="neutral">
-                      {isTool ? '工具' : card.type === MiniAppKind.Minigame ? '小游戏' : '小程序'}
+                      {hubExtensionKindLabel(kind)}
                     </Tag>
-                    {!isTool && <Tag size="sm" tone="neutral">{engineDisplayLabel(card.engine)}</Tag>}
-                    {card.isBuiltin && <Tag tone="success">官方示例</Tag>}
+                    {isGame && <Tag size="sm" tone="neutral">{engineDisplayLabel(card.engine)}</Tag>}
+                    {capabilityLabels.map((label) => (
+                      <Tag key={label} size="sm" tone="brand">{label}</Tag>
+                    ))}
+                    {card.isBuiltin && <Tag tone="success">内置示例</Tag>}
                     {isUnlisted && (
                       <Tag size="sm" tone="warning" title="unlisted：不进入公开目录，可通过链接分享给内部成员">
                         unlisted · 团队可见
@@ -192,6 +206,7 @@ export function useHubWorkspacePart4(prev: ReturnType<typeof useHubWorkspacePart
                         已缓存
                       </Tag>
                     )}
+                    {extensionDisabled && <Tag size="sm" tone="warning">已停用</Tag>}
                     {card.crossOriginIsolated && (
                       <Tag size="sm" tone="neutral" icon={<ShieldCheck size={10} />}>
                         SAB
@@ -227,7 +242,7 @@ export function useHubWorkspacePart4(prev: ReturnType<typeof useHubWorkspacePart
                 </span>
               </div>
 
-              {!overlay && !isTool && !card.isBuiltin && card.catalogItem && (
+              {!overlay && isGame && !card.isBuiltin && card.catalogItem && (
                 <div className={styles.cardEngagementRow}>
                   <Button variant="ghost" size="sm"
                     type="button"
@@ -289,7 +304,7 @@ export function useHubWorkspacePart4(prev: ReturnType<typeof useHubWorkspacePart
                       material="tinted"
                       size="sm"
                       iconPosition="start" icon={<Play size={13} />}
-                      disabled={isLaunching && !hasLaunchTask}
+                      disabled={(isLaunching && !hasLaunchTask) || extensionDisabled}
                       onClick={() => void handleLaunchCard(card)}
                     >
                       {renderLaunchAction()}
@@ -300,7 +315,7 @@ export function useHubWorkspacePart4(prev: ReturnType<typeof useHubWorkspacePart
                         variant="ghost"
                         size="sm"
                         icon={<PanelRight size={13} />}
-                        disabled={isLaunching}
+                        disabled={isLaunching || extensionDisabled}
                         onClick={() => void handleLaunchCard(card, WorkspaceDisplayMode.Sidepanel)}
                       >
                         右侧栏
@@ -312,7 +327,7 @@ export function useHubWorkspacePart4(prev: ReturnType<typeof useHubWorkspacePart
                         variant="ghost"
                         size="sm"
                         icon={<ExternalLink size={13} />}
-                        disabled={isLaunching}
+                        disabled={isLaunching || extensionDisabled}
                         onClick={() => void handleLaunchCard(card, WorkspaceDisplayMode.Standalone)}
                       >
                         独立窗
@@ -329,7 +344,7 @@ export function useHubWorkspacePart4(prev: ReturnType<typeof useHubWorkspacePart
                     详情与分享
                   </Button>
                 )}
-                {!overlay && !isTool && !card.isBuiltin && card.catalogItem && (
+                {!overlay && isGame && !card.isBuiltin && card.catalogItem && (
                   <Button variant="ghost" size="sm"
                     type="button"
                     className={styles.statsLinkBtn}
@@ -345,6 +360,38 @@ export function useHubWorkspacePart4(prev: ReturnType<typeof useHubWorkspacePart
                   </Button>
                 )}
               </div>
+
+              {isExtension && !card.isBuiltin && (
+                <div className={styles.reviewBar}>
+                  {installedRecord && (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      disabled={extensionBusy}
+                      onClick={() => void setExtensionEnabled(card.appId, extensionDisabled)}
+                    >
+                      {extensionDisabled ? '启用' : '禁用'}
+                    </Button>
+                  )}
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => openExtensionPermissions(card.appId, card.name, card.manifest)}
+                  >
+                    权限
+                  </Button>
+                  {installedRecord && (
+                    <Button
+                      variant="destructive"
+                      size="sm"
+                      disabled={extensionBusy}
+                      onClick={() => requestExtensionUninstall(card.appId, card.name)}
+                    >
+                      卸载
+                    </Button>
+                  )}
+                </div>
+              )}
 
               {installProgress && <InstallProgress progress={installProgress} />}
 

@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { readPack } from '../official-apps/desktop-pet/packs.js';
+import { readPack } from '../example-extensions/desktop-pet/packs.js';
 import { buildTestZip } from './helpers/miniappZip';
 
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64');

@@ -1,6 +1,5 @@
 import { DesktopUpdateStage, OrbitNavKey } from '../../shared/business-enums';
 import { orbitRoleLabel } from '@shared/permissions';
-import { OFFICIAL_DESKTOP_PET_ID } from '@shared/officialExtensions';
 import { Button } from '@lec-space/ui/plain-button';
 import { OrbitAlertDialog } from '@/components/ui';
 /** 偏好设置页：账号与身份管理（复用 Logto Account API 换头像与改密码）、外观主题、托盘、快捷键与缓存更新。 */
@@ -12,7 +11,7 @@ import { getOrbitClient } from '@/services/orbitClient';
 import { notifyToast } from '@/services/orbitToast';
 import { usePunchStore, useSessionStore } from '@/stores/useOrbitStore';
 import type { BackdropTheme } from '@/components/ui/backdropPresets';
-import { OfficialOverlayControl } from './OfficialOverlayControl';
+import { ExtensionsSettingsPanel } from './ExtensionsSettingsPanel';
 import { PushBotPetCard } from './PushBotPetCard';
 import { SettingsNavigation, SettingsPanel } from './SettingsNavigation';
 import { SettingsHeader } from './SettingsHeader';
@@ -424,8 +423,9 @@ export function SettingsPage({ theme }: { theme: BackdropTheme }): JSX.Element {
         safeUpdateConfig={safeUpdateConfig}
       />
 
+      {category === 'extensions' && <ExtensionsSettingsPanel category={category} />}
+
       <SettingsPanel id="pet" current={category} key={`pet:${identity}`}>
-        <OfficialOverlayControl appId={OFFICIAL_DESKTOP_PET_ID} active={category === 'pet'} />
         <PushBotPetCard active={category === 'pet'} />
       </SettingsPanel>
 

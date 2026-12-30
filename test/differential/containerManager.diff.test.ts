@@ -318,7 +318,15 @@ function resetWorld(userDataDir: string): World {
     ipcHandlers: new Map(),
     sessions: new Map(),
     localDbKv: new Map(),
-    localDbPrefs: new Map(),
+    localDbPrefs: new Map([
+      [
+        'scope-A::orbit-floating-ball',
+        {
+          appId: 'orbit-floating-ball',
+          grantedScopes: ['window.overlay', 'reminders.schedule'],
+        },
+      ],
+    ]),
     installed: {},
     localManifests: {},
     snapshots: [],
@@ -600,7 +608,7 @@ function buildSteps(): Array<(ctx: Ctx) => unknown> {
         version: '1.0.0',
         sha256: 'a'.repeat(64),
         sizeBytes: 100,
-        installDir: '/tmp/official-ball',
+        installDir: '/tmp/example-ball',
         manifest: baseManifest('orbit-floating-ball', '悬浮球', {
           window: { defaultMode: 'overlay', supportedModes: ['overlay'], width: 240, height: 240 },
           permissions: { scopes: ['window.overlay', 'reminders.schedule'], networkDomains: [] },
@@ -698,11 +706,29 @@ async function runScenario(Engine: any, registerScheme: () => void, seed: number
   }
 }
 
+/** Step 1 去官方化后错误文案统一为通用扩展调用，仅归一化这一有意变更。 */
+function normalizeIntentionalErrorCopy(value: unknown): unknown {
+  if (typeof value === 'string') {
+    return value === '未授权的官方应用调用' ? '未授权的扩展调用' : value;
+  }
+  if (Array.isArray(value)) return value.map(normalizeIntentionalErrorCopy);
+  if (value !== null && typeof value === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [key, item] of Object.entries(value)) out[key] = normalizeIntentionalErrorCopy(item);
+    return out;
+  }
+  return value;
+}
+
 describe('差分：MiniAppContainerManager 固定特征场景', () => {
   it('启动/模式切换/主题与布局/SDK IPC/导航隔离/悬浮窗/关闭清理结果与轨迹一致', async () => {
     const legacyRun = await runScenario(LegacyManager, legacyRegisterScheme, 20261220);
     const currentRun = await runScenario(CurrentManager, currentRegisterScheme, 20261220);
-    assertSameValue(legacyRun.outcomes, currentRun.outcomes, 'ContainerManager 每步结果');
+    assertSameValue(
+      normalizeIntentionalErrorCopy(legacyRun.outcomes),
+      normalizeIntentionalErrorCopy(currentRun.outcomes),
+      'ContainerManager 每步结果',
+    );
     assertSameValue(legacyRun.fetchCalls, currentRun.fetchCalls, 'ContainerManager 网络请求序列');
     assertSameValue(legacyRun.trace, currentRun.trace, 'ContainerManager 依赖调用轨迹');
     assertSameValue(legacyRun.snapshots, currentRun.snapshots, 'ContainerManager 运行时快照事件');

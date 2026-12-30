@@ -1,17 +1,15 @@
 import { MiniAppInstallStage, MiniAppKind } from '../../../src/shared/business-enums';
-import type { OfficialFloating } from '../../officialFloating';
 import type { TrayPunchSummary, QuickPunchRequest, FloatingPunchResult } from '../../../src/shared/ipc';
-import { checkOverlayVersion, verifyOfficialOverlay } from '../../officialOverlay';
+import { checkOverlayVersion, verifyOverlayRelease } from '../../extensions/overlayRelease';
 import { MiniAppReminderScheduler } from '../../reminders/miniAppReminderScheduler';
 import type { OverlaySurfaceFactory } from '../overlaySurface';
 import { WorkspaceDisplayMode } from '../../../src/shared/business-enums';
 import type { ExtensionDescriptor } from '../../../src/shared/extension';
-import { isOfficialOverlayExtensionId } from '../../../src/shared/officialExtensions';
 import {
   deriveRuntimeExtensionDescriptor,
-  hasExtensionCapability,
+  extensionPolicySupportsScope,
   hasExtensionSurface,
-  officialExtensionAllowsCapability,
+  isOverlayExtensionPolicyEligible,
 } from '../../extensions/runtime';
 import {
   installPetHostPartitionProtocol,
@@ -167,8 +165,8 @@ export const launchRepo = {
         descriptor,
         getInstance: id => this.instances.get(id),
         ownsOverlay: inst => this.ownsOverlay(inst),
+        hasCapability: (inst, scope) => this.hasInstanceCapability(inst, scope),
       });
-      const documentCspExtension = petHostDocumentCspExtension(descriptor);
       ses.protocol.handle(MINIAPP_PROTOCOL_SCHEME, async (request) => {
         try {
           const url = new URL(request.url);
@@ -188,6 +186,11 @@ export const launchRepo = {
           const isDocument = assetHeaders.contentType.startsWith('text/html');
           const securityHeaders = buildContainerSecurityHeaders(target.manifest, { isDocument });
           const headers = new Headers(securityHeaders);
+          const inst = this.instances.get(appId);
+          const grantedScopes = inst && inst.grantScopeKey === this.deps.getScopeKey()
+            ? this.deps.localDb.getAppPref(inst.grantScopeKey, appId).grantedScopes ?? []
+            : [];
+          const documentCspExtension = petHostDocumentCspExtension(descriptor, grantedScopes);
           if (isDocument && documentCspExtension) {
             headers.set('Content-Security-Policy', securityHeaders['Content-Security-Policy'] + documentCspExtension);
           }
@@ -251,9 +254,11 @@ export const launchRepo = {
     const { appId, remoteBundle } = input;
     if (!remoteBundle) return null;
     const install = Symbol(appId);
-    const official = isOfficialOverlayExtensionId(appId);
-    if (official) {
-      checkOverlayVersion(app.getVersion(), remoteBundle.manifest?.runtime?.minOrbitVersion);
+    const declaredOverlay = remoteBundle.manifest
+      ? isOverlayExtensionPolicyEligible(deriveRuntimeExtensionDescriptor(remoteBundle.manifest, 'installed'))
+      : false;
+    if (declaredOverlay && remoteBundle.manifest) {
+      checkOverlayVersion(app.getVersion(), remoteBundle.manifest.runtime?.minOrbitVersion);
       this.overlayInstalls.set(appId, install);
     }
     let installed: InstalledMiniAppRecord | null = null;
@@ -266,13 +271,21 @@ export const launchRepo = {
           bundleUrl: remoteBundle.bundleUrl,
           mirrorBundleUrl: remoteBundle.mirrorBundleUrl,
           bundleSha256: remoteBundle.bundleSha256,
-          verifyOverlay: official ? async (manifest, digest, signal) => {
-            if (manifest.window.defaultMode !== 'overlay' || manifest.version !== remoteBundle.version) {
-              throw new Error('官方应用清单与上架版本不一致');
+          verifyOverlay: async (manifest, digest, signal) => {
+            const overlay = isOverlayExtensionPolicyEligible(
+              deriveRuntimeExtensionDescriptor(manifest, 'installed'),
+            );
+            if (!overlay) {
+              if (declaredOverlay) throw new Error('应用清单与上架版本不一致');
+              return;
+            }
+            this.overlayInstalls.set(appId, install);
+            if (manifest.version !== remoteBundle.version) {
+              throw new Error('应用清单与上架版本不一致');
             }
             checkOverlayVersion(app.getVersion(), manifest.runtime.minOrbitVersion);
-            await verifyOfficialOverlay(appId, digest, await this.deps.getOrbitApiToken(), signal);
-          } : undefined,
+            await verifyOverlayRelease(appId, digest, await this.deps.getOrbitApiToken(), signal);
+          },
         },
         (progress) => this.reportInstallProgress(progress),
       );
@@ -281,8 +294,11 @@ export const launchRepo = {
       if (this.overlayInstalls.get(appId) === install) this.overlayInstalls.delete(appId);
       const manifest = installed?.manifest ?? remoteBundle.manifest;
       const reminderCapable = manifest
-        ? hasExtensionCapability(deriveRuntimeExtensionDescriptor(manifest, 'installed'), 'reminders.schedule')
-        : officialExtensionAllowsCapability(appId, 'reminders.schedule');
+        ? extensionPolicySupportsScope(
+            deriveRuntimeExtensionDescriptor(manifest, 'installed'),
+            'reminders.schedule',
+          )
+        : false;
       if (reminderCapable) this.reminders.refresh();
     }
   },
@@ -322,6 +338,7 @@ export const launchRepo = {
   },
 
   async launch(this: ContainerHost, input: MiniAppLaunchInput): Promise<RunningMiniAppState> {
+    if (this.extensionKnownDisabled(input.appId)) throw new Error('扩展已停用');
     const scope = this.deps.getScopeKey();
     const overlaySession = this.overlaySession;
     let existing = this.instances.get(input.appId);
@@ -383,7 +400,7 @@ export const launchRepo = {
       this.overlayChecks.get(input.appId)?.abort(new Error(MINIAPP_INSTALL_CANCELLED_MESSAGE));
       this.overlayChecks.set(input.appId, check);
       try {
-        await verifyOfficialOverlay(input.appId, installed.sha256.toLowerCase(), await this.deps.getOrbitApiToken(), check.signal);
+        await verifyOverlayRelease(input.appId, installed.sha256.toLowerCase(), await this.deps.getOrbitApiToken(), check.signal);
         verifiedOverlay = (await import('../overlaySurface')).createOverlaySurface;
         check.signal.throwIfAborted();
       } finally {
@@ -407,6 +424,7 @@ export const launchRepo = {
 
   async launchLocalDir(this: ContainerHost, input: MiniAppLaunchLocalDirInput): Promise<RunningMiniAppState> {
     const manifest = this.deps.packageManager.readLocalDirManifest(input.dirPath);
+    if (this.extensionKnownDisabled(manifest.id)) throw new Error('扩展已停用');
     return this.mountBundle({
       manifest,
       rootDir: input.dirPath,
@@ -417,6 +435,7 @@ export const launchRepo = {
   },
 
   async launchDevUrl(this: ContainerHost, input: MiniAppLaunchDevUrlInput): Promise<RunningMiniAppState> {
+    if (this.extensionKnownDisabled(input.appId)) throw new Error('扩展已停用');
     if (!isLocalhostDevUrl(input.url)) {
       throw new Error('开发热重载仅允许连接本机 localhost / 127.0.0.1 地址');
     }

@@ -1,6 +1,6 @@
 /**
  * 本地开发扩展（local-dir / dev-url）能力边界：
- * 复用共享扩展描述符策略，本地信任等级永远无法获得官方系统级敏感能力。
+ * 复用共享扩展描述符策略，本地信任等级永远无法获得敏感能力。
  */
 import {
   deriveExtensionDescriptor,

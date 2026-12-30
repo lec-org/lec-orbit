@@ -1,7 +1,7 @@
 /**
  * 扩展运行时策略（主进程 / Electron 侧）：
- * - 将本地/工坊/官方来源归一化为扩展描述符；
- * - 基于共享能力策略 + 官方注册表裁决 scope，敏感能力只授予注册表登记的官方系统悬浮扩展；
+ * - 将本地/工坊来源归一化为扩展描述符；
+ * - 基于共享能力策略裁决 scope，敏感能力授予具备 overlay 承载面的非本地悬浮扩展；
  * - 不包含任何业务 appId 字面量，供悬浮运行时与能力路由共用。
  */
 import {
@@ -9,29 +9,24 @@ import {
   deriveExtensionDescriptor,
   deriveExtensionDistribution,
   deriveExtensionTrust,
+  findUnauthorizedExtensionScopes,
   isSensitiveExtensionScope,
   type ExtensionDescriptor,
   type ExtensionSource,
   type ExtensionSurface,
 } from '../../src/shared/extension';
-import {
-  getOfficialExtension,
-  isOfficialExtensionDescriptor,
-  isOfficialExtensionId,
-} from '../../src/shared/officialExtensions';
 import type {
   MiniAppLaunchSource,
   MiniAppPermissionScope,
   OrbitAppManifest,
 } from '../../src/shared/miniapp';
 
-/** 把容器启动来源映射为信任来源；只有登记在官方注册表的 installed 包才获得 official 信任。 */
+/** 把容器启动来源映射为信任来源；installed / builtin 统一按公开工坊来源处理。 */
 export function resolveRuntimeExtensionSource(
-  manifest: OrbitAppManifest,
+  _manifest: OrbitAppManifest,
   source: MiniAppLaunchSource,
 ): ExtensionSource {
   if (source === 'local-dir' || source === 'dev-url') return source;
-  if (source === 'installed' && isOfficialExtensionId(manifest.id)) return 'official';
   return 'workshop-public';
 }
 
@@ -53,43 +48,47 @@ export function hasExtensionSurface(
   return descriptor.surfaces.includes(surface);
 }
 
-/**
- * 通用能力裁决：先要求 manifest 声明并按共享策略授权；
- * 敏感 scope 还必须由官方注册表登记在该扩展名下，防止官方扩展之间越界。
- */
+/** 通用能力裁决：先要求 manifest 声明并按共享策略 + 当前账号授权裁决。 */
 export function hasExtensionCapability(
   descriptor: ExtensionDescriptor,
   scope: MiniAppPermissionScope,
+  grantedScopes: readonly MiniAppPermissionScope[] = [],
 ): boolean {
   if (!descriptor.scopes.includes(scope)) return false;
-  if (!authorizeExtensionCapability(descriptor, scope)) return false;
-  if (!isSensitiveExtensionScope(scope)) return true;
-  const official = getOfficialExtension(descriptor.id);
-  return official !== undefined &&
-    isOfficialExtensionDescriptor(descriptor) &&
-    official.scopes.includes(scope);
+  return authorizeExtensionCapability(descriptor, scope, grantedScopes);
 }
 
 export function unauthorizedExtensionScopes(
   descriptor: ExtensionDescriptor,
+  grantedScopes: readonly MiniAppPermissionScope[] = [],
 ): MiniAppPermissionScope[] {
-  return descriptor.scopes.filter(
-    (scope) => isSensitiveExtensionScope(scope) && !hasExtensionCapability(descriptor, scope),
+  return findUnauthorizedExtensionScopes(descriptor, grantedScopes).filter(
+    (scope) => isSensitiveExtensionScope(scope),
   );
 }
 
-export function isOfficialOverlayExtensionDescriptor(
+/** 仅按描述符策略判断是否具备悬浮承载面（不要求已有用户授权，安装/验证阶段使用）。 */
+export function isOverlayExtensionPolicyEligible(
   descriptor: ExtensionDescriptor,
 ): boolean {
-  return isOfficialExtensionDescriptor(descriptor) &&
-    descriptor.kind === 'system' &&
+  return descriptor.kind === 'extension' &&
     hasExtensionSurface(descriptor, 'overlay') &&
-    hasExtensionCapability(descriptor, 'window.overlay');
+    hasExtensionCapability(descriptor, 'window.overlay', descriptor.scopes);
 }
 
-export function officialExtensionAllowsCapability(
-  id: string,
+/** 卸载清理等场景：按描述符静态策略判断扩展是否可能使用某敏感能力（忽略当前授权）。 */
+export function extensionPolicySupportsScope(
+  descriptor: ExtensionDescriptor,
   scope: MiniAppPermissionScope,
 ): boolean {
-  return getOfficialExtension(id)?.scopes.includes(scope) ?? false;
+  return hasExtensionCapability(descriptor, scope, descriptor.scopes);
+}
+
+/** 基于描述符判断是否为可走悬浮承载面的扩展（不再依赖 appId 白名单）。 */
+export function isOverlayExtensionDescriptor(
+  descriptor: ExtensionDescriptor,
+  grantedScopes: readonly MiniAppPermissionScope[] = [],
+): boolean {
+  return isOverlayExtensionPolicyEligible(descriptor) &&
+    hasExtensionCapability(descriptor, 'window.overlay', grantedScopes);
 }

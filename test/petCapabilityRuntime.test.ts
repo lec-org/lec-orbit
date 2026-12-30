@@ -1,7 +1,7 @@
 /**
  * 桌宠宿主能力边界集成测试：
- * - 桌宠通过 official registry + descriptor 授权挂载，仅其分区开放 orbit-pet 协议与 CSP；
- * - pet.feed / events.bot 仅官方桌宠可用，普通/本地/公开扩展与悬浮球不能越界；
+ * - 桌宠通过 descriptor 授权挂载，仅其分区开放 orbit-pet 协议与 CSP；
+ * - pet.feed / events.bot 仅声明对应能力的 overlay 扩展可用，普通/本地/公开扩展与悬浮球不能越界；
  * - 脚本包、旧版皮肤与 Bot 消息保留宿主确认、导航校验和加载重置；
  * - 投喂保留确认弹窗、幂等键、并发防重放与窗口/账号归属校验。
  */
@@ -147,19 +147,19 @@ const { MiniAppContainerManager, overlayPartition, registerMiniAppProtocolScheme
 const { MiniAppPackageManager } = await import('../electron/miniapp/packageManager');
 const { LocalDB } = await import('../electron/storage/localDb');
 
-function readOfficialManifest(name: string): OrbitAppManifest {
+function readExtensionManifest(name: string): OrbitAppManifest {
   return OrbitAppManifestSchema.parse(
     JSON.parse(
       fs.readFileSync(
-        path.resolve(import.meta.dir, '..', 'official-apps', name, 'orbit.manifest.json'),
+        path.resolve(import.meta.dir, '..', 'example-extensions', name, 'orbit.manifest.json'),
         'utf8',
       ),
     ),
   );
 }
 
-const petManifest = readOfficialManifest('desktop-pet');
-const ballManifest = readOfficialManifest('floating-ball');
+const petManifest = readExtensionManifest('desktop-pet');
+const ballManifest = readExtensionManifest('floating-ball');
 const communityManifest = OrbitAppManifestSchema.parse({
   schemaVersion: 1,
   id: 'community-tool',
@@ -320,6 +320,7 @@ describe('桌宠宿主能力适配层', () => {
     try {
       localDb.upsertInstalledApp(installedRecord(petManifest));
       localDb.upsertInstalledApp(installedRecord(communityManifest));
+      manager.grantExtensionScopes(petManifest.id, petManifest.permissions.scopes);
 
       const petState = await manager.launch({ appId: petManifest.id });
       expect(petState.mode).toBe('overlay');
@@ -395,6 +396,8 @@ describe('桌宠宿主能力适配层', () => {
       localDb.upsertInstalledApp(installedRecord(petManifest));
       localDb.upsertInstalledApp(installedRecord(ballManifest));
       localDb.upsertInstalledApp(installedRecord(communityManifest));
+      manager.grantExtensionScopes(petManifest.id, petManifest.permissions.scopes);
+      manager.grantExtensionScopes(ballManifest.id, ballManifest.permissions.scopes);
       manager.registerSdkIpcHandlers();
 
       await manager.launch({ appId: communityManifest.id });
@@ -415,18 +418,18 @@ describe('桌宠宿主能力适配层', () => {
         'orbit:sdk:pet:legacy',
       ]) {
         await expect(invoke(communityWc, channel, 'snack', 'key', false))
-          .rejects.toThrow('未授权的官方应用调用');
+          .rejects.toThrow('未授权的扩展调用');
         await expect(invoke(ballWc, channel, 'snack', 'key', false))
-          .rejects.toThrow('未授权的官方应用调用');
+          .rejects.toThrow('未授权的扩展调用');
       }
 
       await expect(invoke(petWc, 'orbit:sdk:floating:state'))
-        .rejects.toThrow('未授权的官方应用调用');
+        .rejects.toThrow('未授权的扩展调用');
       await expect(invoke(petWc, 'orbit:sdk:reminders:schedule', {
         id: 'water',
         intervalMinutes: 45,
         title: '该喝水啦',
-      })).rejects.toThrow('未授权的官方应用调用');
+      })).rejects.toThrow('未授权的扩展调用');
       await expect(invoke(ballWc, 'orbit:sdk:floating:state')).resolves.toMatchObject({
         checkedIn: false,
       });
@@ -449,6 +452,7 @@ describe('桌宠宿主能力适配层', () => {
     globalThis.fetch = mockFetch();
     try {
       localDb.upsertInstalledApp(installedRecord(petManifest));
+      manager.grantExtensionScopes(petManifest.id, petManifest.permissions.scopes);
       manager.registerSdkIpcHandlers();
       await manager.launch({ appId: petManifest.id });
       const pet = manager.instances.get(petManifest.id)!;
@@ -551,6 +555,7 @@ describe('桌宠宿主能力适配层', () => {
     };
     try {
       localDb.upsertInstalledApp(installedRecord(petManifest));
+      manager.grantExtensionScopes(petManifest.id, petManifest.permissions.scopes);
       manager.registerSdkIpcHandlers();
       await manager.launch({ appId: petManifest.id });
       const pet = manager.instances.get(petManifest.id)!;
@@ -566,7 +571,7 @@ describe('桌宠宿主能力适配层', () => {
       expect(first).toMatchObject({ status: 'ok', receipt: { alreadyProcessed: false } });
       expect(posts).toEqual([{ foodId: 'snack', requestKey: 'key-1', expectedCostCoins: 2 }]);
       expect(walletChanges).toBe(1);
-      manager.notifyOfficialPetWalletChanged();
+      manager.notifyPetWalletChanged();
       expect(petWc.sent.some(item => item.channel === 'orbit:sdk:event:petWalletChanged')).toBe(true);
 
       dialogResponses.push(1);

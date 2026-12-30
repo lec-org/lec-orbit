@@ -1,9 +1,9 @@
 import { expect, test } from 'bun:test';
-import { OfficialFloating } from '../electron/officialFloating';
+import { FloatingPunchService } from '../electron/extensions/floatingPunchService';
 
 test('网络缓存仍允许签到时也告知远程签退结算规则', async () => {
   let message = '';
-  const bridge = new OfficialFloating({
+  const bridge = new FloatingPunchService({
     getUserId: () => '甲',
     confirm: async text => { message = text; return false; },
     getFloatingState: () => ({ checkedIn: false, elapsedSeconds: 0, networkAllowed: true, statusLabel: '未打卡' }),
@@ -20,7 +20,7 @@ test('用户取消、确认期间切号、重复点击不提交额外打卡', as
   let user = 'a';
   let accepted = false;
   const calls: string[] = [];
-  const bridge = new OfficialFloating({
+  const bridge = new FloatingPunchService({
     getUserId: () => user,
     confirm: async () => accepted,
     getFloatingState: () => ({ checkedIn: false, elapsedSeconds: 0, networkAllowed: true, statusLabel: '未打卡' }),

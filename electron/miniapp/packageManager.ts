@@ -1,7 +1,7 @@
 import { MiniAppInstallStage } from '../../src/shared/business-enums';
 /**
  * 工坊离线包管理器：
- * - 发现随客户端内置的官方种子模板 Demo（resources/seed-apps/*）
+ * - 发现随客户端内置的种子模板 Demo（resources/seed-apps/*）
  * - 本地开发目录 Manifest 解析与 ZIP 上传包预检
  * - 线上包（RustFS 或 GitHub Releases）下载、SHA256 完整性校验、原子解压与磁盘 LRU/缓存清理
  */
@@ -115,7 +115,7 @@ export class MiniAppPackageManager {
     fs.mkdirSync(this.appsRootDir, { recursive: true });
   }
 
-  /** 扫描客户端自带的官方种子验证 Demo（如开发者工具箱 & 引擎能力探针小游戏）。 */
+  /** 扫描客户端自带的内置种子验证 Demo（如开发者工具箱 & 引擎能力探针小游戏）。 */
   listBuiltins(): MiniAppBuiltinItem[] {
     const seen = new Set<string>();
     const results: MiniAppBuiltinItem[] = [];
@@ -145,7 +145,7 @@ export class MiniAppPackageManager {
             appId: parsed.id,
             manifest: parsed,
             dirPath: appDir,
-            badgeText: '官方示例',
+            badgeText: '内置示例',
           });
         } catch (err) {
           console.warn(`[orbit:hub] skip invalid builtin app in ${appDir}:`, err);
@@ -565,6 +565,7 @@ export class MiniAppPackageManager {
     const install = this.pendingAppOperations.get(appId);
     const removal = this.queueAppOperation(appId, () => {
       beforeRemoval?.();
+      this.localDb.deleteAppDataForApp(appId);
       this.localDb.removeInstalledApp(appId);
       const appBaseDir = path.join(this.appsRootDir, appId);
       fs.rmSync(appBaseDir, { recursive: true, force: true });

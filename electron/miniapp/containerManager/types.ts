@@ -1,7 +1,7 @@
 import { MiniAppInstallStage, MiniAppKind } from '../../../src/shared/business-enums';
-import type { OfficialFloating } from '../../officialFloating';
+import type { MiniAppPermissionScope } from '../../../src/shared/miniapp';
+import type { FloatingPunchService } from '../../extensions/floatingPunchService';
 import type { TrayPunchSummary, QuickPunchRequest, FloatingPunchResult } from '../../../src/shared/ipc';
-import { verifyOfficialOverlay } from '../../officialOverlay';
 import { MiniAppReminderScheduler } from '../../reminders/miniAppReminderScheduler';
 import type { createOverlay } from '../overlay';
 import { WorkspaceDisplayMode } from '../../../src/shared/business-enums';
@@ -103,12 +103,16 @@ export interface ActiveProtocolTarget {
 }
 
 export interface RunningMiniAppInstance {
-  floating?: OfficialFloating;
+  floating?: FloatingPunchService;
   overlayOwner?: { subject: string; session: number };
   overlayDispatch?: ReturnType<typeof createOverlay>['dispatch'];
   appId: string;
   manifest: OrbitAppManifest;
   extension: ExtensionDescriptor;
+  /** 挂载时所属账号的 scopeKey，能力裁决要求与当前账号一致。 */
+  grantScopeKey: string;
+  /** 最近一次从 localDb 加载的授权快照；敏感能力实时裁决仍以 localDb 当前记录为准。 */
+  grantedScopes: MiniAppPermissionScope[];
   source: MiniAppLaunchSource;
   bundleSha256?: string;
   mode: MiniAppDisplayMode;
@@ -180,6 +184,7 @@ export interface ContainerHost
   protocolTargets: Map<string, ActiveProtocolTarget>;
   registeredSessions: Set<string>;
   devHeaderSessions: Set<string>;
+  disabledExtensions: Set<string>;
   runtimeListeners: Set<(snapshot: MiniAppRuntimeSnapshot) => void>;
   closingForReparent: WeakSet<BrowserWindow>;
   sidepanelBounds: MiniAppBounds;
@@ -191,6 +196,9 @@ export interface ContainerHost
   reminders: MiniAppReminderScheduler;
   readonly deps: ContainerManagerDeps;
   ownsOverlay(inst: RunningMiniAppInstance): boolean;
+  hasInstanceCapability(inst: RunningMiniAppInstance, scope: MiniAppPermissionScope): boolean;
+  extensionKnownDisabled(appId: string): boolean;
+  rememberExtensionEnabled(appId: string, enabled: boolean): void;
   resolveEffectiveTheme(): 'light' | 'dark';
   emitRuntimeChanged(): void;
   syncMainWindowHostedViews(): void;

@@ -29,7 +29,6 @@ import {
 } from './miniapp-validator.util.js';
 import { MiniAppsEngagementService } from './miniapps-engagement.service.js';
 import { MiniAppsService } from './miniapps.service.js';
-import { isOfficialOverlayExtensionId } from './officialExtensions.js';
 
 const PresenceSchema = z.object({
   appName: z.string().trim().max(80).optional(),
@@ -183,9 +182,17 @@ export class MiniAppsController {
   async overlayRelease(@CurrentUser() user: AuthUser, @Param('id') id: string) {
     const app = await this.service.getDetail(user, id);
     const version = app.activeVersion;
-    if (!isOfficialOverlayExtensionId(id) ||
-        app.status !== 'published' || version?.status !== 'approved' || version.channel !== 'release' ||
-        (version.manifest as { window?: { defaultMode?: string } }).window?.defaultMode !== 'overlay') {
+    if (
+      app.status !== 'published' ||
+      version?.status !== 'approved' ||
+      version.channel !== 'release'
+    ) {
+      return { sha256: null };
+    }
+    const overlayManifest = z.object({
+      window: z.object({ defaultMode: z.literal('overlay') }),
+    }).safeParse(version.manifest);
+    if (!overlayManifest.success) {
       return { sha256: null };
     }
     return { sha256: version.bundleSha256 };

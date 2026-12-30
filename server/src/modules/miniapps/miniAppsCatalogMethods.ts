@@ -415,17 +415,20 @@ export async function miniAppsService_persistVersion(this: MiniAppsService, user
       const versions = manager.getRepository(MiniAppVersionEntity);
       if (input.targetAppId) await this.assertQueueEmpty(versions, input.targetAppId);
       const now = await this.submissionTime(manager, input.manifest.id);
-      const visibility: MiniAppVisibility = input.visibility ?? app?.visibility ?? 'public';
+      const requestedVisibility: MiniAppVisibility =
+        input.visibility ?? app?.visibility ?? 'public';
       const teamDirect = isTeamDirectEligible(
         user,
         app ? app.ownerId : user.userId,
         input.manifest,
-        visibility,
+        requestedVisibility,
       );
       const directPublish = input.directPublish || teamDirect;
       const publishMode: MiniAppPublishMode = teamDirect ? 'team_direct' : 'review';
       const status = directPublish ? 'approved' : 'pending';
       const iconUrl = input.iconUrl || app?.iconUrl || '';
+      // 已有生效版本的提交在审核通过前不得提前切换对外可见性；新建与无生效版本的草稿沿用原有行为。
+      const deferVisibility = Boolean(app && app.activeVersionId && !directPublish);
       if (!app) {
         app = manager.create(MiniAppEntity, {
           id: input.manifest.id,
@@ -439,7 +442,7 @@ export async function miniAppsService_persistVersion(this: MiniAppsService, user
           ownerName: user.displayName,
           ownerAvatar: user.avatar,
           status: directPublish ? 'published' : 'draft',
-          visibility,
+          visibility: requestedVisibility,
           publishMode,
           activeVersionId: directPublish ? verId : null,
           featuredRank: 0,
@@ -466,8 +469,8 @@ export async function miniAppsService_persistVersion(this: MiniAppsService, user
           }
           appChanged = true;
         }
-        if (app.visibility !== visibility) {
-          app.visibility = visibility;
+        if (!deferVisibility && app.visibility !== requestedVisibility) {
+          app.visibility = requestedVisibility;
           appChanged = true;
         }
         if (app.publishMode !== publishMode) {
@@ -486,6 +489,7 @@ export async function miniAppsService_persistVersion(this: MiniAppsService, user
         version: input.manifest.version,
         channel: input.channel,
         status,
+        requestedVisibility,
         sourceType: input.sourceType,
         bundleUrl: input.bundleUrl,
         bundleKey: input.bundleKey,
@@ -584,7 +588,6 @@ export async function miniAppsService_importFromGitHub(this: MiniAppsService, us
       throw new BadRequestException(err instanceof Error ? err.message : 'Manifest 非法');
     }
 
-    this.assertOfficialAppUploader(user, manifest.id);
     const targetAppId = input.targetAppId?.trim();
     if (targetAppId && targetAppId !== manifest.id) {
       throw new BadRequestException('清单内的作品 ID 必须与当前作品一致');

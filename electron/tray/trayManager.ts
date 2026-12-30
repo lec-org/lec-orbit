@@ -68,8 +68,8 @@ export class TrayManager {
         },
       },
       { type: 'separator' },
-      { label: '管理官方桌宠…', click: () => this.handlers.onManageOverlay('pet') },
-      { label: '管理官方悬浮球…', click: () => this.handlers.onManageOverlay('reminders') },
+      { label: '管理桌宠扩展…', click: () => this.handlers.onManageOverlay('pet') },
+      { label: '管理悬浮球扩展…', click: () => this.handlers.onManageOverlay('reminders') },
       { label: `退出 (${app.getVersion()})`, click: () => this.handlers.onQuit() },
     ]);
     this.tray.setContextMenu(menu);

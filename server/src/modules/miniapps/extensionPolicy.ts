@@ -2,15 +2,14 @@
  * 通用扩展描述符与能力策略（服务端）。
  *
  * 与客户端 src/shared/extension.ts 保持同一套规则；本模块不出现业务 appId 字面量，
- * 官方身份与允许的敏感能力从 officialExtensions.ts 单一注册表查询。
+ * 信任与分发渠道只由 workshop visibility 派生，不再依赖按 appId 白名单的特殊扩展注册表。
  */
-import { getOfficialExtension, isOfficialExtensionId } from './officialExtensions.js';
 
-export type ExtensionKind = 'tool' | 'game' | 'system';
+export type ExtensionKind = 'tool' | 'game' | 'extension';
 
-export type ExtensionTrust = 'local' | 'team' | 'public' | 'official';
+export type ExtensionTrust = 'local' | 'team' | 'public';
 
-export type ExtensionDistribution = 'local' | 'workshop' | 'official';
+export type ExtensionDistribution = 'local' | 'workshop';
 
 export type ExtensionSurface = 'sidepanel' | 'workspace' | 'standalone' | 'overlay';
 
@@ -18,8 +17,7 @@ export type ExtensionSource =
   | 'local-dir'
   | 'dev-url'
   | 'workshop-unlisted'
-  | 'workshop-public'
-  | 'official';
+  | 'workshop-public';
 
 export interface ExtensionManifestView {
   id: string;
@@ -51,7 +49,7 @@ export interface ExtensionDescriptor<TManifest extends ExtensionManifestView = E
   manifest: TManifest;
 }
 
-/** 需要官方系统级悬浮扩展身份的敏感能力。 */
+/** 需要悬浮扩展承载面与审核/授权约束的敏感能力。 */
 export const SENSITIVE_EXTENSION_SCOPES: readonly string[] = [
   'window.overlay',
   'attendance.punch',
@@ -86,8 +84,6 @@ export function deriveExtensionTrust(source: ExtensionSource): ExtensionTrust {
       return 'team';
     case 'workshop-public':
       return 'public';
-    case 'official':
-      return 'official';
   }
 }
 
@@ -99,16 +95,20 @@ export function deriveExtensionDistribution(source: ExtensionSource): ExtensionD
     case 'workshop-unlisted':
     case 'workshop-public':
       return 'workshop';
-    case 'official':
-      return 'official';
   }
 }
 
 export function classifyExtensionKind(
   manifest: Pick<ExtensionManifestView, 'type' | 'engine' | 'window'>,
-  trust: ExtensionTrust,
+  _trust: ExtensionTrust,
 ): ExtensionKind {
-  if (trust === 'official' && manifest.window.defaultMode === 'overlay') return 'system';
+  if (
+    manifest.window.defaultMode === 'overlay' ||
+    (manifest.window.supportedModes.length > 0 &&
+      manifest.window.supportedModes.every((mode) => mode === 'overlay'))
+  ) {
+    return 'extension';
+  }
   if (manifest.type === 'minigame' || manifest.engine !== 'web') return 'game';
   return 'tool';
 }
@@ -137,7 +137,8 @@ export function deriveExtensionDescriptor<TManifest extends ExtensionManifestVie
 /**
  * 通用能力裁决：
  * - 普通 scope 允许使用；
- * - 敏感 scope 必须具备 system 类型、official 信任与 overlay 承载面。
+ * - 敏感 scope 必须具备 extension 类型、overlay 承载面，且不能来自本地开发信任。
+ *   审核与安装授权约束在后续步骤接入。
  */
 export function authorizeExtensionCapability(
   descriptor: ExtensionDescriptor,
@@ -145,38 +146,25 @@ export function authorizeExtensionCapability(
 ): boolean {
   if (!isSensitiveExtensionScope(scope)) return true;
   return (
-    descriptor.trust === 'official' &&
-    descriptor.kind === 'system' &&
-    descriptor.surfaces.includes('overlay')
+    descriptor.kind === 'extension' &&
+    descriptor.surfaces.includes('overlay') &&
+    descriptor.trust !== 'local'
   );
 }
 
-/**
- * 在通用裁决之上叠加官方注册表元数据：官方扩展只能申请其登记的敏感能力，
- * 防止桌宠与悬浮球能力越界，同时避免任何 appId 字面量比较。
- */
 export function findUnauthorizedExtensionScopes(
   descriptor: ExtensionDescriptor,
 ): string[] {
-  const official = getOfficialExtension(descriptor.id);
-  return descriptor.scopes.filter((scope) => {
-    if (!authorizeExtensionCapability(descriptor, scope)) return true;
-    if (isSensitiveExtensionScope(scope) && official && !official.scopes.includes(scope)) {
-      return true;
-    }
-    return false;
-  });
+  return descriptor.scopes.filter((scope) => !authorizeExtensionCapability(descriptor, scope));
 }
 
 export function resolveExtensionDescriptor<TManifest extends ExtensionManifestView>(
   manifest: TManifest,
   workshopVisibility: 'unlisted' | 'public' = 'public',
 ): ExtensionDescriptor<TManifest> {
-  const source: ExtensionSource = isOfficialExtensionId(manifest.id)
-    ? 'official'
-    : workshopVisibility === 'unlisted'
-      ? 'workshop-unlisted'
-      : 'workshop-public';
+  const source: ExtensionSource = workshopVisibility === 'unlisted'
+    ? 'workshop-unlisted'
+    : 'workshop-public';
   return deriveExtensionDescriptor(manifest, {
     trust: deriveExtensionTrust(source),
     distribution: deriveExtensionDistribution(source),

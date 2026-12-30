@@ -1,4 +1,4 @@
-// Run from the repository root: bun test/e2e/run-official-pet-wallet.mjs
+// Run from the repository root: bun test/e2e/run-example-pet-wallet.mjs
 import { app, BrowserWindow, dialog, type WebContents } from 'electron';
 import { strict as assert } from 'node:assert';
 import { join } from 'node:path';
@@ -20,7 +20,7 @@ const finish = (text: string, code: number) => {
 setTimeout(() => finish('Timeout', 1), 15_000);
 
 app.whenReady().then(async () => {
-  const installDir = join(root, 'official-apps/dist/desktop-pet');
+  const installDir = join(root, 'example-extensions/dist/desktop-pet');
   const manifest = OrbitAppManifestSchema.parse(JSON.parse(readFileSync(join(installDir, 'orbit.manifest.json'), 'utf8')));
   const sha256 = createHash('sha256').update(readFileSync(join(installDir, '..', appId + '.lecapp'))).digest('hex');
 
@@ -37,7 +37,10 @@ app.whenReady().then(async () => {
       getInstalled: () => record, findBuiltin: () => null,
       mountInstalledDir() {}, releaseInstalledDir: async () => {},
     },
-    localDb: { getAppPref: () => ({}), setAppPref() {} },
+    localDb: {
+      getAppPref: () => ({ grantedScopes: [...manifest.permissions.scopes] }),
+      setAppPref() {},
+    },
     miniAppPreloadPath: process.env.ORBIT_TEST_PRELOAD!,
   } as any);
   manager.registerSdkIpcHandlers();
@@ -137,5 +140,5 @@ app.whenReady().then(async () => {
   await until(() => balance === 14);
   await new Promise(resolve => setTimeout(resolve, 75));
   assert.equal(walletUpdates, 1);
-  finish('PASS official pet UI, price and closed-window wallet invalidation with mock server', 0);
+  finish('PASS example pet UI, price and closed-window wallet invalidation with mock server', 0);
 }).catch(error => finish(String(error.stack), 1));

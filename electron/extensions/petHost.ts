@@ -1,6 +1,6 @@
 /**
- * 桌宠宿主能力适配层：
- * - 仅在扩展描述符具备官方系统悬浮能力（overlay + pet.feed）时开放 `orbit-pet://` 协议、
+ * 伴随式悬浮扩展宿主能力适配层：
+ * - 任意扩展只要描述符具备悬浮能力（overlay + pet.feed）即开放 `orbit-pet://` 协议、
  *   `frame-src orbit-pet://pack` CSP 与沙箱脚本资源；
  * - `pet.feed` / `events.bot` 等敏感能力仍由宿主侧执行，保留确认弹窗、幂等键与窗口/账号归属校验；
  * - 通用容器只调用本模块导出的能力适配接口，不包含桌宠业务判断与协议字面量。
@@ -10,7 +10,7 @@ import { z } from 'zod';
 import type { ExtensionDescriptor } from '../../src/shared/extension';
 import type { MiniAppPermissionScope } from '../../src/shared/miniapp';
 import type { DesktopPetMessageEvent } from '../../src/shared/pet';
-import type { OfficialPet } from '../officialPet';
+import type { PetFeedService } from './petFeedService';
 import type { snapshotPetScript } from '../pet/petPackManager';
 import { isAllowedPetFrameNavigation, scriptAssetResponse } from '../pet/petProtocol';
 import type {
@@ -29,7 +29,7 @@ interface PetHostInstanceState {
   scriptPack?: PetScriptPack;
   scriptPending?: symbol;
   botMessages?: BotMessageSubscription;
-  pet?: OfficialPet;
+  pet?: PetFeedService;
 }
 
 const instanceStates = new WeakMap<RunningMiniAppInstance, PetHostInstanceState>();
@@ -43,11 +43,14 @@ function getInstanceState(inst: RunningMiniAppInstance): PetHostInstanceState {
   return state;
 }
 
-/** 只有 descriptor 同时满足 overlay 承载面与官方系统 `pet.feed` 能力时才启用桌宠宿主能力。 */
-export function petHostSupportsDescriptor(descriptor: ExtensionDescriptor): boolean {
+/** 只有 descriptor 同时满足 overlay 承载面与 `pet.feed` 能力（且已授权）时才启用桌宠宿主能力。 */
+export function petHostSupportsDescriptor(
+  descriptor: ExtensionDescriptor,
+  grantedScopes: readonly MiniAppPermissionScope[] = [],
+): boolean {
   return (
     hasExtensionSurface(descriptor, 'overlay') &&
-    hasExtensionCapability(descriptor, 'pet.feed')
+    hasExtensionCapability(descriptor, 'pet.feed', grantedScopes)
   );
 }
 
@@ -67,10 +70,11 @@ export interface PetHostPartitionProtocolContext {
   readonly descriptor: ExtensionDescriptor;
   getInstance(appId: string): RunningMiniAppInstance | undefined;
   ownsOverlay(inst: RunningMiniAppInstance): boolean;
+  hasCapability(inst: RunningMiniAppInstance, scope: MiniAppPermissionScope): boolean;
 }
 
 export function installPetHostPartitionProtocol(ctx: PetHostPartitionProtocolContext): void {
-  if (!petHostSupportsDescriptor(ctx.descriptor)) return;
+  if (!petHostSupportsDescriptor(ctx.descriptor, ctx.descriptor.scopes)) return;
   ctx.session.protocol.handle(PET_HOST_PROTOCOL_SCHEME, request => {
     const inst = ctx.getInstance(ctx.appId);
     const pack = inst ? instanceStates.get(inst)?.scriptPack : undefined;
@@ -78,7 +82,8 @@ export function installPetHostPartitionProtocol(ctx: PetHostPartitionProtocolCon
       !pack ||
       !inst?.overlayDispatch ||
       inst.view.webContents.session !== ctx.session ||
-      !ctx.ownsOverlay(inst)
+      !ctx.ownsOverlay(inst) ||
+      !ctx.hasCapability(inst, 'pet.feed')
     ) {
       return new Response(null, { status: 403 });
     }
@@ -86,11 +91,12 @@ export function installPetHostPartitionProtocol(ctx: PetHostPartitionProtocolCon
   });
 }
 
-/** 桌宠文档 CSP 追加项；非授权扩展不追加 `orbit-pet://` 来源。 */
+/** 桌宠文档 CSP 追加项；未授权或非候选扩展不追加 `orbit-pet://` 来源。 */
 export function petHostDocumentCspExtension(
   descriptor: ExtensionDescriptor,
+  grantedScopes: readonly MiniAppPermissionScope[] = [],
 ): string | undefined {
-  if (!petHostSupportsDescriptor(descriptor)) return undefined;
+  if (!petHostSupportsDescriptor(descriptor, grantedScopes)) return undefined;
   return `; frame-src ${PET_HOST_PACK_ORIGIN}`;
 }
 
@@ -103,14 +109,14 @@ export function petHostBeginLoading(inst: RunningMiniAppInstance): void {
 }
 
 export function petHostShouldIgnoreStopLoading(inst: RunningMiniAppInstance): boolean {
-  return petHostSupportsDescriptor(inst.extension) && !inst.loading;
+  return petHostSupportsDescriptor(inst.extension, inst.grantedScopes) && !inst.loading;
 }
 
 export function installPetHostNavigationGuards(
   inst: RunningMiniAppInstance,
   onMainFrameNavigationStart: () => void,
 ): boolean {
-  if (!petHostSupportsDescriptor(inst.extension)) return false;
+  if (!petHostSupportsDescriptor(inst.extension, inst.grantedScopes)) return false;
   const wc = inst.view.webContents;
   wc.on('will-frame-navigate', event => {
     const packId = instanceStates.get(inst)?.scriptPack?.id ?? '';
@@ -136,7 +142,7 @@ export function deliverPetHostBotMessage(
   for (const inst of host.instances.values()) {
     if (
       instanceStates.get(inst)?.botMessages !== true ||
-      !hasExtensionCapability(inst.extension, 'events.bot') ||
+      !host.hasInstanceCapability(inst, 'events.bot') ||
       !host.ownsOverlay(inst) ||
       inst.loading ||
       inst.error
@@ -163,7 +169,7 @@ export function notifyPetHostWalletChanged(host: ContainerHost): void {
     if (
       !inst.overlayDispatch ||
       !host.ownsOverlay(inst) ||
-      !hasExtensionCapability(inst.extension, 'pet.feed')
+      !host.hasInstanceCapability(inst, 'pet.feed')
     ) {
       continue;
     }
@@ -197,9 +203,9 @@ export function createPetHostSdkIpc(
     const inst = authorizedCaller(event, 'pet.feed');
     const state = getInstanceState(inst);
     if (state.pet) return state.pet;
-    const { OfficialPet } = await import('../officialPet');
+    const { PetFeedService } = await import('./petFeedService');
     authorizedCaller(event, 'pet.feed');
-    return (state.pet ??= new OfficialPet({
+    return (state.pet ??= new PetFeedService({
       getUserId: () => (host.ownsOverlay(inst) ? host.currentUser() : null),
       getOrbitApiToken: host.deps.getOrbitApiToken,
       confirm: message => host.confirmOverlay(inst, message),
@@ -301,7 +307,7 @@ export function createPetHostSdkIpc(
         const pending = Symbol();
         state.botMessages = pending;
         try {
-          const confirmed = await host.confirmOverlay(inst, '允许官方桌宠在本次运行期间显示机器人消息摘要？');
+          const confirmed = await host.confirmOverlay(inst, '允许桌宠扩展在本次运行期间显示机器人消息摘要？');
           if (state.botMessages !== pending) return false;
           state.botMessages = confirmed;
           return state.botMessages;

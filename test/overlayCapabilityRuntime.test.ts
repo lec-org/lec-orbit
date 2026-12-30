@@ -1,8 +1,8 @@
 /**
  * 通用悬浮运行时能力授权集成测试：
- * - 非官方/未声明敏感 scope 的小程序调用 attendance / reminders 能力被拒绝；
- * - 官方悬浮球经 descriptor + 注册表授权可调用既有能力；
- * - 非官方安装包申请敏感 scope 在挂载阶段被拒绝。
+ * - 非 overlay / 未声明敏感 scope 的小程序调用 attendance / reminders 能力被拒绝；
+ * - overlay 扩展经 descriptor 策略授权可调用既有能力；
+ * - 非 overlay 安装包申请敏感 scope 在挂载阶段被拒绝。
  */
 import { afterAll, describe, expect, mock, spyOn, test } from 'bun:test';
 import { createHash } from 'node:crypto';
@@ -106,7 +106,7 @@ const { resolveOverlaySurfaceConfig } = await import('../electron/miniapp/overla
 const ballManifest = OrbitAppManifestSchema.parse(
   JSON.parse(
     fs.readFileSync(
-      path.resolve(import.meta.dir, '..', 'official-apps', 'floating-ball', 'orbit.manifest.json'),
+      path.resolve(import.meta.dir, '..', 'example-extensions', 'floating-ball', 'orbit.manifest.json'),
       'utf8',
     ),
   ),
@@ -189,7 +189,7 @@ afterAll(() => {
 });
 
 describe('通用悬浮运行时能力授权', () => {
-  test('非官方安装包申请敏感 scope 在挂载阶段被拒绝', async () => {
+  test('非 overlay 安装包申请敏感 scope 在挂载阶段被拒绝', async () => {
     const packageDir = fs.mkdtempSync(path.join(os.tmpdir(), 'orbit-overlay-pkg-'));
     const localDb = new LocalDB(packageDir, ':memory:');
     const packageManager = new MiniAppPackageManager(packageDir, localDb, []);
@@ -216,7 +216,7 @@ describe('通用悬浮运行时能力授权', () => {
     }
   });
 
-  test('非官方 miniapp 调用能力被拒绝，官方悬浮球经 descriptor 授权可调用', async () => {
+  test('非 overlay miniapp 调用能力被拒绝，overlay 扩展经 descriptor 授权可调用', async () => {
     const packageDir = fs.mkdtempSync(path.join(os.tmpdir(), 'orbit-overlay-pkg-'));
     const localDb = new LocalDB(packageDir, ':memory:');
     const packageManager = new MiniAppPackageManager(packageDir, localDb, []);
@@ -233,6 +233,7 @@ describe('通用悬浮运行时能力授权', () => {
     try {
       localDb.upsertInstalledApp(installedRecord(communityManifest));
       localDb.upsertInstalledApp(installedRecord(ballManifest));
+      manager.grantExtensionScopes(ballManifest.id, ballManifest.permissions.scopes);
       manager.registerSdkIpcHandlers();
       await manager.launch({ appId: 'community-tool' });
       const community = manager.instances.get('community-tool');
@@ -249,14 +250,14 @@ describe('通用悬浮运行时能力授权', () => {
       };
 
       await expect(invoke('orbit:sdk:floating:state', communityWc))
-        .rejects.toThrow('未授权的官方应用调用');
+        .rejects.toThrow('未授权的扩展调用');
       await expect(invoke('orbit:sdk:reminders:schedule', communityWc, {
         id: 'water',
         intervalMinutes: 45,
         title: '该喝水啦',
-      })).rejects.toThrow('未授权的官方应用调用');
+      })).rejects.toThrow('未授权的扩展调用');
       await expect(invoke('orbit:sdk:reminders:cancel', communityWc, 'water'))
-        .rejects.toThrow('未授权的官方应用调用');
+        .rejects.toThrow('未授权的扩展调用');
       await expect(invoke('orbit:sdk:overlay', communityWc, { action: 'snapToEdge' }))
         .rejects.toThrow('未授权的悬浮窗口调用');
 
@@ -307,7 +308,7 @@ describe('通用悬浮运行时能力授权', () => {
     }
   });
 
-  test('提醒存档损坏时通过宿主 toast 提示并指向官方提醒扩展', async () => {
+  test('提醒存档损坏时通过宿主通用 toast 提示', async () => {
     const packageDir = fs.mkdtempSync(path.join(os.tmpdir(), 'orbit-overlay-pkg-'));
     const localDb = new LocalDB(packageDir, ':memory:');
     const packageManager = new MiniAppPackageManager(packageDir, localDb, []);
@@ -320,7 +321,7 @@ describe('通用悬浮运行时能力授权', () => {
       manager.reminders.start();
       manager.reminders.stop();
       expect(toasts).toHaveLength(1);
-      expect(toasts[0]).toMatchObject({ appId: 'orbit-floating-ball', appName: 'Orbit 悬浮球', tone: 'warning' });
+      expect(toasts[0]).toMatchObject({ appId: 'orbit', appName: 'Orbit', tone: 'warning' });
       expect(toasts[0]?.message).toContain('本地提醒存档损坏');
     } finally {
       manager.destroyAll();
@@ -330,7 +331,7 @@ describe('通用悬浮运行时能力授权', () => {
     }
   });
 
-  test('远程安装失败且缺少清单时仍按官方注册表判断提醒能力', async () => {
+  test('远程安装失败且缺少清单时不再回退到 appId 白名单判断提醒能力', async () => {
     const packageDir = fs.mkdtempSync(path.join(os.tmpdir(), 'orbit-overlay-pkg-'));
     const localDb = new LocalDB(packageDir, ':memory:');
     const packageManager = new MiniAppPackageManager(packageDir, localDb, []);
@@ -351,4 +352,99 @@ describe('通用悬浮运行时能力授权', () => {
       fs.rmSync(packageDir, { recursive: true, force: true });
     }
   });
+});
+
+test('prepareRemoteBundle 校验悬浮扩展声明、版本与上架摘要', async () => {
+  const packageDir = fs.mkdtempSync(path.join(os.tmpdir(), 'orbit-overlay-pkg-'));
+  const localDb = new LocalDB(packageDir, ':memory:');
+  const packageManager = new MiniAppPackageManager(packageDir, localDb, []);
+  const { manager } = createManager(packageManager, localDb);
+  const digest = 'a'.repeat(64);
+  const signal = new AbortController().signal;
+  const overlayV2 = OrbitAppManifestSchema.parse({
+    ...ballManifest,
+    id: 'remote-overlay-branch',
+    version: '2.0.0',
+  });
+  const overlayV3 = OrbitAppManifestSchema.parse({ ...overlayV2, version: '3.0.0' });
+  const nonOverlay = OrbitAppManifestSchema.parse({
+    ...communityManifest,
+    id: 'remote-tool-branch',
+    version: '1.0.0',
+  });
+  const ensure = spyOn(packageManager, 'ensureRemoteInstalled');
+  const previousFetch = globalThis.fetch;
+  const mockFetch: typeof fetch = async (input) => {
+    if (String(input).endsWith('/overlay-release')) return Response.json({ sha256: digest });
+    return Response.json({ ok: true });
+  };
+  globalThis.fetch = mockFetch;
+  try {
+    ensure.mockImplementationOnce(async (params) => {
+      if (!params.verifyOverlay) throw new Error('missing verifyOverlay');
+      await params.verifyOverlay(nonOverlay, digest, signal);
+      return installedRecord(nonOverlay);
+    });
+    const tool = await manager.prepareRemoteBundle({
+      appId: nonOverlay.id,
+      remoteBundle: {
+        version: nonOverlay.version,
+        bundleUrl: 'https://example.test/tool.zip',
+        bundleSha256: digest,
+        manifest: nonOverlay,
+      },
+    });
+    expect(tool?.appId).toBe(nonOverlay.id);
+
+    ensure.mockImplementationOnce(async (params) => {
+      if (!params.verifyOverlay) throw new Error('missing verifyOverlay');
+      await params.verifyOverlay(nonOverlay, digest, signal);
+      return installedRecord(nonOverlay);
+    });
+    await expect(manager.prepareRemoteBundle({
+      appId: overlayV2.id,
+      remoteBundle: {
+        version: overlayV2.version,
+        bundleUrl: 'https://example.test/overlay.zip',
+        bundleSha256: digest,
+        manifest: overlayV2,
+      },
+    })).rejects.toThrow('应用清单与上架版本不一致');
+
+    ensure.mockImplementationOnce(async (params) => {
+      if (!params.verifyOverlay) throw new Error('missing verifyOverlay');
+      await params.verifyOverlay(overlayV3, digest, signal);
+      return installedRecord(overlayV3);
+    });
+    await expect(manager.prepareRemoteBundle({
+      appId: overlayV2.id,
+      remoteBundle: {
+        version: overlayV2.version,
+        bundleUrl: 'https://example.test/overlay.zip',
+        bundleSha256: digest,
+        manifest: overlayV2,
+      },
+    })).rejects.toThrow('应用清单与上架版本不一致');
+
+    ensure.mockImplementationOnce(async (params) => {
+      if (!params.verifyOverlay) throw new Error('missing verifyOverlay');
+      await params.verifyOverlay(overlayV2, digest, signal);
+      return installedRecord(overlayV2);
+    });
+    const overlay = await manager.prepareRemoteBundle({
+      appId: overlayV2.id,
+      remoteBundle: {
+        version: overlayV2.version,
+        bundleUrl: 'https://example.test/overlay.zip',
+        bundleSha256: digest,
+        manifest: overlayV2,
+      },
+    });
+    expect(overlay?.appId).toBe(overlayV2.id);
+  } finally {
+    globalThis.fetch = previousFetch;
+    manager.destroyAll();
+    localDb.close();
+    fs.rmSync(packageDir, { recursive: true, force: true });
+  }
 });

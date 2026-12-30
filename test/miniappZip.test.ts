@@ -179,3 +179,63 @@ describe('miniapp zipExtractor & LocalDB v2', () => {
     }
   });
 });
+
+describe('扩展授权偏好存储', () => {
+  test('SQLite 与内存回退均支持授予、撤销、启停、删除及损坏 JSON 回退', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'orbit-extension-prefs-'));
+    try {
+      const db = new LocalDB(dir, ':memory:');
+      db.setAppPref('campus:u1', 'demo', { grantedScopes: ['user.profile'] });
+      expect(db.grantAppScopes('campus:u1', 'demo', ['reminders.schedule']).grantedScopes)
+        .toEqual(['user.profile', 'reminders.schedule']);
+      expect(db.revokeAppScopes('campus:u1', 'demo', ['user.profile']).grantedScopes)
+        .toEqual(['reminders.schedule']);
+      expect(db.setAppEnabled('campus:u1', 'demo', false)).toMatchObject({
+        enabled: false,
+        grantedScopes: ['reminders.schedule'],
+      });
+      expect(db.getExtensionState('campus:u1', 'demo')).toEqual({
+        appId: 'demo',
+        enabled: false,
+        grantedScopes: ['reminders.schedule'],
+      });
+      db.db?.prepare(
+        'UPDATE mini_app_prefs SET granted_scopes_json = ? WHERE scope = ? AND app_id = ?',
+      ).run('{broken', 'campus:u1', 'demo');
+      expect(db.getAppPref('campus:u1', 'demo').grantedScopes).toEqual([]);
+      db.deleteAppPref('campus:u1', 'demo');
+      expect(db.getAppPref('campus:u1', 'demo')).toEqual({ appId: 'demo' });
+
+      db.setAppPref('campus:u1', 'demo-data', { grantedScopes: ['user.profile'] });
+      db.setMiniAppKv('campus:u1', 'demo-data', 'state', '"saved"');
+      db.deleteAppDataForApp('demo-data');
+      expect(db.getAppPref('campus:u1', 'demo-data')).toEqual({ appId: 'demo-data' });
+      expect(db.getMiniAppKv('campus:u1', 'demo-data', 'state')).toBeNull();
+      db.close();
+
+      const memory = new LocalDB(dir, '缺失目录/orbit.db');
+      expect(memory.engine).toBe('memory-fallback');
+      memory.setAppPref('campus:u2', 'mem', { grantedScopes: ['reminders.schedule'] });
+      expect(memory.grantAppScopes('campus:u2', 'mem', ['user.profile']).grantedScopes)
+        .toEqual(['reminders.schedule', 'user.profile']);
+      expect(memory.revokeAppScopes('campus:u2', 'mem', ['reminders.schedule']).grantedScopes)
+        .toEqual(['user.profile']);
+      expect(memory.setAppEnabled('campus:u2', 'mem', false).enabled).toBe(false);
+      expect(memory.getExtensionState('campus:u2', 'mem')).toEqual({
+        appId: 'mem',
+        enabled: false,
+        grantedScopes: ['user.profile'],
+      });
+      memory.deleteAppPref('campus:u2', 'mem');
+      expect(memory.getAppPref('campus:u2', 'mem')).toEqual({ appId: 'mem' });
+      memory.setAppPref('campus:u2', 'mem-data', { grantedScopes: ['user.profile'] });
+      memory.setMiniAppKv('campus:u2', 'mem-data', 'state', '"saved"');
+      memory.deleteAppDataForApp('mem-data');
+      expect(memory.getAppPref('campus:u2', 'mem-data')).toEqual({ appId: 'mem-data' });
+      expect(memory.getMiniAppKv('campus:u2', 'mem-data', 'state')).toBeNull();
+      memory.close();
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});

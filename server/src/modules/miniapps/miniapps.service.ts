@@ -29,7 +29,6 @@ import { MiniAppEntity } from './entities/mini-app.entity.js';
 import { MiniAppVersionEntity } from './entities/mini-app-version.entity.js';
 import { MiniAppKvEntity } from './entities/mini-app-kv.entity.js';
 import { MiniAppsEngagementService } from './miniapps-engagement.service.js';
-import { isOfficialExtensionId } from './officialExtensions.js';
 import {
   isAllowedGitHubReleaseUrl,
   MINIAPP_MAX_BUNDLE_BYTES,
@@ -297,13 +296,6 @@ export class MiniAppsService implements OnModuleDestroy {
       where: { appId }, select: { id: true, createdAt: true }, order: { createdAt: 'DESC', id: 'DESC' },
     });
     return new Date(Math.max(Date.now(), latest ? latest.createdAt.getTime() + 1 : 0));
-  }
-
-  assertOfficialAppUploader(user: AuthUser, appId: string) {
-    if (isOfficialExtensionId(appId) &&
-        (user.isTestAccount || !hasPermission(user, OrbitPermission.MiniappManage))) {
-      throw new ForbiddenException('官方悬浮应用仅限工坊管理员发布');
-    }
   }
 
   assertUploadOwner(user: AuthUser, existing: MiniAppEntity | null, targetAppId?: string) {

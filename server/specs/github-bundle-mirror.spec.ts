@@ -669,6 +669,7 @@ describe('GitHub Releases RustFS 懒回源缓存镜像', () => {
       version: '1.0.0',
       channel: 'release',
       status: 'approved',
+      requestedVisibility: null,
       sourceType: 'github',
       bundleUrl: 'https://github.com/lec-org/legacy/releases/download/v1/legacy.zip',
       bundleKey: '',

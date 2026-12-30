@@ -216,7 +216,10 @@ test('悬浮窗校验可中止，旧响应不影响重试；崩溃重开和切�
       getInstalled: () => hasCachedPackage ? record : null, ensureRemoteInstalled: () => installation.promise,
       mountInstalledDir() {}, releaseInstalledDir: async () => {},
     },
-    localDb: { getAppPref: () => ({}), setAppPref() {} },
+    localDb: {
+      getAppPref: () => ({ appId, grantedScopes: manifest.permissions.scopes }),
+      setAppPref() {},
+    },
     getMainWindow: () => null, getScopeKey: () => user, getOrbitApiToken: async () => user,
     getAuthState: () => ({ authenticated: true, profile: { subject: user } }),
     miniAppPreloadPath: '/tmp/preload.js',

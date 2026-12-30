@@ -1,4 +1,4 @@
-// bun run test:e2e:official-apps
+// bun run test:e2e:example-extensions
 import { app, BrowserWindow, dialog, nativeTheme, session } from 'electron';
 import { strict as assert } from 'node:assert';
 import { join } from 'node:path';
@@ -9,7 +9,7 @@ import { OrbitAppManifestSchema } from '../../src/shared/miniapp';
 
 const dir = process.env.ORBIT_OVERLAY_TEST_DIR;
 if (!dir || !process.env.ORBIT_TEST_ROOT || !process.env.ORBIT_TEST_PRELOAD) throw new Error('Missing isolated test paths');
-const dist = join(process.env.ORBIT_TEST_ROOT, 'official-apps', 'dist');
+const dist = join(process.env.ORBIT_TEST_ROOT, 'example-extensions', 'dist');
 app.setPath('userData', dir);
 registerMiniAppProtocolScheme();
 const log: string[] = [];
@@ -58,7 +58,10 @@ app.whenReady().then(async () => {
       getInstalled: () => record, findBuiltin: () => null,
       mountInstalledDir() {}, releaseInstalledDir: async () => {},
     },
-    localDb: { getAppPref: () => ({}), setAppPref() {} },
+    localDb: {
+      getAppPref: () => ({ grantedScopes: [...manifest.permissions.scopes] }),
+      setAppPref() {},
+    },
     miniAppPreloadPath: process.env.ORBIT_TEST_PRELOAD,
   } as any);
   manager.registerSdkIpcHandlers();
@@ -208,7 +211,7 @@ app.whenReady().then(async () => {
     await run('document.querySelector("#foods button").click()');
     await until('document.querySelector("#foods button").textContent.includes("核对")');
     assert.equal(await run('document.getElementById("status").textContent'), '还不确定是否投喂成功，请核对上次投喂');
-    manager.notifyOfficialPetWalletChanged();
+    manager.notifyPetWalletChanged();
     await until('document.querySelector("#balance").textContent.includes("余额 0")');
     assert.equal(await run('document.querySelectorAll("#foods button:enabled").length'), 1);
     await run('document.querySelector("#foods button").click()');
@@ -224,7 +227,7 @@ app.whenReady().then(async () => {
     }
     balance = 1;
     rejectFeed = true;
-    manager.notifyOfficialPetWalletChanged();
+    manager.notifyPetWalletChanged();
     await until('document.querySelector("#foods button:enabled") !== null');
     await run('document.querySelector("#foods button").click()');
     await until('document.querySelector("#status").textContent.includes("乐币不足") && !document.querySelector("#refresh").disabled');
@@ -309,7 +312,7 @@ app.whenReady().then(async () => {
     rejectFeed = false;
     lostKey = '';
     balance = 4;
-    manager.notifyOfficialPetWalletChanged();
+    manager.notifyPetWalletChanged();
     await until('!!document.querySelector("#foods button:enabled")');
     wc.debugger.attach();
     const reduceMotion = async (value: string) => {
@@ -400,7 +403,7 @@ app.whenReady().then(async () => {
     assert(await run('!window.petScriptExecuted && !document.querySelector("iframe")'));
     await run('document.querySelector("#pet-packs").close()');
     balance = 1;
-    manager.notifyOfficialPetWalletChanged();
+    manager.notifyPetWalletChanged();
     await until('!!document.querySelector("#foods button:enabled")');
     await run('document.querySelector("#foods button").click()');
     await until('document.querySelector("#status").textContent === "谢谢饼干"');

@@ -1,8 +1,5 @@
 import { MiniAppInstallStage, MiniAppKind } from '../../../src/shared/business-enums';
-import type { OfficialFloating } from '../../officialFloating';
 import type { TrayPunchSummary, QuickPunchRequest, FloatingPunchResult } from '../../../src/shared/ipc';
-import { verifyOfficialOverlay } from '../../officialOverlay';
-import { hasExtensionCapability } from '../../extensions/runtime';
 import {
   deliverPetHostBotMessage,
   notifyPetHostWalletChanged,
@@ -81,7 +78,7 @@ export const runtimeRepo = {
 
   broadcastFloatingState(this: ContainerHost, state: TrayPunchSummary): void {
     for (const inst of this.instances.values()) {
-      if (!inst.floating || !hasExtensionCapability(inst.extension, 'attendance.punch') ||
+      if (!inst.floating || !this.hasInstanceCapability(inst, 'attendance.punch') ||
           !this.ownsOverlay(inst) || inst.view.webContents.isDestroyed()) continue;
       inst.view.webContents.send('orbit:sdk:event:floating', inst.floating.summarize(state));
     }
@@ -91,7 +88,7 @@ export const runtimeRepo = {
     return deliverPetHostBotMessage(this, message);
   },
 
-  notifyOfficialPetWalletChanged(this: ContainerHost): void {
+  notifyPetWalletChanged(this: ContainerHost): void {
     notifyPetHostWalletChanged(this);
   },
 
@@ -203,7 +200,7 @@ export const runtimeRepo = {
     // 平台级组队邀请回执事件（orbit.invite.responded）允许免 realtime.room 声明直接送达房主容器
     if (
       payload.event !== 'orbit.invite.responded' &&
-      !inst.manifest.permissions.scopes.includes('realtime.room')
+      !this.hasInstanceCapability(inst, 'realtime.room')
     ) {
       return;
     }

@@ -50,8 +50,7 @@ import {
   type MiniAppManifest,
   type RawFunctionFileInput,
 } from './miniapp-validator.util.js';
-import { isOfficialExtensionId } from './officialExtensions.js';
-import { isSensitiveExtensionScope } from './extensionPolicy.js';
+import { isSensitiveExtensionScope, resolveExtensionDescriptor } from './extensionPolicy.js';
 
 export type { MiniAppPublishMode, MiniAppVisibility } from './entities/mini-app.entity.js';
 
@@ -93,6 +92,7 @@ export interface MiniAppVersionDTO {
   version: string;
   channel: string;
   status: string;
+  requestedVisibility?: MiniAppVisibility;
   sourceType: string;
   bundleUrl: string;
   mirrorBundleUrl?: string;
@@ -152,6 +152,7 @@ export function toVersionDTO(
     version: v.version,
     channel: v.channel,
     status: v.status,
+    ...(v.requestedVisibility ? { requestedVisibility: v.requestedVisibility } : {}),
     sourceType: v.sourceType,
     bundleUrl: v.bundleUrl,
     ...(mirrorBundleUrl ? { mirrorBundleUrl } : {}),
@@ -178,20 +179,22 @@ export function canViewPrivateApps(user: AuthUser): boolean {
 
 /**
  * 判断当前用户是否可通过 unlisted 团队直发路径跳过人工审核。
- * 仅限非测试账号、作品所有者本人、非官方扩展、无敏感 scope 的 Web miniapp 类型作品。
+ * 仅限非测试账号、作品所有者本人、无敏感 scope 的 Web 普通工具（descriptor kind === 'tool'）；
+ * 小游戏、非 Web 引擎与任何 extension（overlay 或敏感 scope）必须进入人工审核。
  */
 export function isTeamDirectEligible(
   user: AuthUser,
   appOwnerId: string | null,
-  manifest: Pick<MiniAppManifest, 'id' | 'type' | 'engine' | 'permissions'>,
+  manifest: Pick<MiniAppManifest, 'id' | 'version' | 'type' | 'engine' | 'window' | 'permissions'>,
   visibility: MiniAppVisibility,
 ): boolean {
   if (visibility !== 'unlisted') return false;
   if (user.isTestAccount) return false;
-  if (manifest.type !== 'miniapp' || manifest.engine !== 'web') return false;
-  if (isOfficialExtensionId(manifest.id)) return false;
+  if (manifest.engine !== 'web') return false;
+  if (appOwnerId !== user.userId) return false;
   if (manifest.permissions.scopes.some(isSensitiveExtensionScope)) return false;
-  return appOwnerId === user.userId;
+  const descriptor = resolveExtensionDescriptor(manifest, visibility);
+  return descriptor.kind === 'tool';
 }
 
 export function canDeleteGame(user: AuthUser, app: MiniAppEntity): boolean {

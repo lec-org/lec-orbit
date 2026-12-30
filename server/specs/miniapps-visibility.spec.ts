@@ -491,24 +491,32 @@ describe('工坊 unlisted 可见性与团队直发', () => {
     });
   });
 
-  it('敏感 scope、官方扩展与非 owner 的越权团队直发路径被拒绝', async () => {
+  it('敏感 scope 与非 owner 的越权团队直发路径被拒绝，overlay 扩展不再因 appId 被特判', async () => {
     const { service, apps, versions } = createHarness();
 
     await expect(
       importGitHub(service, author, 'sensitive-tool', {
         visibility: 'unlisted',
-        manifest: makeOverlayManifest('sensitive-tool', ['window.overlay']),
+        manifest: {
+          ...makeManifest('sensitive-tool'),
+          permissions: { scopes: ['user.profile', 'attendance.punch'], networkDomains: [] },
+        },
       }),
     ).rejects.toBeInstanceOf(BadRequestException);
     expect(apps.has('sensitive-tool')).toBe(false);
 
-    await expect(
-      importGitHub(service, author, 'orbit-desktop-pet', {
-        visibility: 'unlisted',
-        manifest: makeOverlayManifest('orbit-desktop-pet', ['window.overlay', 'pet.feed', 'events.bot']),
-      }),
-    ).rejects.toBeInstanceOf(ForbiddenException);
-    expect(apps.has('orbit-desktop-pet')).toBe(false);
+    const overlayImport = await importGitHub(service, author, 'orbit-desktop-pet', {
+      visibility: 'unlisted',
+      manifest: makeOverlayManifest('orbit-desktop-pet', ['window.overlay', 'pet.feed', 'events.bot']),
+    });
+    expect(overlayImport).toMatchObject({
+      id: 'orbit-desktop-pet',
+      status: 'draft',
+      visibility: 'unlisted',
+      publishMode: 'review',
+      pendingVersion: { status: 'pending' },
+    });
+    expect(apps.get('orbit-desktop-pet')).toMatchObject({ ownerId: author.userId });
 
     const owned = await importGitHub(service, author, 'owned-tool', { visibility: 'unlisted' });
     expect(owned.visibility).toBe('unlisted');
@@ -529,6 +537,35 @@ describe('工坊 unlisted 可见性与团队直发', () => {
     expect(managed.pendingVersion?.status).toBe('pending');
     expect(managed.activeVersion?.id).toBe(owned.activeVersion?.id);
     expect(apps.get('owned-tool')?.ownerId).toBe(author.userId);
+  });
+
+  it('公开 overlay 扩展 manifest 可通过能力校验，overlay-release 对任意 overlay 扩展生效', async () => {
+    const { service } = createHarness();
+    const imported = await importGitHub(service, author, 'community-overlay', {
+      visibility: 'public',
+      manifest: makeOverlayManifest('community-overlay', ['window.overlay', 'attendance.punch']),
+    });
+    expect(imported).toMatchObject({
+      id: 'community-overlay',
+      status: 'draft',
+      visibility: 'public',
+      publishMode: 'review',
+      pendingVersion: { status: 'pending' },
+    });
+    await service.reviewVersion(
+      reviewer,
+      'community-overlay',
+      String(imported.pendingVersion?.id),
+      'approve',
+    );
+
+    const engagement: MiniAppsEngagementService = Object.assign(
+      Object.create(MiniAppsEngagementService.prototype),
+      {},
+    );
+    const controller = new MiniAppsController(service, engagement);
+    const release = await controller.overlayRelease(author, 'community-overlay');
+    expect(release).toEqual({ sha256: GH_SHA });
   });
 
   it('unlisted 不出现在目录搜索、排行榜、在线列表与聚合计数，但成员可按 ID 获取详情且 owner mine 可见', async () => {

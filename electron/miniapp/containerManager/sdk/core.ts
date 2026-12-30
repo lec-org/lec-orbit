@@ -1,8 +1,5 @@
 import { MiniAppInstallStage, MiniAppKind } from '../../../../src/shared/business-enums';
-import type { OfficialFloating } from '../../../officialFloating';
 import type { TrayPunchSummary, QuickPunchRequest, FloatingPunchResult } from '../../../../src/shared/ipc';
-import { verifyOfficialOverlay } from '../../../officialOverlay';
-import { hasExtensionCapability } from '../../../extensions/runtime';
 import { createPetHostSdkIpc } from '../../../extensions/petHost';
 import { MiniAppReminderScheduler } from '../../../reminders/miniAppReminderScheduler';
 import { createOverlay } from '../../overlay';
@@ -70,9 +67,9 @@ export function registerCoreSdkIpc(this: ContainerHost, shared: SdkShared): void
     const floating = async (event: Electron.IpcMainInvokeEvent) => {
       const inst = authorizedCaller(event, 'attendance.punch');
       if (inst.floating) return inst.floating;
-      const { OfficialFloating } = await import('../../../officialFloating');
+      const { FloatingPunchService } = await import('../../../extensions/floatingPunchService');
       authorizedCaller(event, 'attendance.punch');
-      return inst.floating ??= new OfficialFloating({
+      return inst.floating ??= new FloatingPunchService({
         getUserId: () => this.ownsOverlay(inst) ? this.currentUser() : null,
         getFloatingState: this.deps.getFloatingState,
         submitPunch: this.deps.submitPunch,
@@ -97,7 +94,7 @@ export function registerCoreSdkIpc(this: ContainerHost, shared: SdkShared): void
     petHost.registerFeedHandlers();
     ipcMain.handle('orbit:sdk:overlay:close', event => {
       const inst = resolveCaller(event.sender.id);
-      if (!inst.overlayDispatch || !hasExtensionCapability(inst.extension, 'window.overlay') ||
+      if (!inst.overlayDispatch || !this.hasInstanceCapability(inst, 'window.overlay') ||
           event.senderFrame !== event.sender.mainFrame || event.sender !== inst.view.webContents) {
         throw new Error('无权关闭悬浮窗口');
       }
@@ -111,7 +108,7 @@ export function registerCoreSdkIpc(this: ContainerHost, shared: SdkShared): void
 
     ipcMain.handle('orbit:sdk:overlay', (event, command) => {
       const inst = resolveCaller(event.sender.id);
-      if (!inst.overlayDispatch || !hasExtensionCapability(inst.extension, 'window.overlay') ||
+      if (!inst.overlayDispatch || !this.hasInstanceCapability(inst, 'window.overlay') ||
           event.senderFrame !== event.sender.mainFrame || event.sender !== inst.view.webContents) {
         throw new Error('未授权的悬浮窗口调用');
       }

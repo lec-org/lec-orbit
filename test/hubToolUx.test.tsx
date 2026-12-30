@@ -6,9 +6,12 @@ import { orbitServerApi, type MiniAppEngagementStats } from '../src/services/orb
 import { useOrbitStore } from '../src/stores/useOrbitStore';
 import {
   OrbitAppManifestSchema,
+  type InstalledMiniAppRecord,
   type MiniAppCatalogItem,
   type MiniAppDetail,
   type MiniAppEngine,
+  type MiniAppLaunchInput,
+  type MiniAppPermissionScope,
   type MiniAppType,
   type MiniAppVersionItem,
   type MiniAppVisibility,
@@ -39,6 +42,7 @@ function makeManifest(input: {
   type?: MiniAppType;
   engine?: MiniAppEngine;
   overlay?: boolean;
+  scopes?: MiniAppPermissionScope[];
   description?: string;
 }): OrbitAppManifest {
   const manifest = {
@@ -51,7 +55,7 @@ function makeManifest(input: {
     entry: 'index.html',
     description: input.description ?? '',
     tags: [],
-    permissions: { scopes: input.overlay ? ['window.overlay'] : [] },
+    permissions: { scopes: input.scopes ?? (input.overlay ? ['window.overlay'] : []) },
   };
   if (input.overlay) {
     return OrbitAppManifestSchema.parse({
@@ -167,14 +171,14 @@ test('Hub 扩展分类复用 Step 3 规则：工具默认 unlisted，游戏默�
   const minigame = makeManifest({ id: 'puzzle-game', name: '拼图小游戏', type: 'minigame' });
   const nativeMiniapp = makeManifest({ id: 'native-app', name: '引擎应用', engine: 'cocos' });
   const overlay = makeManifest({ id: 'overlay-app', name: '悬浮应用', overlay: true });
-  const official = makeManifest({ id: 'orbit-desktop-pet', name: 'Orbit 桌宠', overlay: true });
+  const petExample = makeManifest({ id: 'orbit-desktop-pet', name: 'Orbit 桌宠', overlay: true });
 
   expect(resolveHubExtensionKind(tool, 'public')).toBe('tool');
   expect(resolveHubExtensionKind(tool, 'unlisted')).toBe('tool');
   expect(resolveHubExtensionKind(minigame, 'public')).toBe('game');
   expect(resolveHubExtensionKind(nativeMiniapp, 'public')).toBe('game');
-  expect(resolveHubExtensionKind(overlay, 'public')).toBe('system');
-  expect(resolveHubExtensionKind(official, 'unlisted')).toBe('system');
+  expect(resolveHubExtensionKind(overlay, 'public')).toBe('extension');
+  expect(resolveHubExtensionKind(petExample, 'unlisted')).toBe('extension');
 
   expect(resolveDefaultUploadVisibility(tool)).toBe('unlisted');
   expect(resolveDefaultUploadVisibility(minigame)).toBe('public');
@@ -749,13 +753,345 @@ test('排行榜加载失败时保持页面可用', async () => {
   }
 });
 
-test('内置官方示例卡片携带完整 manifest', async () => {
-  const manifest = makeManifest({ id: 'official-demo', name: '官方示例' });
+test('扩展分区按能力标签筛选，扩展卡片显示能力并隐藏游戏字段，小游戏卡片不受影响', async () => {
+  const pet = makeCatalogItem({
+    manifest: makeManifest({
+      id: 'desk-companion',
+      name: '桌宠伙伴',
+      overlay: true,
+      scopes: ['window.overlay', 'pet.feed'],
+    }),
+    playCount: 99,
+    uniquePlayers: 88,
+  });
+  const reminder = makeCatalogItem({
+    manifest: makeManifest({
+      id: 'reminder-helper',
+      name: '提醒帮手',
+      overlay: true,
+      scopes: ['window.overlay', 'reminders.schedule'],
+    }),
+  });
+  const game = makeCatalogItem({
+    manifest: makeManifest({ id: 'puzzle-game', name: '拼图小游戏', type: 'minigame', engine: 'cocos' }),
+    playCount: 20,
+    uniquePlayers: 10,
+    avgRating: 4.5,
+    ratingCount: 2,
+  });
+  const { page } = await mountHubWithCatalog([pet.item, reminder.item, game.item]);
+  try {
+    await act(async () => { await flush(); });
+    const petCard = page.el.querySelector('[aria-label="桌宠伙伴"]');
+    expect(petCard).toBeTruthy();
+    const petText = petCard?.textContent ?? '';
+    expect(petText).toContain('扩展');
+    expect(petText).toContain('悬浮窗');
+    expect(petText).toContain('投喂');
+    expect(petText).not.toContain('Web');
+    expect(petText).not.toContain('暂无评分');
+    expect(petText).not.toContain('数据趋势');
+    expect(petText).not.toContain('人在玩');
+    expect(petText).not.toContain('88人');
+
+    const gameCard = page.el.querySelector('[aria-label="拼图小游戏"]');
+    expect(gameCard?.textContent).toContain('小游戏');
+    expect(gameCard?.textContent).toContain('Cocos');
+    expect(gameCard?.textContent).toContain('4.5 (2)');
+    expect(gameCard?.textContent).toContain('数据趋势');
+
+    await act(async () => {
+      buttonByText(page.el, '扩展').click();
+      await flush();
+    });
+    expect(page.el.textContent).toContain('桌宠伙伴');
+    expect(page.el.textContent).toContain('提醒帮手');
+    expect(page.el.textContent).not.toContain('拼图小游戏');
+
+    await act(async () => {
+      buttonByText(page.el, '投喂').click();
+      await flush();
+    });
+    expect(page.el.textContent).toContain('桌宠伙伴');
+    expect(page.el.textContent).not.toContain('提醒帮手');
+
+    await act(async () => {
+      buttonByText(page.el, '提醒').click();
+      await flush();
+    });
+    expect(page.el.textContent).toContain('提醒帮手');
+    expect(page.el.textContent).not.toContain('桌宠伙伴');
+  } finally {
+    await page.unmount();
+    mock.restore();
+  }
+});
+
+test('未授权敏感能力的扩展启动前需确认能力清单，确认后先 grant 再启动', async () => {
+  setupDom();
+  ensureRaf();
+  const f = setupOrbit();
+  const auth = member('甲');
+  useOrbitStore.setState({ ready: true, activeTab: 'hub', auth });
+  const extension = makeCatalogItem({
+    manifest: makeManifest({
+      id: 'bot-companion',
+      name: '消息伙伴',
+      overlay: true,
+      scopes: ['window.overlay', 'events.bot'],
+    }),
+  });
+  f.bridge.hub.listBuiltins.mockResolvedValue([]);
+  f.bridge.hub.listInstalled.mockResolvedValue([]);
+  f.catalog.mockResolvedValue([extension.item]);
+  f.presence.mockResolvedValue([]);
+  state().setActiveTab('hub');
+  const getExtensionState = mock(async (appId: string) => ({
+    appId,
+    enabled: true,
+    grantedScopes: [],
+  }));
+  const grantExtensionScopes = mock(async (appId: string, scopes: MiniAppPermissionScope[]) => ({
+    appId,
+    enabled: true,
+    grantedScopes: scopes,
+  }));
+  const prepare = mock(async () => null);
+  const launch = mock(async () => ({
+    appId: extension.item.id,
+    name: extension.item.name,
+    type: extension.item.type,
+    engine: extension.item.engine,
+    version: extension.item.activeVersion?.version ?? '1.0.0',
+    mode: 'overlay',
+    supportedModes: ['overlay'],
+    sidepanelWidth: 296,
+    source: 'installed',
+    crossOriginIsolated: false,
+    loading: false,
+    overlayHidden: false,
+  }));
+  f.bridge.hub.getExtensionState = getExtensionState;
+  f.bridge.hub.grantExtensionScopes = grantExtensionScopes;
+  f.bridge.hub.prepare = prepare;
+  f.bridge.hub.launch = launch;
+  const page = await mount(<HubPage />);
+  try {
+    await act(async () => { await flush(); });
+    const card = page.el.querySelector('[aria-label="消息伙伴"]');
+    if (!card) throw new Error('扩展卡片未渲染');
+    await act(async () => {
+      buttonByText(card, '打开').click();
+      await flush();
+      await flush();
+    });
+    expect(getExtensionState).toHaveBeenCalledWith('bot-companion');
+    expect(grantExtensionScopes).not.toHaveBeenCalled();
+    expect(prepare).not.toHaveBeenCalled();
+    expect(launch).not.toHaveBeenCalled();
+    const body = document.body.textContent ?? '';
+    expect(body).toContain('授权《消息伙伴》扩展能力');
+    expect(body).toContain('悬浮窗');
+    expect(body).toContain('Bot 消息');
+    await act(async () => {
+      buttonByText(document.body, '允许并继续').click();
+      await flush();
+      await flush();
+    });
+    expect(grantExtensionScopes).toHaveBeenCalledWith('bot-companion', ['window.overlay', 'events.bot']);
+    expect(prepare).toHaveBeenCalled();
+    expect(launch).toHaveBeenCalled();
+  } finally {
+    await page.unmount();
+    mock.restore();
+  }
+});
+
+test('已安装扩展卡片支持禁用、启用、查看权限与卸载', async () => {
+  setupDom();
+  ensureRaf();
+  const f = setupOrbit();
+  const auth = member('甲');
+  useOrbitStore.setState({ ready: true, activeTab: 'hub', auth });
+  const extension = makeCatalogItem({
+    manifest: makeManifest({
+      id: 'desk-companion',
+      name: '桌宠伙伴',
+      overlay: true,
+      scopes: ['window.overlay', 'pet.feed'],
+    }),
+  });
+  let installed: InstalledMiniAppRecord[] = [{
+    appId: extension.item.id,
+    version: extension.version.version,
+    sha256: extension.version.bundleSha256,
+    sizeBytes: 1024,
+    installDir: '/tmp/desk-companion',
+    manifest: extension.version.manifest,
+    installedAt: 1,
+    lastOpenedAt: 1,
+  }];
+  f.bridge.hub.listBuiltins.mockResolvedValue([]);
+  f.bridge.hub.listInstalled.mockImplementation(async () => installed);
+  f.catalog.mockResolvedValue([extension.item]);
+  f.presence.mockResolvedValue([]);
+  state().setActiveTab('hub');
+  const grantedScopes: MiniAppPermissionScope[] = ['window.overlay', 'pet.feed'];
+  const getExtensionState = mock(async (appId: string) => ({
+    appId,
+    enabled: true,
+    grantedScopes,
+  }));
+  const setExtensionEnabled = mock(async (appId: string, enabled: boolean) => ({
+    appId,
+    enabled,
+    grantedScopes,
+  }));
+  const uninstall = mock(async (appId: string) => {
+    installed = installed.filter((item) => item.appId !== appId);
+  });
+  f.bridge.hub.getExtensionState = getExtensionState;
+  f.bridge.hub.setExtensionEnabled = setExtensionEnabled;
+  f.bridge.hub.uninstall = uninstall;
+  const page = await mount(<HubPage />);
+  try {
+    await act(async () => { await flush(); });
+    const card = () => page.el.querySelector('[aria-label="桌宠伙伴"]')!;
+    expect(card().textContent).toContain('禁用');
+    expect(card().textContent).toContain('权限');
+    expect(card().textContent).toContain('卸载');
+
+    await act(async () => {
+      buttonByText(card(), '禁用').click();
+      await flush();
+    });
+    expect(setExtensionEnabled).toHaveBeenCalledWith('desk-companion', false);
+    expect(card().textContent).toContain('已停用');
+    expect(buttonByText(card(), '启用')).toBeTruthy();
+
+    await act(async () => {
+      buttonByText(card(), '启用').click();
+      await flush();
+    });
+    expect(setExtensionEnabled).toHaveBeenCalledWith('desk-companion', true);
+
+    await act(async () => {
+      buttonByText(card(), '权限').click();
+      await flush();
+    });
+    const body = document.body.textContent ?? '';
+    expect(body).toContain('扩展权限');
+    expect(body).toContain('已授权');
+    expect(body).toContain('悬浮窗');
+    await act(async () => {
+      buttonByText(document.body, '关闭').click();
+      await flush();
+    });
+
+    await act(async () => {
+      buttonByText(card(), '卸载').click();
+      await flush();
+    });
+    expect(document.body.textContent).toContain('卸载《桌宠伙伴》扩展？');
+    await act(async () => {
+      buttonByText(document.body, '确认卸载').click();
+      await flush();
+    });
+    expect(uninstall).toHaveBeenCalledWith('desk-companion');
+  } finally {
+    await page.unmount();
+    mock.restore();
+  }
+});
+
+test('unlisted 扩展详情展示能力清单与审核可见性说明，可复制链接与 ID', async () => {
+  const extension = makeCatalogItem({
+    manifest: makeManifest({
+      id: 'internal-reminder',
+      name: '内部提醒扩展',
+      overlay: true,
+      scopes: ['window.overlay', 'reminders.schedule'],
+    }),
+    ownerId: '甲',
+    visibility: 'unlisted',
+  });
   setupDom();
   ensureRaf();
   const f = setupOrbit();
   useOrbitStore.setState({ ready: true, activeTab: 'hub', auth: member('甲') });
-  f.bridge.hub.listBuiltins.mockResolvedValue([{ appId: manifest.id, manifest, dirPath: '/tmp/official-demo' }]);
+  f.bridge.hub.listBuiltins.mockResolvedValue([]);
+  f.bridge.hub.listInstalled.mockResolvedValue([]);
+  f.catalog.mockImplementation(async (params) => (params?.mine ? [extension.item] : []));
+  f.presence.mockResolvedValue([]);
+  state().setActiveTab('hub');
+  const detail: MiniAppDetail = { ...extension.item, versions: [extension.version] };
+  const getDetail = spyOn(orbitServerApi, 'getMiniApp').mockResolvedValue(detail);
+  const page = await mount(<HubPage />);
+  try {
+    await act(async () => { await flush(); });
+    expect(page.el.textContent).not.toContain('内部提醒扩展');
+    await act(async () => {
+      buttonByText(page.el, '我的作品').click();
+      await flush();
+    });
+    expect(page.el.textContent).toContain('内部提醒扩展');
+    await act(async () => {
+      buttonByText(page.el, '详情与分享').click();
+      await flush();
+    });
+    expect(getDetail).toHaveBeenCalledWith('internal-reminder');
+    const body = document.body.textContent ?? '';
+    expect(body).toContain('类型：扩展');
+    expect(body).toContain('能力清单');
+    expect(body).toContain('悬浮窗');
+    expect(body).toContain('提醒');
+    expect(body).toContain('扩展需人工审核');
+    expect(body).toContain('复制作品链接');
+    expect(body).toContain('复制作品 ID');
+    expect(body).not.toContain('引擎：');
+    expect(body).not.toContain('评分：');
+  } finally {
+    await page.unmount();
+    mock.restore();
+  }
+});
+
+test('扩展上传默认 public，提示所有可见性都需审核且不显示工具免审核', async () => {
+  const extensionManifest = makeManifest({
+    id: 'overlay-extension',
+    name: '悬浮扩展',
+    overlay: true,
+    scopes: ['window.overlay'],
+  });
+  const fixture = makeCatalogItem({ manifest: extensionManifest });
+  const importSpy = spyOn(orbitServerApi, 'importGitHubMiniApp').mockResolvedValue(fixture.item);
+  const { page } = await openUploadDialogForTest();
+  try {
+    const form = await fillGitHubManifest(extensionManifest);
+    const bodyText = document.body.textContent ?? '';
+    expect(bodyText).toContain('扩展无论公开还是 unlisted 都需要人工审核');
+    expect(bodyText).toContain('unlisted 仅内部可见（需审核）');
+    expect(bodyText).not.toContain('工具免审核');
+    expect(bodyText).not.toContain('团队直发免审核');
+    await act(async () => {
+      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      await flush();
+    });
+    expect(importSpy).toHaveBeenCalledTimes(1);
+    expect(importSpy.mock.calls[0]?.[0].visibility).toBe('public');
+  } finally {
+    await page.unmount();
+    mock.restore();
+  }
+});
+
+test('内置示例卡片携带完整 manifest', async () => {
+  const manifest = makeManifest({ id: 'builtin-demo', name: '内置示例' });
+  setupDom();
+  ensureRaf();
+  const f = setupOrbit();
+  useOrbitStore.setState({ ready: true, activeTab: 'hub', auth: member('甲') });
+  f.bridge.hub.listBuiltins.mockResolvedValue([{ appId: manifest.id, manifest, dirPath: '/tmp/builtin-demo' }]);
   f.bridge.hub.listInstalled.mockResolvedValue([]);
   f.catalog.mockResolvedValue([]);
   f.presence.mockResolvedValue([]);
@@ -765,9 +1101,125 @@ test('内置官方示例卡片携带完整 manifest', async () => {
     await act(async () => {
       await flush();
     });
-    expect(page.el.textContent).toContain('官方示例');
+    expect(page.el.textContent).toContain('内置示例');
   } finally {
     await page.unmount();
     mock.restore();
   }
+});
+
+test('扩展详情弹窗可直接打开扩展并走敏感能力检查与启动', async () => {
+  const manifest = makeManifest({
+    id: 'detail-overlay',
+    name: '详情悬浮',
+    overlay: true,
+    scopes: ['window.overlay'],
+  });
+  const fixture = makeCatalogItem({ manifest, ownerId: '甲' });
+  setupDom();
+  ensureRaf();
+  window.location.hash = '#hub-app/detail-overlay';
+  const f = setupOrbit();
+  useOrbitStore.setState({ ready: true, activeTab: 'hub', auth: member('乙') });
+  f.bridge.hub.listBuiltins.mockResolvedValue([]);
+  f.bridge.hub.listInstalled.mockResolvedValue([
+    { appId: 'detail-overlay', version: '1.0.0', sha256: 'a'.repeat(64) },
+  ]);
+  f.catalog.mockResolvedValue([]);
+  f.presence.mockResolvedValue([]);
+  state().setActiveTab('hub');
+  const detail: MiniAppDetail = { ...fixture.item, versions: [fixture.version] };
+  const getDetail = spyOn(orbitServerApi, 'getMiniApp').mockResolvedValue(detail);
+  const getExtensionState = mock(async (appId: string) => ({
+    appId,
+    enabled: true,
+    grantedScopes: ['window.overlay'],
+  }));
+  const launch = mock(async (input: MiniAppLaunchInput) => ({
+    appId: input.appId,
+    name: manifest.name,
+    type: manifest.type,
+    engine: manifest.engine,
+    version: '1.0.0',
+    mode: 'overlay',
+    supportedModes: ['overlay'],
+    sidepanelWidth: 296,
+    source: 'installed',
+    crossOriginIsolated: false,
+    loading: false,
+    overlayHidden: false,
+  }));
+  f.bridge.hub.getExtensionState = getExtensionState;
+  f.bridge.hub.launch = launch;
+  const page = await mount(<HubPage />);
+  try {
+    await act(async () => { await flush(); });
+    expect(getDetail).toHaveBeenCalledWith('detail-overlay');
+    await act(async () => {
+      buttonByText(document.body, '打开扩展').click();
+      await flush();
+      await flush();
+    });
+    expect(getExtensionState).toHaveBeenCalledWith('detail-overlay');
+    expect(launch).toHaveBeenCalledWith(expect.objectContaining({ appId: 'detail-overlay' }));
+  } finally {
+    await page.unmount();
+    mock.restore();
+    window.location.hash = '';
+  }
+});
+
+test('unlisted 扩展上传成功后提示需审核且仅内部可见', async () => {
+  const toasts = await import('../src/services/orbitToast');
+  const notify = spyOn(toasts, 'notifyToast').mockImplementation(() => {});
+  const extensionManifest = makeManifest({
+    id: 'unlisted-overlay',
+    name: '内部悬浮',
+    overlay: true,
+    scopes: ['window.overlay'],
+  });
+  const fixture = makeCatalogItem({ manifest: extensionManifest });
+  const importSpy = spyOn(orbitServerApi, 'importGitHubMiniApp').mockResolvedValue(fixture.item);
+  const { page } = await openUploadDialogForTest();
+  try {
+    const form = await fillGitHubManifest(extensionManifest);
+    await act(async () => {
+      buttonByText(document.body, 'unlisted 仅内部可见（需审核）').click();
+      await flush();
+    });
+    await act(async () => {
+      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      await flush();
+      await flush();
+    });
+    expect(importSpy.mock.calls[0]?.[0].visibility).toBe('unlisted');
+    const descriptions = notify.mock.calls.map((call) => call[0].description ?? '');
+    expect(descriptions.some((text) =>
+      text.includes('扩展需审核；通过后仅内部成员可通过作品 ID 或链接查看'))).toBe(true);
+  } finally {
+    await page.unmount();
+    mock.restore();
+  }
+});
+
+test('orbitServerApi.getMiniApp 读取并编码作品详情 ID', async () => {
+  setupDom();
+  ensureRaf();
+  setupOrbit();
+  const fixture = makeCatalogItem({ manifest: makeManifest({ id: 'demo-app', name: '详情接口作品' }) });
+  const detail: MiniAppDetail = { ...fixture.item, versions: [fixture.version] };
+  let capturedUrl = '';
+  spyOn(axios.Axios.prototype, 'request').mockImplementation(async (config) => {
+    capturedUrl = String(config.url ?? '');
+    return {
+      data: detail,
+      status: 200,
+      statusText: 'OK',
+      headers: new AxiosHeaders(),
+      config,
+    };
+  });
+  const result = await orbitServerApi.getMiniApp('demo/app');
+  expect(capturedUrl).toBe('/api/v1/apps/demo%2Fapp');
+  expect(result.id).toBe('demo-app');
 });

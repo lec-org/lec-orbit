@@ -63,7 +63,6 @@ export async function miniAppsService_uploadBundle(this: MiniAppsService, user: 
       throw new BadRequestException(err instanceof Error ? err.message : 'ZIP 校验失败');
     }
 
-    this.assertOfficialAppUploader(user, validated.manifest.id);
     if (form.targetAppId !== undefined && typeof form.targetAppId !== 'string') {
       throw new BadRequestException('无效的作品 ID');
     }
@@ -150,6 +149,9 @@ export async function miniAppsService_reviewVersion(this: MiniAppsService, revie
       if (decision === 'approve') {
         await this.supersedeEarlierReleases(manager, ver);
         Object.assign(app, versionMetadata(app, ver));
+        if (ver.requestedVisibility === 'public' || ver.requestedVisibility === 'unlisted') {
+          app.visibility = ver.requestedVisibility;
+        }
         app.status = 'published';
         app.activeVersionId = ver.id;
         app.updatedAt = now;

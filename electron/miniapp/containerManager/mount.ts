@@ -1,16 +1,16 @@
 import { MiniAppInstallStage, MiniAppKind } from '../../../src/shared/business-enums';
-import type { OfficialFloating } from '../../officialFloating';
 import type { TrayPunchSummary, QuickPunchRequest, FloatingPunchResult } from '../../../src/shared/ipc';
-import { checkOverlayVersion, verifyOfficialOverlay } from '../../officialOverlay';
+import { checkOverlayVersion } from '../../extensions/overlayRelease';
 import { MiniAppReminderScheduler } from '../../reminders/miniAppReminderScheduler';
 import type { OverlaySurfaceFactory } from '../overlaySurface';
 import { WorkspaceDisplayMode } from '../../../src/shared/business-enums';
 import {
   deriveRuntimeExtensionDescriptor,
   hasExtensionSurface,
-  isOfficialOverlayExtensionDescriptor,
+  isOverlayExtensionPolicyEligible,
   unauthorizedExtensionScopes,
 } from '../../extensions/runtime';
+import { findExtensionPolicyDeniedScopes } from '../../../src/shared/extension';
 import {
   installPetHostNavigationGuards,
   petHostBeginLoading,
@@ -103,14 +103,14 @@ export const mountRepo = {
     }
 
     const descriptor = deriveRuntimeExtensionDescriptor(manifest, params.source);
-    const deniedScopes = unauthorizedExtensionScopes(descriptor);
-    if (deniedScopes.length > 0) {
-      throw new Error(`扩展无权申请敏感能力：${deniedScopes.join('、')}`);
+    const policyDeniedScopes = findExtensionPolicyDeniedScopes(descriptor);
+    if (policyDeniedScopes.length > 0) {
+      throw new Error(`扩展无权申请敏感能力：${policyDeniedScopes.join('、')}`);
     }
     const overlay = hasExtensionSurface(descriptor, WorkspaceDisplayMode.Overlay);
     if (overlay && (!params.verifiedOverlay || params.source !== 'installed' ||
-      manifest.window.supportedModes.length !== 1 || !isOfficialOverlayExtensionDescriptor(descriptor))) {
-      throw new Error('悬浮模式仅限经过验证的官方独占悬浮应用');
+      manifest.window.supportedModes.length !== 1 || !isOverlayExtensionPolicyEligible(descriptor))) {
+      throw new Error('悬浮模式仅限经过验证的独占悬浮扩展');
     }
 
     // 若已在运行且源路径/版本变动，先平滑关闭旧实例再重建
@@ -141,7 +141,19 @@ export const mountRepo = {
       },
     });
 
-    const pref = this.deps.localDb.getAppPref(this.deps.getScopeKey(), appId);
+    const scopeKey = this.deps.getScopeKey();
+    const pref = this.deps.localDb.getAppPref(scopeKey, appId);
+    if (pref.enabled === false) {
+      if (!view.webContents.isDestroyed()) view.webContents.close();
+      throw new Error('扩展已停用');
+    }
+    const grantedScopes = pref.grantedScopes ?? [];
+    const deniedScopes = unauthorizedExtensionScopes(descriptor, grantedScopes);
+    if (deniedScopes.length > 0) {
+      if (!view.webContents.isDestroyed()) view.webContents.close();
+      throw new Error(`扩展未授权，无权申请敏感能力：${deniedScopes.join('、')}`);
+    }
+    this.rememberExtensionEnabled(appId, true);
     const sidepanelWidth = pref.sidepanelWidth ?? manifest.window.sidepanelWidth ?? 400;
 
     const instance: RunningMiniAppInstance = {
@@ -149,6 +161,8 @@ export const mountRepo = {
       appId,
       manifest,
       extension: descriptor,
+      grantScopeKey: scopeKey,
+      grantedScopes,
       source: params.source,
       bundleSha256: params.bundleSha256,
       mode: targetMode,
@@ -180,7 +194,7 @@ export const mountRepo = {
       instance.presenceTimer.unref?.();
     }
 
-    this.deps.localDb.setAppPref(this.deps.getScopeKey(), appId, {
+    this.deps.localDb.setAppPref(scopeKey, appId, {
       lastOpenedAt: Date.now(),
     });
 

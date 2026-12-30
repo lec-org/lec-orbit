@@ -14,6 +14,7 @@ import { AddMiniAppEngagementTables1764500000000 } from '../src/database/migrati
 import { AddMiniAppPlayDaily1764600000000 } from '../src/database/migrations/1764600000000-AddMiniAppPlayDaily.js';
 import { AddOrbitMemberTestAccountFlag1765300000000 } from '../src/database/migrations/1765300000000-AddOrbitMemberTestAccountFlag.js';
 import { AddMiniAppWorkshopVisibility1766200000000 } from '../src/database/migrations/1766200000000-AddMiniAppWorkshopVisibility.js';
+import { AddMiniAppVersionRequestedVisibility1766300000000 } from '../src/database/migrations/1766300000000-AddMiniAppVersionRequestedVisibility.js';
 import { AuthService, orbitPermissions } from '../src/modules/auth/auth.service.js';
 import { OrbitPermission, type AuthUser } from '../src/modules/auth/auth.types.js';
 import { MiniAppKvEntity } from '../src/modules/miniapps/entities/mini-app-kv.entity.js';
@@ -119,6 +120,9 @@ describe.skipIf(!dsn)('Workshop release lifecycle (PostgreSQL)', () => {
       await new AddMiniAppPlayDaily1764600000000().up(runner);
       await new AddOrbitMemberTestAccountFlag1765300000000().up(runner);
       await new AddMiniAppWorkshopVisibility1766200000000().up(runner);
+      const requestedVisibilityMigration = new AddMiniAppVersionRequestedVisibility1766300000000();
+      await requestedVisibilityMigration.up(runner);
+      await requestedVisibilityMigration.up(runner);
     } finally {
       await runner.release();
     }
@@ -187,6 +191,13 @@ describe.skipIf(!dsn)('Workshop release lifecycle (PostgreSQL)', () => {
       });
     expect(await db.getRepository(MiniAppEntity).findOneByOrFail({ id: legacyAppId }))
       .toMatchObject({ visibility: 'public', publishMode: 'review' });
+    expect(await db.query(
+      `SELECT is_nullable, data_type FROM information_schema.columns
+       WHERE table_schema = $1 AND table_name = 'mini_app_versions' AND column_name = 'requested_visibility'`,
+      [schema],
+    )).toEqual([{ is_nullable: 'YES', data_type: 'text' }]);
+    expect(await db.getRepository(MiniAppVersionEntity).findOneByOrFail({ id: legacyVersionId }))
+      .toMatchObject({ requestedVisibility: null });
   });
 
   it('待审通知只发给本组织活跃的正式审核人，多角色不重复发，测试投稿不通知', async () => {

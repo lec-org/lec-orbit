@@ -233,6 +233,8 @@ export interface MiniAppUserPref {
   sidepanelWidth?: number;
   pinned?: boolean;
   grantedScopes?: MiniAppPermissionScope[];
+  /** 省略或 true 表示启用；仅显式 false 表示用户已停用该扩展。 */
+  enabled?: boolean;
   lastOpenedAt?: number;
 }
 

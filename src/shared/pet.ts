@@ -171,6 +171,6 @@ export interface PetFeedResponseDTO extends Omit<PetProfileResponseDTO, 'foods'>
 }
 
 /** Plain data travels across Electron IPC without losing the submission outcome. */
-export type OfficialPetFeedResult =
+export type PetFeedResult =
   | { status: 'ok'; receipt: PetFeedResponseDTO }
   | { status: 'notSubmitted' | 'cancelled' | 'insufficientBalance' | 'priceChanged' | 'rejected' | 'unknown' };

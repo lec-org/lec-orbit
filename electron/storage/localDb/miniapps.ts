@@ -5,13 +5,9 @@ import path from 'node:path';
 import type { DocRecentItem, WeeklyDraftRecord } from '../../../src/shared/ipc';
 import { getOrbitEndpoints } from '../../../src/shared/env';
 import { recentDocPages } from '../../doc/docRoute';
-import {
-  OrbitAppManifestSchema,
-  type InstalledMiniAppRecord,
-  type MiniAppDisplayMode,
-  type MiniAppPermissionScope,
-  type MiniAppUserPref,
-} from '../../../src/shared/miniapp';
+import { z } from 'zod';
+import { OrbitAppManifestSchema, MiniAppDisplayModeSchema, MiniAppPermissionScopeSchema, type InstalledMiniAppRecord, type MiniAppPermissionScope, type MiniAppUserPref } from '../../../src/shared/miniapp';
+import type { ExtensionGrantState } from '../../../src/shared/extension';
 import {
   COURSE_COLOR_PALETTE,
   DEFAULT_TIMETABLE_ID,
@@ -54,6 +50,59 @@ import type { ParsedCalendarEntry } from '../../../src/shared/icsParser';
 import type { CapsuleArtifactRecord, CapsuleChannelState, CapsulePersistencePort, CapsuleScope } from '../../capsules/capsuleTypes';
 
 import type { LocalDbHost } from './types';
+
+const StoredGrantedScopesSchema = z.union([
+  MiniAppPermissionScopeSchema.array(),
+  z.object({
+    version: z.number().int().optional(),
+    grantedScopes: MiniAppPermissionScopeSchema.array(),
+    enabled: z.boolean().optional(),
+  }),
+]);
+
+function parseStoredScopes(rawJson: string): {
+  grantedScopes: MiniAppPermissionScope[];
+  enabled?: boolean;
+} {
+  try {
+    const raw: unknown = JSON.parse(rawJson || '[]');
+    const parsed = StoredGrantedScopesSchema.safeParse(raw);
+    if (!parsed.success) return { grantedScopes: [] };
+    if (Array.isArray(parsed.data)) return { grantedScopes: parsed.data };
+    return {
+      grantedScopes: parsed.data.grantedScopes,
+      enabled: parsed.data.enabled,
+    };
+  } catch {
+    return { grantedScopes: [] };
+  }
+}
+
+function serializeStoredScopes(pref: MiniAppUserPref): string {
+  if (pref.enabled === false) {
+    return JSON.stringify({
+      version: 2,
+      grantedScopes: pref.grantedScopes ?? [],
+      enabled: false,
+    });
+  }
+  return JSON.stringify(pref.grantedScopes ?? []);
+}
+
+function mapAppPrefRow(row: Record<string, unknown>): MiniAppUserPref {
+  const stored = parseStoredScopes(String(row.granted_scopes_json || '[]'));
+  const parsedMode = MiniAppDisplayModeSchema.safeParse(row.preferred_mode);
+  const pref: MiniAppUserPref = {
+    appId: String(row.app_id),
+    preferredMode: parsedMode.success ? parsedMode.data : undefined,
+    sidepanelWidth: row.sidepanel_width != null ? Number(row.sidepanel_width) : undefined,
+    pinned: Boolean(row.pinned),
+    grantedScopes: stored.grantedScopes,
+    lastOpenedAt: Number(row.last_opened_at || 0),
+  };
+  if (stored.enabled === false) pref.enabled = false;
+  return pref;
+}
 
 export const miniAppsRepo = {
   listInstalledApps(this: LocalDbHost): InstalledMiniAppRecord[] {
@@ -183,23 +232,7 @@ export const miniAppsRepo = {
       )
       .get(scope, appId);
     if (!row) return { appId };
-    let grantedScopes: MiniAppPermissionScope[] = [];
-    try {
-      const raw = JSON.parse(String(row.granted_scopes_json || '[]')) as unknown;
-      if (Array.isArray(raw)) {
-        grantedScopes = raw.filter((s): s is MiniAppPermissionScope => typeof s === 'string');
-      }
-    } catch {
-      grantedScopes = [];
-    }
-    return {
-      appId: String(row.app_id),
-      preferredMode: row.preferred_mode ? (String(row.preferred_mode) as MiniAppDisplayMode) : undefined,
-      sidepanelWidth: row.sidepanel_width != null ? Number(row.sidepanel_width) : undefined,
-      pinned: Boolean(row.pinned),
-      grantedScopes,
-      lastOpenedAt: Number(row.last_opened_at || 0),
-    };
+    return mapAppPrefRow(row);
   },
 
   listAppPrefs(this: LocalDbHost, scope: string): MiniAppUserPref[] {
@@ -214,25 +247,7 @@ export const miniAppsRepo = {
          FROM mini_app_prefs WHERE scope = ? ORDER BY last_opened_at DESC`,
       )
       .all(scope);
-    return rows.map((row) => {
-      let grantedScopes: MiniAppPermissionScope[] = [];
-      try {
-        const raw = JSON.parse(String(row.granted_scopes_json || '[]')) as unknown;
-        if (Array.isArray(raw)) {
-          grantedScopes = raw.filter((s): s is MiniAppPermissionScope => typeof s === 'string');
-        }
-      } catch {
-        grantedScopes = [];
-      }
-      return {
-        appId: String(row.app_id),
-        preferredMode: row.preferred_mode ? (String(row.preferred_mode) as MiniAppDisplayMode) : undefined,
-        sidepanelWidth: row.sidepanel_width != null ? Number(row.sidepanel_width) : undefined,
-        pinned: Boolean(row.pinned),
-        grantedScopes,
-        lastOpenedAt: Number(row.last_opened_at || 0),
-      };
-    });
+    return rows.map(mapAppPrefRow);
   },
 
   setAppPref(
@@ -242,6 +257,7 @@ export const miniAppsRepo = {
     patch: Partial<Omit<MiniAppUserPref, 'appId'>>,
   ): MiniAppUserPref {
     const current = this.getAppPref(scope, appId);
+    const nextEnabled = patch.enabled !== undefined ? patch.enabled : current.enabled;
     const next: MiniAppUserPref = {
       appId,
       preferredMode: patch.preferredMode !== undefined ? patch.preferredMode : current.preferredMode,
@@ -250,6 +266,7 @@ export const miniAppsRepo = {
       grantedScopes: patch.grantedScopes !== undefined ? patch.grantedScopes : current.grantedScopes ?? [],
       lastOpenedAt: patch.lastOpenedAt !== undefined ? patch.lastOpenedAt : current.lastOpenedAt ?? 0,
     };
+    if (nextEnabled === false) next.enabled = false;
     if (!this.db) {
       this.memoryAppPrefs.set(`${scope}::${appId}`, next);
       return next;
@@ -273,11 +290,79 @@ export const miniAppsRepo = {
           next.preferredMode ?? null,
           next.sidepanelWidth ?? null,
           next.pinned ? 1 : 0,
-          JSON.stringify(next.grantedScopes ?? []),
+          serializeStoredScopes(next),
           next.lastOpenedAt ?? 0,
         );
     });
     return next;
+  },
+
+  grantAppScopes(
+    this: LocalDbHost,
+    scope: string,
+    appId: string,
+    scopes: MiniAppPermissionScope[],
+  ): MiniAppUserPref {
+    const validated = MiniAppPermissionScopeSchema.array().parse(scopes);
+    const current = this.getAppPref(scope, appId);
+    const merged = new Set<MiniAppPermissionScope>(current.grantedScopes ?? []);
+    for (const item of validated) merged.add(item);
+    return this.setAppPref(scope, appId, { grantedScopes: [...merged] });
+  },
+
+  revokeAppScopes(
+    this: LocalDbHost,
+    scope: string,
+    appId: string,
+    scopes: MiniAppPermissionScope[],
+  ): MiniAppUserPref {
+    const validated = MiniAppPermissionScopeSchema.array().parse(scopes);
+    const removed = new Set<MiniAppPermissionScope>(validated);
+    const current = this.getAppPref(scope, appId);
+    return this.setAppPref(scope, appId, {
+      grantedScopes: (current.grantedScopes ?? []).filter((item) => !removed.has(item)),
+    });
+  },
+
+  setAppEnabled(this: LocalDbHost, scope: string, appId: string, enabled: boolean): MiniAppUserPref {
+    return this.setAppPref(scope, appId, { enabled });
+  },
+
+  getExtensionState(this: LocalDbHost, scope: string, appId: string): ExtensionGrantState {
+    const pref = this.getAppPref(scope, appId);
+    return {
+      appId,
+      enabled: pref.enabled !== false,
+      grantedScopes: pref.grantedScopes ?? [],
+    };
+  },
+
+  deleteAppPref(this: LocalDbHost, scope: string, appId: string): void {
+    if (!this.db) {
+      this.memoryAppPrefs.delete(`${scope}::${appId}`);
+      return;
+    }
+    this.withWriteTx(() => {
+      this.db!.prepare('DELETE FROM mini_app_prefs WHERE scope = ? AND app_id = ?').run(scope, appId);
+    });
+  },
+
+  deleteAppDataForApp(this: LocalDbHost, appId: string): void {
+    if (!this.db) {
+      for (const key of [...this.memoryAppPrefs.keys()]) {
+        const parts = key.split('::');
+        if (parts.length >= 2 && parts[parts.length - 1] === appId) this.memoryAppPrefs.delete(key);
+      }
+      for (const key of [...this.memoryAppKv.keys()]) {
+        const parts = key.split('::');
+        if (parts.length >= 3 && parts[parts.length - 2] === appId) this.memoryAppKv.delete(key);
+      }
+      return;
+    }
+    this.withWriteTx(() => {
+      this.db!.prepare('DELETE FROM mini_app_prefs WHERE app_id = ?').run(appId);
+      this.db!.prepare('DELETE FROM mini_app_kv_cache WHERE app_id = ?').run(appId);
+    });
   },
 
   getMiniAppKv(this: LocalDbHost, scope: string, appId: string, key: string): string | null {

@@ -15,8 +15,8 @@ test('older hosts keep manual docking and compact mode without hiding the handle
     env: { getTheme: async () => 'auto', onThemeChange: () => () => {} },
   } });
   localStorage.setItem('dock.autoHide', 'true');
-  const { compact } = await import('../official-apps/overlay.js');
-  const { installDock } = await import('../official-apps/floating-ball/dock.js');
+  const { compact } = await import('../example-extensions/overlay.js');
+  const { installDock } = await import('../example-extensions/floating-ball/dock.js');
   compact(document.querySelector('#elapsed'));
   installDock();
   const checkbox = document.querySelector<HTMLInputElement>('.dock-options input')!;

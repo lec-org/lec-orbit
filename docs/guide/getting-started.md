@@ -163,7 +163,7 @@ hello-orbit/
 
 ::: tip 接下来看什么？
 - 查阅完整的 [`orbit.manifest.json` 规范](/guide/manifest)
-- 了解扩展分类、敏感能力、`unlisted` 团队直发与 Capsule 本地优先： [扩展模型与工具发布](/guide/extensions)
+- 了解扩展分类、敏感能力、发布审核矩阵、按账号授权与 Capsule 本地优先： [扩展模型与工具发布](/guide/extensions)
 - 想做实时多人联机小游戏（免自建后端）：查看 [多人联机指南（Nakama BaaS）](/guide/multiplayer)
 - 根据你使用的技术栈直接跳转：
   - [小程序（Web / React / Liquid Glass）](/engines/miniapp-web)

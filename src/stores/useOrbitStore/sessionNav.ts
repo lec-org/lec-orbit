@@ -7,7 +7,7 @@ export type CaptainAdminSection = `${CaptainPanelKey}`;
 
 export type GrowthSegment = `${GrowthPanelKey}`;
 
-export type SettingsCategory = 'account' | 'appearance' | 'reminders' | 'pet' | 'storage';
+export type SettingsCategory = 'account' | 'appearance' | 'reminders' | 'extensions' | 'pet' | 'storage';
 
 const NAV_SESSION_KEY = 'orbit:session-nav:v1';
 
