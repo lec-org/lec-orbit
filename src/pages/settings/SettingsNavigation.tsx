@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Bell, Bot, Keyboard, Palette, ShieldCheck } from 'lucide-react';
+import { Bell, Bot, Keyboard, Layers, Palette, ShieldCheck } from 'lucide-react';
 import { activateSwitchOnEnter } from '@/components/ui/switchKeyboard';
 import type { SettingsCategory } from '@/stores/useOrbitStore';
 import styles from './Settings.module.css';
@@ -8,6 +8,7 @@ const categories = [
   { value: 'account', label: '账号与安全', detail: '头像、密码与绑定', icon: ShieldCheck },
   { value: 'appearance', label: '外观与桌面', detail: '主题、程序坞与启动', icon: Palette },
   { value: 'reminders', label: '悬浮球与提醒', detail: '样式、久坐与饮水', icon: Bell },
+  { value: 'extensions', label: '扩展管理', detail: '已安装扩展的启停、权限与卸载', icon: Layers },
   { value: 'pet', label: '桌宠与推送 Bot', detail: '形象包、投喂与令牌', icon: Bot },
   { value: 'storage', label: '快捷键与存储', detail: '快捷键、缓存与更新', icon: Keyboard },
 ] as const;

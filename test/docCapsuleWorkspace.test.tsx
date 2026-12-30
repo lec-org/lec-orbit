@@ -5,7 +5,7 @@ import { orbitServerApi } from '../src/services/orbitServerApi';
 import { mount, setupDom } from './helpers/queryDom';
 import { flush, member, setupOrbit, state } from './helpers/orbitQueries';
 
-test('提示条独占一行，视口缩小后同步原生坐标，编辑否决时保留页面并允许重试', async () => {
+test('正常打开与后台更新不显示准备或刷新提示，视口缩小后同步原生坐标，覆盖层仍可用', async () => {
   setupDom();
   const { bridge } = setupOrbit();
   const doc = bridge.doc;
@@ -19,31 +19,27 @@ test('提示条独占一行，视口缩小后同步原生坐标，编辑否决�
   Object.assign(globalThis, { ResizeObserver: Observer });
   const activate = spyOn(doc, 'activate').mockResolvedValue({ ...state().docState, active: true, mounted: true });
   const bounds = spyOn(doc, 'setBounds').mockResolvedValue(undefined);
-  const reload = spyOn(doc, 'reload').mockImplementation(async () => {
-    state().setDocState({ ...state().docState, capsuleUpdatingMessage: '正在同步编辑内容，稍后刷新' });
-  });
+  const reload = spyOn(doc, 'reload').mockResolvedValue(undefined);
   const page = await mount(<DocWorkspacePage />);
   try {
     expect(page.el.textContent).not.toContain('立即刷新');
-    await act(async () => state().setDocState({ ...state().docState, capsuleUpdateReady: true }));
-    const bar = page.el.querySelector('[role="status"]')!;
-    expect(bar.textContent).toContain('云文档已更新，刷新后生效');
-    expect(bar.nextElementSibling).toBe(viewport);
-    expect(viewport.contains(bar)).toBe(false);
+    // 兼容旧诊断字段：正常打开即使携带准备/暂存信息也不展示任何等待或更新提示。
+    await act(async () => state().setDocState({
+      ...state().docState,
+      capsulePreparing: true,
+      capsuleUpdateReady: true,
+      capsuleUpdatingMessage: '云文档已更新，刷新后生效',
+    }));
+    expect(page.el.textContent).not.toContain('正在准备云文档');
+    expect(page.el.textContent).not.toContain('云文档已更新');
+    expect(page.el.textContent).not.toContain('立即刷新');
+    expect(page.el.querySelector('[role="status"]')).toBeNull();
     viewport.getBoundingClientRect = () => new DOMRect(12, 96, 800, 504);
     measure();
     expect(bounds).toHaveBeenCalledWith({ x: 12, y: 96, width: 800, height: 504 });
-    const button = bar.querySelector('button')!;
-    expect(button.textContent).toBe('立即刷新');
-    await act(async () => button.click());
-    expect(reload).toHaveBeenCalledTimes(1);
-    expect(bar.textContent).toContain('正在同步编辑内容，稍后刷新');
-    expect(button.disabled).toBe(false);
+    expect(reload).not.toHaveBeenCalled();
     expect(activate).toHaveBeenCalledTimes(1);
-    await act(async () => state().setDocState({ ...state().docState, capsulePreparing: true }));
-    expect(page.el.textContent).toContain('正在准备云文档');
-    expect(page.el.textContent).not.toContain('立即刷新');
-    await act(async () => state().setDocState({ ...state().docState, overlayHidden: true }));
+    await act(async () => state().setDocState({ ...state().docState, capsulePreparing: false, overlayHidden: true }));
     expect(page.el.textContent).toContain('文档已暂时隐藏');
     expect(page.el.textContent).not.toContain('正在准备云文档');
   } finally {

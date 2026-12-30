@@ -6,6 +6,7 @@ import path from 'node:path';
 import { sha256Hex } from '../../electron/archive/secureZipExtractor';
 import { lecDocChannelConfig } from '../../electron/capsules/capsuleSeed';
 import { CapsuleManager, type CapsuleClock } from '../../electron/capsules/capsuleManager';
+import type { verifyInstalled } from '../../electron/capsules/capsuleInstaller';
 import { CapsuleStore } from '../../electron/capsules/capsuleStore';
 import type { CapsuleSource } from '../../electron/capsules/sources/orbitCapsuleSource';
 import { LocalDB } from '../../electron/storage/localDb';
@@ -57,12 +58,13 @@ afterEach(async () => {
 
 export const trust = { keys, scope, config: lecDocChannelConfig };
 
-export async function setup(source = fakeSource(), clock?: CapsuleClock, version = host.orbitVersion) {
+export async function setup(source = fakeSource(), clock?: CapsuleClock, version = host.orbitVersion,
+  extra: { verifyInstalled?: typeof verifyInstalled } = {}) {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'orbit-manager-'));
   const db = new LocalDB(dir);
   const resources = path.join(dir, 'resources');
   const store = new CapsuleStore(db, dir, scope);
-  const options = { signedSeed: resources, source, store, keys, host: { ...host, orbitVersion: version }, clock };
+  const options = { signedSeed: resources, source, store, keys, host: { ...host, orbitVersion: version }, clock, ...extra };
   const managers: CapsuleManager[] = [];
   const restart = (crashed = false) => {
     if (!crashed) managers.at(-1)?.dispose();

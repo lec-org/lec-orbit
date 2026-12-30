@@ -1,5 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { CapsuleInstaller, verifyInstalled } from './capsuleInstaller';
+import {
+  fingerprintTree, sameSignedPolicy,
+  type CachedInstalledArtifact, type CachedSeedArtifact, type LocalArtifactReader,
+} from './capsuleLocalCache';
 import { isIntegrityFailure, loadCapsuleSeed, seedPolicy } from './capsuleSeed';
 import { checkCompatibility, evaluateIncomingPolicy, selectBootCandidate, trustedFloor } from './capsulePolicy';
 import type { CapsuleStore } from './capsuleStore';
@@ -34,6 +38,8 @@ interface ManagerOptions {
   clock?: CapsuleClock;
   /** 打包态传入只读资源根，策略与内容分开验证。 */
   signedSeed?: string;
+  /** 测试可注入校验实现以统计本地复核调用次数。 */
+  verifyInstalled?: typeof verifyInstalled;
 }
 
 export interface CapsuleProgress {
@@ -76,6 +82,10 @@ export class CapsuleManager {
   private readonly clock: CapsuleClock;
   private readonly store: CapsuleStore;
   private readonly installer: CapsuleInstaller;
+  private readonly verifier: typeof verifyInstalled;
+  private readonly localInstalled = new Map<string, CachedInstalledArtifact>();
+  private localSeed?: CachedSeedArtifact;
+  private warmupTask?: Promise<void>;
   private readonly timers = new Map<string, () => void>();
   private readonly listeners = new Set<(event: CapsuleProgress) => void>();
   private progress: CapsuleProgress = { phase: 'Idle' };
@@ -95,6 +105,7 @@ export class CapsuleManager {
   constructor(private readonly options: ManagerOptions) {
     this.store = options.store;
     this.clock = options.clock ?? systemClock;
+    this.verifier = options.verifyInstalled ?? verifyInstalled;
     this.installer = new CapsuleInstaller(this.store.paths, options.source, options.host);
   }
 
@@ -133,6 +144,8 @@ export class CapsuleManager {
   }
 
   private async restore() {
+    this.localInstalled.clear();
+    this.localSeed = undefined;
     const { keys, signedSeed } = this.options;
     const stored = this.store.trustedState(keys);
     if (signedSeed) {
@@ -150,10 +163,19 @@ export class CapsuleManager {
     }
     await this.store.recover(async (record) => {
       const artifact = this.historical(record);
+      const dir = this.store.paths.artifact(record.artifactId);
+      const fingerprint = await fingerprintTree(dir).catch(() => '');
       try {
-        await verifyInstalled(this.store.paths.artifact(record.artifactId), artifact, this.options.host);
+        const entry = await this.verifier(dir, artifact, this.options.host);
+        const cached: CachedInstalledArtifact = {
+          artifact, rootDir: entry.rootDir, reader: entry.reader,
+          signedPolicy: record.signedPolicy,
+          fingerprint: fingerprint || await fingerprintTree(dir).catch(() => ''),
+        };
+        if (cached.fingerprint) this.localInstalled.set(record.artifactId, cached);
       } catch (error) {
         // recover 在同一事务内移除损坏指针并保留故障记录。
+        this.localInstalled.delete(record.artifactId);
         if (isIntegrityFailure(error)) this.addFailure(record, artifact, 'integrity');
         throw error;
       }
@@ -165,10 +187,16 @@ export class CapsuleManager {
     if (!this.seed || !signedSeed) return;
     const target = this.seed.policy.target;
     this.seedValid = false;
+    this.localSeed = undefined;
     try {
       const seed = await loadCapsuleSeed(signedSeed, true, this.seedTrust);
       if (seed.kind !== 'signed' || seed.verified.payloadSha256 !== this.seed.payloadSha256) return;
       this.seedValid = true;
+      this.localSeed = {
+        payloadSha256: this.seed.payloadSha256, artifact: seed.verified.policy.target,
+        rootDir: seed.rootDir, reader: seed.reader,
+        fingerprint: await fingerprintTree(seed.rootDir).catch(() => ''),
+      };
       return seed;
     } catch (error) {
       // 信封被替换时拒绝该来源，但不能将签名拒绝算到原制品名下。
@@ -177,6 +205,18 @@ export class CapsuleManager {
         this.saveFailure(target, 'integrity');
       }
     }
+  }
+
+  private async seedCandidate() {
+    if (!this.seedRegistered || !this.seed) return undefined;
+    const cached = this.localSeed;
+    if (cached && this.seedValid && cached.payloadSha256 === this.seed.payloadSha256) {
+      const fingerprint = await fingerprintTree(cached.rootDir).catch(() => '');
+      if (fingerprint && fingerprint === cached.fingerprint) return cached;
+    }
+    await this.readSeed();
+    const next = this.localSeed;
+    return next && this.seedValid && next.payloadSha256 === this.seed.payloadSha256 ? next : undefined;
   }
 
   /** 恢复按钮点击时也要复查最新策略，不能复用渲染进程中旧的授权。 */
@@ -227,9 +267,42 @@ export class CapsuleManager {
     void this.checkForUpdate().catch(() => { /* 错误已通过状态上报。 */ });
   };
 
+  /** 启动预热：恢复持久化状态、种子与本地候选缓存，不访问网络且不阻塞启动。 */
+  warmUp(): Promise<void> {
+    if (this.stopped || !this.store.isPersistent()) return Promise.resolve();
+    if (!this.warmupTask) {
+      this.warmupTask = this.runWarmUp().catch(() => { /* 预热失败由打开路径按需校验与安全回退接管。 */ });
+    }
+    return this.warmupTask;
+  }
+
+  private async runWarmUp() {
+    try {
+      await this.initialize();
+    } catch {
+      return;
+    }
+    if (!this.stopped) await this.primeLocalCache();
+  }
+
+  private async primeLocalCache() {
+    if (this.stopped) return;
+    await this.store.serial(async () => {
+      if (this.stopped) return;
+      const records = this.store.records();
+      this.pruneLocalCache(records);
+      if (this.seedRegistered) await this.seedCandidate();
+      for (const record of records) {
+        if (record.gcPending || record.artifactId === this.seed?.policy.target.artifactId) continue;
+        await this.resolveInstalled(record);
+      }
+    });
+  }
+
   start() {
     if (this.started || this.stopped || !this.store.isPersistent()) return;
     this.started = true;
+    void this.warmUp();
     this.schedule('startup', 3000 + this.clock.random() * 2000, this.background);
     const periodic = () => this.schedule('periodic', 1_800_000 * (0.8 + this.clock.random() * 0.4), () => {
       this.background();
@@ -262,6 +335,8 @@ export class CapsuleManager {
       releaseInstalled?.();
       this.store.endMount(mount.artifactId);
     }
+    this.localInstalled.clear();
+    this.localSeed = undefined;
   }
 
   private idleGc() {
@@ -463,26 +538,28 @@ export class CapsuleManager {
       let stored: PersistedCapsuleTrust | undefined;
       try { stored = this.store.trustedState(this.options.keys); } catch { return untrusted; }
       if (!stored || this.stopped) return untrusted;
-      const seed = this.seedRegistered ? await this.readSeed() : undefined;
+      const seed = this.seedRegistered ? await this.seedCandidate() : undefined;
       const records = this.store.records();
+      this.pruneLocalCache(records);
+      const state = this.store.state();
+      const needed = new Set<string>([stored.persisted.policy.target.artifactId]);
+      if (state.lastKnownGoodId) needed.add(state.lastKnownGoodId);
+      if (state.previousGoodId) needed.add(state.previousGoodId);
+      if (state.pendingBoot?.artifactId) needed.add(state.pendingBoot.artifactId);
       const candidates: CapsuleCandidate[] = [];
-      const readers = new Map<string, Awaited<ReturnType<typeof verifyInstalled>>>();
+      const readers = new Map<string, LocalArtifactReader>();
       if (seed) {
-        const artifact = seed.verified.policy.target;
+        const artifact = seed.artifact;
         candidates.push({ ...this.store.scope, source: 'seed', artifact, integrityVerified: true });
         readers.set(artifact.artifactId, seed);
       }
       for (const record of records) {
         if (record.gcPending || record.artifactId === this.seed?.policy.target.artifactId) continue;
-        let artifact: CapsuleArtifact;
-        try { artifact = this.historical(record); } catch { continue; }
-        try {
-          const entry = await verifyInstalled(this.store.paths.artifact(record.artifactId), artifact, this.options.host);
-          readers.set(record.artifactId, entry);
-          candidates.push({ ...this.store.scope, source: 'installed', artifact, integrityVerified: true });
-        } catch (error) {
-          if (isIntegrityFailure(error)) this.saveFailure(artifact, 'integrity');
-        }
+        if (!needed.has(record.artifactId)) continue;
+        const entry = await this.resolveInstalled(record);
+        if (!entry) continue;
+        readers.set(record.artifactId, entry);
+        candidates.push({ ...this.store.scope, source: 'installed', artifact: entry.artifact, integrityVerified: true });
       }
       const result = this.selection(stored.persisted, this.store.records(), candidates, failedAttempts, stored.rollbackProof);
       if (result.kind === 'recovery') return result;
@@ -534,10 +611,53 @@ export class CapsuleManager {
   }
 
   private saveFailure(artifact: CapsuleArtifact, reason: CapsuleFailureRecord['reason']) {
+    if (reason === 'integrity') {
+      this.localInstalled.delete(artifact.artifactId);
+      if (this.localSeed?.artifact.artifactId === artifact.artifactId) this.localSeed = undefined;
+    }
     const record = this.store.records().find((item) => item.artifactId === artifact.artifactId);
     if (!record) throw new Error('未找到故障制品');
     this.addFailure(record, artifact, reason);
     this.store.setFailures(artifact.artifactId, record.failedVersions);
+  }
+
+  private pruneLocalCache(records: CapsuleArtifactRecord[]) {
+    const present = new Set(records.filter((item) => !item.gcPending).map((item) => item.artifactId));
+    for (const id of this.localInstalled.keys()) {
+      if (!present.has(id)) this.localInstalled.delete(id);
+    }
+  }
+
+  /** 复用元数据未变化的预热读取器；目录变化时仅对当前候选重新执行本地校验。 */
+  private async resolveInstalled(record: CapsuleArtifactRecord): Promise<CachedInstalledArtifact | undefined> {
+    const id = record.artifactId;
+    const dir = this.store.paths.artifact(id);
+    const cached = this.localInstalled.get(id);
+    const policyMatches = !!cached && sameSignedPolicy(cached.signedPolicy, record.signedPolicy);
+    if (cached && policyMatches) {
+      const fingerprint = await fingerprintTree(dir).catch(() => '');
+      if (fingerprint && fingerprint === cached.fingerprint) return cached;
+    }
+    this.localInstalled.delete(id);
+    let artifact: CapsuleArtifact;
+    if (cached && policyMatches) artifact = cached.artifact;
+    else {
+      try { artifact = this.historical(record); } catch { return undefined; }
+    }
+    const fingerprint = await fingerprintTree(dir).catch(() => '');
+    try {
+      const entry = await this.verifier(dir, artifact, this.options.host);
+      const next: CachedInstalledArtifact = {
+        artifact, rootDir: entry.rootDir, reader: entry.reader,
+        signedPolicy: record.signedPolicy,
+        fingerprint: fingerprint || await fingerprintTree(dir).catch(() => ''),
+      };
+      if (next.fingerprint) this.localInstalled.set(id, next);
+      return next;
+    } catch (error) {
+      if (isIntegrityFailure(error)) this.saveFailure(artifact, 'integrity');
+      return undefined;
+    }
   }
 
   recordFailure(boot: CapsulePendingBoot, reason: CapsuleFailureRecord['reason']) {

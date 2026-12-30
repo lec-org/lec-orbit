@@ -202,14 +202,6 @@ export function DocWorkspacePage(): JSX.Element {
         <div className={styles.updateBar} role="status">当前处于离线状态，文档同步和协作可能暂时不可用</div>
       )}
       {/* 提示条独占一行，原生视图只使用下方剩余空间的实测坐标。 */}
-      {!docState.capsulePreparing && !docState.capsuleRecovery && (docState.capsuleUpdateReady || docState.capsuleUpdatingMessage) && (
-        <div className={styles.updateBar} role="status">
-          <span>{docState.capsuleUpdatingMessage || '云文档已更新，刷新后生效'}</span>
-          <Button variant="secondary" size="sm" type="button" disabled={refreshing} onClick={refreshDoc}>
-            立即刷新
-          </Button>
-        </div>
-      )}
       <div ref={hostRef} className={styles.viewport}>
         {docState.capsuleRecovery && !docState.overlayHidden && (
           <div className={styles.placeholder} role="status">
@@ -236,11 +228,6 @@ export function DocWorkspacePage(): JSX.Element {
                 }}>在浏览器中打开</Button>
               )}
             </div>
-          </div>
-        )}
-        {docState.capsulePreparing && !docState.overlayHidden && (
-          <div className={styles.placeholder} role="status">
-            <p className={styles.placeholderTitle}>正在准备云文档…</p>
           </div>
         )}
         {(!isDesktopRuntime() || docState.overlayHidden) && (

@@ -56,7 +56,7 @@ function setup() {
   return { manager, click, subscribe };
 }
 
-for (const [label, section] of [['管理官方桌宠…', 'pet'], ['管理官方悬浮球…', 'reminders']]) {
+for (const [label, section] of [['管理桌宠扩展…', 'pet'], ['管理悬浮球扩展…', 'reminders']]) {
   test(`${label} 主窗关闭后首次点击等订阅，只投递一次`, () => {
     const { manager, click, subscribe } = setup();
     const received: string[] = [];
@@ -78,17 +78,17 @@ for (const [label, section] of [['管理官方桌宠…', 'pet'], ['管理官方
 test('冷启动只保留最后一次选择，重载等待重新订阅，关闭丢弃待处理导航', () => {
   const { manager, click, subscribe } = setup();
   const received: string[] = [];
-  click('管理官方桌宠…');
-  click('管理官方悬浮球…');
+  click('管理桌宠扩展…');
+  click('管理悬浮球扩展…');
   const off = subscribe(received);
   const win = manager.getMainWindow()!;
   win.webContents.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false });
-  click('管理官方桌宠…');
+  click('管理桌宠扩展…');
   expect(received).toEqual(['reminders']);
   off();
   subscribe(received)();
   expect(received).toEqual(['reminders', 'pet']);
-  click('管理官方悬浮球…');
+  click('管理悬浮球扩展…');
   win.emit('closed');
   manager.createMainWindow();
   expect(manager.acceptsMainFrame({ sender: win.webContents, senderFrame: win.webContents.mainFrame } as Electron.IpcMainEvent)).toBe(false);

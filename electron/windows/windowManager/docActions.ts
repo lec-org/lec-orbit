@@ -140,6 +140,7 @@ export const docActionsRepo = {
     this.docReady = false;
     this.docRecovery = false;
     this.waitingForCapsule = false;
+    this.docOpening = false;
     this.docPreparing = false;
     this.docMessage = undefined;
     this.docEditorBusy = false;
@@ -194,6 +195,7 @@ export const docActionsRepo = {
     this.cancelDocReload();
     if (!this.docView) {
       ++this.docEpoch;
+      this.docOpening = false;
       this.docPreparing = false;
     }
     this.attachAndSyncDocBounds();

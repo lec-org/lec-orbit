@@ -1,5 +1,5 @@
 import { beforeEach, expect, test } from 'bun:test';
-import { PetStagePhysics } from '../official-apps/desktop-pet/animation/petStagePhysics';
+import { PetStagePhysics } from '../example-extensions/desktop-pet/animation/petStagePhysics';
 
 let pet: PetStagePhysics;
 beforeEach(() => {

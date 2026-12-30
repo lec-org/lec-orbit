@@ -253,6 +253,84 @@ test('13 单点登录可见，登录服务无法访问时给出原生重试入�
   health.dispose();
 });
 
+test('本地胶囊无感打开，后台暂存新版本不打断当前视图，关闭重开后自动使用新版本', async () => {
+  const { manager, source, store } = await setup();
+  await manager.checkForUpdate();
+  const time = capsuleClock();
+  const { wm, health } = workspace(manager, time);
+  const initial = wm.activateDoc(bounds);
+  expect(initial).toMatchObject({ capsulePreparing: false, capsuleRecovery: false, mounted: false });
+  await eventually(() => views.length === 1);
+  const view = views[0]!;
+  const boot = store.state().pendingBoot!;
+  expect(boot.artifactId).toBe(first);
+  wm.reportDocBoot(boot.attemptId, true);
+  await eventually(() => view.visible);
+  time.tick(15_000);
+  await store.serial(() => {});
+  expect(store.state().lastKnownGoodId).toBe(first);
+
+  source.policy = b;
+  await manager.checkForUpdate();
+  expect(store.state()).toMatchObject({ activeArtifactId: first, stagedArtifactId: second, lastKnownGoodId: first });
+  expect(views).toHaveLength(1);
+  expect(view.webContents.destroyed).toBe(false);
+  expect(view.visible).toBe(true);
+  expect(view.webContents.reloadId).toBe('');
+  expect(wm.getDocState()).toMatchObject({
+    mounted: true, capsulePreparing: false, capsuleRecovery: false, capsuleUpdateReady: true,
+  });
+  expect(wm.getDocState().capsuleUpdatingMessage).toBeUndefined();
+
+  wm.deactivateDoc();
+  const closing = wm.requestSafeReload('hibernate');
+  wm.confirmDocReload(view.webContents.reloadId, true);
+  expect(await closing).toBe(true);
+  await eventually(() => view.webContents.destroyed);
+  wm.activateDoc(bounds);
+  expect(wm.getDocState()).toMatchObject({ capsulePreparing: false, capsuleRecovery: false });
+  await eventually(() => views.length === 2);
+  expect(store.state().pendingBoot?.artifactId).toBe(second);
+  health.dispose();
+});
+
+test('新版本首次打开失败时静默记录故障并回退 lastKnownGood', async () => {
+  const { manager, source, store } = await setup();
+  await manager.checkForUpdate();
+  const time = capsuleClock();
+  const { wm, health } = workspace(manager, time);
+  wm.activateDoc(bounds);
+  await eventually(() => views.length === 1);
+  wm.reportDocBoot(store.state().pendingBoot!.attemptId, true);
+  time.tick(15_000);
+  await store.serial(() => {});
+  expect(store.state().lastKnownGoodId).toBe(first);
+
+  source.policy = b;
+  await manager.checkForUpdate();
+  wm.deactivateDoc();
+  const wc = views[0]!.webContents;
+  const closing = wm.requestSafeReload('hibernate');
+  wm.confirmDocReload(wc.reloadId, true);
+  expect(await closing).toBe(true);
+  await eventually(() => wc.destroyed);
+  wm.activateDoc(bounds);
+  await eventually(() => views.length === 2);
+  const secondBoot = store.state().pendingBoot!;
+  expect(secondBoot.artifactId).toBe(second);
+
+  wm.reportDocBoot(secondBoot.attemptId, false, '根边界故障');
+  await eventually(() => views.length === 3);
+  expect(store.state().pendingBoot?.artifactId).toBe(first);
+  expect(store.records().find((record) => record.artifactId === second)?.failedVersions.length).toBeGreaterThan(0);
+  expect(wm.getDocState()).toMatchObject({ capsulePreparing: false, capsuleRecovery: false });
+  const fallbackBoot = store.state().pendingBoot!;
+  wm.reportDocBoot(fallbackBoot.attemptId, true);
+  await eventually(() => views[2]!.visible);
+  expect(wm.getDocState().capsuleRecovery).toBe(false);
+  health.dispose();
+});
+
 test('原生恢复页显示下载进度、重试、升级与显式远端入口，撤销授权后移除入口', async () => {
   setupDom();
   const { bridge } = setupOrbit();
@@ -327,5 +405,17 @@ test('加载停止后跳入本地登录，首绘完成 H2，进入工作台连�
   time.tick(20_000);
   expect(wc.destroyed).toBe(false);
   expect(store.records()[0].failedVersions).toEqual([]);
+  health.dispose();
+});
+
+test('云文档挂载异常时进入原生恢复页', async () => {
+  const { manager } = await setup();
+  const { wm, health } = workspace(manager);
+  const prepare = spyOn(manager, 'prepareMount').mockRejectedValueOnce(new Error('挂载异常'));
+  wm.activateDoc(bounds);
+  await eventually(() => wm.getDocState().capsuleRecovery === true);
+  expect(prepare).toHaveBeenCalledTimes(1);
+  expect(wm.getDocState().capsuleUpdatingMessage).toBe('云文档加载失败，请稍后重试');
+  expect(views).toHaveLength(0);
   health.dispose();
 });

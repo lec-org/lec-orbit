@@ -109,6 +109,8 @@ describe('TypeORM 真实实体 Schema 与 SQL 物理列名一致性门禁', () =
     expect(miniAppCols).toBeDefined();
     expect(miniAppCols!.has('play_count')).toBe(true);
     expect(miniAppCols!.has('owner_id')).toBe(true);
+    expect(miniAppCols!.has('visibility')).toBe(true);
+    expect(miniAppCols!.has('publish_mode')).toBe(true);
 
     const reportCols = tableColumns.get('punch_reports');
     expect(reportCols).toBeDefined();

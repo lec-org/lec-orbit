@@ -43,10 +43,10 @@ import { miniAppsService_mirrorGitHubVersion, miniAppsService_list, miniAppsServ
 import type { MiniAppsService } from './miniapps.service.js';
 import { GitHubMirrorPermanentError } from './miniappsShared.js';
 import { REVIEW_CLOSED, GITHUB_MIRROR_KEY_PREFIX, toVersionDTO, isPendingRelease, canViewPrivateApps, versionMetadata, toCatalogDTO } from './miniappsShared.js';
-import type { MiniAppCatalogDTO } from './miniappsShared.js';
-export type { MiniAppVersionDTO, MiniAppCatalogDTO } from './miniappsShared.js';
+import type { MiniAppCatalogDTO, MiniAppVisibility } from './miniappsShared.js';
+export type { MiniAppVersionDTO, MiniAppCatalogDTO, MiniAppVisibility } from './miniappsShared.js';
 
-export async function miniAppsService_uploadBundle(this: MiniAppsService, user: AuthUser, fileBuffer: Buffer, form: { targetAppId?: string; channel?: string; changelog?: string; directPublish?: string }): Promise<MiniAppCatalogDTO> {
+export async function miniAppsService_uploadBundle(this: MiniAppsService, user: AuthUser, fileBuffer: Buffer, form: { targetAppId?: string; channel?: string; changelog?: string; directPublish?: string; visibility?: MiniAppVisibility }): Promise<MiniAppCatalogDTO> {
     if (!this.s3.isConfigured()) {
       throw new ServiceUnavailableException('RustFS 对象存储尚未配置，无法上传构建包');
     }
@@ -63,7 +63,6 @@ export async function miniAppsService_uploadBundle(this: MiniAppsService, user: 
       throw new BadRequestException(err instanceof Error ? err.message : 'ZIP 校验失败');
     }
 
-    this.assertOfficialAppUploader(user, validated.manifest.id);
     if (form.targetAppId !== undefined && typeof form.targetAppId !== 'string') {
       throw new BadRequestException('无效的作品 ID');
     }
@@ -117,6 +116,7 @@ export async function miniAppsService_uploadBundle(this: MiniAppsService, user: 
       channel,
       changelog: (form.changelog ?? '').trim(),
       directPublish,
+      visibility: form.visibility,
       functionBundle: validated.functionBundle,
     });
   }
@@ -149,6 +149,9 @@ export async function miniAppsService_reviewVersion(this: MiniAppsService, revie
       if (decision === 'approve') {
         await this.supersedeEarlierReleases(manager, ver);
         Object.assign(app, versionMetadata(app, ver));
+        if (ver.requestedVisibility === 'public' || ver.requestedVisibility === 'unlisted') {
+          app.visibility = ver.requestedVisibility;
+        }
         app.status = 'published';
         app.activeVersionId = ver.id;
         app.updatedAt = now;

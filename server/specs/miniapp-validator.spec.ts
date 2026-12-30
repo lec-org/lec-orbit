@@ -86,29 +86,32 @@ describe('工坊 Manifest 与 ZIP 构建包安全校验', () => {
   });
 });
 
-it('仅允许官方独占悬浮窗口并保留小尺寸', () => {
+it('独占悬浮窗口保持小尺寸约束，任意 overlay 扩展均可通过形状校验', () => {
   const input = {
-    id: 'orbit-desktop-pet', name: 'Pet', version: '1.0.0',
+    id: 'generic-overlay', name: 'Overlay', version: '1.0.0',
     window: { defaultMode: 'overlay', supportedModes: ['overlay'], width: 128, height: 150,
       sidepanelWidth: 400, resizable: false, allowFullscreen: false },
     permissions: { scopes: ['window.overlay'], networkDomains: [] },
   };
   expect(normalizeAndValidateManifest(input).window.width).toBe(128);
-  expect(() => normalizeAndValidateManifest({ ...input, id: 'other' })).toThrow();
+  expect(normalizeAndValidateManifest({ ...input, id: 'another-overlay' }).id).toBe('another-overlay');
   expect(() => normalizeAndValidateManifest({ ...input, permissions: undefined })).toThrow();
   expect(() => normalizeAndValidateManifest({ ...input, window: { ...input.window, height: 641 } })).toThrow();
 });
 
-it('隔离桌宠和悬浮球的专属权限', () => {
+it('公开 overlay 扩展可声明所需敏感能力，非 overlay 包仍被拒绝', () => {
   const candidate = (id: string, scopes: string[]) => normalizeAndValidateManifest({
     id, name: 'Overlay', version: '1.0.0',
     window: { defaultMode: 'overlay', supportedModes: ['overlay'], width: 296, height: 300,
       sidepanelWidth: 400, resizable: false, allowFullscreen: false },
     permissions: { scopes: ['window.overlay', ...scopes], networkDomains: [] },
   });
-  expect(candidate('orbit-floating-ball', ['attendance.punch', 'reminders.schedule']).window.height).toBe(300);
-  expect(() => candidate('orbit-floating-ball', ['events.bot'])).toThrow();
-  expect(() => candidate('orbit-floating-ball', ['pet.feed'])).toThrow();
-  expect(() => candidate('orbit-desktop-pet', ['attendance.punch'])).toThrow();
-  expect(() => candidate('orbit-desktop-pet', ['reminders.schedule'])).toThrow();
+  expect(candidate('generic-overlay', ['attendance.punch', 'reminders.schedule']).window.height).toBe(300);
+  expect(candidate('generic-overlay', ['events.bot', 'pet.feed']).id).toBe('generic-overlay');
+  expect(() => normalizeAndValidateManifest({
+    id: 'plain-tool', name: 'Tool', version: '1.0.0',
+    window: { defaultMode: 'workspace', supportedModes: ['workspace'], width: 1120, height: 720,
+      sidepanelWidth: 400, resizable: true, allowFullscreen: true },
+    permissions: { scopes: ['user.profile', 'pet.feed'], networkDomains: [] },
+  })).toThrow('无权申请 pet.feed');
 });

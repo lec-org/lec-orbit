@@ -55,6 +55,7 @@ export interface WindowHost
   docQueue: Promise<void>;
   docEpoch: number;
   docReady: boolean;
+  docOpening: boolean;
   docPreparing: boolean;
   docRecovery: boolean;
   waitingForCapsule: boolean;

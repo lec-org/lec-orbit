@@ -10,6 +10,7 @@ import yauzl, { type Entry } from 'yauzl';
 import { detectImageType } from '../announcements/announcements.service.js';
 import type { StoredFunctionFile } from '../functions/entities/functions.entities.js';
 import { scanFunctionSourceSafety } from '../functions/functions-context.util.js';
+import { assertExtensionManifestCapabilities } from './extensionPolicy.js';
 
 export const MINIAPP_MAX_BUNDLE_BYTES = 100 * 1024 * 1024;
 export const MINIAPP_MAX_UNCOMPRESSED_BYTES = 250 * 1024 * 1024;
@@ -183,9 +184,8 @@ export function normalizeAndValidateManifest(raw: Partial<MiniAppManifest>): Min
   const overlay = defaultMode === 'overlay';
   if (overlay || supportedModes.includes('overlay')) {
     if (!overlay || supportedModes.length !== 1 || supportedModes[0] !== 'overlay' ||
-        !['orbit-desktop-pet', 'orbit-floating-ball'].includes(id) ||
         ![rawWin.width, rawWin.height].every(n => typeof n === 'number' && Number.isInteger(n) && n >= 48 && n <= 640)) {
-      throw new Error('仅官方应用可独占悬浮模式，宽高限制为 48–640');
+      throw new Error('悬浮窗须独占窗口模式且宽高在 48–640 之间');
     }
   }
   const width = overlay ? rawWin.width! :
@@ -204,15 +204,19 @@ export function normalizeAndValidateManifest(raw: Partial<MiniAppManifest>): Min
     ? rawPerms.scopes
     : ['user.profile', 'storage.cloud'];
   if (overlay !== scopes.includes('window.overlay')) throw new Error('悬浮模式与 window.overlay 权限必须同时声明');
-  if (scopes.includes('reminders.schedule') && (!overlay || id !== 'orbit-floating-ball')) throw new Error('无权申请 reminders.schedule');
-  if (scopes.includes('events.bot') && (!overlay || id !== 'orbit-desktop-pet')) throw new Error('无权申请 events.bot');
-  if (scopes.includes('pet.feed') && (!overlay || id !== 'orbit-desktop-pet')) throw new Error('无权申请 pet.feed');
-  if (scopes.includes('attendance.punch') && (!overlay || id !== 'orbit-floating-ball')) throw new Error('无权申请 attendance.punch');
   for (const sc of scopes) {
     if (!VALID_SCOPES.has(sc)) {
       throw new Error(`不支持的权限范围：${sc}`);
     }
   }
+  assertExtensionManifestCapabilities({
+    id,
+    version,
+    type,
+    engine,
+    window: { defaultMode, supportedModes },
+    permissions: { scopes },
+  });
   const networkDomains = Array.isArray(rawPerms.networkDomains) ? rawPerms.networkDomains : [];
   if (networkDomains.length > 16) {
     throw new Error('networkDomains 最多声明 16 个域名');

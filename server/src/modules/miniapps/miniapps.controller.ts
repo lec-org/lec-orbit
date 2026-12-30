@@ -57,6 +57,21 @@ const SendInviteSchema = z.object({
 
 const UuidSchema = z.string().uuid('无效的版本 ID');
 
+const VisibilitySchema = z.enum(['public', 'unlisted']);
+
+const OptionalVisibilitySchema = z.preprocess(
+  (value) => (value === '' || value === undefined || value === null ? undefined : value),
+  VisibilitySchema.optional(),
+);
+
+const UploadBundleFormSchema = z.object({
+  targetAppId: z.string().optional(),
+  channel: z.string().optional(),
+  changelog: z.string().optional(),
+  directPublish: z.string().optional(),
+  visibility: OptionalVisibilitySchema,
+});
+
 const ReviewSchema = z.object({
   decision: z.enum(['approve', 'reject']),
   note: z.string().optional(),
@@ -76,6 +91,7 @@ const ImportGitHubSchema = z.object({
   channel: z.string().optional(),
   changelog: z.string().optional(),
   directPublish: z.boolean().optional(),
+  visibility: OptionalVisibilitySchema,
   manifest: z.record(z.string(), z.unknown()),
   functionFiles: z
     .array(
@@ -166,9 +182,17 @@ export class MiniAppsController {
   async overlayRelease(@CurrentUser() user: AuthUser, @Param('id') id: string) {
     const app = await this.service.getDetail(user, id);
     const version = app.activeVersion;
-    if (!['orbit-desktop-pet', 'orbit-floating-ball'].includes(id) ||
-        app.status !== 'published' || version?.status !== 'approved' || version.channel !== 'release' ||
-        (version.manifest as { window?: { defaultMode?: string } }).window?.defaultMode !== 'overlay') {
+    if (
+      app.status !== 'published' ||
+      version?.status !== 'approved' ||
+      version.channel !== 'release'
+    ) {
+      return { sha256: null };
+    }
+    const overlayManifest = z.object({
+      window: z.object({ defaultMode: z.literal('overlay') }),
+    }).safeParse(version.manifest);
+    if (!overlayManifest.success) {
       return { sha256: null };
     }
     return { sha256: version.bundleSha256 };
@@ -243,12 +267,13 @@ export class MiniAppsController {
   uploadBundle(
     @CurrentUser() user: AuthUser,
     @UploadedFile() file: UploadedBinaryFile | undefined,
-    @Body() formBody: { targetAppId?: string; channel?: string; changelog?: string; directPublish?: string },
+    @Body() rawForm: unknown,
   ) {
     if (!file?.buffer) {
       throw new BadRequestException('请上传构建包文件（字段名 file，格式 .zip/.lecapp）');
     }
-    return this.service.uploadBundle(user, file.buffer, formBody ?? {});
+    const form = UploadBundleFormSchema.parse(rawForm ?? {});
+    return this.service.uploadBundle(user, file.buffer, form);
   }
 
   @Post('apps/import-github')

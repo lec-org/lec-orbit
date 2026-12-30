@@ -1,8 +1,5 @@
 import { MiniAppInstallStage, MiniAppKind } from '../../../../src/shared/business-enums';
-import type { OfficialFloating } from '../../../officialFloating';
 import type { TrayPunchSummary, QuickPunchRequest, FloatingPunchResult } from '../../../../src/shared/ipc';
-import type { OfficialPet } from '../../../officialPet';
-import { verifyOfficialOverlay } from '../../../officialOverlay';
 import { MiniAppReminderScheduler } from '../../../reminders/miniAppReminderScheduler';
 import { createOverlay } from '../../overlay';
 import { WorkspaceDisplayMode } from '../../../../src/shared/business-enums';
@@ -70,9 +67,8 @@ import { registerCloudRealtimeSdkIpc } from './cloudRealtime';
 
 export interface SdkShared {
   resolveCaller(senderId: number): RunningMiniAppInstance;
-  officialCaller(
+  authorizedCaller(
     event: Electron.IpcMainInvokeEvent,
-    appId: string,
     scope: import('../../../../src/shared/miniapp').MiniAppPermissionScope,
   ): RunningMiniAppInstance;
 }
@@ -93,15 +89,16 @@ export function registerSdkIpcHandlers(this: ContainerHost): void {
     return inst;
   };
 
-  const officialCaller = (event: Electron.IpcMainInvokeEvent, appId: string, scope: import('../../../../src/shared/miniapp').MiniAppPermissionScope) => {
+  // 通用宿主能力路由：来源实例的身份、承载面与 scope 统一由描述符 + 能力策略裁决。
+  const authorizedCaller = (event: Electron.IpcMainInvokeEvent, scope: import('../../../../src/shared/miniapp').MiniAppPermissionScope) => {
     const inst = resolveCaller(event.sender.id);
-    if (!this.currentUser() || !inst.overlayDispatch || inst.appId !== appId ||
+    if (!this.currentUser() || !inst.overlayDispatch ||
         event.senderFrame !== event.sender.mainFrame || event.sender !== inst.view.webContents ||
-        !inst.manifest.permissions.scopes.includes(scope)) throw new Error('未授权的官方应用调用');
+        !this.hasInstanceCapability(inst, scope)) throw new Error('未授权的扩展调用');
     return inst;
   };
 
-  const shared: SdkShared = { resolveCaller, officialCaller };
+  const shared: SdkShared = { resolveCaller, authorizedCaller };
   registerCoreSdkIpc.call(this, shared);
   registerMultiplayerSdkIpc.call(this, shared);
   registerEconomySdkIpc.call(this, shared);

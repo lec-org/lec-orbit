@@ -7,6 +7,7 @@ import type {
   MiniAppLaunchDevUrlInput,
   MiniAppLaunchInput,
   MiniAppLaunchLocalDirInput,
+  MiniAppPermissionScope,
   MiniAppRuntimeSnapshot,
   MiniAppUserPref,
 } from '../src/shared/miniapp';
@@ -259,6 +260,14 @@ const bridge: OrbitBridge = {
     setAppPref: (appId: string, patch: Partial<Omit<MiniAppUserPref, 'appId'>>) =>
       ipcRenderer.invoke('orbit:hub:setAppPref', { appId, patch }),
     listAppPrefs: () => ipcRenderer.invoke('orbit:hub:listAppPrefs'),
+    getExtensionState: (appId: string) =>
+      ipcRenderer.invoke('orbit:hub:getExtensionState', appId),
+    grantExtensionScopes: (appId: string, scopes: MiniAppPermissionScope[]) =>
+      ipcRenderer.invoke('orbit:hub:grantExtensionScopes', { appId, scopes }),
+    revokeExtensionScopes: (appId: string, scopes: MiniAppPermissionScope[]) =>
+      ipcRenderer.invoke('orbit:hub:revokeExtensionScopes', { appId, scopes }),
+    setExtensionEnabled: (appId: string, enabled: boolean) =>
+      ipcRenderer.invoke('orbit:hub:setExtensionEnabled', { appId, enabled }),
     onRuntimeChanged: (listener) => {
       const wrapped = (_event: Electron.IpcRendererEvent, snapshot: MiniAppRuntimeSnapshot) =>
         listener(snapshot);

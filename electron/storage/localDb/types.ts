@@ -1,6 +1,7 @@
 import type { DocRecentItem, WeeklyDraftRecord } from '../../../src/shared/ipc';
 import type { CapsuleChannelState, CapsuleScope } from '../../capsules/capsuleTypes';
-import type { InstalledMiniAppRecord, MiniAppUserPref } from '../../../src/shared/miniapp';
+import type { InstalledMiniAppRecord, MiniAppPermissionScope, MiniAppUserPref } from '../../../src/shared/miniapp';
+import type { ExtensionGrantState } from '../../../src/shared/extension';
 import type {
   CreateScheduleInput,
   SaveTimetableInput,
@@ -120,4 +121,16 @@ export interface LocalDbHost {
   getScheduleDetail(scope: string, scheduleId?: string): ScheduleDetail | null;
   saveTimetable(scope: string, input: SaveTimetableInput): ScheduleTimetable;
   getAppPref(scope: string, appId: string): MiniAppUserPref;
+  setAppPref(
+    scope: string,
+    appId: string,
+    patch: Partial<Omit<MiniAppUserPref, 'appId'>>,
+  ): MiniAppUserPref;
+  listAppPrefs(scope: string): MiniAppUserPref[];
+  grantAppScopes(scope: string, appId: string, scopes: MiniAppPermissionScope[]): MiniAppUserPref;
+  revokeAppScopes(scope: string, appId: string, scopes: MiniAppPermissionScope[]): MiniAppUserPref;
+  setAppEnabled(scope: string, appId: string, enabled: boolean): MiniAppUserPref;
+  getExtensionState(scope: string, appId: string): ExtensionGrantState;
+  deleteAppPref(scope: string, appId: string): void;
+  deleteAppDataForApp(appId: string): void;
 }

@@ -103,7 +103,7 @@ test('主进程注册文档渠道，只转发主窗口合法提示，退出先�
     MiniAppContainerManager: class {
       broadcastFloatingState(state: unknown) { broadcasts.push(state); }
       deliverBotMessage(message: unknown) { messages.push(message); }
-      notifyOfficialPetWalletChanged() { walletChanges++; }
+      notifyPetWalletChanged() { walletChanges++; }
       reminders = {
         start() {}, stop() {}, refresh() { miniAppLifecycle.push('刷新提醒'); },
         invalidateApp(id: string) { miniAppLifecycle.push('提醒换代 ' + id); },
@@ -118,6 +118,20 @@ test('主进程注册文档渠道，只转发主窗口合法提示，退出先�
   }));
   mock.module('../electron/miniapp/packageManager', () => ({
     MiniAppPackageManager: class {
+      getInstalled(id: string) {
+        if (id !== 'orbit-floating-ball') return null;
+        return {
+          appId: id,
+          manifest: {
+            id,
+            version: '1.0.0',
+            type: 'miniapp',
+            engine: 'web',
+            window: { defaultMode: 'overlay', supportedModes: ['overlay'] },
+            permissions: { scopes: ['window.overlay', 'reminders.schedule'] },
+          },
+        };
+      }
       async uninstall(id: string, beforeRemoval?: () => void) {
         beforeRemoval?.();
         miniAppLifecycle.push('卸载 ' + id);

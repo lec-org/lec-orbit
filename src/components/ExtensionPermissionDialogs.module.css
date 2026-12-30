@@ -1,0 +1,42 @@
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.scopeList {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.scopeRow {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--lg-border);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--lg-surface) 82%, transparent);
+}
+
+.scopeTitle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  color: var(--lg-fg);
+}
+
+.scopeDesc {
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--lg-fg-muted);
+}
+
+.scopeActions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 2px;
+}

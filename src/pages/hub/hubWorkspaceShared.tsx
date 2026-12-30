@@ -127,9 +127,12 @@ import {
 
 import styles from './Hub.module.css';
 
+import { resolveHubExtensionKind } from './hubExtensionUx';
+import type { ExtensionKind } from '@shared/extension';
 
 
-export type HubFilterTab = 'all' | 'miniapp' | 'minigame' | 'mine' | 'pending';
+
+export type HubFilterTab = 'all' | 'tool' | 'minigame' | 'extension' | 'mine' | 'pending';
 
 export type LeaderboardSort = 'composite' | 'rating' | 'plays';
 
@@ -211,6 +214,7 @@ export interface UnifiedHubCard {
   defaultMode: MiniAppDisplayMode;
   supportedModes: MiniAppDisplayMode[];
   crossOriginIsolated: boolean;
+  manifest: OrbitAppManifest;
   isBuiltin: boolean;
   isInstalled: boolean;
   installedSizeBytes?: number;
@@ -218,6 +222,22 @@ export interface UnifiedHubCard {
   ownerName?: string;
   playCount?: number;
   catalogItem?: MiniAppCatalogItem;
+}
+
+export function resolveCardExtensionKind(card: UnifiedHubCard): ExtensionKind {
+  return resolveHubExtensionKind(card.manifest, card.catalogItem?.visibility);
+}
+
+export function isToolCard(card: UnifiedHubCard): boolean {
+  return resolveCardExtensionKind(card) === 'tool';
+}
+
+export function isExtensionCard(card: UnifiedHubCard): boolean {
+  return resolveCardExtensionKind(card) === 'extension';
+}
+
+export function isGameCard(card: UnifiedHubCard): boolean {
+  return resolveCardExtensionKind(card) === 'game';
 }
 
 export function MiniAppWorkspaceHost({ app }: { app: RunningMiniAppState }): JSX.Element {

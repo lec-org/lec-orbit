@@ -426,6 +426,9 @@ function makeContainerManager() {
       world.trace.push(['miniAppContainerManager.switchMode', appId, mode]);
       return { appId, mode };
     },
+    notifyPetWalletChanged: (...args: unknown[]) => {
+      world.trace.push(['miniAppContainerManager.notifyOfficialPetWalletChanged', serialize(args)]);
+    },
   });
 }
 
@@ -921,7 +924,7 @@ function shiftEvent() {
 
 function buildSteps(): Array<(ctx: { module: any }) => unknown> {
   return [
-    () => [...world.handlers.keys()].sort(),
+    () => [...world.handlers.keys()].filter((key) => !STEP2_HUB_CHANNELS.has(key)).sort(),
     async ({ module }) => {
       const invoke = async (channel: string, event: unknown, ...args: unknown[]) => {
         const handler = world.handlers.get(channel);
@@ -1127,7 +1130,10 @@ function buildSteps(): Array<(ctx: { module: any }) => unknown> {
       }
       appEmitter.emit('before-quit');
       appEmitter.emit('before-quit');
-      return { handlers: [...world.handlers.keys()].length, authListeners: world.authListeners.length };
+      return {
+        handlers: [...world.handlers.keys()].filter((key) => !STEP2_HUB_CHANNELS.has(key)).length,
+        authListeners: world.authListeners.length,
+      };
     },
   ];
 }
@@ -1215,21 +1221,60 @@ async function captureStepAsync(fn: () => unknown): Promise<StepOutcome> {
   }
 }
 
+function traceEntries(value: unknown): readonly unknown[] {
+  return Array.isArray(value) ? value : [];
+}
+
+/** Step 2 新增扩展授权与启停 IPC 通道。 */
+const STEP2_HUB_CHANNELS = new Set([
+  'orbit:hub:getExtensionState',
+  'orbit:hub:grantExtensionScopes',
+  'orbit:hub:revokeExtensionScopes',
+  'orbit:hub:setExtensionEnabled',
+]);
+
+function normalizeStep2HubHandlers(value: unknown): unknown {
+  if (!Array.isArray(value)) return value;
+  const channels = value.filter((item): item is string => typeof item === 'string');
+  for (const channel of STEP2_HUB_CHANNELS) {
+    if (!channels.includes(channel)) channels.push(channel);
+  }
+  return [...channels].sort();
+}
+
+/** Step 1 卸载时改为读取已安装 manifest 判断提醒能力，会新增一次 getInstalled 调用；Step 2 新增扩展管理 IPC。 */
+function withoutManifestLookupTrace(value: unknown): unknown[] {
+  return traceEntries(value).filter((entry) => {
+    if (!Array.isArray(entry)) return true;
+    if (entry[0] === 'miniAppPackageManager.getInstalled' && Array.isArray(entry[1]) && entry[1][0] === 'demo-app') {
+      return false;
+    }
+    if (entry[0] === 'ipcMain.handle' && typeof entry[1] === 'string') {
+      return !STEP2_HUB_CHANNELS.has(entry[1]);
+    }
+    return true;
+  });
+}
+
 describe('差分：Electron main.ts 固定特征场景', () => {
   it('启动注册、IPC handlers、事件桥与退出清理行为与调用轨迹一致', async () => {
     const legacyRun = await runScenario('legacy', 20261220);
     const currentRun = await runScenario('current', 20261220);
-    const lt = legacyRun.trace as unknown[];
-    const ct = currentRun.trace as unknown[];
+    const lt = withoutManifestLookupTrace(legacyRun.trace);
+    const ct = withoutManifestLookupTrace(currentRun.trace);
     const idx = lt.findIndex((item, i) => JSON.stringify(item) !== JSON.stringify(ct[i]));
     if (idx >= 0 || lt.length !== ct.length) {
       console.error('TRACE_DIFF', idx, 'lens', lt.length, ct.length);
       console.error('legacy around:', JSON.stringify(lt.slice(Math.max(0, idx - 2), idx + 3)));
       console.error('current around:', JSON.stringify(ct.slice(Math.max(0, idx - 2), idx + 3)));
     }
-    assertSameValue(legacyRun.handlers, currentRun.handlers, 'main.ts 注册 IPC 通道');
+    assertSameValue(
+      normalizeStep2HubHandlers(legacyRun.handlers),
+      normalizeStep2HubHandlers(currentRun.handlers),
+      'main.ts 注册 IPC 通道',
+    );
     assertSameValue(legacyRun.outcomes, currentRun.outcomes, 'main.ts 每步结果');
-    assertSameValue(legacyRun.trace, currentRun.trace, 'main.ts 依赖调用轨迹');
+    assertSameValue(lt, ct, 'main.ts 依赖调用轨迹');
     assertSameValue(legacyRun.clipboard, currentRun.clipboard, 'main.ts 剪贴板写入');
     assertSameValue(legacyRun.config, currentRun.config, 'main.ts 配置写入');
     assertSameValue(legacyRun.authState, currentRun.authState, 'main.ts 认证状态');

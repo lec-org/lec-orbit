@@ -65,6 +65,7 @@ import {
   MiniAppContainerManager,
   registerMiniAppProtocolScheme,
 } from '../miniapp/containerManager';
+import { deriveRuntimeExtensionDescriptor, extensionPolicySupportsScope } from '../extensions/runtime';
 import { MiniAppPackageManager } from '../miniapp/packageManager';
 import { requestMacLocationPermission, scanNearbyWifi } from '../network/wifiScanner';
 import { SwpuScheduleImporter } from '../schedule/swpuImporter';
@@ -179,7 +180,14 @@ export function registerHubIpcHandlers(): void {
   ipcMain.handle('orbit:hub:uninstall', async (_e, rawAppId) => {
     const appId = MiniAppIdSchema.parse(rawAppId);
     state.miniAppContainerManager.close(appId);
-    await state.miniAppPackageManager.uninstall(appId, appId === 'orbit-floating-ball'
+    const installed = state.miniAppPackageManager.getInstalled(appId);
+    const reminderCapable = installed
+      ? extensionPolicySupportsScope(
+          deriveRuntimeExtensionDescriptor(installed.manifest, 'installed'),
+          'reminders.schedule',
+        )
+      : false;
+    await state.miniAppPackageManager.uninstall(appId, reminderCapable
       ? () => state.miniAppContainerManager.reminders.invalidateApp(appId)
       : undefined);
   });
@@ -273,13 +281,80 @@ export function registerHubIpcHandlers(): void {
           sidepanelWidth: z.number().int().min(320).max(640).optional(),
           pinned: z.boolean().optional(),
           grantedScopes: z.array(MiniAppPermissionScopeSchema).optional(),
+          enabled: z.boolean().optional(),
           lastOpenedAt: z.number().int().min(0).optional(),
         }),
       })
       .parse(raw);
-    return state.localDb.setAppPref(currentScopeKey(), payload.appId, payload.patch);
+    if (payload.patch.grantedScopes !== undefined) {
+      state.miniAppContainerManager.setExtensionGrantedScopes(
+        payload.appId,
+        payload.patch.grantedScopes,
+      );
+    }
+    if (payload.patch.enabled !== undefined) {
+      state.miniAppContainerManager.setExtensionEnabled(payload.appId, payload.patch.enabled);
+    }
+    const {
+      grantedScopes: _grantedScopes,
+      enabled: _enabled,
+      ...rest
+    } = payload.patch;
+    if (
+      rest.preferredMode === undefined &&
+      rest.sidepanelWidth === undefined &&
+      rest.pinned === undefined &&
+      rest.lastOpenedAt === undefined
+    ) {
+      return state.localDb.getAppPref(currentScopeKey(), payload.appId);
+    }
+    return state.localDb.setAppPref(currentScopeKey(), payload.appId, rest);
   });
 
   ipcMain.handle('orbit:hub:listAppPrefs', () => state.localDb.listAppPrefs(currentScopeKey()));
+
+  const assertMainWindowSender = (event: Electron.IpcMainInvokeEvent) => {
+    if (!state.windowManager.acceptsMainFrame(event)) {
+      throw new Error('扩展管理仅供主窗口使用');
+    }
+  };
+
+  ipcMain.handle('orbit:hub:getExtensionState', (event, rawAppId) => {
+    assertMainWindowSender(event);
+    return state.miniAppContainerManager.getExtensionState(MiniAppIdSchema.parse(rawAppId));
+  });
+
+  ipcMain.handle('orbit:hub:grantExtensionScopes', (event, raw) => {
+    assertMainWindowSender(event);
+    const payload = z
+      .object({
+        appId: MiniAppIdSchema,
+        scopes: z.array(MiniAppPermissionScopeSchema).min(1).max(32),
+      })
+      .parse(raw);
+    return state.miniAppContainerManager.grantExtensionScopes(payload.appId, payload.scopes);
+  });
+
+  ipcMain.handle('orbit:hub:revokeExtensionScopes', (event, raw) => {
+    assertMainWindowSender(event);
+    const payload = z
+      .object({
+        appId: MiniAppIdSchema,
+        scopes: z.array(MiniAppPermissionScopeSchema).min(1).max(32),
+      })
+      .parse(raw);
+    return state.miniAppContainerManager.revokeExtensionScopes(payload.appId, payload.scopes);
+  });
+
+  ipcMain.handle('orbit:hub:setExtensionEnabled', (event, raw) => {
+    assertMainWindowSender(event);
+    const payload = z
+      .object({
+        appId: MiniAppIdSchema,
+        enabled: z.boolean(),
+      })
+      .parse(raw);
+    return state.miniAppContainerManager.setExtensionEnabled(payload.appId, payload.enabled);
+  });
 }
 

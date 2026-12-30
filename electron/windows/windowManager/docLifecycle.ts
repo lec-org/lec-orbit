@@ -38,54 +38,58 @@ export const docLifecycleRepo = {
       return;
     }
     if (targetUrl) this.docLastUrl = this.localDocHost.toCanonicalUrl(targetUrl);
-    if (!this.docActive || this.docPreparing || this.docSessionResetPending) return;
+    if (!this.docActive || this.docOpening || this.docSessionResetPending) return;
     const retryDrain = this.retiring?.failed;
     const epoch = ++this.docEpoch;
-    this.docPreparing = true;
+    this.docOpening = true;
     this.docRecovery = false;
     this.waitingForCapsule = false;
     this.docMessage = undefined;
     this.emitDocState();
     this.docQueue = this.docQueue.then(async () => {
-      if (epoch !== this.docEpoch) return;
-      if (this.retiring && (!retryDrain || !await this.drainDocMount())) {
-        if (epoch === this.docEpoch) this.showDocRecovery('旧版云文档仍在退出，请稍后重试');
-        return;
-      }
-      if (epoch !== this.docEpoch) return;
-      if (!this.localDocHost.getLocalOrigin()) {
-        await this.localDocHost.start();
+      try {
         if (epoch !== this.docEpoch) return;
-        if (!this.localDocHost.getLocalOrigin()) return this.showDocRecovery('云文档本地服务尚未启动，请稍后重试');
-      }
-      const result = await manager.prepareMount(this.capsuleHealth?.failedAttempts);
-      if (result.kind !== 'local') {
+        if (this.retiring && (!retryDrain || !await this.drainDocMount())) {
+          if (epoch === this.docEpoch) this.showDocRecovery('旧版云文档仍在退出，请稍后重试');
+          return;
+        }
         if (epoch !== this.docEpoch) return;
-        let message = this.docFailure ?? '暂无可用的云文档版本，请稍后重试';
-        if (result.reason === 'force') message = '云文档需要强制更新，旧版本已停用';
-        if (this.docProgress?.error) message = '更新失败，请检查网络连接和可用磁盘空间后重试';
-        this.showDocRecovery(message, result.shouldDownload || result.reason === 'untrusted');
-        return;
+        if (!this.localDocHost.getLocalOrigin()) {
+          await this.localDocHost.start();
+          if (epoch !== this.docEpoch) return;
+          if (!this.localDocHost.getLocalOrigin()) return this.showDocRecovery('云文档本地服务尚未启动，请稍后重试');
+        }
+        const result = await manager.prepareMount(this.capsuleHealth?.failedAttempts);
+        if (result.kind !== 'local') {
+          if (epoch !== this.docEpoch) return;
+          let message = this.docFailure ?? '暂无可用的云文档版本，请稍后重试';
+          if (result.reason === 'force') message = '云文档需要强制更新，旧版本已停用';
+          if (this.docProgress?.error) message = '更新失败，请检查网络连接和可用磁盘空间后重试';
+          this.showDocRecovery(message, result.shouldDownload || result.reason === 'untrusted');
+          return;
+        }
+        const { mount } = result;
+        if (epoch !== this.docEpoch) {
+          await manager.releaseMount(mount.mountId);
+          return;
+        }
+        this.docMount = mount;
+        this.docReady = false;
+        this.localDocHost.mountCapsule(mount, () => manager.retainRequest(mount.mountId), () => {
+          if (this.docMount !== mount) return;
+          if (this.capsuleHealth) this.capsuleHealth.invalidAsset(mount.mountId);
+          else this.showDocRecovery('云文档资源校验失败，请重试');
+        }, () => this.capsuleHealth?.serviceFailed(mount.mountId));
+        this.createOrNavigateDocView();
+        this.attachAndSyncDocBounds();
+        this.syncCapsuleState();
+      } catch {
+        if (epoch !== this.docEpoch) return;
+        if (this.docMount && !this.docView) this.destroyDocView(false);
+        this.showDocRecovery('云文档加载失败，请稍后重试');
+      } finally {
+        if (epoch === this.docEpoch) this.docOpening = false;
       }
-      const { mount } = result;
-      if (epoch !== this.docEpoch) {
-        await manager.releaseMount(mount.mountId);
-        return;
-      }
-      this.docMount = mount;
-      this.docReady = false;
-      this.localDocHost.mountCapsule(mount, () => manager.retainRequest(mount.mountId), () => {
-        if (this.docMount !== mount) return;
-        if (this.capsuleHealth) this.capsuleHealth.invalidAsset(mount.mountId);
-        else this.showDocRecovery('云文档资源校验失败，请重试');
-      }, () => this.capsuleHealth?.serviceFailed(mount.mountId));
-      this.createOrNavigateDocView();
-      this.attachAndSyncDocBounds();
-      this.syncCapsuleState();
-    }).catch(() => {
-      if (epoch !== this.docEpoch) return;
-      if (this.docMount && !this.docView) this.destroyDocView(false);
-      this.showDocRecovery('云文档加载失败，请稍后重试');
     });
   },
 
@@ -236,7 +240,6 @@ export const docLifecycleRepo = {
       if (!this.docMount) return;
       if (this.isDocAuthorization(details.url)) this.capsuleHealth?.setPaused('authorization', true);
       this.docReady = false;
-      this.docPreparing = !this.docRecovery;
       this.attachAndSyncDocBounds();
     });
     wc.on('did-navigate', (_event, _url, status) => {

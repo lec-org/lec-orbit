@@ -1,4 +1,4 @@
-"""python official-apps/build.py desktop-pet (or floating-ball)"""
+"""python example-extensions/build.py desktop-pet (or floating-ball)"""
 from pathlib import Path
 from subprocess import run
 from sys import argv

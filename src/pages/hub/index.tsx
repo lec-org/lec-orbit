@@ -90,6 +90,8 @@ import {
 } from './githubFunctionsHelper';
 import styles from './Hub.module.css';
 
+const ENGINE_FILTERS: EngineFilter[] = ['all', 'web', 'cocos', 'unity', 'godot'];
+
 export function HubPage(): JSX.Element {
   const scope = useSessionStore(selectAccountScope);
   return <HubWorkspace key={scope} scope={scope} />;
@@ -99,6 +101,12 @@ import { useHubWorkspacePart1 } from './hooks/useHubWorkspaceState';
 import { useHubWorkspacePart2 } from './hooks/useHubUploadActions';
 import { useHubWorkspacePart3 } from './hooks/useHubWorkspacePanels';
 import { useHubWorkspacePart4 } from './hooks/useHubWorkspaceView';
+import { MiniAppShareDialog } from './MiniAppShareDialog';
+import {
+  ExtensionPermissionPromptDialog,
+  ExtensionPermissionsDialog,
+} from '@/components/ExtensionPermissionDialogs';
+import { extensionScopeLabel } from '@shared/extension';
 import { workshopActionLabels, describeWorkshopAction, MiniAppWorkspaceHost } from './hubWorkspaceShared';
 import type { HubFilterTab, LeaderboardSort, LeaderboardTypeFilter, EngineFilter } from './hubWorkspaceShared';
 
@@ -107,7 +115,7 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
   const part2 = useHubWorkspacePart2(part1);
   const part3 = useHubWorkspacePart3({ ...part1, ...part2 });
   const part4 = useHubWorkspacePart4({ ...part1, ...part2, ...part3 });
-  const { auth, canReview, canManageApps, hubRuntime, hubBuiltins, hubInstalled, hubCatalog, hubPresence, hubLoading, hubError, refreshHubData, refreshHubLocal, pollHubPresence, refreshHubPresence, launchingAppIds, installProgressByAppId, launchTasks, tab, setTab, engineFilter, setEngineFilter, query, setQuery, devOpen, setDevOpen, devTab, setDevTab, pickedDirPath, setPickedDirPath, pickedDirManifest, setPickedDirManifest, devDirMode, setDevDirMode, devUrl, setDevUrl, devUrlName, setDevUrlName, devUrlAppId, setDevUrlAppId, devUrlMode, setDevUrlMode, devUrlIso, setDevUrlIso, uploadOpen, setUploadOpen, uploadTarget, setUploadTarget, uploadSource, setUploadSource, zipInfo, setZipInfo, uploadChannel, setUploadChannel, workshopAction, setWorkshopAction, workshopActionSubmitting, setWorkshopActionSubmitting, workshopActionError, setWorkshopActionError, uploadChangelog, setUploadChangelog, directPublish, setDirectPublish, uploadSubmitting, setUploadSubmitting, uploadErr, setUploadErr, ghUrl, setGhUrl, ghSha256, setGhSha256, ghIconUrl, setGhIconUrl, ghManifestText, setGhManifestText, ghFnFiles, setGhFnFiles, ghFnLoading, setGhFnLoading, ghFnReadSeqRef, ghFnLoadingRef, ghFnFilesInputRef, ghFnDirInputRef, ghManifestFunctions, ghMissingRoutes, ghFnTotalBytes, fnDialogTarget, setFnDialogTarget, engagementTarget, setEngagementTarget, profileSeed, setProfileSeed, leaderboardSort, setLeaderboardSort, leaderboardType, setLeaderboardType, defaultItems, defaultBoard, filteredItems, setLeaderboardItems, leaderboardItems, leaderboardLoading, setLeaderboardLoading, prevRunningCountRef, previousBoard, leaderboardRequest, loadLeaderboard, workspaceApp, pendingCount, unifiedCards, filteredCards, handleLaunchCard, handlePickLocalDir, handleLaunchLocalDir, handleLaunchDevUrl, invalidateGitHubFnSelection, handleUploadOpenChange, handleUploadSourceChange, openUploadDialog, handleSelectGitHubFnFiles, handlePickZip, handleSubmitUpload, approveVersion, openWorkshopAction, submitWorkshopAction, handleClearCache, resolveSegItems, segItems, getSubmissionLabel, renderUploadSource, renderDeveloperTools, canLaunchShortcut, renderLeaderboard, renderPresence, resolveHubWorkspace } = { ...part1, ...part2, ...part3, ...part4 };
+  const { auth, canReview, canManageApps, hubRuntime, hubBuiltins, hubInstalled, hubCatalog, hubPresence, hubLoading, hubError, refreshHubData, refreshHubLocal, pollHubPresence, refreshHubPresence, launchingAppIds, installProgressByAppId, launchTasks, tab, setTab, engineFilter, setEngineFilter, query, setQuery, devOpen, setDevOpen, devTab, setDevTab, pickedDirPath, setPickedDirPath, pickedDirManifest, setPickedDirManifest, devDirMode, setDevDirMode, devUrl, setDevUrl, devUrlName, setDevUrlName, devUrlAppId, setDevUrlAppId, devUrlMode, setDevUrlMode, devUrlIso, setDevUrlIso, uploadOpen, setUploadOpen, uploadTarget, setUploadTarget, uploadSource, setUploadSource, zipInfo, setZipInfo, uploadChannel, setUploadChannel, setUploadVisibility, resolvedUploadVisibility, lookupOpen, setLookupOpen, lookupAppId, setLookupAppId, detailAppId, setDetailAppId, refreshMyCatalog, workshopAction, setWorkshopAction, workshopActionSubmitting, setWorkshopActionSubmitting, workshopActionError, setWorkshopActionError, uploadChangelog, setUploadChangelog, directPublish, setDirectPublish, uploadSubmitting, setUploadSubmitting, uploadErr, setUploadErr, ghUrl, setGhUrl, ghSha256, setGhSha256, ghIconUrl, setGhIconUrl, ghManifestText, setGhManifestText, ghFnFiles, setGhFnFiles, ghFnLoading, setGhFnLoading, ghFnReadSeqRef, ghFnLoadingRef, ghFnFilesInputRef, ghFnDirInputRef, ghManifestFunctions, ghMissingRoutes, ghFnTotalBytes, fnDialogTarget, setFnDialogTarget, engagementTarget, setEngagementTarget, profileSeed, setProfileSeed, leaderboardSort, setLeaderboardSort, leaderboardType, setLeaderboardType, defaultItems, defaultBoard, filteredItems, setLeaderboardItems, leaderboardItems, leaderboardLoading, setLeaderboardLoading, prevRunningCountRef, previousBoard, leaderboardRequest, loadLeaderboard, workspaceApp, pendingCount, unifiedCards, filteredCards, handleLaunchCard, handlePickLocalDir, handleLaunchLocalDir, handleLaunchDevUrl, invalidateGitHubFnSelection, handleUploadOpenChange, handleUploadSourceChange, openUploadDialog, handleSelectGitHubFnFiles, handlePickZip, handleSubmitUpload, approveVersion, openWorkshopAction, submitWorkshopAction, handleClearCache, resolveSegItems, segItems, getSubmissionLabel, renderUploadSource, renderDeveloperTools, canLaunchShortcut, renderLeaderboard, renderPresence, resolveHubWorkspace, capabilityFilter, setCapabilityFilter, extensionCapabilityOptions, extensionStates, permissionPrompt, permissionPromptBusy, permissionPromptError, confirmPermissionPrompt, cancelPermissionPrompt, cancelExtensionUninstall, confirmExtensionUninstall, uninstallTarget, uninstallBusy, permissionsTarget, permissionsBusy, permissionsError, closeExtensionPermissions, grantFromPermissions, revokeFromPermissions, resolvedUploadKind, uploadVisibilityOptions, uploadVisibilityHelp, uploadReviewDescription, handleLaunchDetail } = { ...part1, ...part2, ...part3, ...part4 };
   if (workspaceApp) {
     return <MiniAppWorkspaceHost app={workspaceApp} />;
   }
@@ -117,6 +125,14 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
         <h1 className={styles.heading}>工坊</h1>
 
         <div className={styles.headerActions}>
+          <Button
+            variant="secondary"
+            size="sm"
+            icon={<ExternalLink size={14} />}
+            onClick={() => setLookupOpen(true)}
+          >
+            按 ID 打开
+          </Button>
           <Button
             variant="secondary"
             size="sm"
@@ -200,7 +216,10 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
             size="sm"
             icon={<RefreshCw size={13} />}
             disabled={hubLoading}
-            onClick={() => void refreshHubData()}
+            onClick={() => {
+              void refreshHubData();
+              if (tab === 'mine') void refreshMyCatalog();
+            }}
           >
             刷新
           </Button>
@@ -222,18 +241,40 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
       {/* 高密度双栏布局：左侧作品列表 + 右侧常驻工坊排行榜 */}
       <div className={styles.hubBoard}>
         <div className={styles.hubCatalogCol}>
-          <div className={styles.engineFilters}>
-            {(['all', 'web', 'cocos', 'unity', 'godot'] as EngineFilter[]).map((eng) => (
+          {tab === 'extension' ? (
+            <div className={styles.engineFilters}>
               <Button variant="ghost" size="sm"
-                key={eng}
                 type="button"
-                className={`${styles.filterChip} ${engineFilter === eng ? styles.filterChipActive : ''}`}
-                onClick={() => setEngineFilter(eng)}
+                className={`${styles.filterChip} ${capabilityFilter === 'all' ? styles.filterChipActive : ''}`}
+                onClick={() => setCapabilityFilter('all')}
               >
-                {eng === 'all' ? '全部引擎' : engineDisplayLabel(eng)}
+                全部能力
               </Button>
-            ))}
-          </div>
+              {extensionCapabilityOptions.map((scope) => (
+                <Button variant="ghost" size="sm"
+                  key={scope}
+                  type="button"
+                  className={`${styles.filterChip} ${capabilityFilter === scope ? styles.filterChipActive : ''}`}
+                  onClick={() => setCapabilityFilter(scope)}
+                >
+                  {extensionScopeLabel(scope)}
+                </Button>
+              ))}
+            </div>
+          ) : (
+            <div className={styles.engineFilters}>
+              {ENGINE_FILTERS.map((eng) => (
+                <Button variant="ghost" size="sm"
+                  key={eng}
+                  type="button"
+                  className={`${styles.filterChip} ${engineFilter === eng ? styles.filterChipActive : ''}`}
+                  onClick={() => setEngineFilter(eng)}
+                >
+                  {eng === 'all' ? '全部引擎' : engineDisplayLabel(eng)}
+                </Button>
+              ))}
+            </div>
+          )}
 
           {resolveHubWorkspace()}
         </div>
@@ -344,7 +385,7 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
         size="md"
         title={uploadTarget ? `上传《${uploadTarget.name}》的新版本` : '发布作品到 Orbit 工坊'}
         description={uploadTarget
-          ? `请保留清单中的作品 ID「${uploadTarget.appId}」，建议调高版本号（version）后重新打包。新版本需审核，历史版本和存档会保留。`
+          ? `请保留清单中的作品 ID「${uploadTarget.appId}」，建议调高版本号（version）后重新打包。${uploadReviewDescription}历史版本和存档会保留。`
           : '构建包超过 100 MB 时，请通过 GitHub Releases 链接导入。'}
       >
         <form className={styles.dialogBody} onSubmit={handleSubmitUpload}>
@@ -371,13 +412,28 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
             />
           </div>}
 
+          <div className={styles.modeSelectRow}>
+            <span className={styles.fieldLabel}>可见性</span>
+            <SegmentedControl
+              value={resolvedUploadVisibility}
+              onValueChange={(v) => {
+                if (v === 'public' || v === 'unlisted') setUploadVisibility(v);
+              }}
+              options={uploadVisibilityOptions}
+            />
+          </div>
+
+          <Callout tone="info">
+            {uploadVisibilityHelp}
+          </Callout>
+
           <Input
             placeholder="更新日志（选填，例如：新增双人对战模式）"
             value={uploadChangelog}
             onValueChange={setUploadChangelog}
           />
 
-          {!uploadTarget && canReview && uploadChannel === 'release' && (
+          {!uploadTarget && canReview && uploadChannel === 'release' && resolvedUploadKind !== 'extension' && (
             <label className={styles.checkboxRow}>
               <input
                 type="checkbox"
@@ -405,6 +461,40 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
           </div>
         </form>
       </OrbitModalDialog>
+      <OrbitModalDialog
+        open={lookupOpen}
+        onOpenChange={setLookupOpen}
+        size="sm"
+        title="按作品 ID 打开详情"
+        description="内部成员可输入作品 ID 查看详情；unlisted 不会出现在公开目录中。"
+      >
+        <div className={styles.dialogBody}>
+          <Input
+            placeholder="输入作品 ID（例如 team-tool）"
+            value={lookupAppId}
+            onValueChange={setLookupAppId}
+          />
+          <div className={styles.dialogFooter}>
+            <Button variant="secondary" size="sm" onClick={() => setLookupOpen(false)}>
+              取消
+            </Button>
+            <Button
+              variant="primary"
+              size="sm"
+              disabled={!lookupAppId.trim()}
+              onClick={() => {
+                const appId = lookupAppId.trim();
+                setLookupOpen(false);
+                setLookupAppId('');
+                setDetailAppId(appId);
+              }}
+            >
+              打开详情
+            </Button>
+          </div>
+        </div>
+      </OrbitModalDialog>
+      <MiniAppShareDialog appId={detailAppId} onClose={() => setDetailAppId(null)} onLaunch={handleLaunchDetail} />
       <MiniAppFunctionsDialog
         target={fnDialogTarget}
         onClose={() => setFnDialogTarget(null)}
@@ -418,6 +508,34 @@ function HubWorkspace({ scope }: { scope: string }): JSX.Element {
         }}
       />
       <MemberProfileDialog seed={profileSeed} onClose={() => setProfileSeed(null)} />
+      <ExtensionPermissionPromptDialog
+        prompt={permissionPrompt}
+        busy={permissionPromptBusy}
+        error={permissionPromptError}
+        onCancel={cancelPermissionPrompt}
+        onConfirm={() => void confirmPermissionPrompt()}
+      />
+      <ExtensionPermissionsDialog
+        open={Boolean(permissionsTarget)}
+        appId={permissionsTarget?.appId ?? ''}
+        appName={permissionsTarget?.appName ?? ''}
+        manifest={permissionsTarget?.manifest ?? null}
+        state={permissionsTarget ? extensionStates[permissionsTarget.appId] : undefined}
+        busy={permissionsBusy}
+        error={permissionsError}
+        onOpenChange={(open) => { if (!open) closeExtensionPermissions(); }}
+        onGrant={(appId, scopes) => void grantFromPermissions(appId, scopes)}
+        onRevoke={(appId, scopes) => void revokeFromPermissions(appId, scopes)}
+      />
+      <OrbitAlertDialog
+        open={Boolean(uninstallTarget)}
+        onOpenChange={(open) => { if (!open) cancelExtensionUninstall(); }}
+        title={uninstallTarget ? `卸载《${uninstallTarget.appName}》扩展？` : '卸载扩展'}
+        description="卸载后会移除本机安装包，已授予的扩展权限仍保留在本机账号下，可重新安装后继续使用。"
+        confirmLabel="确认卸载"
+        busy={uninstallBusy}
+        onConfirm={() => void confirmExtensionUninstall()}
+      />
     </div>
   );
 }

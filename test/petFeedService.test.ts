@@ -1,5 +1,5 @@
 import { afterEach, expect, spyOn, test } from 'bun:test';
-import { OfficialPet } from '../electron/officialPet';
+import { PetFeedService } from '../electron/extensions/petFeedService';
 
 const original = globalThis.fetch;
 afterEach(() => { globalThis.fetch = original; });
@@ -22,7 +22,7 @@ function setup(confirm: (message: string) => Promise<boolean>) {
     if (!session.profileAvailable) throw new Error('profile offline');
     return Response.json({ coinBalance: session.balance, foods: [{ id: 'snack', costCoins: 2, name: '饼干' }] });
   });
-  const pet = new OfficialPet({
+  const pet = new PetFeedService({
     getUserId: () => session.user,
     getOrbitApiToken: async () => 'test',
     confirm,

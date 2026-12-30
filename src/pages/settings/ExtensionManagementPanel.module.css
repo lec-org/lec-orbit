@@ -26,14 +26,11 @@
   color: var(--lg-brand);
 }
 
-.emblem[data-app='orbit-floating-ball'] {
-  border-color: color-mix(in srgb, #10b981 26%, var(--lg-border));
-  background: color-mix(in srgb, #10b981 11%, var(--lg-surface));
-  color: #059669;
-}
-
-:global([data-theme='dark']) .emblem[data-app='orbit-floating-ball'] {
-  color: #34d399;
+.extensionList {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
 }
 
 .details {

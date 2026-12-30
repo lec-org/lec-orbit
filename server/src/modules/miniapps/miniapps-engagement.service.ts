@@ -257,7 +257,7 @@ export class MiniAppsEngagementService implements OnModuleInit, OnModuleDestroy 
       }),
       this.appRepo.find({
         where: { id: In(appIds) },
-        select: { id: true, name: true, type: true, iconUrl: true, status: true, ownerId: true },
+        select: { id: true, name: true, type: true, iconUrl: true, status: true, ownerId: true, visibility: true },
       }),
     ]);
 
@@ -276,7 +276,11 @@ export class MiniAppsEngagementService implements OnModuleInit, OnModuleDestroy 
     return entries
       .filter((e) => {
         const app = appMap.get(e.appId);
-        if (app?.status === 'deleted' || (!viewerIsTest && app && memberMap.get(app.ownerId)?.isTestAccount)) return false;
+        if (
+          app?.status === 'deleted' ||
+          app?.visibility === 'unlisted' ||
+          (!viewerIsTest && app && memberMap.get(app.ownerId)?.isTestAccount)
+        ) return false;
         const entryIsTest = Boolean(e.isTestAccount || memberMap.get(e.userId)?.isTestAccount);
         if (!entryIsTest && counts) counts.set(e.appId, (counts.get(e.appId) ?? 0) + 1);
         // 正式成员绝不看到测试账号在玩；测试账号可见正式成员 + 自己
@@ -432,20 +436,33 @@ export class MiniAppsEngagementService implements OnModuleInit, OnModuleDestroy 
   async readActiveCounts() {
     const activePresence = await this.readAllPresence();
     const presenceUserIds = Array.from(new Set(activePresence.map((p) => p.userId)));
-    const presenceMembers =
+    const presenceAppIds = Array.from(new Set(activePresence.map((p) => p.appId)));
+    const [presenceMembers, presenceApps] = await Promise.all([
       presenceUserIds.length > 0
-        ? await this.memberRepo.find({
+        ? this.memberRepo.find({
             where: { userId: In(presenceUserIds) },
             select: { userId: true, isTestAccount: true },
           })
-        : [];
+        : Promise.resolve([]),
+      presenceAppIds.length > 0
+        ? this.appRepo
+            .find({
+              where: { id: In(presenceAppIds) },
+              select: { id: true, visibility: true },
+            })
+            .catch(() => [])
+        : Promise.resolve([]),
+    ]);
     const testPresenceUsers = new Set(
       presenceMembers.filter((m) => m.isTestAccount).map((m) => m.userId),
+    );
+    const unlistedAppIds = new Set(
+      presenceApps.filter((app) => app.visibility === 'unlisted').map((app) => app.id),
     );
 
     const activeCountMap = new Map<string, number>();
     for (const p of activePresence) {
-      if (p.isTestAccount || testPresenceUsers.has(p.userId)) continue;
+      if (p.isTestAccount || testPresenceUsers.has(p.userId) || unlistedAppIds.has(p.appId)) continue;
       activeCountMap.set(p.appId, (activeCountMap.get(p.appId) ?? 0) + 1);
     }
 
@@ -534,7 +551,10 @@ export class MiniAppsEngagementService implements OnModuleInit, OnModuleDestroy 
     const sort: 'composite' | 'rating' | 'plays' =
       options.sort === 'rating' || options.sort === 'plays' ? options.sort : 'composite';
 
-    const qb = this.appRepo.createQueryBuilder('a').where("a.status = 'published'");
+    const qb = this.appRepo
+      .createQueryBuilder('a')
+      .where("a.status = 'published'")
+      .andWhere('a.visibility = :visibility', { visibility: 'public' });
     // 正式成员排行榜绝不展示测试账号发布的作品
     if (!user.isTestAccount) {
       qb.andWhere(
@@ -547,7 +567,7 @@ export class MiniAppsEngagementService implements OnModuleInit, OnModuleDestroy 
     if (options.type === 'minigame' || options.type === 'miniapp') {
       qb.andWhere('a.type = :type', { type: options.type });
     }
-    const apps = await qb.getMany();
+    const apps = (await qb.getMany()).filter((app) => app.visibility !== 'unlisted');
     if (apps.length === 0) return { sort, items: [] };
 
     const summaries = await this.getCatalogSummaries(

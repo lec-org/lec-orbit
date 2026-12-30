@@ -128,7 +128,7 @@ test('专用桥只透传固定代次和最小协议，解除订阅后停止准�
 
 test('消息绑定发送者、主框架、精确源和启动代次，只有主窗口可控制更新', async () => {
   const { wm, main, initial } = setup();
-  expect(initial.capsulePreparing).toBe(true);
+  expect(initial).toMatchObject({ capsulePreparing: false, capsuleRecovery: false, mounted: false });
   await flush();
   const view = views[0]!;
   const wc = view.webContents;
@@ -250,7 +250,10 @@ test('下载完成仅提示，否决和过期确认不销毁，安全确认后�
   const wc = old.webContents;
   wm.reportDocBoot(old.boot.attemptId, true);
   stage();
-  expect(wm.getDocState().capsuleUpdateReady).toBe(true);
+  expect(wm.getDocState()).toMatchObject({
+    capsuleUpdateReady: true, capsulePreparing: false, capsuleRecovery: false, mounted: true,
+  });
+  expect(wm.getDocState().capsuleUpdatingMessage).toBeUndefined();
   expect(old.visible).toBe(true);
   expect(wc.requests).toHaveLength(0);
   wm.reportDocEditorState(true);
@@ -271,7 +274,7 @@ test('下载完成仅提示，否决和过期确认不销毁，安全确认后�
   expect(wc.destroyed).toBe(true);
   expect(manager.releaseMount).toHaveBeenCalledWith('1');
   expect(manager.prepareMount).toHaveBeenCalledTimes(1);
-  expect(wm.getDocState().capsulePreparing).toBe(true);
+  expect(wm.getDocState().capsulePreparing).toBe(false);
   gate.resolve(true);
   await flush();
   const next = views[1]!;

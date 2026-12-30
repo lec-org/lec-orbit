@@ -12,7 +12,7 @@ import type { CapsuleUpdateHint } from '@shared/capsule';
 import type { OrbitPermission } from '@shared/permissions';
 import type { PetFeedResponseDTO, PetFoodId, PetProfileResponseDTO, UserBotTokenItemDTO } from '@shared/pet';
 import { getOrbitEndpoints } from '@shared/env';
-import type { MiniAppCatalogItem, MiniAppDetail, OrbitAppManifest } from '@shared/miniapp';
+import type { MiniAppCatalogItem, MiniAppDetail, MiniAppVisibility, OrbitAppManifest } from '@shared/miniapp';
 import type {
   MailTemplateDefinition,
   SaveMailTemplatePayload,
@@ -296,6 +296,7 @@ export const orbitServerApi = {
     channel: 'preview' | 'release';
     changelog: string;
     directPublish?: boolean;
+    visibility?: MiniAppVisibility;
   }): Promise<MiniAppCatalogItem> {
     const form = new FormData();
     form.append('file', input.blob, input.fileName);
@@ -304,6 +305,9 @@ export const orbitServerApi = {
     if (input.targetAppId) form.append('targetAppId', input.targetAppId);
     if (input.directPublish) {
       form.append('directPublish', 'true');
+    }
+    if (input.visibility) {
+      form.append('visibility', input.visibility);
     }
     const { data } = await client.post<MiniAppCatalogItem>('/api/v1/apps/upload', form, {
       headers: { 'Content-Type': 'multipart/form-data' },
@@ -321,6 +325,7 @@ export const orbitServerApi = {
     channel: 'preview' | 'release';
     changelog: string;
     directPublish?: boolean;
+    visibility?: MiniAppVisibility;
     manifest: OrbitAppManifest;
     functionFiles?: Array<{ path: string; contentBase64: string }>;
   }): Promise<MiniAppCatalogItem> {

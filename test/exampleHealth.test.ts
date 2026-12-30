@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { dayKey, healthForDay, recordHealth, changeReminder } from '../official-apps/floating-ball/health.js';
+import { dayKey, healthForDay, recordHealth, changeReminder } from '../example-extensions/floating-ball/health.js';
 
 test('本地午夜重置记录，保留目标和间隔', () => {
   const today = dayKey(new Date(2026, 11, 31, 23, 59));

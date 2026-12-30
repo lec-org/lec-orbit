@@ -7,7 +7,7 @@ import { getOrbitClient } from '../../../src/services/orbitClient';
 import { orbitServerApi } from '../../../src/services/orbitServerApi';
 import { punchApi } from '../../../src/services/punchApi';
 import { OrbitPermission } from '../../../src/shared/permissions';
-import { useOrbitStore } from '../../../src/stores/useOrbitStore';
+import { useHubStore, useOrbitStore } from '../../../src/stores/useOrbitStore';
 
 // 挂载真实主窗，桌面桥和业务数据只使用本地样例。
 const fixture = window.fixture = {
@@ -72,6 +72,39 @@ punchApi.fetchAdminMembers = async () => [{ id: '1', username: 'zhixia', display
   studentId: '202610000001', role: 'member', enrollYear: 2026, status: 'active' }];
 punchApi.fetchEligibilityEntries = async () => [];
 const noop = async () => {};
+useHubStore.setState({
+  hubInstalled: [{
+    appId: 'fixture-extension',
+    version: '1.0.0',
+    sha256: 'a'.repeat(64),
+    sizeBytes: 1024,
+    installDir: '/tmp/fixture-extension',
+    installedAt: 1,
+    lastOpenedAt: 1,
+    manifest: {
+      schemaVersion: 1,
+      id: 'fixture-extension',
+      name: '测试扩展',
+      version: '1.0.0',
+      type: 'miniapp',
+      engine: 'web',
+      entry: 'index.html',
+      description: '',
+      tags: [],
+      window: {
+        defaultMode: 'overlay',
+        supportedModes: ['overlay'],
+        sidepanelWidth: 400,
+        width: 280,
+        height: 260,
+        resizable: false,
+        allowFullscreen: false,
+      },
+      runtime: { crossOriginIsolated: false },
+      permissions: { scopes: ['window.overlay'], networkDomains: [] },
+    },
+  }],
+});
 useOrbitStore.setState(({ config }) => ({
   ready: true, bootstrap: noop, syncStaleData: noop, refreshStudioMembers: noop,
   studioMembers: [{ id: 'A', username: 'zhixia', name: '陆知夏', roles: ['member'], social: { github: { username: 'zhixia' } } }],

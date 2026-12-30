@@ -21,11 +21,11 @@
 
 | 字段 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| `window.defaultMode` | `'sidepanel' \| 'workspace' \| 'standalone'` | `'workspace'`（小游戏建议 `'standalone'`） | 用户首次点击「打开」时的默认展示形态 |
-| `window.supportedModes` | `Array<'sidepanel' \| 'workspace' \| 'standalone'>` | `["sidepanel", "workspace", "standalone"]` | 允许用户无损切换的目标形态列表，至少保留 1 项 |
+| `window.defaultMode` | `'sidepanel' \| 'workspace' \| 'standalone' \| 'overlay'` | `'workspace'`（小游戏建议 `'standalone'`） | 用户首次点击「打开」时的默认展示形态；`overlay` 为扩展独占的悬浮窗形态，必须配合 `window.overlay` scope |
+| `window.supportedModes` | `Array<'sidepanel' \| 'workspace' \| 'standalone' \| 'overlay'>` | `["sidepanel", "workspace", "standalone"]` | 允许用户无损切换的目标形态列表，至少保留 1 项；声明 `overlay` 时必须独占且仅包含 `overlay` |
 | `window.sidepanelWidth` | `number` | `400` | 右侧伴随栏初始宽度（像素），范围 `320 ~ 640` |
-| `window.width` | `number` | `1120` | 独立窗口初始内容宽度（像素），范围 `360 ~ 2560` |
-| `window.height` | `number` | `720` | 独立窗口初始内容高度（不含 38px 顶栏），范围 `480 ~ 1600` |
+| `window.width` | `number` | `1120` | 独立窗口初始内容宽度（像素），普通窗口范围 `360 ~ 2560`；`overlay` 为 `48 ~ 640` 的整数 |
+| `window.height` | `number` | `720` | 独立窗口初始内容高度（不含 38px 顶栏），普通窗口范围 `480 ~ 1600`；`overlay` 为 `48 ~ 640` 的整数 |
 | `window.resizable` | `boolean` | `true` | 独立窗口是否允许自由缩放 |
 | `window.aspectRatio` | `string` | — | 可选纵横比标记，例如 `"16:9"`、`"9:16"` |
 | `window.allowFullscreen` | `boolean` | `true` | 独立窗口是否允许进入全屏模式 |
@@ -40,11 +40,15 @@
 | `runtime.gamepad` | `boolean` | `true` | 是否使用标准 Gamepad API 手柄输入 |
 | `runtime.minOrbitVersion` | `string` | — | 可选最低 Orbit 客户端版本要求 |
 
+### 扩展分类与信任等级（由宿主派生）
+
+`orbit.manifest.json` 继续保持 `schemaVersion: 1`，不在清单中新增或自报 `kind` / `trust` 字段。客户端与服务端会在内部通过 `ExtensionDescriptor` 从来源元数据派生 `tool / game / extension` 类型与 `local / team / public` 信任等级（不存在 `official` 信任或官方注册表）：`overlay` 窗口模式派生为 `extension`，小游戏或非 Web 引擎派生为 `game`，其余为 `tool`。`window.overlay`、`attendance.punch`、`events.bot`、`pet.feed`、`reminders.schedule` 等敏感能力只允许 `extension` 描述符（`overlay` 承载面且非本地信任）在通过审核并由当前账号明确授权后使用；本地开发无法获得。详见 [扩展模型与工具发布](/guide/extensions)。
+
 ### `permissions` 沙箱权限声明
 
 | 字段 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| `permissions.scopes` | `Array<'user.profile' \| 'storage.cloud' \| 'clipboard' \| 'economy.read' \| 'economy.wager.coin' \| 'economy.wager.punch' \| 'economy.tip' \| 'economy.spend' \| 'cloud.functions' \| 'realtime.room'>` | `["user.profile", "storage.cloud"]` | 声明需要调用的 `window.orbitSDK` 能力范围；未声明的敏感 API 会被主进程直接拒绝 |
+| `permissions.scopes` | `Array<'user.profile' \| 'storage.cloud' \| 'clipboard' \| 'economy.read' \| 'economy.wager.coin' \| 'economy.wager.punch' \| 'economy.tip' \| 'economy.spend' \| 'cloud.functions' \| 'realtime.room' \| 'window.overlay' \| 'attendance.punch' \| 'events.bot' \| 'pet.feed' \| 'reminders.schedule'>` | `["user.profile", "storage.cloud"]` | 声明需要调用的 `window.orbitSDK` 能力范围；未声明的敏感 API 会被主进程直接拒绝。敏感 scope 仅允许 `overlay` 扩展在审核授权后申请，本地开发不可使用 |
 | `permissions.networkDomains` | `string[]` | `[]` | 允许通过 `fetch` / `WebSocket` 及云函数 `ctx.fetch` 访问的外部域名白名单（最多 16 个），例如 `["api.deepseek.com"]`。**若使用内置 Nakama 多人联机，请务必添加 `"orbit.lecspace.top"`** |
 
 ### `functions` 托管云函数声明（可选）

@@ -111,15 +111,16 @@ app.whenReady().then(async () => {
   const groups = [
     ['account', '账号与安全', ['更换头像', '修改密码', '第三方账号绑定', '账户安全中心']],
     ['appearance', '外观与桌面', ['界面主题', '跟随系统', '窗口底板', '底板流动效果', '程序坞（Dock）', '图标大小', '悬停放大', '狂热打卡符文火焰', '开机自动启动', '最小化到托盘']],
-    ['reminders', '悬浮球与提醒', ['官方悬浮球小程序', '专注日程提醒']],
-    ['pet', '桌宠与推送 Bot', ['官方桌宠小程序', '桌宠成长档案', '小饼干暂不可用', '新建 Bot', '推送 Bot']],
+    ['reminders', '悬浮球与提醒', ['专注日程提醒']],
+    ['extensions', '扩展管理', ['测试扩展', '打开', '权限', '卸载']],
+    ['pet', '桌宠与推送 Bot', ['桌宠成长档案', '小饼干暂不可用', '新建 Bot', '推送 Bot']],
     ['storage', '快捷键与存储', ['全局快捷键', '清理缓存', '更新日志', '检查更新']],
   ];
   await wait(`shown('account') && !!btn('账户安全中心')`);
   assert.equal(await js('fixture.botReads'), 0);
   assert.deepEqual(await js(`tabs().map(t => t.ariaLabel)`), groups.map(g => g[1]));
   await js(`tabs()[0].focus()`);
-  for (const [name, num, index] of [['ArrowLeft', 37, 4], ['ArrowRight', 39, 0], ['End', 35, 4], ['Home', 36, 0]]) {
+  for (const [name, num, index] of [['ArrowLeft', 37, 5], ['ArrowRight', 39, 0], ['End', 35, 5], ['Home', 36, 0]]) {
     await key(name, num);
     await wait(`document.activeElement === tabs()[${index}] && shown('${groups[index][0]}')`);
   }
@@ -153,7 +154,7 @@ app.whenReady().then(async () => {
       })()`), true, `${width} ${label} controls are clipped`);
     }
     if (width === 480) await checkShortcuts();
-    console.log(`PASS ${width}px ${theme}: five reachable categories without horizontal overflow`);
+    console.log(`PASS ${width}px ${theme}: six reachable categories without horizontal overflow`);
   }
   assert.deepEqual(await js('fixture.invites'), []);
   for (const target of ['pet', 'account']) {

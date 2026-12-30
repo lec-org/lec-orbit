@@ -1,8 +1,9 @@
 import { MiniAppInstallStage, MiniAppKind } from '../../../src/shared/business-enums';
-import type { OfficialFloating } from '../../officialFloating';
 import type { TrayPunchSummary, QuickPunchRequest, FloatingPunchResult } from '../../../src/shared/ipc';
-import type { OfficialPet } from '../../officialPet';
-import { verifyOfficialOverlay } from '../../officialOverlay';
+import {
+  deliverPetHostBotMessage,
+  notifyPetHostWalletChanged,
+} from '../../extensions/petHost';
 import { MiniAppReminderScheduler } from '../../reminders/miniAppReminderScheduler';
 import { createOverlay } from '../overlay';
 import { WorkspaceDisplayMode } from '../../../src/shared/business-enums';
@@ -76,28 +77,19 @@ export const runtimeRepo = {
   },
 
   broadcastFloatingState(this: ContainerHost, state: TrayPunchSummary): void {
-    const inst = this.instances.get('orbit-floating-ball');
-    if (inst?.floating && this.ownsOverlay(inst) && !inst.view.webContents.isDestroyed()) {
+    for (const inst of this.instances.values()) {
+      if (!inst.floating || !this.hasInstanceCapability(inst, 'attendance.punch') ||
+          !this.ownsOverlay(inst) || inst.view.webContents.isDestroyed()) continue;
       inst.view.webContents.send('orbit:sdk:event:floating', inst.floating.summarize(state));
     }
   },
 
   deliverBotMessage(this: ContainerHost, message: import('../../../src/shared/pet').DesktopPetMessageEvent): boolean {
-    const inst = this.instances.get('orbit-desktop-pet');
-    if (message.silent || inst?.botMessages !== true || !this.ownsOverlay(inst) || inst.loading || inst.error) return false;
-    const wc = inst.view.webContents;
-    if (wc.isDestroyed() || wc.isCrashed()) return false;
-    const { title, level, mood } = message;
-    const text = message.bubbleText || message.body || title;
-    wc.send('orbit:sdk:event:botMessage', { title, level, mood, bubbleText: Array.from(text).slice(0, 120).join('') });
-    return true;
+    return deliverPetHostBotMessage(this, message);
   },
 
-  notifyOfficialPetWalletChanged(this: ContainerHost): void {
-    const inst = this.instances.get('orbit-desktop-pet');
-    if (!inst?.overlayDispatch || !this.ownsOverlay(inst) || !inst.manifest.permissions.scopes.includes('pet.feed')) return;
-    const wc = inst.view.webContents;
-    if (!wc.isDestroyed() && !wc.isCrashed()) wc.send('orbit:sdk:event:petWalletChanged');
+  notifyPetWalletChanged(this: ContainerHost): void {
+    notifyPetHostWalletChanged(this);
   },
 
   resolveEffectiveTheme(this: ContainerHost): 'light' | 'dark' {
@@ -208,7 +200,7 @@ export const runtimeRepo = {
     // 平台级组队邀请回执事件（orbit.invite.responded）允许免 realtime.room 声明直接送达房主容器
     if (
       payload.event !== 'orbit.invite.responded' &&
-      !inst.manifest.permissions.scopes.includes('realtime.room')
+      !this.hasInstanceCapability(inst, 'realtime.room')
     ) {
       return;
     }

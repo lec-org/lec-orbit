@@ -1,8 +1,5 @@
 import { MiniAppInstallStage, MiniAppKind } from '../../../src/shared/business-enums';
-import type { OfficialFloating } from '../../officialFloating';
 import type { TrayPunchSummary, QuickPunchRequest, FloatingPunchResult } from '../../../src/shared/ipc';
-import type { OfficialPet } from '../../officialPet';
-import { verifyOfficialOverlay } from '../../officialOverlay';
 import { MiniAppReminderScheduler } from '../../reminders/miniAppReminderScheduler';
 import type { createOverlay } from '../overlay';
 import { WorkspaceDisplayMode } from '../../../src/shared/business-enums';
@@ -37,6 +34,7 @@ import {
   MINIAPP_ECONOMY_LIMITS,
   MINIAPP_INSTALL_CANCELLED_MESSAGE,
   MiniAppDisplayModeSchema,
+  MiniAppPermissionScopeSchema,
   MiniAppSpendInputSchema,
   MiniAppTipInputSchema,
   MiniAppWagerCreateInputSchema,
@@ -50,10 +48,13 @@ import {
   type MiniAppLaunchLocalDirInput,
   type MiniAppLaunchRoomContext,
   type MiniAppLaunchSource,
+  type MiniAppPermissionScope,
   type MiniAppRuntimeSnapshot,
+  type MiniAppUserPref,
   type OrbitAppManifest,
   type RunningMiniAppState,
 } from '../../../src/shared/miniapp';
+import type { ExtensionGrantState } from '../../../src/shared/extension';
 import type { LocalDB } from '../../storage/localDb';
 import { safeSendToWindow } from '../../windows/safeSend';
 import type { MiniAppPackageManager } from '../packageManager';
@@ -64,6 +65,14 @@ import {
 } from '../protocolHeaders';
 
 import { MINIAPP_PROTOCOL_SCHEME, STANDALONE_HEADER_HEIGHT, registerMiniAppProtocolScheme, ActiveProtocolTarget, RunningMiniAppInstance, ContainerManagerDeps, isLocalhostDevUrl, ContainerHost } from './types';
+
+function toGrantState(appId: string, pref: MiniAppUserPref): ExtensionGrantState {
+  return {
+    appId,
+    enabled: pref.enabled !== false,
+    grantedScopes: pref.grantedScopes ?? [],
+  };
+}
 
 export const lifecycleRepo = {
   async reportPresence(this: ContainerHost, appId: string, appName: string, appType: string): Promise<void> {
@@ -116,11 +125,107 @@ export const lifecycleRepo = {
     }
   },
 
+  getExtensionState(this: ContainerHost, appId: string): ExtensionGrantState {
+    const pref = this.deps.localDb.getAppPref(this.deps.getScopeKey(), appId);
+    return toGrantState(appId, pref);
+  },
+
+  grantExtensionScopes(
+    this: ContainerHost,
+    appId: string,
+    scopes: MiniAppPermissionScope[],
+  ): ExtensionGrantState {
+    const validated = MiniAppPermissionScopeSchema.array().parse(scopes);
+    const scopeKey = this.deps.getScopeKey();
+    const current = this.deps.localDb.getAppPref(scopeKey, appId);
+    const merged = new Set<MiniAppPermissionScope>(current.grantedScopes ?? []);
+    for (const scope of validated) merged.add(scope);
+    const next = this.deps.localDb.setAppPref(scopeKey, appId, { grantedScopes: [...merged] });
+    const inst = this.instances.get(appId);
+    if (inst && inst.grantScopeKey === scopeKey) {
+      inst.grantedScopes = next.grantedScopes ?? [];
+    }
+    if (validated.includes('reminders.schedule')) this.reminders.refresh();
+    return toGrantState(appId, next);
+  },
+
+  revokeExtensionScopes(
+    this: ContainerHost,
+    appId: string,
+    scopes: MiniAppPermissionScope[],
+  ): ExtensionGrantState {
+    const validated = MiniAppPermissionScopeSchema.array().parse(scopes);
+    const scopeKey = this.deps.getScopeKey();
+    const current = this.deps.localDb.getAppPref(scopeKey, appId);
+    const removed = new Set<MiniAppPermissionScope>(validated);
+    const next = this.deps.localDb.setAppPref(scopeKey, appId, {
+      grantedScopes: (current.grantedScopes ?? []).filter((scope) => !removed.has(scope)),
+    });
+    const inst = this.instances.get(appId);
+    if (inst && inst.grantScopeKey === scopeKey) {
+      inst.grantedScopes = next.grantedScopes ?? [];
+      if (inst.overlayDispatch && !this.hasInstanceCapability(inst, 'window.overlay')) {
+        this.close(appId);
+      }
+    }
+    if (validated.includes('reminders.schedule')) this.reminders.refresh();
+    return toGrantState(appId, next);
+  },
+
+  setExtensionGrantedScopes(
+    this: ContainerHost,
+    appId: string,
+    scopes: MiniAppPermissionScope[],
+  ): ExtensionGrantState {
+    const validated = MiniAppPermissionScopeSchema.array().parse(scopes);
+    const scopeKey = this.deps.getScopeKey();
+    const current = this.deps.localDb.getAppPref(scopeKey, appId);
+    const next = this.deps.localDb.setAppPref(scopeKey, appId, { grantedScopes: validated });
+    const inst = this.instances.get(appId);
+    if (inst && inst.grantScopeKey === scopeKey) {
+      inst.grantedScopes = next.grantedScopes ?? [];
+      if (inst.overlayDispatch && !this.hasInstanceCapability(inst, 'window.overlay')) {
+        this.close(appId);
+      }
+    }
+    if (
+      (current.grantedScopes ?? []).includes('reminders.schedule') ||
+      validated.includes('reminders.schedule')
+    ) {
+      this.reminders.refresh();
+    }
+    return toGrantState(appId, next);
+  },
+
+  setExtensionEnabled(this: ContainerHost, appId: string, enabled: boolean): ExtensionGrantState {
+    const scopeKey = this.deps.getScopeKey();
+    const next = this.deps.localDb.setAppPref(scopeKey, appId, { enabled });
+    this.rememberExtensionEnabled(appId, enabled);
+    if (!enabled) {
+      if (typeof this.deps.packageManager.cancelInstall === 'function') {
+        this.deps.packageManager.cancelInstall(appId);
+      }
+      const check = this.overlayChecks.get(appId);
+      check?.abort(new Error(MINIAPP_INSTALL_CANCELLED_MESSAGE));
+      this.close(appId);
+    }
+    this.reminders.refresh();
+    return toGrantState(appId, next);
+  },
+
   close(this: ContainerHost, appId: string): void {
     const inst = this.instances.get(appId);
     if (!inst) return;
     this.instances.delete(appId);
     this.protocolTargets.delete(appId);
+
+    const localWatcher = inst.localWatcher;
+    inst.localWatcher = undefined;
+    try {
+      localWatcher?.stop();
+    } catch {
+      // 忽略监听器关闭异常
+    }
 
     if (inst.presenceTimer) {
       clearInterval(inst.presenceTimer);

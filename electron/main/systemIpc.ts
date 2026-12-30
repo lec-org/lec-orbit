@@ -281,7 +281,7 @@ export function registerSystemIpcHandlers(): void {
   });
   ipcMain.handle('orbit:pet:notifyWalletChanged', (event) => {
     if (!state.windowManager.acceptsMainFrame(event)) throw new Error('仅主窗口可通知钱包变更');
-    state.miniAppContainerManager.notifyOfficialPetWalletChanged();
+    state.miniAppContainerManager.notifyPetWalletChanged();
     sendToMainWindow('orbit:pet:walletChanged');
   });
 }

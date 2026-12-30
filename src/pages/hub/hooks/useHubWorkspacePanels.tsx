@@ -67,7 +67,7 @@ import styles from '../Hub.module.css';
 
 import { useHubWorkspacePart1 } from './useHubWorkspaceState';
 import { useHubWorkspacePart2 } from './useHubUploadActions';
-import { formatPlayingAgo, getCardVersion, canLaunchVersion } from '../hubWorkspaceShared';
+import { formatPlayingAgo, getCardVersion, canLaunchVersion, isToolCard } from '../hubWorkspaceShared';
 import type { UnifiedHubCard } from '../hubWorkspaceShared';
 export function useHubWorkspacePart3(prev: ReturnType<typeof useHubWorkspacePart1> & ReturnType<typeof useHubWorkspacePart2>) {
   const { auth, canReview, canManageApps, hubRuntime, hubBuiltins, hubInstalled, hubCatalog, hubPresence, hubLoading, hubError, refreshHubData, refreshHubLocal, pollHubPresence, refreshHubPresence, launchingAppIds, installProgressByAppId, launchTasks, tab, setTab, engineFilter, setEngineFilter, query, setQuery, devOpen, setDevOpen, devTab, setDevTab, pickedDirPath, setPickedDirPath, pickedDirManifest, setPickedDirManifest, devDirMode, setDevDirMode, devUrl, setDevUrl, devUrlName, setDevUrlName, devUrlAppId, setDevUrlAppId, devUrlMode, setDevUrlMode, devUrlIso, setDevUrlIso, uploadOpen, setUploadOpen, uploadTarget, setUploadTarget, uploadSource, setUploadSource, zipInfo, setZipInfo, uploadChannel, setUploadChannel, workshopAction, setWorkshopAction, workshopActionSubmitting, setWorkshopActionSubmitting, workshopActionError, setWorkshopActionError, uploadChangelog, setUploadChangelog, directPublish, setDirectPublish, uploadSubmitting, setUploadSubmitting, uploadErr, setUploadErr, ghUrl, setGhUrl, ghSha256, setGhSha256, ghIconUrl, setGhIconUrl, ghManifestText, setGhManifestText, ghFnFiles, setGhFnFiles, ghFnLoading, setGhFnLoading, ghFnReadSeqRef, ghFnLoadingRef, ghFnFilesInputRef, ghFnDirInputRef, ghManifestFunctions, ghMissingRoutes, ghFnTotalBytes, fnDialogTarget, setFnDialogTarget, engagementTarget, setEngagementTarget, profileSeed, setProfileSeed, leaderboardSort, setLeaderboardSort, leaderboardType, setLeaderboardType, defaultItems, defaultBoard, filteredItems, setLeaderboardItems, leaderboardItems, leaderboardLoading, setLeaderboardLoading, prevRunningCountRef, previousBoard, leaderboardRequest, loadLeaderboard, workspaceApp, pendingCount, unifiedCards, filteredCards, handleLaunchCard, handlePickLocalDir, handleLaunchLocalDir, handleLaunchDevUrl, invalidateGitHubFnSelection, handleUploadOpenChange, handleUploadSourceChange, openUploadDialog, handleSelectGitHubFnFiles, handlePickZip, handleSubmitUpload, approveVersion, openWorkshopAction, submitWorkshopAction, handleClearCache, resolveSegItems, segItems, getSubmissionLabel, renderUploadSource } = prev;
@@ -180,14 +180,18 @@ export function useHubWorkspacePart3(prev: ReturnType<typeof useHubWorkspacePart
     card, card.catalogItem && getCardVersion(card.catalogItem, tab),
   );
   const renderLeaderboard = () => {
-    if (leaderboardLoading && leaderboardItems.length === 0) {
+    const visibleItems = leaderboardItems.filter((item) => {
+      const targetCard = unifiedCards.find((card) => card.appId === item.appId);
+      return !targetCard || !isToolCard(targetCard);
+    });
+    if (leaderboardLoading && visibleItems.length === 0) {
       return <Skeleton variant="text" lines={4} />;
     }
-    if (leaderboardItems.length === 0) {
+    if (visibleItems.length === 0) {
       return <div className={styles.lbEmpty}>暂无上榜作品，游玩并评分后自动展示</div>;
     }
     return <ol className={styles.lbCompactList}>
-      {leaderboardItems.map((item) => {
+      {visibleItems.map((item) => {
         const targetCard = unifiedCards.find((c) => c.appId === item.appId);
         const resolveMedalClass = () => {
           if (item.rank === 1) {

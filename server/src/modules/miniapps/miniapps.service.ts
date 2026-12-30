@@ -43,8 +43,8 @@ import { miniAppsService_mirrorGitHubVersion, miniAppsService_list, miniAppsServ
 import { miniAppsService_uploadBundle, miniAppsService_reviewVersion, miniAppsService_cleanupStaleGitHubMirrors, miniAppsService_getDetail } from './miniAppsPublishMethods.js';
 import { GitHubMirrorPermanentError } from './miniappsShared.js';
 import { KV_MAX_VALUE_BYTES, KV_MAX_TOTAL_BYTES, REVIEW_CLOSED, REVIEW_PENDING, GITHUB_MIRROR_IDLE_TIMEOUT_MS, GITHUB_MIRROR_MAX_CONCURRENCY, GITHUB_MIRROR_MAX_QUEUE_SIZE, GITHUB_MIRROR_SHUTDOWN_WAIT_MS, GITHUB_MIRROR_MAX_REDIRECTS, isPendingRelease, canDeleteGame, isDeletableGame, versionMetadata } from './miniappsShared.js';
-import type { MiniAppCatalogDTO } from './miniappsShared.js';
-export type { MiniAppVersionDTO, MiniAppCatalogDTO } from './miniappsShared.js';
+import type { MiniAppCatalogDTO, MiniAppVisibility } from './miniappsShared.js';
+export type { MiniAppVersionDTO, MiniAppCatalogDTO, MiniAppVisibility, MiniAppPublishMode } from './miniappsShared.js';
 
 @Injectable()
 export class MiniAppsService implements OnModuleDestroy {
@@ -298,13 +298,6 @@ export class MiniAppsService implements OnModuleDestroy {
     return new Date(Math.max(Date.now(), latest ? latest.createdAt.getTime() + 1 : 0));
   }
 
-  assertOfficialAppUploader(user: AuthUser, appId: string) {
-    if (['orbit-desktop-pet', 'orbit-floating-ball'].includes(appId) &&
-        (user.isTestAccount || !hasPermission(user, OrbitPermission.MiniappManage))) {
-      throw new ForbiddenException('官方悬浮应用仅限工坊管理员发布');
-    }
-  }
-
   assertUploadOwner(user: AuthUser, existing: MiniAppEntity | null, targetAppId?: string) {
     if (targetAppId && !existing) throw new NotFoundException('工坊作品不存在');
     if (user.isTestAccount && existing && existing.ownerId !== user.userId) {
@@ -339,7 +332,7 @@ export class MiniAppsService implements OnModuleDestroy {
 
   async getDetail(user: AuthUser, appId: string) { return miniAppsService_getDetail.call(this, user, appId); }
 
-  async uploadBundle(user: AuthUser, fileBuffer: Buffer, form: { targetAppId?: string; channel?: string; changelog?: string; directPublish?: string }): Promise<MiniAppCatalogDTO> { return miniAppsService_uploadBundle.call(this, user, fileBuffer, form); }
+  async uploadBundle(user: AuthUser, fileBuffer: Buffer, form: { targetAppId?: string; channel?: string; changelog?: string; directPublish?: string; visibility?: MiniAppVisibility }): Promise<MiniAppCatalogDTO> { return miniAppsService_uploadBundle.call(this, user, fileBuffer, form); }
 
   async importFromGitHub(user: AuthUser, input: {
       targetAppId?: string;
@@ -350,6 +343,7 @@ export class MiniAppsService implements OnModuleDestroy {
       channel?: string;
       changelog?: string;
       directPublish?: boolean;
+      visibility?: MiniAppVisibility;
       manifest: Partial<MiniAppManifest>;
       functionFiles?: RawFunctionFileInput[];
     }): Promise<MiniAppCatalogDTO> { return miniAppsService_importFromGitHub.call(this, user, input); }
@@ -366,6 +360,7 @@ export class MiniAppsService implements OnModuleDestroy {
       channel: string;
       changelog: string;
       directPublish: boolean;
+      visibility?: MiniAppVisibility;
       functionBundle?: ExtractedFunctionBundle;
     }): Promise<MiniAppCatalogDTO> { return miniAppsService_persistVersion.call(this, user, input); }
 
